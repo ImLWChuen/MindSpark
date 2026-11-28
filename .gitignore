@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dev-dist/
+build/
+.env
+*.db
+*.db-journal
+coverage/
+playwright-report/
+test-results/
+.DS_Store
