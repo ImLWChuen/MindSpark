@@ -1,0 +1,6 @@
+/**
+ * server/src/api
+ * Responsibility: Thin Express REST/JSON transport layer that validates HTTP payloads
+ * with Zod and delegates to service.* and infra.*.
+ */
+export const API_TRANSPORT_PACKAGE = 'api';

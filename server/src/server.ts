@@ -1,0 +1,63 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { config } from '@infra/configuration/index.js';
+import { errorHandler } from '@infra/error_handling/index.js';
+import { registerAuditWriter, requestLogger } from '@infra/logging_audit/index.js';
+import { registerStudentAccessChecker } from '@infra/authorization/index.js';
+import { buildHealthPayload, getRouteMetrics, metricsMiddleware } from '@infra/monitoring/index.js';
+import { prisma } from '@data/database_adapter/index.js';
+import {
+  PrismaAuditLogRepository,
+  PrismaStudentRepository,
+} from '@data/repositories/prisma.repositories.js';
+import { authRouter } from '@api/auth.routes.js';
+import { studentsRouter } from '@api/students.routes.js';
+import { adminRouter } from '@api/admin.routes.js';
+
+const auditRepo = new PrismaAuditLogRepository();
+const studentRepo = new PrismaStudentRepository();
+
+registerAuditWriter(async (entry) => {
+  await auditRepo.record(entry);
+});
+
+registerStudentAccessChecker(async (educatorId, studentId) => {
+  return studentRepo.isEducatorAssigned(educatorId, studentId);
+});
+
+export const app = express();
+
+app.use(helmet());
+app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
+app.use(express.json());
+app.use(requestLogger);
+app.use(metricsMiddleware);
+
+app.get('/api/health', async (_req, res) => {
+  let dbConnected = true;
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch {
+    dbConnected = false;
+  }
+  res.json(buildHealthPayload(dbConnected));
+});
+
+app.get('/api/metrics', (_req, res) => {
+  res.json({ routes: getRouteMetrics() });
+});
+
+app.use('/api/auth', authRouter);
+app.use('/api/students', studentsRouter);
+app.use('/api/admin', adminRouter);
+
+app.use(errorHandler);
+
+if (config.NODE_ENV !== 'test') {
+  app.listen(config.PORT, () => {
+    console.log(
+      `[server] PPDK Digital Learning Platform API listening on http://localhost:${config.PORT}`,
+    );
+  });
+}

@@ -1,0 +1,201 @@
+// Prisma schema for PPDK Digital Learning Platform
+// Local dev uses SQLite ("file:./dev.db"). For production PostgreSQL, change provider to "postgresql" and set DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  fullName     String
+  passwordHash String
+  role         String // "ADMIN" | "EDUCATOR"
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignedStudents EducatorStudentAccess[]
+  assignments      Assignment[]
+  sessions         Session[]
+  educatorNotes    EducatorNote[]
+  auditLogs        AuditLog[]
+}
+
+model Student {
+  id          String   @id @default(cuid())
+  displayName String
+  ageGroup    String?
+  avatarColor String   @default("#2563EB")
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  preferences    Preference?
+  educatorAccess EducatorStudentAccess[]
+  assignments    Assignment[]
+  sessions       Session[]
+  attempts       Attempt[]
+  rewards        RewardTransaction[]
+  educatorNotes  EducatorNote[]
+}
+
+model Preference {
+  id                      String   @id @default(cuid())
+  studentId               String   @unique
+  audioEnabled            Boolean  @default(true)
+  animationEnabled        Boolean  @default(false)
+  difficulty              String   @default("EASY") // "EASY" | "MEDIUM" | "HARD"
+  rewardsEnabled          Boolean  @default(true)
+  celebrationSoundEnabled Boolean  @default(false)
+  visualHighContrast      Boolean  @default(true)
+  updatedAt               DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model EducatorStudentAccess {
+  id         String   @id @default(cuid())
+  educatorId String
+  studentId  String
+  assignedAt DateTime @default(now())
+
+  educator User    @relation(fields: [educatorId], references: [id], onDelete: Cascade)
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([educatorId, studentId])
+}
+
+model Activity {
+  id                    String   @id @default(cuid())
+  code                  String   @unique
+  title                 String
+  description           String
+  type                  String // "LITERACY" | "NUMERACY" | "VISUAL_MATCHING"
+  supportedDifficulties String // JSON array of DifficultyLevel
+  estimatedMinutes      Int      @default(5)
+  questionsJson         String // JSON Record<DifficultyLevel, ActivityQuestion[]>
+  isActive              Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  assignments Assignment[]
+  attempts    Attempt[]
+}
+
+model Assignment {
+  id                   String    @id @default(cuid())
+  studentId            String
+  activityId           String
+  assignedByEducatorId String
+  difficulty           String // "EASY" | "MEDIUM" | "HARD"
+  status               String    @default("PENDING") // "PENDING" | "COMPLETED" | "INCOMPLETE"
+  queueOrder           Int       @default(0)
+  assignedAt           DateTime  @default(now())
+  completedAt          DateTime?
+
+  student    Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  activity   Activity  @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  assignedBy User      @relation(fields: [assignedByEducatorId], references: [id])
+  attempts   Attempt[]
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  studentId  String
+  educatorId String
+  deviceId   String
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+
+  student  Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  educator User      @relation(fields: [educatorId], references: [id])
+  attempts Attempt[]
+}
+
+model Attempt {
+  id             String    @id @default(cuid())
+  clientId       String    @unique
+  sessionId      String?
+  assignmentId   String?
+  studentId      String
+  activityId     String
+  difficulty     String
+  status         String // "IN_PROGRESS" | "COMPLETED" | "INCOMPLETE"
+  totalQuestions Int
+  correctCount   Int
+  accuracy       Float
+  retries        Int
+  syncState      String    @default("SYNCED") // "SYNCED" | "PENDING_SYNC" | "FAILED_SYNC"
+  startedAt      DateTime
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  session       Session?            @relation(fields: [sessionId], references: [id])
+  assignment    Assignment?         @relation(fields: [assignmentId], references: [id])
+  student       Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  activity      Activity            @relation(fields: [activityId], references: [id])
+  responses     Response[]
+  rewards       RewardTransaction[]
+  educatorNotes EducatorNote[]
+}
+
+model Response {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String
+  isCorrect        Boolean
+  retryCount       Int
+  responseTimeMs   Int
+  answeredAt       DateTime
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+}
+
+model RewardTransaction {
+  id          String    @id @default(cuid())
+  studentId   String
+  attemptId   String
+  rewardType  String // "STAR" | "POINT" | "BADGE"
+  amount      Int
+  badgeCode   String?
+  status      String    @default("CONFIRMED") // "PROVISIONAL" | "CONFIRMED"
+  validatedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+}
+
+model EducatorNote {
+  id              String   @id @default(cuid())
+  attemptId       String
+  studentId       String
+  educatorId      String
+  assistanceLevel String // "INDEPENDENT" | "VERBAL_PROMPT" | "PHYSICAL_GUIDANCE" | "FULL_ASSISTANCE"
+  text            String
+  createdAt       DateTime @default(now())
+
+  attempt  Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  educator User    @relation(fields: [educatorId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  resource  String
+  details   String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
