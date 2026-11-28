@@ -1,0 +1,102 @@
+/**
+ * server/src/data/repositories
+ * Responsibility: Repository interfaces for users, students, preferences, activities,
+ * assignments, sessions, attempts, rewards, educator notes, and audit logs.
+ */
+import type {
+  Activity,
+  ActivityType,
+  Assignment,
+  AssignmentStatus,
+  Attempt,
+  AuditLog,
+  CreateAssignmentInput,
+  CreateEducatorNoteInput,
+  CreateStudentInput,
+  CreateUserInput,
+  DifficultyLevel,
+  EducatorNote,
+  Preference,
+  RewardSummary,
+  RewardTransaction,
+  Session,
+  Student,
+  SubmitAttemptInput,
+  UpdateStudentInput,
+  UpdateUserInput,
+  User,
+} from '@shared/models/index.js';
+
+export interface IUserRepository {
+  findById(id: string): Promise<User | null>;
+  findByUsernameWithPassword(username: string): Promise<(User & { passwordHash: string }) | null>;
+  listEducators(): Promise<User[]>;
+  create(input: CreateUserInput & { passwordHash: string }): Promise<User>;
+  update(id: string, input: UpdateUserInput & { passwordHash?: string }): Promise<User>;
+}
+
+export interface IStudentRepository {
+  findById(id: string): Promise<Student | null>;
+  listByEducator(educatorId: string): Promise<Student[]>;
+  listAll(): Promise<Student[]>;
+  create(input: CreateStudentInput, assignedEducatorId?: string): Promise<Student>;
+  update(id: string, input: UpdateStudentInput): Promise<Student>;
+  updatePreferences(studentId: string, prefs: Partial<Preference>): Promise<Preference>;
+  assignEducator(studentId: string, educatorId: string): Promise<void>;
+  unassignEducator(studentId: string, educatorId: string): Promise<void>;
+  isEducatorAssigned(educatorId: string, studentId: string): Promise<boolean>;
+}
+
+export interface IActivityRepository {
+  list(filter?: { type?: ActivityType; difficulty?: DifficultyLevel }): Promise<Activity[]>;
+  findById(id: string): Promise<Activity | null>;
+}
+
+export interface IAssignmentRepository {
+  listByStudent(studentId: string): Promise<Assignment[]>;
+  findById(id: string): Promise<Assignment | null>;
+  create(educatorId: string, input: CreateAssignmentInput): Promise<Assignment>;
+  updateStatus(id: string, status: AssignmentStatus, completedAt?: string): Promise<Assignment>;
+}
+
+export interface ISessionRepository {
+  create(studentId: string, educatorId: string, deviceId: string): Promise<Session>;
+  end(sessionId: string): Promise<Session>;
+}
+
+export interface IAttemptRepository {
+  findByClientId(clientId: string): Promise<Attempt | null>;
+  findById(id: string): Promise<Attempt | null>;
+  listByStudent(studentId: string): Promise<Attempt[]>;
+  listByStudentActivityDifficulty(
+    studentId: string,
+    activityId: string,
+    difficulty: DifficultyLevel,
+  ): Promise<Attempt[]>;
+  createFromSubmission(
+    input: SubmitAttemptInput,
+    metrics: { totalQuestions: number; correctCount: number; accuracy: number; retries: number },
+  ): Promise<Attempt>;
+}
+
+export interface IRewardRepository {
+  createConfirmedRewards(
+    studentId: string,
+    attemptId: string,
+    rewards: Array<{ rewardType: 'STAR' | 'POINT' | 'BADGE'; amount: number; badgeCode?: string }>,
+  ): Promise<RewardTransaction[]>;
+  getSummaryByStudent(studentId: string): Promise<RewardSummary>;
+}
+
+export interface IProgressRepository {
+  addEducatorNote(
+    studentId: string,
+    educatorId: string,
+    input: CreateEducatorNoteInput,
+  ): Promise<EducatorNote>;
+  listNotesByAttempt(attemptId: string): Promise<EducatorNote[]>;
+}
+
+export interface IAuditLogRepository {
+  record(entry: Omit<AuditLog, 'id' | 'createdAt'>): Promise<AuditLog>;
+}

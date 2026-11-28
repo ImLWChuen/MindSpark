@@ -1,0 +1,59 @@
+import path from 'node:path';
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@ui': path.resolve(__dirname, 'src/ui'),
+      '@service': path.resolve(__dirname, 'src/service'),
+      '@data': path.resolve(__dirname, 'src/data'),
+      '@infra': path.resolve(__dirname, 'src/infra'),
+      '@shared': path.resolve(__dirname, 'src/shared'),
+    },
+  },
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg'],
+      manifest: {
+        name: 'PPDK Digital Learning Platform',
+        short_name: 'PPDK Learn',
+        description: 'Accessible tablet/web learning platform for special-needs learners at PPDK USM',
+        theme_color: '#1E3A8A',
+        background_color: '#F8FAFC',
+        display: 'standalone',
+        icons: [
+          {
+            src: 'favicon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/activities'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'ppdk-activities-cache',
+            },
+          },
+        ],
+      },
+    }),
+  ],
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:4000',
+        changeOrigin: true,
+      },
+    },
+  },
+});
