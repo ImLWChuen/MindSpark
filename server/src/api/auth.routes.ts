@@ -592,3 +592,51 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
     next(err);
   }
 });
+
+const optionalProfileText = (max: number) => z.string().trim().max(max).nullable().optional();
+
+const updateProfileSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'Full name must be at least 2 characters')
+      .max(100)
+      .optional(),
+    title: optionalProfileText(30),
+    titlePlacement: z.enum(['before', 'after', 'none']).nullable().optional(),
+    avatarUrl: z.string().max(400_000, 'Profile picture is too large').nullable().optional(),
+    dateOfBirth: optionalProfileText(30),
+    homeAddress: optionalProfileText(300),
+    nationality: optionalProfileText(80),
+    qualifications: optionalProfileText(200),
+    gender: optionalProfileText(40),
+    officePhone: optionalProfileText(40),
+    personalPhone: optionalProfileText(40),
+    roomNumber: optionalProfileText(40),
+  })
+  .strict();
+
+authRouter.patch('/me', requireAuth, async (req, res, next) => {
+  try {
+    const existing = await userRepo.findById(req.user!.sub);
+    if (!existing) {
+      throw new UnauthorizedError('User not found');
+    }
+    assertStaffEligible(existing);
+
+    const parsed = updateProfileSchema.parse(req.body);
+    const updated = await userRepo.update(existing.id, parsed);
+
+    await recordAudit({
+      userId: existing.id,
+      action: 'UPDATE_PROFILE',
+      resource: `user:${existing.id}`,
+      details: 'Updated educator profile details',
+    });
+
+    res.json({ user: updated });
+  } catch (err) {
+    next(err);
+  }
+});

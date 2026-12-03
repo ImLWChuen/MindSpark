@@ -2,8 +2,15 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
 import {
   DEFAULT_PREFERENCES,
+  type Activity,
+  type ActivityQuestion,
+  type ActivityType,
   type ApprovalStatus,
+  type Assignment,
+  type AssignmentStatus,
+  type AttemptStatus,
   type AuditLog,
+  type CreateAssignmentInput,
   type CreateStudentInput,
   type CreateUserInput,
   type DifficultyLevel,
@@ -15,7 +22,13 @@ import {
   type UserRole,
 } from '@shared/models/index.js';
 import { ConflictError } from '@infra/error_handling/index.js';
-import type { IAuditLogRepository, IStudentRepository, IUserRepository } from './index.js';
+import type {
+  IActivityRepository,
+  IAssignmentRepository,
+  IAuditLogRepository,
+  IStudentRepository,
+  IUserRepository,
+} from './index.js';
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -26,8 +39,22 @@ function mapUser(row: {
   username: string;
   email: string;
   fullName: string;
+  title?: string | null;
+  titlePlacement?: string | null;
+  avatarUrl?: string | null;
+  dateOfBirth?: string | null;
+  homeAddress?: string | null;
+  nationality?: string | null;
+  qualifications?: string | null;
+  gender?: string | null;
+  officePhone?: string | null;
+  personalPhone?: string | null;
+  roomNumber?: string | null;
   role: string;
   approvalStatus: string;
+  passwordHash?: string | null;
+  googleSub?: string | null;
+  appleSub?: string | null;
   termsAcceptedVersion: string | null;
   privacyAcceptedVersion: string | null;
   legalAcceptedAt: Date | null;
@@ -40,8 +67,22 @@ function mapUser(row: {
     username: row.username,
     email: row.email,
     fullName: row.fullName,
+    title: row.title ?? null,
+    titlePlacement: (row.titlePlacement as User['titlePlacement']) ?? null,
+    avatarUrl: row.avatarUrl ?? null,
+    dateOfBirth: row.dateOfBirth ?? null,
+    homeAddress: row.homeAddress ?? null,
+    nationality: row.nationality ?? null,
+    qualifications: row.qualifications ?? null,
+    gender: row.gender ?? null,
+    officePhone: row.officePhone ?? null,
+    personalPhone: row.personalPhone ?? null,
+    roomNumber: row.roomNumber ?? null,
     role: row.role as UserRole,
     approvalStatus: row.approvalStatus as ApprovalStatus,
+    hasPassword: Boolean(row.passwordHash),
+    googleConnected: Boolean(row.googleSub),
+    appleConnected: Boolean(row.appleSub),
     termsAcceptedVersion: row.termsAcceptedVersion,
     privacyAcceptedVersion: row.privacyAcceptedVersion,
     legalAcceptedAt: row.legalAcceptedAt ? row.legalAcceptedAt.toISOString() : null,
@@ -234,6 +275,17 @@ export class PrismaUserRepository implements IUserRepository {
         data: {
           email: input.email ? normalizeEmail(input.email) : undefined,
           fullName: input.fullName?.trim(),
+          title: input.title,
+          titlePlacement: input.titlePlacement,
+          avatarUrl: input.avatarUrl,
+          dateOfBirth: input.dateOfBirth,
+          homeAddress: input.homeAddress,
+          nationality: input.nationality,
+          qualifications: input.qualifications,
+          gender: input.gender,
+          officePhone: input.officePhone,
+          personalPhone: input.personalPhone,
+          roomNumber: input.roomNumber,
           isActive: input.isActive,
           approvalStatus: input.approvalStatus,
           passwordHash: input.passwordHash,
@@ -424,5 +476,246 @@ export class PrismaAuditLogRepository implements IAuditLogRepository {
       details: row.details ?? undefined,
       createdAt: row.createdAt.toISOString(),
     };
+  }
+}
+
+function mapActivity(row: {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  type: string;
+  supportedDifficulties: string;
+  estimatedMinutes: number;
+  questionsJson: string;
+  isActive: boolean;
+}): Activity {
+  return {
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    description: row.description,
+    type: row.type as ActivityType,
+    supportedDifficulties: JSON.parse(row.supportedDifficulties) as DifficultyLevel[],
+    estimatedMinutes: row.estimatedMinutes,
+    questionsByDifficulty: JSON.parse(row.questionsJson) as Record<
+      DifficultyLevel,
+      ActivityQuestion[]
+    >,
+    isActive: row.isActive,
+  };
+}
+
+function mapAssignment(row: {
+  id: string;
+  studentId: string;
+  activityId: string;
+  assignedByEducatorId: string;
+  difficulty: string;
+  status: string;
+  queueOrder: number;
+  assignedAt: Date;
+  completedAt: Date | null;
+}): Assignment {
+  return {
+    id: row.id,
+    studentId: row.studentId,
+    activityId: row.activityId,
+    assignedByEducatorId: row.assignedByEducatorId,
+    difficulty: row.difficulty as DifficultyLevel,
+    status: row.status as AssignmentStatus,
+    queueOrder: row.queueOrder,
+    assignedAt: row.assignedAt.toISOString(),
+    completedAt: row.completedAt?.toISOString(),
+  };
+}
+
+export class PrismaActivityRepository implements IActivityRepository {
+  async list(filter?: { type?: ActivityType; difficulty?: DifficultyLevel }): Promise<Activity[]> {
+    const rows = await prisma.activity.findMany({
+      where: {
+        isActive: true,
+        ...(filter?.type ? { type: filter.type } : {}),
+      },
+      orderBy: { code: 'asc' },
+    });
+    const activities = rows.map(mapActivity);
+    if (filter?.difficulty) {
+      return activities.filter((activity) =>
+        activity.supportedDifficulties.includes(filter.difficulty!),
+      );
+    }
+    return activities;
+  }
+
+  async findById(id: string): Promise<Activity | null> {
+    const row = await prisma.activity.findUnique({ where: { id } });
+    return row ? mapActivity(row) : null;
+  }
+}
+
+export class PrismaAssignmentRepository implements IAssignmentRepository {
+  async listByStudent(studentId: string): Promise<Assignment[]> {
+    const rows = await prisma.assignment.findMany({
+      where: { studentId },
+      orderBy: [{ queueOrder: 'asc' }, { assignedAt: 'desc' }],
+    });
+    return rows.map(mapAssignment);
+  }
+
+  async findById(id: string): Promise<Assignment | null> {
+    const row = await prisma.assignment.findUnique({ where: { id } });
+    return row ? mapAssignment(row) : null;
+  }
+
+  async create(educatorId: string, input: CreateAssignmentInput): Promise<Assignment> {
+    const maxOrder = await prisma.assignment.aggregate({
+      where: { studentId: input.studentId },
+      _max: { queueOrder: true },
+    });
+    const nextOrder = (maxOrder._max.queueOrder ?? 0) + 1;
+    const row = await prisma.assignment.create({
+      data: {
+        studentId: input.studentId,
+        activityId: input.activityId,
+        assignedByEducatorId: educatorId,
+        difficulty: input.difficulty,
+        status: 'PENDING',
+        queueOrder: nextOrder,
+      },
+    });
+    return mapAssignment(row);
+  }
+
+  async updateStatus(
+    id: string,
+    status: AssignmentStatus,
+    completedAt?: string,
+  ): Promise<Assignment> {
+    const row = await prisma.assignment.update({
+      where: { id },
+      data: {
+        status,
+        completedAt: completedAt ? new Date(completedAt) : null,
+      },
+    });
+    return mapAssignment(row);
+  }
+}
+
+export interface ScopedAssignmentRow {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentAvatarColor: string;
+  activityId: string;
+  activityCode: string;
+  activityTitle: string;
+  activityType: ActivityType;
+  estimatedMinutes: number;
+  difficulty: DifficultyLevel;
+  status: AssignmentStatus;
+  queueOrder: number;
+  assignedAt: string;
+  completedAt?: string;
+  hasInProgressAttempt: boolean;
+  latestAttemptId?: string;
+  latestAttemptAccuracy?: number;
+}
+
+export interface ScopedAttemptRow {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentAvatarColor: string;
+  activityId: string;
+  activityTitle: string;
+  difficulty: DifficultyLevel;
+  status: AttemptStatus;
+  accuracy: number;
+  correctCount: number;
+  totalQuestions: number;
+  startedAt: string;
+  completedAt?: string;
+}
+
+export class PrismaDashboardRepository {
+  async listAssignmentsForStudents(studentIds: string[]): Promise<ScopedAssignmentRow[]> {
+    if (studentIds.length === 0) return [];
+    const rows = await prisma.assignment.findMany({
+      where: { studentId: { in: studentIds } },
+      include: {
+        student: { select: { id: true, displayName: true, avatarColor: true } },
+        activity: {
+          select: { id: true, code: true, title: true, type: true, estimatedMinutes: true },
+        },
+        attempts: {
+          orderBy: { startedAt: 'desc' },
+          select: { id: true, status: true, accuracy: true },
+        },
+      },
+      orderBy: [{ assignedAt: 'desc' }, { queueOrder: 'asc' }],
+    });
+
+    return rows.map((row) => {
+      const inProgress = row.attempts.some((a) => a.status === 'IN_PROGRESS');
+      const latestCompletedOrIncomplete = row.attempts.find(
+        (a) => a.status === 'COMPLETED' || a.status === 'INCOMPLETE',
+      );
+      return {
+        id: row.id,
+        studentId: row.studentId,
+        studentName: row.student.displayName,
+        studentAvatarColor: row.student.avatarColor,
+        activityId: row.activityId,
+        activityCode: row.activity.code,
+        activityTitle: row.activity.title,
+        activityType: row.activity.type as ActivityType,
+        estimatedMinutes: row.activity.estimatedMinutes,
+        difficulty: row.difficulty as DifficultyLevel,
+        status: row.status as AssignmentStatus,
+        queueOrder: row.queueOrder,
+        assignedAt: row.assignedAt.toISOString(),
+        completedAt: row.completedAt?.toISOString(),
+        hasInProgressAttempt: inProgress,
+        latestAttemptId: latestCompletedOrIncomplete?.id,
+        latestAttemptAccuracy: latestCompletedOrIncomplete?.accuracy,
+      };
+    });
+  }
+
+  async listAttemptsForStudents(
+    studentIds: string[],
+    options?: { since?: Date; limit?: number },
+  ): Promise<ScopedAttemptRow[]> {
+    if (studentIds.length === 0) return [];
+    const rows = await prisma.attempt.findMany({
+      where: {
+        studentId: { in: studentIds },
+        ...(options?.since ? { startedAt: { gte: options.since } } : {}),
+      },
+      include: {
+        student: { select: { id: true, displayName: true, avatarColor: true } },
+        activity: { select: { id: true, title: true } },
+      },
+      orderBy: [{ completedAt: 'desc' }, { startedAt: 'desc' }],
+      ...(options?.limit ? { take: options.limit } : {}),
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      studentId: row.studentId,
+      studentName: row.student.displayName,
+      studentAvatarColor: row.student.avatarColor,
+      activityId: row.activityId,
+      activityTitle: row.activity.title,
+      difficulty: row.difficulty as DifficultyLevel,
+      status: row.status as AttemptStatus,
+      accuracy: row.accuracy,
+      correctCount: row.correctCount,
+      totalQuestions: row.totalQuestions,
+      startedAt: row.startedAt.toISOString(),
+      completedAt: row.completedAt?.toISOString(),
+    }));
   }
 }

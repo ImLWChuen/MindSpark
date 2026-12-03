@@ -1,0 +1,290 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../src/App.js';
+import { tokenStorage } from '../src/infra/authentication/index.js';
+import type { DashboardSummaryResponse } from '../src/shared/types/dashboard.types.js';
+
+const EDUCATOR_USER = {
+  id: 'edu-1',
+  username: 'cikgu_amina',
+  email: 'amina@ppdk.usm.my',
+  fullName: 'Cikgu Amina Binti Razak',
+  role: 'EDUCATOR' as const,
+  approvalStatus: 'APPROVED' as const,
+  isActive: true,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+};
+
+function makeEmptyDashboard(): DashboardSummaryResponse {
+  return {
+    students: [],
+    activities: [
+      {
+        id: 'act-1',
+        code: 'LIT-01',
+        title: 'Letter & Picture Match with Extended Visual Support',
+        description: 'Match objects to starting letters.',
+        type: 'LITERACY',
+        supportedDifficulties: ['EASY', 'MEDIUM'],
+        estimatedMinutes: 5,
+        questionsByDifficulty: { EASY: [], MEDIUM: [], HARD: [] },
+        isActive: true,
+      },
+    ],
+    weeklySummary: {
+      completedActivitiesCount: 0,
+      activeLearnersCount: 0,
+      periodStart: '2026-11-27',
+      periodEnd: '2026-12-03',
+    },
+    dailySessions: {
+      startDate: '2026-11-27',
+      endDate: '2026-12-03',
+      totalCompleted: 0,
+      days: [
+        { date: '2026-11-27', dayLabel: 'Fri', fullDateLabel: '27 Nov', completedCount: 0 },
+        { date: '2026-11-28', dayLabel: 'Sat', fullDateLabel: '28 Nov', completedCount: 0 },
+        { date: '2026-11-29', dayLabel: 'Sun', fullDateLabel: '29 Nov', completedCount: 0 },
+        { date: '2026-11-30', dayLabel: 'Mon', fullDateLabel: '30 Nov', completedCount: 0 },
+        { date: '2026-12-01', dayLabel: 'Tue', fullDateLabel: '1 Dec', completedCount: 0 },
+        { date: '2026-12-02', dayLabel: 'Wed', fullDateLabel: '2 Dec', completedCount: 0 },
+        { date: '2026-12-03', dayLabel: 'Thu', fullDateLabel: '3 Dec', completedCount: 0 },
+      ],
+    },
+    recentActivity: [],
+    assignments: [],
+  };
+}
+
+function makePopulatedDashboard(): DashboardSummaryResponse {
+  const base = makeEmptyDashboard();
+  return {
+    ...base,
+    students: [
+      {
+        id: 'stu-1',
+        displayName: 'Muhammad Aiman Hakim Bin Zulkifli',
+        ageGroup: '7-9',
+        avatarColor: '#2563EB',
+        isActive: true,
+        assignedEducators: ['edu-1'],
+        preferences: {
+          audioEnabled: true,
+          animationEnabled: false,
+          difficulty: 'EASY',
+          rewardsEnabled: true,
+          celebrationSoundEnabled: false,
+          visualHighContrast: true,
+        },
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+    weeklySummary: {
+      completedActivitiesCount: 2,
+      activeLearnersCount: 1,
+      periodStart: '2026-11-27',
+      periodEnd: '2026-12-03',
+    },
+    dailySessions: {
+      ...base.dailySessions,
+      totalCompleted: 2,
+      days: base.dailySessions.days.map((d, i) => (i === 5 ? { ...d, completedCount: 2 } : d)),
+    },
+    recentActivity: [
+      {
+        id: 'att-1',
+        studentId: 'stu-1',
+        studentName: 'Muhammad Aiman Hakim Bin Zulkifli',
+        studentAvatarColor: '#2563EB',
+        activityId: 'act-1',
+        activityTitle: 'Letter & Picture Match with Extended Visual Support',
+        difficulty: 'EASY',
+        status: 'COMPLETED',
+        accuracy: 100,
+        correctCount: 2,
+        totalQuestions: 2,
+        occurredAt: '2026-12-02T09:00:00.000Z',
+      },
+    ],
+    assignments: [
+      {
+        id: 'asg-1',
+        studentId: 'stu-1',
+        studentName: 'Muhammad Aiman Hakim Bin Zulkifli',
+        studentAvatarColor: '#2563EB',
+        activityId: 'act-1',
+        activityCode: 'LIT-01',
+        activityTitle: 'Letter & Picture Match with Extended Visual Support',
+        activityType: 'LITERACY',
+        estimatedMinutes: 5,
+        difficulty: 'EASY',
+        status: 'PENDING',
+        queueOrder: 1,
+        assignedAt: '2026-12-03T08:00:00.000Z',
+        hasInProgressAttempt: false,
+      },
+    ],
+  };
+}
+
+describe('Educator Dashboard', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    tokenStorage.clear();
+    window.location.hash = '';
+  });
+
+  it('renders populated dashboard sections, assigns an activity, and refreshes the list', async () => {
+    tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
+    const initial = makePopulatedDashboard();
+    const updated: DashboardSummaryResponse = {
+      ...initial,
+      assignments: [
+        ...initial.assignments,
+        {
+          id: 'asg-2',
+          studentId: 'stu-1',
+          studentName: 'Muhammad Aiman Hakim Bin Zulkifli',
+          studentAvatarColor: '#2563EB',
+          activityId: 'act-1',
+          activityCode: 'LIT-01',
+          activityTitle: 'Counting Objects Together',
+          activityType: 'NUMERACY',
+          estimatedMinutes: 5,
+          difficulty: 'EASY',
+          status: 'PENDING',
+          queueOrder: 2,
+          assignedAt: '2026-12-03T08:30:00.000Z',
+          hasInProgressAttempt: false,
+        },
+      ],
+    };
+
+    let dashCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        dashCalls += 1;
+        return Promise.resolve(
+          new Response(JSON.stringify(dashCalls === 1 ? initial : updated), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/assignments') && init?.method === 'POST') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              assignment: {
+                id: 'asg-2',
+                studentId: 'stu-1',
+                activityId: 'act-1',
+                assignedByEducatorId: 'edu-1',
+                difficulty: 'EASY',
+                status: 'PENDING',
+                queueOrder: 2,
+                assignedAt: '2026-12-03T08:30:00.000Z',
+              },
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ students: initial.students }), { status: 200 }));
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' })).toBeTruthy();
+    });
+
+    expect(screen.getByText('2 activities completed this week')).toBeTruthy();
+    expect(screen.getByText('1 active learner · 1 pending assignment')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Learning sessions' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Recent learner activity' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Assigned activities' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Agenda ·/ })).toBeTruthy();
+
+    // Change calendar date and verify agenda heading updates
+    fireEvent.click(screen.getByRole('button', { name: /^10 \(/ }));
+    expect(screen.getByRole('heading', { name: /Agenda · 10 / })).toBeTruthy();
+
+    // Filter agenda by learner
+    fireEvent.change(screen.getByLabelText('Filter agenda by learner'), {
+      target: { value: 'stu-1' },
+    });
+
+    // Clicking the collapse arrow collapses the sidebar to icons only, clicking again expands it
+    expect(screen.getByText('Dashboard')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.queryByText('Dashboard')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(screen.getByText('Dashboard')).toBeTruthy();
+
+    // Open Assign activity modal and submit
+    fireEvent.click(screen.getAllByRole('button', { name: 'Assign activity' })[0]);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeTruthy();
+    fireEvent.submit(dialog.querySelector('form')!);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Counting Objects Together').length).toBeGreaterThan(0);
+    });
+  });
+
+  it('renders empty state and Select learner control for a new educator', async () => {
+    tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(makeEmptyDashboard()), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('No activities assigned yet')).toBeTruthy();
+    });
+    expect(screen.getByText('No recent learner activity yet.')).toBeTruthy();
+    expect(screen.getByLabelText('Select learner')).toBeTruthy();
+  });
+
+  it('shows error state with Retry button when dashboard request fails', async () => {
+    tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
+    let callCount = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ message: 'Server error' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(makeEmptyDashboard()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Unable to load dashboard' })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('No activities assigned yet')).toBeTruthy();
+    });
+  });
+});

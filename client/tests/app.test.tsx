@@ -68,17 +68,37 @@ describe('Client App Shell & Auth Routing', () => {
     });
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ students: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      new Response(
+        JSON.stringify({
+          students: [],
+          activities: [],
+          weeklySummary: {
+            completedActivitiesCount: 0,
+            activeLearnersCount: 0,
+            periodStart: '2026-11-27',
+            periodEnd: '2026-12-03',
+          },
+          dailySessions: {
+            startDate: '2026-11-27',
+            endDate: '2026-12-03',
+            totalCompleted: 0,
+            days: [],
+          },
+          recentActivity: [],
+          assignments: [],
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
     );
 
     render(<App />);
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Create educator account' })).toBeNull();
     });
-    expect(screen.getByText(/Assigned Students/i)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina' })).toBeTruthy();
   });
 
   it('allows ADMIN direct navigation to #/admin/create-educator', () => {

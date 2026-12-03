@@ -15,6 +15,17 @@ model User {
   username               String    @unique
   email                  String    @unique
   fullName               String
+  title                  String?
+  titlePlacement         String?
+  avatarUrl              String?
+  dateOfBirth            String?
+  homeAddress            String?
+  nationality            String?
+  qualifications         String?
+  gender                 String?
+  officePhone            String?
+  personalPhone          String?
+  roomNumber             String?
   passwordHash           String?
   role                   String // "ADMIN" | "EDUCATOR"
   approvalStatus         String    @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
+import { AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import {
   AdminManagementPanel,
@@ -7,12 +8,12 @@ import {
   ForgotPasswordScreen,
   LegalPageScreen,
   LoginScreen,
-  MindSparkWordmark,
   RegisterEducatorScreen,
   ResetPasswordScreen,
   StudentManagementPanel,
   type PublicAuthRoute,
 } from '@ui/profile_management/index.js';
+import { EducatorShell, type WorkspaceTab } from '@ui/educator_dashboard/index.js';
 
 function isCreateEducatorRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -47,13 +48,14 @@ export function App() {
     initialPublic.route,
   );
   const [resetToken, setResetToken] = useState<string>(initialPublic.resetToken);
-  const [activeTab, setActiveTab] = useState<'students' | 'admin' | 'create-educator'>(() => {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab | 'create-educator'>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && current?.role === 'ADMIN') {
       return 'create-educator';
     }
-    return current?.role === 'ADMIN' ? 'admin' : 'students';
+    return current?.role === 'ADMIN' ? 'admin' : 'dashboard';
   });
+  const [selectedLearnerId, setSelectedLearnerId] = useState<string | undefined>(undefined);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && (!current || current.role !== 'ADMIN')) {
@@ -70,7 +72,7 @@ export function App() {
           setPublicRoute('login');
         } else if (user.role !== 'ADMIN') {
           setPermissionNotice('Only centre administrators can create educator accounts.');
-          setActiveTab('students');
+          setActiveTab('dashboard');
         } else {
           setPermissionNotice(null);
           setActiveTab('create-educator');
@@ -85,6 +87,16 @@ export function App() {
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, [user]);
+
+  useEffect(() => {
+    function handleAuthExpired() {
+      setUser(null);
+      setPermissionNotice('Your session expired. Please sign in again.');
+      setPublicRoute('login');
+    }
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+  }, []);
 
   function navigatePublic(route: PublicAuthRoute) {
     setPermissionNotice(null);
@@ -126,10 +138,10 @@ export function App() {
       setActiveTab('create-educator');
     } else if (isCreateEducatorRoute() && loggedIn.role !== 'ADMIN') {
       setPermissionNotice('Only centre administrators can create educator accounts.');
-      setActiveTab('students');
+      setActiveTab('dashboard');
     } else {
       setPermissionNotice(null);
-      setActiveTab(loggedIn.role === 'ADMIN' ? 'admin' : 'students');
+      setActiveTab(loggedIn.role === 'ADMIN' ? 'admin' : 'dashboard');
     }
   }
 
@@ -166,80 +178,26 @@ export function App() {
     return <CreateEducatorScreen onDone={closeCreateEducator} />;
   }
 
+  const shellTab: WorkspaceTab = activeTab === 'create-educator' ? 'admin' : activeTab;
+
   return (
-    <main
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        backgroundColor: 'var(--canvas)',
-        color: 'var(--ink)',
-        fontFamily: 'var(--font-ui)',
-        padding: '24px',
+    <EducatorShell
+      user={user}
+      activeTab={shellTab}
+      permissionNotice={permissionNotice}
+      onSelectTab={(tab) => {
+        setPermissionNotice(null);
+        setActiveTab(tab);
       }}
-    >
-      <header
-        style={{
-          width: '100%',
-          maxWidth: '1080px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '16px',
-          marginBottom: '24px',
-        }}
-      >
-        <MindSparkWordmark />
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <span style={{ fontWeight: 600 }}>
-            {user.fullName} ({user.role})
-          </span>
-          {user.role === 'ADMIN' && (
-            <>
-              <button
-                type="button"
-                className={`btn ${activeTab === 'students' ? 'btn-primary' : ''}`}
-                onClick={() => {
-                  setPermissionNotice(null);
-                  setActiveTab('students');
-                }}
-              >
-                Students
-              </button>
-              <button
-                type="button"
-                className={`btn ${activeTab === 'admin' ? 'btn-primary' : ''}`}
-                onClick={() => {
-                  setPermissionNotice(null);
-                  setActiveTab('admin');
-                }}
-              >
-                Admin &amp; Permissions
-              </button>
-            </>
-          )}
-          <button type="button" className="btn" onClick={handleLogout}>
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      <div style={{ width: '100%', maxWidth: '1080px', display: 'grid', gap: '16px' }}>
-        {permissionNotice && (
-          <div role="alert" className="ms-alert-error">
-            {permissionNotice}
-          </div>
-        )}
-
-        {user.role === 'ADMIN' && activeTab === 'admin' ? (
-          <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />
-        ) : (
-          <StudentManagementPanel />
-        )}
-      </div>
-    </main>
+      onOpenLearner={(studentId) => {
+        setPermissionNotice(null);
+        setSelectedLearnerId(studentId);
+        setActiveTab('students');
+      }}
+      onLogout={handleLogout}
+      onUserUpdated={(updatedUser) => setUser(updatedUser)}
+      renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}
+      renderAdminView={() => <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />}
+    />
   );
 }

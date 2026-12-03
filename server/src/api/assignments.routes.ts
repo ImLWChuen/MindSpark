@@ -1,0 +1,38 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '@infra/authentication/index.js';
+import { requireRole } from '@infra/authorization/index.js';
+import {
+  PrismaActivityRepository,
+  PrismaAssignmentRepository,
+  PrismaStudentRepository,
+} from '@data/repositories/prisma.repositories.js';
+import { AssignmentService } from '@service/assignment_service/index.js';
+
+const assignmentService = new AssignmentService(
+  new PrismaAssignmentRepository(),
+  new PrismaStudentRepository(),
+  new PrismaActivityRepository(),
+);
+
+const createAssignmentSchema = z
+  .object({
+    studentId: z.string().min(1, 'Learner is required.'),
+    activityId: z.string().min(1, 'Activity is required.'),
+    difficulty: z.enum(['EASY', 'MEDIUM', 'HARD']),
+  })
+  .strict();
+
+export const assignmentsRouter = Router();
+
+assignmentsRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
+
+assignmentsRouter.post('/', async (req, res, next) => {
+  try {
+    const input = createAssignmentSchema.parse(req.body);
+    const assignment = await assignmentService.assignActivity(req.user!.sub, req.user!.role, input);
+    res.status(201).json({ assignment });
+  } catch (err) {
+    next(err);
+  }
+});

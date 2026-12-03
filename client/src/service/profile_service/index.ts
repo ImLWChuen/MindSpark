@@ -124,6 +124,54 @@ export const profileService = {
     });
   },
 
+  async updateProfile(
+    input:
+      | string
+      | {
+          fullName?: string;
+          title?: string | null;
+          titlePlacement?: 'before' | 'after' | 'none' | null;
+          avatarUrl?: string | null;
+          dateOfBirth?: string | null;
+          homeAddress?: string | null;
+          nationality?: string | null;
+          qualifications?: string | null;
+          gender?: string | null;
+          officePhone?: string | null;
+          personalPhone?: string | null;
+          roomNumber?: string | null;
+        },
+  ): Promise<User> {
+    const payload = typeof input === 'string' ? { fullName: input } : { ...input };
+    if (payload.fullName !== undefined) {
+      const trimmed = payload.fullName.trim();
+      if (trimmed.length < 2) {
+        throw new Error('Display name must be at least 2 characters.');
+      }
+      payload.fullName = trimmed;
+    }
+    const res = await apiFetch<{ user: User }>('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    const accessToken = tokenStorage.getAccessToken() ?? '';
+    const refreshToken = tokenStorage.getRefreshToken() ?? '';
+    if (accessToken || refreshToken) {
+      tokenStorage.setSession(accessToken, refreshToken, res.user);
+    }
+    return res.user;
+  },
+
+  async refreshCurrentUser(): Promise<User> {
+    const res = await apiFetch<{ user: User }>('/auth/me');
+    const accessToken = tokenStorage.getAccessToken() ?? '';
+    const refreshToken = tokenStorage.getRefreshToken() ?? '';
+    if (accessToken || refreshToken) {
+      tokenStorage.setSession(accessToken, refreshToken, res.user);
+    }
+    return res.user;
+  },
+
   async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
     return apiFetch<{ message: string }>('/auth/reset-password', {
       method: 'POST',
