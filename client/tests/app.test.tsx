@@ -9,16 +9,46 @@ describe('Client App Shell & Auth Routing', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders Sign in to MindSpark when unauthenticated', () => {
+  it('renders Welcome back! sign-in screen when unauthenticated', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Sign in to MindSpark' })).toBeTruthy();
-    expect(screen.getByText('Need an account? Contact your centre administrator.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Welcome back!' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create an account' })).toBeTruthy();
+  });
+
+  it('renders public registration, forgot-password, reset-password, and legal pages', () => {
+    window.location.hash = '#/register';
+    const { unmount } = render(<App />);
+    expect(screen.getByRole('heading', { name: 'Create an account' })).toBeTruthy();
+    unmount();
+
+    window.location.hash = '#/forgot-password';
+    const r2 = render(<App />);
+    expect(screen.getByRole('heading', { name: 'Forgot password?' })).toBeTruthy();
+    r2.unmount();
+
+    window.location.hash = '#/reset-password?token=abc123456789012345';
+    const r3 = render(<App />);
+    expect(screen.getByRole('heading', { name: 'Set a new password' })).toBeTruthy();
+    r3.unmount();
+
+    window.location.hash = '#/terms';
+    const r4 = render(<App />);
+    expect(screen.getByRole('heading', { name: 'Terms of Service' })).toBeTruthy();
+    expect(screen.getAllByText(/PDPA 2024/i).length).toBeGreaterThan(0);
+    r4.unmount();
+
+    window.location.hash = '#/privacy';
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeTruthy();
+    expect(screen.getByText(/Data Protection Officer \(DPO\) at privacy@mindspark\.my/i)).toBeTruthy();
+    expect(screen.getByText(/data portability/i)).toBeTruthy();
+    expect(screen.getByText(/Personal Data Protection Commissioner \(JPDP\)/i)).toBeTruthy();
   });
 
   it('blocks unauthenticated direct navigation to #/admin/create-educator', () => {
     window.location.hash = '#/admin/create-educator';
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Sign in to MindSpark' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Welcome back!' })).toBeTruthy();
     expect(
       screen.getByText('Administrator sign-in is required to create educator accounts.'),
     ).toBeTruthy();

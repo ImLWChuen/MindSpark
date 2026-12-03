@@ -44,6 +44,12 @@ export class ValidationError extends AppError {
   }
 }
 
+export class ConflictError extends AppError {
+  constructor(message = 'Resource conflict', code = 'CONFLICT') {
+    super(409, code, message);
+  }
+}
+
 export class TooManyRequestsError extends AppError {
   constructor(message = 'Too many requests, please try again later') {
     super(429, 'TOO_MANY_REQUESTS', message);

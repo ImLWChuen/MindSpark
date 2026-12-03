@@ -14,9 +14,8 @@ const profileService = new ProfileService(
 );
 
 const createEducatorSchema = z.object({
-  username: z.string().min(3).max(40),
-  email: z.string().email(),
-  fullName: z.string().min(2).max(100),
+  email: z.string().trim().email(),
+  fullName: z.string().trim().min(2).max(100),
   password: z.string().min(6).max(100),
 });
 
@@ -63,6 +62,30 @@ adminRouter.patch('/educators/:educatorId', async (req, res, next) => {
       req.user!.sub,
       String(req.params.educatorId),
       input,
+    );
+    res.json({ educator });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/educators/:educatorId/approve', async (req, res, next) => {
+  try {
+    const educator = await profileService.approveEducator(
+      req.user!.sub,
+      String(req.params.educatorId),
+    );
+    res.json({ educator });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/educators/:educatorId/reject', async (req, res, next) => {
+  try {
+    const educator = await profileService.rejectEducator(
+      req.user!.sub,
+      String(req.params.educatorId),
     );
     res.json({ educator });
   } catch (err) {

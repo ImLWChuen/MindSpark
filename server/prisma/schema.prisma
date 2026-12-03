@@ -11,21 +11,39 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  username     String   @unique
-  email        String   @unique
-  fullName     String
-  passwordHash String
-  role         String // "ADMIN" | "EDUCATOR"
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                     String    @id @default(cuid())
+  username               String    @unique
+  email                  String    @unique
+  fullName               String
+  passwordHash           String?
+  role                   String // "ADMIN" | "EDUCATOR"
+  approvalStatus         String    @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
+  googleSub              String?   @unique
+  appleSub               String?   @unique
+  termsAcceptedVersion   String?
+  privacyAcceptedVersion String?
+  legalAcceptedAt        DateTime?
+  isActive               Boolean   @default(true)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
-  assignedStudents EducatorStudentAccess[]
-  assignments      Assignment[]
-  sessions         Session[]
-  educatorNotes    EducatorNote[]
-  auditLogs        AuditLog[]
+  assignedStudents    EducatorStudentAccess[]
+  assignments         Assignment[]
+  sessions            Session[]
+  educatorNotes       EducatorNote[]
+  auditLogs           AuditLog[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Student {

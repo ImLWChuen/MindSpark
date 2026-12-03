@@ -10,7 +10,6 @@ interface AdminManagementPanelProps {
 export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPanelProps) {
   const [educators, setEducators] = useState<User[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -42,7 +41,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg(null);
-    const parsed = educatorFormSchema.safeParse({ username, email, fullName, password });
+    const parsed = educatorFormSchema.safeParse({ email, fullName, password });
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues[0]?.message ?? 'Invalid educator details');
       return;
@@ -50,11 +49,10 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
 
     try {
       const created = await profileService.createEducator(parsed.data);
-      setUsername('');
       setEmail('');
       setFullName('');
       setPassword('');
-      setStatusMsg(`Created educator account "${created.username}".`);
+      setStatusMsg(`Created educator account for "${created.fullName}".`);
       await loadAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to create educator');
@@ -69,6 +67,28 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
       await loadAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update educator');
+    }
+  }
+
+  async function handleApprove(edu: User) {
+    setErrorMsg(null);
+    try {
+      await profileService.approveEducator(edu.id);
+      setStatusMsg(`Approved educator account for ${edu.fullName}.`);
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to approve educator');
+    }
+  }
+
+  async function handleReject(edu: User) {
+    setErrorMsg(null);
+    try {
+      await profileService.rejectEducator(edu.id);
+      setStatusMsg(`Rejected educator request for ${edu.fullName}.`);
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to reject educator');
     }
   }
 
@@ -170,9 +190,9 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
           >
             <input
               type="text"
-              placeholder="Username (e.g. cikgu_hana)"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Full Name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               required
               style={{
                 minHeight: '48px',
@@ -186,19 +206,6 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               placeholder="Email (e.g. hana@ppdk.usm.my)"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
-            />
-            <input
-              type="text"
-              placeholder="Full Name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
               required
               style={{
                 minHeight: '48px',
@@ -244,31 +251,50 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
                   padding: '12px',
                   borderRadius: '10px',
                   border: '2px solid #E2E8F0',
                 }}
               >
                 <div>
-                  <strong>{edu.fullName}</strong> ({edu.username})
-                  <div style={{ fontSize: '0.875rem', color: '#475569' }}>{edu.email}</div>
+                  <strong>{edu.fullName}</strong>
+                  <div style={{ fontSize: '0.875rem', color: '#475569' }}>
+                    {edu.email} • {edu.approvalStatus ?? 'APPROVED'}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleActive(edu)}
-                  style={{
-                    minHeight: '64px',
-                    padding: '0 16px',
-                    borderRadius: '10px',
-                    border: '2px solid #1E3A8A',
-                    backgroundColor: edu.isActive ? '#ECFDF5' : '#FEF2F2',
-                    color: '#0F172A',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {edu.isActive ? 'Active' : 'Inactive'}
-                </button>
+                {edu.approvalStatus === 'PENDING' ? (
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => void handleApprove(edu)}
+                    >
+                      Approve
+                    </button>
+                    <button type="button" className="btn" onClick={() => void handleReject(edu)}>
+                      Reject
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleActive(edu)}
+                    style={{
+                      minHeight: '48px',
+                      padding: '0 16px',
+                      borderRadius: '10px',
+                      border: '2px solid #1E3A8A',
+                      backgroundColor: edu.isActive ? '#ECFDF5' : '#FEF2F2',
+                      color: '#0F172A',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {edu.isActive ? 'Active' : 'Inactive'}
+                  </button>
+                )}
               </div>
             ))}
           </div>

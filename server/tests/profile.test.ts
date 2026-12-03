@@ -33,16 +33,15 @@ describe('Profile Management Module (UC-02, UC-03, UC-05, UC-06)', () => {
     faridToken = faridRes.body.token;
   });
 
-  it('allows admin to create an educator, assign a student, and that educator sees only assigned students', async () => {
+  it('allows admin to create an educator without username, assign a student, and that educator signs in by email', async () => {
     const suffix = Date.now().toString().slice(-5);
-    const username = `cikgu_test_${suffix}`;
+    const email = `cikgu_test_${suffix}@ppdk.usm.my`;
 
     const createEduRes = await request(app)
       .post('/api/admin/educators')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        username,
-        email: `${username}@ppdk.usm.my`,
+        email,
         fullName: `Cikgu Test ${suffix}`,
         password: 'password123',
       });
@@ -58,7 +57,7 @@ describe('Profile Management Module (UC-02, UC-03, UC-05, UC-06)', () => {
 
     const newEduLogin = await request(app)
       .post('/api/auth/login')
-      .send({ username, password: 'password123' });
+      .send({ username: email, password: 'password123' });
     expect(newEduLogin.status).toBe(200);
 
     const studentsRes = await request(app)
@@ -123,7 +122,6 @@ describe('Profile Management Module (UC-02, UC-03, UC-05, UC-06)', () => {
       .post('/api/admin/educators')
       .set('Authorization', `Bearer ${aminaToken}`)
       .send({
-        username: 'unauth_edu',
         email: 'unauth@ppdk.usm.my',
         fullName: 'Unauth Edu',
         password: 'password123',

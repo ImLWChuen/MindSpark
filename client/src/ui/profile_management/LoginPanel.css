@@ -1,0 +1,525 @@
+.ms-login-canvas {
+  min-height: 100vh;
+  width: 100%;
+  background:
+    radial-gradient(ellipse 65% 55% at 15% 20%, rgba(197, 186, 255, 0.78) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 50% at 85% 15%, rgba(196, 217, 255, 0.88) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 60% at 80% 85%, rgba(197, 186, 255, 0.82) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 55% at 18% 82%, rgba(232, 249, 255, 0.95) 0%, transparent 62%),
+    conic-gradient(
+      from 210deg at 52% 48%,
+      #e8f9ff 0deg,
+      #c4d9ff 95deg,
+      #c5baff 190deg,
+      #e8f9ff 285deg,
+      #c4d9ff 360deg
+    );
+  padding: clamp(16px, 2.5vw, 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  font-family: var(--font-ui);
+  color: var(--ink);
+}
+
+.ms-login-panel {
+  width: 100%;
+  max-width: 1240px;
+  min-height: min(760px, calc(100vh - 64px));
+  background: linear-gradient(
+    135deg,
+    rgba(197, 186, 255, 0.22) 0%,
+    rgba(196, 217, 255, 0.24) 16%,
+    rgba(232, 249, 255, 0.45) 34%,
+    rgba(255, 255, 255, 0.86) 52%
+  );
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.4),
+    0 24px 60px rgba(23, 32, 51, 0.14),
+    0 8px 20px rgba(23, 32, 51, 0.08);
+  border-radius: var(--radius-dialog);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ms-login-panel {
+    background: var(--surface);
+    border-color: #d5dce6;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ms-login-panel {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: #d5dce6;
+  }
+}
+
+.ms-login-media-col {
+  padding: 24px;
+  display: flex;
+}
+
+.ms-login-panel--media-right {
+  background: linear-gradient(
+    315deg,
+    rgba(197, 186, 255, 0.22) 0%,
+    rgba(196, 217, 255, 0.24) 16%,
+    rgba(232, 249, 255, 0.45) 34%,
+    rgba(255, 255, 255, 0.86) 52%
+  );
+}
+
+.ms-login-panel--media-right .ms-login-media-col {
+  order: 2;
+}
+
+.ms-login-panel--media-right .ms-login-form-col {
+  order: 1;
+}
+
+.ms-login-photo-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 480px;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background-color: var(--surface-selected);
+}
+
+.ms-login-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+
+.ms-login-photo-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(23, 32, 51, 0.82) 0%,
+    rgba(23, 32, 51, 0.28) 42%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.ms-login-brand {
+  position: absolute;
+  left: 24px;
+  bottom: 20px;
+  color: #ffffff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  z-index: 1;
+}
+
+.ms-login-form-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 36px;
+}
+
+.ms-login-form-wrap {
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+}
+
+.ms-login-heading {
+  margin: 0 0 8px 0;
+  font-size: 2rem;
+  line-height: 2.5rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: center;
+}
+
+.ms-login-subtitle {
+  margin: 0 0 24px 0;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.ms-login-field-group {
+  margin-bottom: 16px;
+}
+
+.ms-login-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ms-login-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ms-login-label-row .ms-login-label {
+  margin-bottom: 0;
+}
+
+.ms-login-inline-link {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  font: 700 0.875rem/1.25rem var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.ms-login-inline-link:hover {
+  color: var(--action);
+  text-decoration: underline;
+}
+
+.ms-login-inline-link:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+.ms-login-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ms-login-field-icon {
+  position: absolute;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.ms-login-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px 10px 42px;
+  font: 400 1rem/1.5 var(--font-ui);
+  color: var(--ink);
+  background-color: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+}
+
+.ms-login-input:focus,
+.ms-login-input:focus-visible {
+  border-color: var(--apple-blue);
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+.ms-login-input[aria-invalid='true'] {
+  border-color: var(--error-border);
+}
+
+.ms-field-error {
+  margin: 6px 0 0 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--error-ink);
+}
+
+.ms-login-password-input {
+  padding-right: 48px;
+}
+
+.ms-login-password-toggle {
+  position: absolute;
+  right: 6px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.ms-login-password-toggle:hover {
+  color: var(--ink);
+}
+
+.ms-login-password-toggle:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.ms-login-submit {
+  margin-top: 24px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: none;
+  border-radius: var(--radius-control);
+  background-color: var(--action);
+  color: #ffffff;
+  font: 600 1rem/1.5 var(--font-ui);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+@media (hover: hover) {
+  .ms-login-submit:hover:enabled {
+    background-color: var(--action-hover);
+  }
+}
+
+.ms-login-submit:active:enabled {
+  background-color: var(--action-pressed);
+}
+
+.ms-login-submit:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.ms-login-submit:disabled {
+  background-color: #e4e7ec;
+  color: #536074;
+  cursor: not-allowed;
+}
+
+.ms-login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.ms-login-divider::before,
+.ms-login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background-color: #cbd5e1;
+}
+
+.ms-oauth-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.ms-oauth-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: var(--radius-control);
+  font: 600 0.9375rem/1.4 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.ms-oauth-btn--google {
+  background-color: #ffffff;
+  color: var(--ink);
+  border: 1px solid var(--control-border);
+}
+
+.ms-oauth-btn--apple {
+  background-color: #000000;
+  color: #ffffff;
+  border: 1px solid #000000;
+}
+
+@media (hover: hover) {
+  .ms-oauth-btn--apple:hover:enabled {
+    background-color: #1c1c1e;
+  }
+  .ms-oauth-btn--google:hover:enabled {
+    background-color: #f8fafc;
+  }
+}
+
+.ms-oauth-btn:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+.ms-oauth-btn:disabled {
+  opacity: 0.88;
+  cursor: not-allowed;
+}
+
+.ms-login-register-row {
+  margin: 20px 0 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.4rem;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.ms-login-legal-footer {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(112, 124, 141, 0.2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.ms-login-legal-link {
+  background: transparent;
+  border: none;
+  padding: 4px 2px;
+  font: 600 0.875rem/1.25rem var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.ms-login-legal-link:hover {
+  color: var(--action);
+  text-decoration: underline;
+}
+
+.ms-login-legal-link:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+.ms-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.ms-checkbox-input {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  margin-top: 2px;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+
+.ms-checkbox-input:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+.ms-legal-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 32, 51, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.ms-legal-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid #d5dce6;
+  border-radius: var(--radius-dialog);
+  padding: 24px;
+  box-shadow: 0 24px 60px rgba(23, 32, 51, 0.22);
+  text-align: left;
+  color: var(--ink);
+}
+
+/* Landscape & 768px tablets: keep split layout comfortable */
+@media (max-width: 960px) and (min-width: 768px) {
+  .ms-login-media-col {
+    padding: 20px;
+  }
+
+  .ms-login-form-col {
+    padding: 24px 24px 24px 8px;
+  }
+}
+
+/* Narrow portrait & phones (e.g. 390px): collapse photo into short branded banner above form */
+@media (max-width: 767px) {
+  .ms-login-canvas {
+    align-items: flex-start;
+    padding: 16px;
+  }
+
+  .ms-login-panel {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+
+  .ms-login-media-col {
+    padding: 16px 16px 0 16px;
+    order: -1 !important;
+  }
+
+  .ms-login-photo-wrap {
+    min-height: 150px;
+    height: 150px;
+  }
+
+  .ms-login-brand {
+    left: 16px;
+    bottom: 14px;
+    font-size: 1.25rem;
+  }
+
+  .ms-login-form-col {
+    padding: 24px 16px;
+  }
+
+  .ms-login-heading {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
+  }
+}

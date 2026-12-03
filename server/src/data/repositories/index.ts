@@ -29,10 +29,32 @@ import type {
 
 export interface IUserRepository {
   findById(id: string): Promise<User | null>;
-  findByUsernameWithPassword(username: string): Promise<(User & { passwordHash: string }) | null>;
+  findByUsernameWithPassword(
+    identifier: string,
+  ): Promise<(User & { passwordHash: string | null }) | null>;
+  findByEmail(email: string): Promise<User | null>;
+  findByGoogleSub(googleSub: string): Promise<User | null>;
+  findByAppleSub(appleSub: string): Promise<User | null>;
   listEducators(): Promise<User[]>;
   create(input: CreateUserInput & { passwordHash: string }): Promise<User>;
+  createPendingEducator(input: {
+    username: string;
+    email: string;
+    fullName: string;
+    passwordHash?: string;
+    googleSub?: string;
+    appleSub?: string;
+    termsAcceptedVersion?: string;
+    privacyAcceptedVersion?: string;
+    legalAcceptedAt?: Date;
+  }): Promise<User>;
   update(id: string, input: UpdateUserInput & { passwordHash?: string }): Promise<User>;
+  linkProviderSub(id: string, provider: 'google' | 'apple', sub: string): Promise<User>;
+  createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
+  consumePasswordResetTokenAndUpdatePassword(
+    tokenHash: string,
+    passwordHash: string,
+  ): Promise<string | null>;
 }
 
 export interface IStudentRepository {

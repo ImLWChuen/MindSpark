@@ -13,9 +13,10 @@ import type {
   User,
 } from '@shared/models/index.js';
 import type { IStudentRepository, IUserRepository } from '@data/repositories/index.js';
-import { hashPassword } from '@infra/authentication/index.js';
-import { NotFoundError, ValidationError } from '@infra/error_handling/index.js';
+import { generateInternalUsername, hashPassword } from '@infra/authentication/index.js';
+import { ConflictError, NotFoundError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
+import { normalizeEmail } from '@data/repositories/prisma.repositories.js';
 
 export class ProfileService {
   constructor(
@@ -29,13 +30,17 @@ export class ProfileService {
   }
 
   async createEducator(actorUserId: string, input: Omit<CreateUserInput, 'role'>): Promise<User> {
-    const existing = await this.userRepo.findByUsernameWithPassword(input.username);
-    if (existing) {
-      throw new ValidationError(`Username "${input.username}" is already taken`);
+    const email = normalizeEmail(input.email);
+    const existingEmail = await this.userRepo.findByEmail(email);
+    if (existingEmail) {
+      throw new ConflictError(`An account with email "${email}" already exists.`);
     }
+    const username = input.username?.trim() || generateInternalUsername(email);
     const passwordHash = await hashPassword(input.password);
     const created = await this.userRepo.create({
       ...input,
+      email,
+      username,
       role: 'EDUCATOR',
       passwordHash,
     });
@@ -43,7 +48,7 @@ export class ProfileService {
       userId: actorUserId,
       action: 'CREATE_EDUCATOR',
       resource: `USER:${created.id}`,
-      details: `Created educator ${created.username}`,
+      details: `Created educator ${created.email}`,
     });
     return created;
   }
@@ -62,6 +67,7 @@ export class ProfileService {
       email: input.email,
       fullName: input.fullName,
       isActive: input.isActive,
+      approvalStatus: input.approvalStatus,
       passwordHash,
     });
     await recordAudit({
@@ -69,6 +75,42 @@ export class ProfileService {
       action: 'UPDATE_EDUCATOR',
       resource: `USER:${educatorId}`,
       details: `Updated educator ${updated.username}`,
+    });
+    return updated;
+  }
+
+  async approveEducator(actorUserId: string, educatorId: string): Promise<User> {
+    const existing = await this.userRepo.findById(educatorId);
+    if (!existing || existing.role !== 'EDUCATOR') {
+      throw new NotFoundError('Educator not found');
+    }
+    const updated = await this.userRepo.update(educatorId, {
+      approvalStatus: 'APPROVED',
+      isActive: true,
+    });
+    await recordAudit({
+      userId: actorUserId,
+      action: 'APPROVE_EDUCATOR',
+      resource: `USER:${educatorId}`,
+      details: `Approved educator ${updated.username}`,
+    });
+    return updated;
+  }
+
+  async rejectEducator(actorUserId: string, educatorId: string): Promise<User> {
+    const existing = await this.userRepo.findById(educatorId);
+    if (!existing || existing.role !== 'EDUCATOR') {
+      throw new NotFoundError('Educator not found');
+    }
+    const updated = await this.userRepo.update(educatorId, {
+      approvalStatus: 'REJECTED',
+      isActive: false,
+    });
+    await recordAudit({
+      userId: actorUserId,
+      action: 'REJECT_EDUCATOR',
+      resource: `USER:${educatorId}`,
+      details: `Rejected educator ${updated.username}`,
     });
     return updated;
   }
