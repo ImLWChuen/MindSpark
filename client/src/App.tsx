@@ -1,19 +1,108 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
 import { profileService } from '@service/profile_service/index.js';
 import {
   AdminManagementPanel,
+  CreateEducatorScreen,
   LoginScreen,
+  MindSparkWordmark,
   StudentManagementPanel,
 } from '@ui/profile_management/index.js';
 
+function isCreateEducatorRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.location.hash === '#/admin/create-educator' ||
+    window.location.pathname === '/admin/create-educator'
+  );
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(() => profileService.getCurrentUser());
-  const [activeTab, setActiveTab] = useState<'students' | 'admin'>('students');
+  const [activeTab, setActiveTab] = useState<'students' | 'admin' | 'create-educator'>(() => {
+    const current = profileService.getCurrentUser();
+    if (isCreateEducatorRoute() && current?.role === 'ADMIN') {
+      return 'create-educator';
+    }
+    return current?.role === 'ADMIN' ? 'admin' : 'students';
+  });
+  const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
+    const current = profileService.getCurrentUser();
+    if (isCreateEducatorRoute() && (!current || current.role !== 'ADMIN')) {
+      return 'Administrator sign-in is required to create educator accounts.';
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    function handleHashChange() {
+      if (isCreateEducatorRoute()) {
+        if (!user) {
+          setPermissionNotice('Administrator sign-in is required to create educator accounts.');
+        } else if (user.role !== 'ADMIN') {
+          setPermissionNotice('Only centre administrators can create educator accounts.');
+          setActiveTab('students');
+        } else {
+          setPermissionNotice(null);
+          setActiveTab('create-educator');
+        }
+      }
+    }
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [user]);
+
+  function openCreateEducator() {
+    if (user?.role !== 'ADMIN') {
+      setPermissionNotice('Only centre administrators can create educator accounts.');
+      return;
+    }
+    setPermissionNotice(null);
+    window.location.hash = '#/admin/create-educator';
+    setActiveTab('create-educator');
+  }
+
+  function closeCreateEducator() {
+    if (window.location.hash === '#/admin/create-educator') {
+      window.location.hash = '';
+    }
+    setActiveTab('admin');
+  }
 
   function handleLogout() {
     profileService.logout();
     setUser(null);
+    setPermissionNotice(null);
+    if (window.location.hash === '#/admin/create-educator') {
+      window.location.hash = '';
+    }
+  }
+
+  // Unauthenticated: full-bleed split-screen Login
+  if (!user) {
+    return (
+      <LoginScreen
+        permissionNotice={permissionNotice}
+        onLoginSuccess={(loggedIn) => {
+          setUser(loggedIn);
+          if (isCreateEducatorRoute() && loggedIn.role === 'ADMIN') {
+            setPermissionNotice(null);
+            setActiveTab('create-educator');
+          } else if (isCreateEducatorRoute() && loggedIn.role !== 'ADMIN') {
+            setPermissionNotice('Only centre administrators can create educator accounts.');
+            setActiveTab('students');
+          } else {
+            setPermissionNotice(null);
+            setActiveTab(loggedIn.role === 'ADMIN' ? 'admin' : 'students');
+          }
+        }}
+      />
+    );
+  }
+
+  // Authenticated Admin on dedicated Create Educator Account route
+  if (user.role === 'ADMIN' && activeTab === 'create-educator') {
+    return <CreateEducatorScreen onDone={closeCreateEducator} />;
   }
 
   return (
@@ -23,9 +112,9 @@ export function App() {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        backgroundColor: '#F8FAFC',
-        color: '#0F172A',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
+        backgroundColor: 'var(--canvas)',
+        color: 'var(--ink)',
+        fontFamily: 'var(--font-ui)',
         padding: '24px',
       }}
     >
@@ -41,80 +130,51 @@ export function App() {
           marginBottom: '24px',
         }}
       >
-        <h1 style={{ fontSize: '1.75rem', margin: 0 }}>PPDK Digital Learning Platform</h1>
+        <MindSparkWordmark />
 
-        {user && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-            <span style={{ fontWeight: 700 }}>
-              {user.fullName} ({user.role})
-            </span>
-            {user.role === 'ADMIN' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('students')}
-                  style={{
-                    minHeight: '64px',
-                    padding: '0 18px',
-                    borderRadius: '10px',
-                    border: '2px solid #1E3A8A',
-                    backgroundColor: activeTab === 'students' ? '#1E3A8A' : '#FFFFFF',
-                    color: activeTab === 'students' ? '#FFFFFF' : '#1E3A8A',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Students
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('admin')}
-                  style={{
-                    minHeight: '64px',
-                    padding: '0 18px',
-                    borderRadius: '10px',
-                    border: '2px solid #1E3A8A',
-                    backgroundColor: activeTab === 'admin' ? '#1E3A8A' : '#FFFFFF',
-                    color: activeTab === 'admin' ? '#FFFFFF' : '#1E3A8A',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Admin &amp; Permissions
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              style={{
-                minHeight: '64px',
-                padding: '0 20px',
-                fontSize: '1rem',
-                fontWeight: 700,
-                backgroundColor: '#334155',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '10px',
-                cursor: 'pointer',
-              }}
-            >
-              Sign Out
-            </button>
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 600 }}>
+            {user.fullName} ({user.role})
+          </span>
+          {user.role === 'ADMIN' && (
+            <>
+              <button
+                type="button"
+                className={`btn ${activeTab === 'students' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setPermissionNotice(null);
+                  setActiveTab('students');
+                }}
+              >
+                Students
+              </button>
+              <button
+                type="button"
+                className={`btn ${activeTab === 'admin' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setPermissionNotice(null);
+                  setActiveTab('admin');
+                }}
+              >
+                Admin &amp; Permissions
+              </button>
+            </>
+          )}
+          <button type="button" className="btn" onClick={handleLogout}>
+            Sign out
+          </button>
+        </div>
       </header>
 
-      <div style={{ width: '100%', maxWidth: '1080px', display: 'flex', justifyContent: 'center' }}>
-        {!user ? (
-          <LoginScreen
-            onLoginSuccess={(loggedIn) => {
-              setUser(loggedIn);
-              setActiveTab(loggedIn.role === 'ADMIN' ? 'admin' : 'students');
-            }}
-          />
-        ) : user.role === 'ADMIN' && activeTab === 'admin' ? (
-          <AdminManagementPanel />
+      <div style={{ width: '100%', maxWidth: '1080px', display: 'grid', gap: '16px' }}>
+        {permissionNotice && (
+          <div role="alert" className="ms-alert-error">
+            {permissionNotice}
+          </div>
+        )}
+
+        {user.role === 'ADMIN' && activeTab === 'admin' ? (
+          <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />
         ) : (
           <StudentManagementPanel />
         )}

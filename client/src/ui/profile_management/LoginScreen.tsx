@@ -2,19 +2,23 @@ import { useState, type FormEvent } from 'react';
 import type { User } from '@shared/models/user.model.js';
 import { profileService } from '@service/profile_service/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
+import { AuthSplitLayout } from './AuthSplitLayout.js';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: User) => void;
+  permissionNotice?: string | null;
 }
 
-export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
+export function LoginScreen({ onLoginSuccess, permissionNotice }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isSubmitting) return;
     setError(null);
     setIsSubmitting(true);
     try {
@@ -32,36 +36,23 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   }
 
   return (
-    <section
-      aria-label="Educator Login"
-      style={{
-        width: '100%',
-        maxWidth: '460px',
-        backgroundColor: '#FFFFFF',
-        border: '2px solid #CBD5E1',
-        borderRadius: '16px',
-        padding: '32px',
-        boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)',
-        textAlign: 'left',
-      }}
-    >
-      <h2 style={{ fontSize: '1.5rem', marginTop: 0, marginBottom: '8px', color: '#0F172A' }}>
-        Educator &amp; Admin Sign In
-      </h2>
-      <p style={{ fontSize: '1rem', color: '#334155', marginTop: 0, marginBottom: '24px' }}>
-        Learners do not need an account. Educators sign in to manage sessions.
-      </p>
+    <AuthSplitLayout variant="login">
+      <h1 className="ms-auth-heading">Sign in to MindSpark</h1>
+      <p className="ms-auth-subtitle">Educators and administrators at PPDK USM sign in here.</p>
 
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: '16px' }}>
-          <label
-            htmlFor="username"
-            style={{ display: 'block', fontWeight: 700, marginBottom: '8px', color: '#0F172A' }}
-          >
+      {permissionNotice && (
+        <div className="ms-alert-error" role="alert">
+          {permissionNotice}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} noValidate={false}>
+        <div className="ms-field-group">
+          <label htmlFor="login-username" className="ms-label">
             Username
           </label>
           <input
-            id="username"
+            id="login-username"
             name="username"
             type="text"
             autoComplete="username"
@@ -69,85 +60,50 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="e.g. cikgu_amina"
-            style={{
-              width: '100%',
-              minHeight: '56px',
-              padding: '12px 16px',
-              fontSize: '1.125rem',
-              border: '2px solid #64748B',
-              borderRadius: '10px',
-              boxSizing: 'border-box',
-              color: '#0F172A',
-              backgroundColor: '#FFFFFF',
-            }}
+            className="ms-input"
           />
         </div>
 
-        <div style={{ marginBottom: '20px' }}>
-          <label
-            htmlFor="password"
-            style={{ display: 'block', fontWeight: 700, marginBottom: '8px', color: '#0F172A' }}
-          >
+        <div className="ms-field-group">
+          <label htmlFor="login-password" className="ms-label">
             Password
           </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Enter password"
-            style={{
-              width: '100%',
-              minHeight: '56px',
-              padding: '12px 16px',
-              fontSize: '1.125rem',
-              border: '2px solid #64748B',
-              borderRadius: '10px',
-              boxSizing: 'border-box',
-              color: '#0F172A',
-              backgroundColor: '#FFFFFF',
-            }}
-          />
+          <div className="ms-password-wrap">
+            <input
+              id="login-password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password"
+              className="ms-input ms-password-input"
+            />
+            <button
+              type="button"
+              className="ms-password-toggle"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((prev) => !prev)}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
         </div>
 
         {error && (
-          <div
-            role="alert"
-            style={{
-              backgroundColor: '#FEF2F2',
-              border: '2px solid #DC2626',
-              color: '#991B1B',
-              padding: '12px 16px',
-              borderRadius: '10px',
-              marginBottom: '20px',
-              fontWeight: 600,
-            }}
-          >
+          <div role="alert" className="ms-alert-error">
             {error}
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          style={{
-            width: '100%',
-            minHeight: '64px',
-            fontSize: '1.25rem',
-            fontWeight: 700,
-            backgroundColor: isSubmitting ? '#64748B' : '#1E3A8A',
-            color: '#FFFFFF',
-            border: 'none',
-            borderRadius: '12px',
-            cursor: isSubmitting ? 'not-allowed' : 'pointer',
-          }}
-        >
-          {isSubmitting ? 'Signing in...' : 'Sign In'}
+        <button type="submit" disabled={isSubmitting} className="btn btn-primary btn-full">
+          {isSubmitting ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-    </section>
+
+      <p className="ms-auth-footer">Need an account? Contact your centre administrator.</p>
+    </AuthSplitLayout>
   );
 }

@@ -1,0 +1,123 @@
+:root {
+  --font-ui: 'Montserrat', system-ui, sans-serif;
+  --canvas: #fbfbfb;
+  --surface: #ffffff;
+  --surface-info: #e8f9ff;
+  --surface-selected: #c4d9ff;
+  --surface-reward: #c5baff;
+  --ink: #172033;
+  --ink-muted: #485569;
+  --apple-blue: #007aff;
+  --action: #0066cc;
+  --action-hover: #005bb8;
+  --action-pressed: #004c99;
+  --control-border: #707c8d;
+  --brand-spark: #f97316;
+  --error-bg: #fef2f2;
+  --error-border: #dc2626;
+  --error-ink: #991b1b;
+  --success-bg: #ecfdf5;
+  --success-border: #059669;
+  --success-ink: #065f46;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-dialog: 20px;
+  --target: 44px;
+  --target-learner: 64px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  background-color: var(--canvas);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  font: 600 1rem/1.5 var(--font-ui);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.btn-primary {
+  background: var(--action);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+@media (hover: hover) {
+  .btn-primary:hover:enabled {
+    background: var(--action-hover);
+  }
+}
+
+.btn-primary:active:enabled {
+  background: var(--action-pressed);
+}
+
+.btn:focus-visible,
+.ms-input:focus-visible,
+.ms-link-btn:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 3px;
+}
+
+.btn:disabled {
+  background: #e4e7ec;
+  border-color: transparent;
+  color: #536074;
+  cursor: not-allowed;
+}
+
+.btn-full {
+  width: 100%;
+  min-height: 48px;
+}
+
+.ms-input {
+  width: 100%;
+  min-height: var(--target);
+  padding: 10px var(--space-4);
+  font: 400 1rem/1.5 var(--font-ui);
+  color: var(--ink);
+  background-color: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+}
+
+.ms-link-btn {
+  background: transparent;
+  border: none;
+  padding: var(--space-1) var(--space-2);
+  color: var(--action);
+  font: 600 0.9375rem/1.4 var(--font-ui);
+  cursor: pointer;
+  text-decoration: underline;
+  border-radius: 6px;
+}
