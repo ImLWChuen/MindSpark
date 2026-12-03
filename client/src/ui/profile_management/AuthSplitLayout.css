@@ -27,6 +27,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  font-family: var(--font-ui);
   font-size: 1.375rem;
   font-weight: 700;
   color: var(--ink);
@@ -38,12 +39,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background-color: var(--brand-spark);
-  color: #ffffff;
-  font-size: 1.125rem;
+  width: 24px;
+  height: 24px;
+  background-color: transparent;
+  color: var(--ink);
   line-height: 1;
 }
 

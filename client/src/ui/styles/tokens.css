@@ -13,6 +13,9 @@
   --action-pressed: #004c99;
   --control-border: #707c8d;
   --brand-spark: #f97316;
+  --usm-purple: #4a154b;
+  --usm-purple-soft: #f3eaf7;
+  --usm-orange: #e86c00;
   --error-bg: #fef2f2;
   --error-border: #dc2626;
   --error-ink: #991b1b;
@@ -82,10 +85,15 @@ body {
 }
 
 .btn:focus-visible,
-.ms-input:focus-visible,
 .ms-link-btn:focus-visible {
   outline: 3px solid var(--apple-blue);
   outline-offset: 3px;
+}
+
+.ms-input:focus,
+.ms-input:focus-visible {
+  outline: none;
+  border-color: var(--apple-blue);
 }
 
 .btn:disabled {
@@ -102,13 +110,14 @@ body {
 
 .ms-input {
   width: 100%;
-  min-height: var(--target);
-  padding: 10px var(--space-4);
-  font: 400 1rem/1.5 var(--font-ui);
+  min-height: 40px;
+  padding: 8px 12px;
+  font: 400 0.9375rem/1.45 var(--font-ui);
   color: var(--ink);
   background-color: var(--surface);
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  transition: border-color 140ms ease;
 }
 
 .ms-link-btn {

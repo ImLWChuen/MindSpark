@@ -1,0 +1,653 @@
+import { useMemo, useState } from 'react';
+import type { User } from '@shared/models/user.model.js';
+import type {
+  DashboardAssignmentItem,
+  DashboardSummaryResponse,
+} from '@shared/types/dashboard.types.js';
+
+interface EducatorDashboardProps {
+  user: User;
+  data: DashboardSummaryResponse | null;
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onOpenAssignModal: (studentId?: string, activityId?: string) => void;
+  onOpenLearner: (studentId: string) => void;
+  onGoToLearners: () => void;
+}
+
+function toLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function formatShortDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 0) return 'MS';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+function formatStatusLabel(status: string): string {
+  if (status === 'COMPLETED') return 'Completed';
+  if (status === 'INCOMPLETE') return 'Incomplete';
+  if (status === 'IN_PROGRESS') return 'In progress';
+  return 'Pending';
+}
+
+function statusBadgeClass(status: string): string {
+  if (status === 'COMPLETED') return 'ms-status-badge ms-status-badge--completed';
+  if (status === 'INCOMPLETE') return 'ms-status-badge ms-status-badge--incomplete';
+  return 'ms-status-badge ms-status-badge--pending';
+}
+
+export function EducatorDashboard({
+  user,
+  data,
+  isLoading,
+  error,
+  onRetry,
+  onOpenAssignModal,
+  onOpenLearner,
+  onGoToLearners,
+}: EducatorDashboardProps) {
+  const today = useMemo(() => new Date(), []);
+  const todayKey = toLocalDateKey(today);
+
+  const [calendarMonth, setCalendarMonth] = useState<Date>(
+    () => new Date(today.getFullYear(), today.getMonth(), 1),
+  );
+  const [selectedDayKey, setSelectedDayKey] = useState<string>(todayKey);
+  const [learnerFilterId, setLearnerFilterId] = useState<string>('ALL');
+  const [selectedLearnerId, setSelectedLearnerId] = useState<string>('');
+
+  const effectiveSelectedLearnerId = useMemo(() => {
+    if (!data || data.students.length === 0) return '';
+    if (selectedLearnerId && data.students.some((s) => s.id === selectedLearnerId)) {
+      return selectedLearnerId;
+    }
+    return data.students[0].id;
+  }, [data, selectedLearnerId]);
+
+  const assignmentDateMap = useMemo(() => {
+    const map = new Map<string, DashboardAssignmentItem[]>();
+    if (!data) return map;
+    for (const item of data.assignments) {
+      const key = toLocalDateKey(new Date(item.assignedAt));
+      const existing = map.get(key) ?? [];
+      existing.push(item);
+      map.set(key, existing);
+    }
+    return map;
+  }, [data]);
+
+  const calendarCells = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{ key: string; day: number } | null> = [];
+    for (let i = 0; i < firstWeekday; i += 1) {
+      cells.push(null);
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const d = new Date(year, month, day);
+      cells.push({ key: toLocalDateKey(d), day });
+    }
+    return cells;
+  }, [calendarMonth]);
+
+  if (isLoading && !data) {
+    return (
+      <section className="ms-card" aria-busy="true" aria-label="Loading educator dashboard">
+        <p style={{ margin: 0, fontWeight: 600 }}>Loading your MindSpark dashboard...</p>
+        <p style={{ margin: '6px 0 0', color: 'var(--ink-muted)' }}>
+          Fetching assigned learners, recent learning sessions, and activity queues.
+        </p>
+      </section>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <section className="ms-card" role="alert">
+        <h2 className="ms-card-title" style={{ marginBottom: '8px' }}>
+          Unable to load dashboard
+        </h2>
+        <p style={{ margin: '0 0 14px', color: 'var(--error-ink)' }}>{error}</p>
+        <button type="button" className="btn btn-primary" onClick={onRetry}>
+          Retry
+        </button>
+      </section>
+    );
+  }
+
+  if (!data) return null;
+
+  const { weeklySummary, dailySessions, recentActivity, assignments, students } = data;
+  const maxDailyCount = Math.max(1, ...dailySessions.days.map((d) => d.completedCount));
+  const rangeStartLabel = dailySessions.days[0]?.fullDateLabel ?? dailySessions.startDate;
+  const rangeEndLabel =
+    dailySessions.days[dailySessions.days.length - 1]?.fullDateLabel ?? dailySessions.endDate;
+
+  const activityWord = weeklySummary.completedActivitiesCount === 1 ? 'activity' : 'activities';
+  const pendingAssignments = assignments.filter((item) => item.status !== 'COMPLETED');
+  const activeLearnerLabel = students.length === 1 ? 'active learner' : 'active learners';
+  const pendingLabel =
+    pendingAssignments.length === 1 ? 'pending assignment' : 'pending assignments';
+
+  const weeklyHeadline =
+    weeklySummary.completedActivitiesCount > 0
+      ? `${weeklySummary.completedActivitiesCount} ${activityWord} completed this week`
+      : 'No activities completed this week';
+
+  const weeklySubline =
+    students.length === 0
+      ? 'Assign a learner to begin tracking sessions.'
+      : `${students.length} ${activeLearnerLabel} · ${pendingAssignments.length} ${pendingLabel}`;
+
+  const rawDayAssignments = assignmentDateMap.get(selectedDayKey) ?? [];
+  const filteredDayAssignments =
+    learnerFilterId === 'ALL'
+      ? rawDayAssignments
+      : rawDayAssignments.filter((item) => item.studentId === learnerFilterId);
+
+  return (
+    <div className="ms-dash-grid">
+      {error && (
+        <div
+          role="alert"
+          className="ms-alert-error"
+          style={{
+            gridColumn: '1 / -1',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+          }}
+        >
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Row 1 Left: Shallow weekly activity banner */}
+      <section className="ms-banner-card" aria-label="Weekly activity summary">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
+          <img
+            src="/assets/educator-tablet-session.jpg"
+            alt=""
+            aria-hidden="true"
+            className="ms-banner-media"
+          />
+          <div style={{ minWidth: 0 }}>
+            <h2 className="ms-banner-title">{weeklyHeadline}</h2>
+            <p className="ms-banner-sub">{weeklySubline}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ flexShrink: 0 }}
+          onClick={() =>
+            onOpenAssignModal(
+              learnerFilterId !== 'ALL' ? learnerFilterId : effectiveSelectedLearnerId || undefined,
+            )
+          }
+        >
+          Assign activity
+        </button>
+      </section>
+
+      {/* Row 1 Right: Educator profile summary aligned with banner */}
+      <section className="ms-card ms-profile-summary-card" aria-label="Educator profile">
+        <span className="ms-avatar-card" aria-hidden="true">
+          {getInitials(user.fullName)}
+        </span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: '1rem', overflowWrap: 'anywhere' }}>
+            {user.fullName}
+          </div>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
+            {user.role === 'ADMIN' ? 'Centre Administrator' : 'PPDK Educator'}
+          </div>
+          <div
+            style={{
+              fontSize: '0.75rem',
+              color: 'var(--ink-muted)',
+              marginTop: '4px',
+              overflowWrap: 'anywhere',
+            }}
+          >
+            {user.email}
+          </div>
+        </div>
+      </section>
+
+      {/* Row 2 Left: 40:60 Learning sessions + Recent learner activity */}
+      <div className="ms-row2-pair">
+        <section className="ms-card" aria-label="Learning sessions">
+          <div className="ms-card-header">
+            <h2 className="ms-card-title">Learning sessions</h2>
+            <span className="ms-card-meta">
+              {rangeStartLabel} – {rangeEndLabel}
+            </span>
+          </div>
+
+          <div
+            className="ms-chart-plot"
+            role="img"
+            aria-label={`Completed learning sessions from ${rangeStartLabel} to ${rangeEndLabel}: ${dailySessions.totalCompleted} total`}
+          >
+            {dailySessions.days.map((day) => {
+              const barHeightPct =
+                day.completedCount === 0
+                  ? 0
+                  : Math.max(12, Math.round((day.completedCount / maxDailyCount) * 100));
+              return (
+                <div key={day.date} className="ms-chart-col">
+                  {day.completedCount > 0 && (
+                    <span className="ms-chart-count">{day.completedCount}</span>
+                  )}
+                  <div
+                    className="ms-chart-bar"
+                    style={{ height: `${barHeightPct}%` }}
+                    title={`${day.fullDateLabel}: ${day.completedCount} completed`}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="ms-chart-weekdays" aria-hidden="true">
+            {dailySessions.days.map((day) => (
+              <span key={day.date} className="ms-chart-day">
+                {day.dayLabel}
+              </span>
+            ))}
+          </div>
+
+          <div className="ms-chart-footer">
+            <span>Past 7 days</span>
+            <span className="ms-chart-total">
+              {dailySessions.totalCompleted}{' '}
+              {dailySessions.totalCompleted === 1 ? 'session' : 'sessions'}
+            </span>
+          </div>
+
+          <p className="ms-sr-only">
+            {dailySessions.totalCompleted > 0
+              ? `${dailySessions.totalCompleted} completed ${dailySessions.totalCompleted === 1 ? 'session' : 'sessions'} recorded from ${rangeStartLabel} to ${rangeEndLabel}.`
+              : `No completed sessions recorded from ${rangeStartLabel} to ${rangeEndLabel}.`}
+          </p>
+        </section>
+
+        <section className="ms-card" aria-label="Recent learner activity">
+          <div className="ms-card-header">
+            <h2 className="ms-card-title">Recent learner activity</h2>
+            <span className="ms-card-meta">Latest sessions</span>
+          </div>
+
+          {recentActivity.length === 0 ? (
+            <p style={{ margin: 0, color: 'var(--ink-muted)', fontSize: '0.875rem' }}>
+              No recent learner activity yet.
+            </p>
+          ) : (
+            <ul className="ms-recent-list">
+              {recentActivity.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="ms-recent-item"
+                    onClick={() => onOpenLearner(item.studentId)}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.9375rem' }}>
+                        {item.studentName}
+                      </div>
+                      <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
+                        {item.activityTitle}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>
+                        {Math.round(item.accuracy)}% ({item.correctCount}/{item.totalQuestions})
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+                        {formatShortDateTime(item.occurredAt)}
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Row 2 Right: Calendar card */}
+      <section className="ms-card ms-calendar-card" aria-label="Calendar">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '12px',
+          }}
+        >
+          <button
+            type="button"
+            className="ms-cal-chevron"
+            aria-label="Previous month"
+            onClick={() =>
+              setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
+            }
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <strong style={{ fontSize: '0.9375rem', fontWeight: 600 }}>
+            {calendarMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}
+          </strong>
+          <button
+            type="button"
+            className="ms-cal-chevron"
+            aria-label="Next month"
+            onClick={() =>
+              setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
+            }
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="ms-cal-grid" role="grid" aria-label="Assignment calendar">
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((wd) => (
+            <div key={wd} className="ms-cal-weekday">
+              {wd}
+            </div>
+          ))}
+          {calendarCells.map((cell, index) => {
+            if (!cell) {
+              return <div key={`empty-${index}`} />;
+            }
+            const hasAssignments = assignmentDateMap.has(cell.key);
+            const isSelected = cell.key === selectedDayKey;
+            return (
+              <button
+                key={cell.key}
+                type="button"
+                className={`ms-cal-day ${isSelected ? 'ms-cal-day--selected' : ''}`}
+                aria-pressed={isSelected}
+                aria-label={`${cell.day} (${hasAssignments ? 'has assignments' : 'no assignments'})`}
+                onClick={() => setSelectedDayKey(cell.key)}
+              >
+                <span className="ms-cal-num">{cell.day}</span>
+                {hasAssignments && <span className="ms-cal-dot" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Row 3 Left: Assigned activities table */}
+      <section className="ms-card ms-assignments-card" aria-label="Assigned activities">
+        <div className="ms-card-header">
+          <h2 className="ms-card-title">Assigned activities</h2>
+          <span className="ms-card-meta">
+            {assignments.length} {assignments.length === 1 ? 'assignment' : 'assignments'}
+          </span>
+        </div>
+
+        {assignments.length === 0 ? (
+          <div
+            style={{
+              padding: '18px',
+              borderRadius: 'var(--radius-control)',
+              background: 'var(--canvas)',
+              border: '1px dashed #cbd5e1',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <p style={{ margin: 0, fontWeight: 600 }}>No activities assigned yet</p>
+              <p style={{ margin: '4px 0 0', color: 'var(--ink-muted)', fontSize: '0.875rem' }}>
+                Assign an activity to a learner to prepare their next session.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onOpenAssignModal(effectiveSelectedLearnerId || undefined)}
+            >
+              Assign activity
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="ms-table-wrap">
+              <table className="ms-assignments-table">
+                <thead>
+                  <tr>
+                    <th className="ms-col-activity">Activity</th>
+                    <th>Learner</th>
+                    <th className="ms-col-date">Assigned</th>
+                    <th className="ms-col-status">Status</th>
+                    <th className="ms-col-action">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assignments.map((row) => (
+                    <tr key={row.id}>
+                      <td className="ms-col-activity">
+                        <div style={{ fontWeight: 600 }}>{row.activityTitle}</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+                          {row.activityCode} · {row.difficulty} · {row.estimatedMinutes} min
+                        </div>
+                      </td>
+                      <td>{row.studentName}</td>
+                      <td className="ms-col-date">{formatShortDate(row.assignedAt)}</td>
+                      <td className="ms-col-status">
+                        <span className={statusBadgeClass(row.status)}>
+                          {formatStatusLabel(row.status)}
+                        </span>
+                      </td>
+                      <td className="ms-col-action">
+                        <button
+                          type="button"
+                          className="btn ms-open-btn"
+                          onClick={() => onOpenLearner(row.studentId)}
+                        >
+                          Open learner
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="ms-assignments-cards">
+              {assignments.map((row) => (
+                <article key={row.id} className="ms-assignment-mobile-card">
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                    }}
+                  >
+                    <strong>{row.studentName}</strong>
+                    <span className={statusBadgeClass(row.status)}>
+                      {formatStatusLabel(row.status)}
+                    </span>
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{row.activityTitle}</div>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
+                      {row.activityCode} · {row.difficulty} · Assigned{' '}
+                      {formatShortDate(row.assignedAt)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => onOpenLearner(row.studentId)}
+                  >
+                    Open learner
+                  </button>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Row 3 Right: Combined Agenda for selected day + learner filter */}
+      <section className="ms-card ms-agenda-card" aria-label="Selected day agenda">
+        {assignments.length > 0 ? (
+          <>
+            <div className="ms-card-header">
+              <h2 className="ms-card-title">Agenda · {formatShortDate(selectedDayKey)}</h2>
+              {students.length > 0 && (
+                <select
+                  aria-label="Filter agenda by learner"
+                  className="ms-input"
+                  style={{
+                    minHeight: '36px',
+                    padding: '4px 10px',
+                    fontSize: '0.8125rem',
+                    width: 'auto',
+                    maxWidth: '150px',
+                  }}
+                  value={learnerFilterId}
+                  onChange={(e) => setLearnerFilterId(e.target.value)}
+                >
+                  <option value="ALL">All learners</option>
+                  {students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.displayName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {filteredDayAssignments.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
+                No activities assigned on {formatShortDate(selectedDayKey)}.
+              </p>
+            ) : (
+              <ul className="ms-next-list">
+                {filteredDayAssignments.map((item) => (
+                  <li key={item.id} className="ms-next-row">
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>
+                        {item.activityTitle}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+                        {item.studentName} · {item.difficulty} · {formatStatusLabel(item.status)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="ms-link-btn"
+                      onClick={() => onOpenLearner(item.studentId)}
+                    >
+                      Open
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <div style={{ display: 'grid', gap: '12px' }}>
+            <div className="ms-card-header" style={{ marginBottom: 0 }}>
+              <h2 className="ms-card-title">Learner focus</h2>
+            </div>
+
+            <label style={{ display: 'grid', gap: '6px', fontWeight: 600, fontSize: '0.875rem' }}>
+              <span>Select learner</span>
+              <select
+                className="ms-input"
+                value={effectiveSelectedLearnerId}
+                onChange={(e) => setSelectedLearnerId(e.target.value)}
+                disabled={students.length === 0}
+              >
+                {students.length === 0 ? (
+                  <option value="">No learners assigned yet</option>
+                ) : (
+                  students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.displayName}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+
+            {students.length > 0 ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onOpenLearner(effectiveSelectedLearnerId)}
+              >
+                Open learner profile
+              </button>
+            ) : (
+              <button type="button" className="btn" onClick={onGoToLearners}>
+                Manage learners
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

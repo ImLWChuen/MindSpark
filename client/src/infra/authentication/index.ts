@@ -64,20 +64,75 @@ export const tokenStorage = {
   },
 };
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (!headers.has('Content-Type') && init.body) {
-    headers.set('Content-Type', 'application/json');
-  }
-  const token = tokenStorage.getAccessToken();
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+export const AUTH_EXPIRED_EVENT = 'ppdk:auth-expired';
+
+let refreshPromise: Promise<string | null> | null = null;
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  const refreshToken = tokenStorage.getRefreshToken();
+  if (!refreshToken) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${clientConfig.apiBaseUrl}/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken }),
+        });
+        if (!res.ok) {
+          tokenStorage.clear();
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+          }
+          return null;
+        }
+        const data = (await res.json()) as { token: string; user: User };
+        tokenStorage.setSession(data.token, refreshToken, data.user);
+        return data.token;
+      } catch {
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
   }
 
-  const response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
+  return refreshPromise;
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const buildHeaders = (tokenOverride?: string | null): Headers => {
+    const headers = new Headers(init.headers);
+    if (!headers.has('Content-Type') && init.body) {
+      headers.set('Content-Type', 'application/json');
+    }
+    const token = tokenOverride ?? tokenStorage.getAccessToken();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    return headers;
+  };
+
+  let response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
     ...init,
-    headers,
+    headers: buildHeaders(),
   });
+
+  if (
+    response.status === 401 &&
+    !path.startsWith('/auth/login') &&
+    !path.startsWith('/auth/refresh') &&
+    tokenStorage.getRefreshToken()
+  ) {
+    const newToken = await tryRefreshAccessToken();
+    if (newToken) {
+      response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
+        ...init,
+        headers: buildHeaders(newToken),
+      });
+    }
+  }
 
   if (!response.ok) {
     let body: Partial<ApiErrorBody> = {};

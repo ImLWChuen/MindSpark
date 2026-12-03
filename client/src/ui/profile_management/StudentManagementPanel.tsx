@@ -4,7 +4,7 @@ import { profileService, studentFormSchema } from '@service/profile_service/inde
 
 const AVATAR_COLORS = ['#2563EB', '#0D9488', '#D97706', '#7C3AED', '#DB2777'];
 
-export function StudentManagementPanel() {
+export function StudentManagementPanel({ initialStudentId }: { initialStudentId?: string } = {}) {
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [displayName, setDisplayName] = useState('');
@@ -19,7 +19,10 @@ export function StudentManagementPanel() {
     try {
       const list = await profileService.listStudents();
       setStudents(list);
-      if (selectedStudent) {
+      if (initialStudentId) {
+        const matched = list.find((s) => s.id === initialStudentId) ?? list[0] ?? null;
+        setSelectedStudent(matched);
+      } else if (selectedStudent) {
         const refreshed = list.find((s) => s.id === selectedStudent.id) ?? null;
         setSelectedStudent(refreshed);
       } else if (list.length > 0) {
@@ -32,7 +35,7 @@ export function StudentManagementPanel() {
 
   useEffect(() => {
     void loadStudents();
-  }, []);
+  }, [initialStudentId]);
 
   async function handleSaveStudent(e: FormEvent) {
     e.preventDefault();
