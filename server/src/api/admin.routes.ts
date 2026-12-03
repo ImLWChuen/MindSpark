@@ -70,6 +70,30 @@ adminRouter.patch('/educators/:educatorId', async (req, res, next) => {
   }
 });
 
+adminRouter.post('/educators/:educatorId/approve', async (req, res, next) => {
+  try {
+    const educator = await profileService.approveEducator(
+      req.user!.sub,
+      String(req.params.educatorId),
+    );
+    res.json({ educator });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/educators/:educatorId/reject', async (req, res, next) => {
+  try {
+    const educator = await profileService.rejectEducator(
+      req.user!.sub,
+      String(req.params.educatorId),
+    );
+    res.json({ educator });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // UC-06: Manage Access Permissions
 adminRouter.get('/students', async (_req, res, next) => {
   try {

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { User } from '@shared/models/user.model.js';
 import { educatorFormSchema, profileService } from '@service/profile_service/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
-import { AuthSplitLayout } from './AuthSplitLayout.js';
+import { AuthPanelLayout } from './AuthPanelLayout.js';
 
 interface CreateEducatorScreenProps {
   onDone: () => void;
@@ -56,17 +56,16 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
   }
 
   return (
-    <AuthSplitLayout variant="register">
-      <div style={{ marginBottom: '16px' }}>
-        <button type="button" className="ms-link-btn" onClick={onDone}>
+    <AuthPanelLayout sectionLabel="Create educator account">
+      <div style={{ marginBottom: '12px' }}>
+        <button type="button" className="ms-login-inline-link" onClick={onDone}>
           ← Back to Admin &amp; Permissions
         </button>
       </div>
 
-      <h1 className="ms-auth-heading">Create educator account</h1>
-      <p className="ms-auth-subtitle">
-        Provision an educator account for PPDK USM. Learners use educator-selected profiles and do
-        not have logins.
+      <h1 className="ms-login-heading">Create educator account</h1>
+      <p className="ms-login-subtitle">
+        Provision an approved educator account for PPDK USM. Learners do not have logins.
       </p>
 
       {createdEducator ? (
@@ -76,7 +75,7 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
             {createdEducator.username}).
           </div>
           <div style={{ display: 'grid', gap: '12px' }}>
-            <button type="button" className="btn btn-primary btn-full" onClick={onDone}>
+            <button type="button" className="ms-login-submit" onClick={onDone}>
               Return to Admin &amp; Permissions
             </button>
             <button type="button" className="btn btn-full" onClick={() => setCreatedEducator(null)}>
@@ -86,8 +85,8 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
         </div>
       ) : (
         <form onSubmit={handleSubmit}>
-          <div className="ms-field-group">
-            <label htmlFor="reg-fullname" className="ms-label">
+          <div className="ms-login-field-group">
+            <label htmlFor="reg-fullname" className="ms-login-label">
               Full name
             </label>
             <input
@@ -99,12 +98,13 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Cikgu Hana"
-              className="ms-input"
+              className="ms-login-input"
+              style={{ paddingLeft: '14px' }}
             />
           </div>
 
-          <div className="ms-field-group">
-            <label htmlFor="reg-username" className="ms-label">
+          <div className="ms-login-field-group">
+            <label htmlFor="reg-username" className="ms-login-label">
               Username
             </label>
             <input
@@ -116,12 +116,13 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="e.g. cikgu_hana"
-              className="ms-input"
+              className="ms-login-input"
+              style={{ paddingLeft: '14px' }}
             />
           </div>
 
-          <div className="ms-field-group">
-            <label htmlFor="reg-email" className="ms-label">
+          <div className="ms-login-field-group">
+            <label htmlFor="reg-email" className="ms-login-label">
               Email
             </label>
             <input
@@ -133,15 +134,16 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="e.g. hana@ppdk.usm.my"
-              className="ms-input"
+              className="ms-login-input"
+              style={{ paddingLeft: '14px' }}
             />
           </div>
 
-          <div className="ms-field-group">
-            <label htmlFor="reg-password" className="ms-label">
+          <div className="ms-login-field-group">
+            <label htmlFor="reg-password" className="ms-login-label">
               Initial password
             </label>
-            <div className="ms-password-wrap">
+            <div className="ms-login-input-wrap">
               <input
                 id="reg-password"
                 name="password"
@@ -152,11 +154,12 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="ms-input ms-password-input"
+                className="ms-login-input ms-login-password-input"
+                style={{ paddingLeft: '14px' }}
               />
               <button
                 type="button"
-                className="ms-password-toggle"
+                className="ms-login-password-toggle"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword((prev) => !prev)}
@@ -172,11 +175,11 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
             </div>
           )}
 
-          <button type="submit" disabled={isSubmitting} className="btn btn-primary btn-full">
+          <button type="submit" disabled={isSubmitting} className="ms-login-submit">
             {isSubmitting ? 'Creating account…' : 'Create educator account'}
           </button>
         </form>
       )}
-    </AuthSplitLayout>
+    </AuthPanelLayout>
   );
 }

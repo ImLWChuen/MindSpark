@@ -33,6 +33,10 @@ export class ProfileService {
     if (existing) {
       throw new ValidationError(`Username "${input.username}" is already taken`);
     }
+    const existingEmail = await this.userRepo.findByEmail(input.email);
+    if (existingEmail) {
+      throw new ValidationError(`Email "${input.email}" is already registered`);
+    }
     const passwordHash = await hashPassword(input.password);
     const created = await this.userRepo.create({
       ...input,
@@ -62,6 +66,7 @@ export class ProfileService {
       email: input.email,
       fullName: input.fullName,
       isActive: input.isActive,
+      approvalStatus: input.approvalStatus,
       passwordHash,
     });
     await recordAudit({
@@ -69,6 +74,42 @@ export class ProfileService {
       action: 'UPDATE_EDUCATOR',
       resource: `USER:${educatorId}`,
       details: `Updated educator ${updated.username}`,
+    });
+    return updated;
+  }
+
+  async approveEducator(actorUserId: string, educatorId: string): Promise<User> {
+    const existing = await this.userRepo.findById(educatorId);
+    if (!existing || existing.role !== 'EDUCATOR') {
+      throw new NotFoundError('Educator not found');
+    }
+    const updated = await this.userRepo.update(educatorId, {
+      approvalStatus: 'APPROVED',
+      isActive: true,
+    });
+    await recordAudit({
+      userId: actorUserId,
+      action: 'APPROVE_EDUCATOR',
+      resource: `USER:${educatorId}`,
+      details: `Approved educator ${updated.username}`,
+    });
+    return updated;
+  }
+
+  async rejectEducator(actorUserId: string, educatorId: string): Promise<User> {
+    const existing = await this.userRepo.findById(educatorId);
+    if (!existing || existing.role !== 'EDUCATOR') {
+      throw new NotFoundError('Educator not found');
+    }
+    const updated = await this.userRepo.update(educatorId, {
+      approvalStatus: 'REJECTED',
+      isActive: false,
+    });
+    await recordAudit({
+      userId: actorUserId,
+      action: 'REJECT_EDUCATOR',
+      resource: `USER:${educatorId}`,
+      details: `Rejected educator ${updated.username}`,
     });
     return updated;
   }

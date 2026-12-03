@@ -4,9 +4,14 @@ import { profileService } from '@service/profile_service/index.js';
 import {
   AdminManagementPanel,
   CreateEducatorScreen,
+  ForgotPasswordScreen,
+  LegalPageScreen,
   LoginScreen,
   MindSparkWordmark,
+  RegisterEducatorScreen,
+  ResetPasswordScreen,
   StudentManagementPanel,
+  type PublicAuthRoute,
 } from '@ui/profile_management/index.js';
 
 function isCreateEducatorRoute(): boolean {
@@ -17,8 +22,31 @@ function isCreateEducatorRoute(): boolean {
   );
 }
 
+function getInitialPublicRoute(): {
+  route: PublicAuthRoute | 'reset-password';
+  resetToken: string;
+} {
+  if (typeof window === 'undefined') return { route: 'login', resetToken: '' };
+  const hash = window.location.hash;
+  if (hash === '#/register') return { route: 'register', resetToken: '' };
+  if (hash === '#/forgot-password') return { route: 'forgot-password', resetToken: '' };
+  if (hash === '#/terms') return { route: 'terms', resetToken: '' };
+  if (hash === '#/privacy') return { route: 'privacy', resetToken: '' };
+  if (hash.startsWith('#/reset-password')) {
+    const query = hash.split('?')[1] ?? '';
+    const params = new URLSearchParams(query);
+    return { route: 'reset-password', resetToken: params.get('token') ?? '' };
+  }
+  return { route: 'login', resetToken: '' };
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(() => profileService.getCurrentUser());
+  const initialPublic = getInitialPublicRoute();
+  const [publicRoute, setPublicRoute] = useState<PublicAuthRoute | 'reset-password'>(
+    initialPublic.route,
+  );
+  const [resetToken, setResetToken] = useState<string>(initialPublic.resetToken);
   const [activeTab, setActiveTab] = useState<'students' | 'admin' | 'create-educator'>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && current?.role === 'ADMIN') {
@@ -39,6 +67,7 @@ export function App() {
       if (isCreateEducatorRoute()) {
         if (!user) {
           setPermissionNotice('Administrator sign-in is required to create educator accounts.');
+          setPublicRoute('login');
         } else if (user.role !== 'ADMIN') {
           setPermissionNotice('Only centre administrators can create educator accounts.');
           setActiveTab('students');
@@ -46,11 +75,22 @@ export function App() {
           setPermissionNotice(null);
           setActiveTab('create-educator');
         }
+        return;
       }
+
+      const next = getInitialPublicRoute();
+      setPublicRoute(next.route);
+      setResetToken(next.resetToken);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, [user]);
+
+  function navigatePublic(route: PublicAuthRoute) {
+    setPermissionNotice(null);
+    setPublicRoute(route);
+    window.location.hash = route === 'login' ? '' : `#/${route}`;
+  }
 
   function openCreateEducator() {
     if (user?.role !== 'ADMIN') {
@@ -73,16 +113,31 @@ export function App() {
     profileService.logout();
     setUser(null);
     setPermissionNotice(null);
+    setPublicRoute('login');
     if (window.location.hash === '#/admin/create-educator') {
       window.location.hash = '';
     }
   }
 
-  // Unauthenticated: full-bleed split-screen Login
   if (!user) {
+    if (publicRoute === 'register') {
+      return <RegisterEducatorScreen onBackToSignIn={() => navigatePublic('login')} />;
+    }
+    if (publicRoute === 'forgot-password') {
+      return <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />;
+    }
+    if (publicRoute === 'reset-password') {
+      return (
+        <ResetPasswordScreen token={resetToken} onBackToSignIn={() => navigatePublic('login')} />
+      );
+    }
+    if (publicRoute === 'terms' || publicRoute === 'privacy') {
+      return <LegalPageScreen page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />;
+    }
     return (
       <LoginScreen
         permissionNotice={permissionNotice}
+        onNavigate={navigatePublic}
         onLoginSuccess={(loggedIn) => {
           setUser(loggedIn);
           if (isCreateEducatorRoute() && loggedIn.role === 'ADMIN') {
@@ -100,7 +155,6 @@ export function App() {
     );
   }
 
-  // Authenticated Admin on dedicated Create Educator Account route
   if (user.role === 'ADMIN' && activeTab === 'create-educator') {
     return <CreateEducatorScreen onDone={closeCreateEducator} />;
   }

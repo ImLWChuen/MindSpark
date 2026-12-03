@@ -1,7 +1,7 @@
 /**
  * client/src/service/profile_service
- * Responsibility: Client-side orchestration for authentication, student profiles,
- * sensory preferences, and educator-student access management (UC-01..UC-06).
+ * Responsibility: Client-side orchestration for authentication, registration, password recovery,
+ * OAuth sign-in, student profiles, sensory preferences, and educator-student access (UC-01..UC-06).
  */
 import { z } from 'zod';
 import type {
@@ -13,8 +13,17 @@ import type {
   UpdateUserInput,
   User,
 } from '@shared/models/index.js';
-import type { LoginResponse } from '@shared/types/auth.types.js';
+import type {
+  LoginResponse,
+  OAuthLinkRequiredResponse,
+  OAuthPendingResponse,
+  OAuthProvidersConfig,
+  RegisterEducatorRequest,
+  RegisterEducatorResponse,
+} from '@shared/types/auth.types.js';
 import { apiFetch, tokenStorage } from '@infra/authentication/index.js';
+import { clientConfig } from '@infra/configuration/index.js';
+import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 
 export const studentFormSchema = z.object({
@@ -43,6 +52,40 @@ export const preferenceSchema = z.object({
   visualHighContrast: z.boolean(),
 });
 
+export type OAuthOutcome =
+  | { outcome: 'SESSION'; user: User }
+  | { outcome: 'PENDING'; message: string }
+  | { outcome: 'LINK_REQUIRED'; data: OAuthLinkRequiredResponse };
+
+async function postOAuthToken(
+  endpoint: '/auth/google' | '/auth/apple',
+  body: Record<string, unknown>,
+): Promise<OAuthOutcome> {
+  const response = await fetch(`${clientConfig.apiBaseUrl}${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+
+  if (response.status === 409 && payload?.code === 'LINK_REQUIRED') {
+    return { outcome: 'LINK_REQUIRED', data: payload as OAuthLinkRequiredResponse };
+  }
+
+  if (response.status === 202 && payload?.status === 'PENDING') {
+    return { outcome: 'PENDING', message: (payload as OAuthPendingResponse).message };
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError(response.status, payload);
+  }
+
+  const session = payload as LoginResponse;
+  tokenStorage.setSession(session.token, session.refreshToken, session.user);
+  return { outcome: 'SESSION', user: session.user };
+}
+
 export const profileService = {
   async login(username: string, password: string): Promise<User> {
     const res = await apiFetch<LoginResponse>('/auth/login', {
@@ -54,6 +97,49 @@ export const profileService = {
       username: res.user.username,
       role: res.user.role,
     });
+    return res.user;
+  },
+
+  async registerEducator(input: RegisterEducatorRequest): Promise<RegisterEducatorResponse> {
+    const validated = educatorFormSchema.parse(input);
+    return apiFetch<RegisterEducatorResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(validated),
+    });
+  },
+
+  async requestPasswordReset(email: string): Promise<{ message: string }> {
+    return apiFetch<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+    return apiFetch<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, newPassword }),
+    });
+  },
+
+  async getOAuthProviders(): Promise<OAuthProvidersConfig> {
+    return apiFetch<OAuthProvidersConfig>('/auth/providers');
+  },
+
+  async signInWithGoogle(idToken: string): Promise<OAuthOutcome> {
+    return postOAuthToken('/auth/google', { idToken });
+  },
+
+  async signInWithApple(idToken: string, fullName?: string): Promise<OAuthOutcome> {
+    return postOAuthToken('/auth/apple', { idToken, fullName });
+  },
+
+  async linkProviderAccount(linkToken: string, password: string): Promise<User> {
+    const res = await apiFetch<LoginResponse>('/auth/link-provider', {
+      method: 'POST',
+      body: JSON.stringify({ linkToken, password }),
+    });
+    tokenStorage.setSession(res.token, res.refreshToken, res.user);
     return res.user;
   },
 
@@ -125,6 +211,20 @@ export const profileService = {
     const res = await apiFetch<{ educator: User }>(`/admin/educators/${educatorId}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+    });
+    return res.educator;
+  },
+
+  async approveEducator(educatorId: string): Promise<User> {
+    const res = await apiFetch<{ educator: User }>(`/admin/educators/${educatorId}/approve`, {
+      method: 'POST',
+    });
+    return res.educator;
+  },
+
+  async rejectEducator(educatorId: string): Promise<User> {
+    const res = await apiFetch<{ educator: User }>(`/admin/educators/${educatorId}/reject`, {
+      method: 'POST',
     });
     return res.educator;
   },

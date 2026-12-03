@@ -7,19 +7,28 @@ describe('LoginScreen (UC-01)', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders Sign in to MindSpark, Username label, no recovery link, and hides decorative art', () => {
-    const { container } = render(<LoginScreen onLoginSuccess={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: 'Sign in to MindSpark' })).toBeTruthy();
-    expect(screen.getByLabelText('Username')).toBeTruthy();
-    expect(screen.queryByText(/forgot password/i)).toBeNull();
-    expect(screen.getByText('Need an account? Contact your centre administrator.')).toBeTruthy();
+  it('renders Welcome back!, Email or username, Forgot password?, OAuth buttons, registration link, and legal footer', () => {
+    const { container } = render(<LoginScreen onLoginSuccess={vi.fn()} onNavigate={vi.fn()} />);
 
-    const artPane = container.querySelector('.ms-auth-art-pane');
-    expect(artPane?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Welcome back!' })).toBeTruthy();
+    expect(screen.getByText('Sign in to your MindSpark account.')).toBeTruthy();
+    expect(screen.getByLabelText('Email or username')).toBeTruthy();
+    expect(screen.getByLabelText('Password')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Forgot password?' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.getByText('or')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Continue with Apple/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create an account' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Terms of Service' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
+
+    const mediaCol = container.querySelector('.ms-login-media-col');
+    expect(mediaCol?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('toggles password visibility with accessible button', () => {
-    render(<LoginScreen onLoginSuccess={vi.fn()} />);
+  it('toggles password visibility with accessible eyeball button', () => {
+    render(<LoginScreen onLoginSuccess={vi.fn()} onNavigate={vi.fn()} />);
     const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
     expect(passwordInput.type).toBe('password');
 
@@ -30,15 +39,27 @@ describe('LoginScreen (UC-01)', () => {
   });
 
   it('shows inline error on failed login', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Invalid username or password' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/auth/providers')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ google: { configured: false }, apple: { configured: false } }), {
+            status: 200,
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ code: 'UNAUTHORIZED', message: 'Invalid username or password' }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    });
 
-    render(<LoginScreen onLoginSuccess={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'cikgu_amina' } });
+    render(<LoginScreen onLoginSuccess={vi.fn()} onNavigate={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Email or username'), {
+      target: { value: 'cikgu_amina' },
+    });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!);
 
@@ -47,29 +68,42 @@ describe('LoginScreen (UC-01)', () => {
     });
   });
 
-  it('calls onLoginSuccess and disables button while submitting', async () => {
+  it('calls onLoginSuccess on valid credentials', async () => {
     const mockUser = {
       id: 'edu-1',
       username: 'cikgu_amina',
       email: 'amina@ppdk.usm.my',
       fullName: 'Cikgu Amina',
       role: 'EDUCATOR' as const,
+      approvalStatus: 'APPROVED' as const,
       isActive: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({ token: 'jwt-123', refreshToken: 'ref-123', user: mockUser }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/auth/providers')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ google: { configured: false }, apple: { configured: false } }), {
+            status: 200,
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ token: 'jwt-123', refreshToken: 'ref-123', user: mockUser }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    });
 
     const onSuccess = vi.fn();
-    render(<LoginScreen onLoginSuccess={onSuccess} />);
+    render(<LoginScreen onLoginSuccess={onSuccess} onNavigate={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'cikgu_amina' } });
+    fireEvent.change(screen.getByLabelText('Email or username'), {
+      target: { value: 'cikgu_amina' },
+    });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'educator123' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!);
 

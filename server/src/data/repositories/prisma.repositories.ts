@@ -1,6 +1,7 @@
 import { prisma } from '../database_adapter/index.js';
 import {
   DEFAULT_PREFERENCES,
+  type ApprovalStatus,
   type AuditLog,
   type CreateStudentInput,
   type CreateUserInput,
@@ -20,6 +21,7 @@ function mapUser(row: {
   email: string;
   fullName: string;
   role: string;
+  approvalStatus: string;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -30,6 +32,7 @@ function mapUser(row: {
     email: row.email,
     fullName: row.fullName,
     role: row.role as UserRole,
+    approvalStatus: row.approvalStatus as ApprovalStatus,
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -85,17 +88,36 @@ export class PrismaUserRepository implements IUserRepository {
   }
 
   async findByUsernameWithPassword(
-    username: string,
-  ): Promise<(User & { passwordHash: string }) | null> {
-    const row = await prisma.user.findUnique({ where: { username } });
+    identifier: string,
+  ): Promise<(User & { passwordHash: string | null }) | null> {
+    const row = await prisma.user.findFirst({
+      where: {
+        OR: [{ username: identifier }, { email: identifier }],
+      },
+    });
     if (!row) return null;
     return { ...mapUser(row), passwordHash: row.passwordHash };
+  }
+
+  async findByEmail(email: string): Promise<User | null> {
+    const row = await prisma.user.findUnique({ where: { email } });
+    return row ? mapUser(row) : null;
+  }
+
+  async findByGoogleSub(googleSub: string): Promise<User | null> {
+    const row = await prisma.user.findUnique({ where: { googleSub } });
+    return row ? mapUser(row) : null;
+  }
+
+  async findByAppleSub(appleSub: string): Promise<User | null> {
+    const row = await prisma.user.findUnique({ where: { appleSub } });
+    return row ? mapUser(row) : null;
   }
 
   async listEducators(): Promise<User[]> {
     const rows = await prisma.user.findMany({
       where: { role: 'EDUCATOR' },
-      orderBy: { fullName: 'asc' },
+      orderBy: [{ approvalStatus: 'desc' }, { fullName: 'asc' }],
     });
     return rows.map(mapUser);
   }
@@ -108,6 +130,32 @@ export class PrismaUserRepository implements IUserRepository {
         fullName: input.fullName,
         passwordHash: input.passwordHash,
         role: input.role,
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      },
+    });
+    return mapUser(row);
+  }
+
+  async createPendingEducator(input: {
+    username: string;
+    email: string;
+    fullName: string;
+    passwordHash?: string;
+    googleSub?: string;
+    appleSub?: string;
+  }): Promise<User> {
+    const row = await prisma.user.create({
+      data: {
+        username: input.username,
+        email: input.email,
+        fullName: input.fullName,
+        passwordHash: input.passwordHash ?? null,
+        googleSub: input.googleSub ?? null,
+        appleSub: input.appleSub ?? null,
+        role: 'EDUCATOR',
+        approvalStatus: 'PENDING',
+        isActive: false,
       },
     });
     return mapUser(row);
@@ -120,10 +168,59 @@ export class PrismaUserRepository implements IUserRepository {
         email: input.email,
         fullName: input.fullName,
         isActive: input.isActive,
+        approvalStatus: input.approvalStatus,
         passwordHash: input.passwordHash,
       },
     });
     return mapUser(row);
+  }
+
+  async linkProviderSub(id: string, provider: 'google' | 'apple', sub: string): Promise<User> {
+    const row = await prisma.user.update({
+      where: { id },
+      data: provider === 'google' ? { googleSub: sub } : { appleSub: sub },
+    });
+    return mapUser(row);
+  }
+
+  async createPasswordResetToken(
+    userId: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    await prisma.passwordResetToken.create({
+      data: {
+        userId,
+        tokenHash,
+        expiresAt,
+      },
+    });
+  }
+
+  async findValidPasswordResetToken(
+    tokenHash: string,
+  ): Promise<{ id: string; userId: string; expiresAt: Date; usedAt: Date | null } | null> {
+    return prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      select: { id: true, userId: true, expiresAt: true, usedAt: true },
+    });
+  }
+
+  async consumePasswordResetTokenAndUpdatePassword(
+    tokenId: string,
+    userId: string,
+    passwordHash: string,
+  ): Promise<void> {
+    await prisma.$transaction([
+      prisma.passwordResetToken.update({
+        where: { id: tokenId },
+        data: { usedAt: new Date() },
+      }),
+      prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+      }),
+    ]);
   }
 }
 
