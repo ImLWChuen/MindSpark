@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
 import {
   DEFAULT_PREFERENCES,
@@ -13,7 +14,12 @@ import {
   type User,
   type UserRole,
 } from '@shared/models/index.js';
+import { ConflictError } from '@infra/error_handling/index.js';
 import type { IAuditLogRepository, IStudentRepository, IUserRepository } from './index.js';
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
 
 function mapUser(row: {
   id: string;
@@ -22,6 +28,9 @@ function mapUser(row: {
   fullName: string;
   role: string;
   approvalStatus: string;
+  termsAcceptedVersion: string | null;
+  privacyAcceptedVersion: string | null;
+  legalAcceptedAt: Date | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -33,6 +42,9 @@ function mapUser(row: {
     fullName: row.fullName,
     role: row.role as UserRole,
     approvalStatus: row.approvalStatus as ApprovalStatus,
+    termsAcceptedVersion: row.termsAcceptedVersion,
+    privacyAcceptedVersion: row.privacyAcceptedVersion,
+    legalAcceptedAt: row.legalAcceptedAt ? row.legalAcceptedAt.toISOString() : null,
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -81,26 +93,65 @@ function mapStudent(row: {
   };
 }
 
+function handleUniqueConflict(err: unknown): never {
+  if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+    throw new ConflictError('An account with this email or username already exists.');
+  }
+  throw err;
+}
+
 export class PrismaUserRepository implements IUserRepository {
   async findById(id: string): Promise<User | null> {
     const row = await prisma.user.findUnique({ where: { id } });
     return row ? mapUser(row) : null;
   }
 
+  private async findRowByNormalizedEmail(email: string) {
+    const norm = normalizeEmail(email);
+    const exact = await prisma.user.findUnique({ where: { email: norm } });
+    if (exact) return exact;
+
+    // Fallback for legacy mixed-case emails in SQLite without silently merging collisions
+    const allUsers = await prisma.user.findMany();
+    const matches = allUsers.filter((u) => u.email.trim().toLowerCase() === norm);
+    if (matches.length > 1) {
+      throw new ConflictError(
+        'Multiple accounts match this email. Please contact your centre administrator.',
+        'ACCOUNT_COLLISION',
+      );
+    }
+    return matches[0] ?? null;
+  }
+
   async findByUsernameWithPassword(
     identifier: string,
   ): Promise<(User & { passwordHash: string | null }) | null> {
-    const row = await prisma.user.findFirst({
-      where: {
-        OR: [{ username: identifier }, { email: identifier }],
-      },
-    });
-    if (!row) return null;
-    return { ...mapUser(row), passwordHash: row.passwordHash };
+    const trimmed = identifier.trim();
+    if (!trimmed) return null;
+
+    if (trimmed.includes('@')) {
+      const [emailMatch, legacyUsernameMatch] = await Promise.all([
+        this.findRowByNormalizedEmail(trimmed),
+        prisma.user.findUnique({ where: { username: trimmed } }),
+      ]);
+
+      if (emailMatch && legacyUsernameMatch && emailMatch.id !== legacyUsernameMatch.id) {
+        throw new ConflictError(
+          'This identifier matches multiple accounts. Please contact your centre administrator.',
+          'ACCOUNT_COLLISION',
+        );
+      }
+
+      const row = emailMatch ?? legacyUsernameMatch;
+      return row ? { ...mapUser(row), passwordHash: row.passwordHash } : null;
+    }
+
+    const row = await prisma.user.findUnique({ where: { username: trimmed } });
+    return row ? { ...mapUser(row), passwordHash: row.passwordHash } : null;
   }
 
   async findByEmail(email: string): Promise<User | null> {
-    const row = await prisma.user.findUnique({ where: { email } });
+    const row = await this.findRowByNormalizedEmail(email);
     return row ? mapUser(row) : null;
   }
 
@@ -123,18 +174,23 @@ export class PrismaUserRepository implements IUserRepository {
   }
 
   async create(input: CreateUserInput & { passwordHash: string }): Promise<User> {
-    const row = await prisma.user.create({
-      data: {
-        username: input.username,
-        email: input.email,
-        fullName: input.fullName,
-        passwordHash: input.passwordHash,
-        role: input.role,
-        approvalStatus: 'APPROVED',
-        isActive: true,
-      },
-    });
-    return mapUser(row);
+    try {
+      const email = normalizeEmail(input.email);
+      const row = await prisma.user.create({
+        data: {
+          username: (input.username ?? email).trim(),
+          email,
+          fullName: input.fullName.trim(),
+          passwordHash: input.passwordHash,
+          role: input.role,
+          approvalStatus: 'APPROVED',
+          isActive: true,
+        },
+      });
+      return mapUser(row);
+    } catch (err) {
+      handleUniqueConflict(err);
+    }
   }
 
   async createPendingEducator(input: {
@@ -144,43 +200,61 @@ export class PrismaUserRepository implements IUserRepository {
     passwordHash?: string;
     googleSub?: string;
     appleSub?: string;
+    termsAcceptedVersion?: string;
+    privacyAcceptedVersion?: string;
+    legalAcceptedAt?: Date;
   }): Promise<User> {
-    const row = await prisma.user.create({
-      data: {
-        username: input.username,
-        email: input.email,
-        fullName: input.fullName,
-        passwordHash: input.passwordHash ?? null,
-        googleSub: input.googleSub ?? null,
-        appleSub: input.appleSub ?? null,
-        role: 'EDUCATOR',
-        approvalStatus: 'PENDING',
-        isActive: false,
-      },
-    });
-    return mapUser(row);
+    try {
+      const row = await prisma.user.create({
+        data: {
+          username: input.username.trim(),
+          email: normalizeEmail(input.email),
+          fullName: input.fullName.trim(),
+          passwordHash: input.passwordHash ?? null,
+          googleSub: input.googleSub ?? null,
+          appleSub: input.appleSub ?? null,
+          termsAcceptedVersion: input.termsAcceptedVersion ?? null,
+          privacyAcceptedVersion: input.privacyAcceptedVersion ?? null,
+          legalAcceptedAt: input.legalAcceptedAt ?? null,
+          role: 'EDUCATOR',
+          approvalStatus: 'PENDING',
+          isActive: false,
+        },
+      });
+      return mapUser(row);
+    } catch (err) {
+      handleUniqueConflict(err);
+    }
   }
 
   async update(id: string, input: UpdateUserInput & { passwordHash?: string }): Promise<User> {
-    const row = await prisma.user.update({
-      where: { id },
-      data: {
-        email: input.email,
-        fullName: input.fullName,
-        isActive: input.isActive,
-        approvalStatus: input.approvalStatus,
-        passwordHash: input.passwordHash,
-      },
-    });
-    return mapUser(row);
+    try {
+      const row = await prisma.user.update({
+        where: { id },
+        data: {
+          email: input.email ? normalizeEmail(input.email) : undefined,
+          fullName: input.fullName?.trim(),
+          isActive: input.isActive,
+          approvalStatus: input.approvalStatus,
+          passwordHash: input.passwordHash,
+        },
+      });
+      return mapUser(row);
+    } catch (err) {
+      handleUniqueConflict(err);
+    }
   }
 
   async linkProviderSub(id: string, provider: 'google' | 'apple', sub: string): Promise<User> {
-    const row = await prisma.user.update({
-      where: { id },
-      data: provider === 'google' ? { googleSub: sub } : { appleSub: sub },
-    });
-    return mapUser(row);
+    try {
+      const row = await prisma.user.update({
+        where: { id },
+        data: provider === 'google' ? { googleSub: sub } : { appleSub: sub },
+      });
+      return mapUser(row);
+    } catch (err) {
+      handleUniqueConflict(err);
+    }
   }
 
   async createPasswordResetToken(
@@ -197,30 +271,40 @@ export class PrismaUserRepository implements IUserRepository {
     });
   }
 
-  async findValidPasswordResetToken(
-    tokenHash: string,
-  ): Promise<{ id: string; userId: string; expiresAt: Date; usedAt: Date | null } | null> {
-    return prisma.passwordResetToken.findUnique({
-      where: { tokenHash },
-      select: { id: true, userId: true, expiresAt: true, usedAt: true },
-    });
-  }
-
   async consumePasswordResetTokenAndUpdatePassword(
-    tokenId: string,
-    userId: string,
+    tokenHash: string,
     passwordHash: string,
-  ): Promise<void> {
-    await prisma.$transaction([
-      prisma.passwordResetToken.update({
-        where: { id: tokenId },
-        data: { usedAt: new Date() },
-      }),
-      prisma.user.update({
-        where: { id: userId },
+  ): Promise<string | null> {
+    return prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: {
+          tokenHash,
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+
+      if (claimed.count !== 1) {
+        return null;
+      }
+
+      const tokenRow = await tx.passwordResetToken.findUnique({
+        where: { tokenHash },
+        select: { userId: true },
+      });
+      if (!tokenRow) {
+        throw new Error('Claimed token record could not be loaded');
+      }
+
+      await tx.user.update({
+        where: { id: tokenRow.userId },
         data: { passwordHash },
-      }),
-    ]);
+      });
+
+      return tokenRow.userId;
+    });
   }
 }
 

@@ -11,18 +11,21 @@ datasource db {
 }
 
 model User {
-  id             String   @id @default(cuid())
-  username       String   @unique
-  email          String   @unique
-  fullName       String
-  passwordHash   String?
-  role           String // "ADMIN" | "EDUCATOR"
-  approvalStatus String   @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
-  googleSub      String?  @unique
-  appleSub       String?  @unique
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                     String    @id @default(cuid())
+  username               String    @unique
+  email                  String    @unique
+  fullName               String
+  passwordHash           String?
+  role                   String // "ADMIN" | "EDUCATOR"
+  approvalStatus         String    @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
+  googleSub              String?   @unique
+  appleSub               String?   @unique
+  termsAcceptedVersion   String?
+  privacyAcceptedVersion String?
+  legalAcceptedAt        DateTime?
+  isActive               Boolean   @default(true)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   assignedStudents    EducatorStudentAccess[]
   assignments         Assignment[]

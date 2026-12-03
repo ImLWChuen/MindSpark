@@ -2,17 +2,24 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
-import type { User } from '@shared/models/user.model.js';
 import {
+  CURRENT_PRIVACY_VERSION,
+  CURRENT_TERMS_VERSION,
+  type User,
+} from '@shared/models/user.model.js';
+import {
+  generateInternalUsername,
   hashPassword,
   loginRateLimiter,
   recoveryRateLimiter,
   requireAuth,
   sha256Token,
   signAccessToken,
+  signConsentToken,
   signLinkToken,
   signRefreshToken,
   verifyAppleIdToken,
+  verifyConsentToken,
   verifyGoogleIdToken,
   verifyLinkToken,
   verifyPassword,
@@ -22,12 +29,15 @@ import { config } from '@infra/configuration/index.js';
 import { sendEmail } from '@infra/configuration/email.js';
 import {
   AppError,
+  ConflictError,
   ForbiddenError,
   UnauthorizedError,
   ValidationError,
 } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
-import { PrismaUserRepository } from '@data/repositories/prisma.repositories.js';
+import { normalizeEmail, PrismaUserRepository } from '@data/repositories/prisma.repositories.js';
+
+const INVALID_CREDENTIALS_MESSAGE = 'Incorrect email, username, or password.';
 
 const loginSchema = z.object({
   username: z.string().min(1),
@@ -37,9 +47,14 @@ const loginSchema = z.object({
 const registerSchema = z
   .object({
     fullName: z.string().trim().min(2).max(100),
-    username: z.string().trim().min(3).max(40),
     email: z.string().trim().email(),
     password: z.string().min(6).max(100),
+    termsAccepted: z.literal(true, {
+      errorMap: () => ({ message: 'You must accept the Terms of Service.' }),
+    }),
+    privacyAccepted: z.literal(true, {
+      errorMap: () => ({ message: 'You must accept the Privacy Policy.' }),
+    }),
   })
   .strict();
 
@@ -54,11 +69,21 @@ const resetPasswordSchema = z.object({
 
 const googleAuthSchema = z.object({
   idToken: z.string().min(1),
+  termsAccepted: z.boolean().optional(),
+  privacyAccepted: z.boolean().optional(),
 });
 
 const appleAuthSchema = z.object({
   idToken: z.string().min(1),
   fullName: z.string().trim().max(100).optional(),
+  termsAccepted: z.boolean().optional(),
+  privacyAccepted: z.boolean().optional(),
+});
+
+const completeOAuthConsentSchema = z.object({
+  consentToken: z.string().min(1),
+  termsAccepted: z.literal(true),
+  privacyAccepted: z.literal(true),
 });
 
 const linkProviderSchema = z.object({
@@ -88,7 +113,24 @@ export function registerOAuthVerifiers(overrides: Partial<OAuthVerifiers>): void
 const userRepo = new PrismaUserRepository();
 export const authRouter = Router();
 
+/**
+ * Single server-side eligibility rule wherever a staff session is issued or renewed.
+ */
+function assertStaffEligible(user: User): void {
+  if (user.approvalStatus === 'PENDING') {
+    throw new AppError(
+      403,
+      'ACCOUNT_PENDING',
+      'Your educator account is awaiting administrator approval.',
+    );
+  }
+  if (user.approvalStatus !== 'APPROVED' || !user.isActive) {
+    throw new ForbiddenError('This account is not active.');
+  }
+}
+
 function issueSession(user: User) {
+  assertStaffEligible(user);
   const tokenPayload = { sub: user.id, username: user.username, role: user.role };
   return {
     token: signAccessToken(tokenPayload),
@@ -97,46 +139,19 @@ function issueSession(user: User) {
   };
 }
 
-function makeSafeUsername(email: string): string {
-  const base = email
-    .split('@')[0]
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, '_')
-    .slice(0, 24);
-  const suffix = crypto.randomBytes(3).toString('hex');
-  return `${base || 'educator'}_${suffix}`;
-}
-
 authRouter.post('/login', loginRateLimiter(), async (req, res, next) => {
   try {
     const { username, password } = loginSchema.parse(req.body);
-    const found = await userRepo.findByUsernameWithPassword(username.trim());
+    const found = await userRepo.findByUsernameWithPassword(username);
 
-    if (!found) {
+    // Always verify password before revealing approval status
+    if (!found || !found.passwordHash) {
       await recordAudit({
         action: 'LOGIN_FAILED',
         resource: 'AUTH',
-        details: `Failed login attempt for identifier=${username}`,
+        details: 'Failed login attempt for unknown or passwordless account',
       });
-      throw new UnauthorizedError('Invalid username or password');
-    }
-
-    if (found.approvalStatus === 'PENDING') {
-      throw new AppError(
-        403,
-        'ACCOUNT_PENDING',
-        'Your educator account is awaiting administrator approval.',
-      );
-    }
-
-    if (found.approvalStatus === 'REJECTED' || !found.isActive || !found.passwordHash) {
-      await recordAudit({
-        userId: found.id,
-        action: 'LOGIN_FAILED',
-        resource: 'AUTH',
-        details: `Inactive or unapproved account login attempt for ${found.username}`,
-      });
-      throw new UnauthorizedError('Invalid username or password');
+      throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
 
     const valid = await verifyPassword(password, found.passwordHash);
@@ -147,11 +162,14 @@ authRouter.post('/login', loginRateLimiter(), async (req, res, next) => {
         resource: 'AUTH',
         details: `Invalid password for username=${found.username}`,
       });
-      throw new UnauthorizedError('Invalid username or password');
+      throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
 
     const { passwordHash: _omitted, ...safeUser } = found;
     void _omitted;
+
+    // Only check eligibility after password verification succeeds
+    assertStaffEligible(safeUser);
 
     await recordAudit({
       userId: safeUser.id,
@@ -166,39 +184,38 @@ authRouter.post('/login', loginRateLimiter(), async (req, res, next) => {
   }
 });
 
-// Public Educator Registration -> always creates PENDING EDUCATOR (never ADMIN or active)
+// Public Educator Registration -> always creates PENDING EDUCATOR with recorded legal consent
 authRouter.post('/register', async (req, res, next) => {
   try {
     const input = registerSchema.parse(req.body);
+    const normalizedEmail = normalizeEmail(input.email);
 
-    const existingUser = await userRepo.findByUsernameWithPassword(input.username);
-    if (existingUser) {
-      throw new ValidationError(`Username "${input.username}" is already taken`);
-    }
-    const existingEmail = await userRepo.findByEmail(input.email);
+    const existingEmail = await userRepo.findByEmail(normalizedEmail);
     if (existingEmail) {
-      throw new ValidationError(`Email "${input.email}" is already registered`);
+      throw new ConflictError('An account with this email already exists.');
     }
 
     const passwordHash = await hashPassword(input.password);
     const pending = await userRepo.createPendingEducator({
       fullName: input.fullName,
-      username: input.username,
-      email: input.email,
+      username: generateInternalUsername(normalizedEmail),
+      email: normalizedEmail,
       passwordHash,
+      termsAcceptedVersion: CURRENT_TERMS_VERSION,
+      privacyAcceptedVersion: CURRENT_PRIVACY_VERSION,
+      legalAcceptedAt: new Date(),
     });
 
     await recordAudit({
       userId: pending.id,
       action: 'EDUCATOR_REGISTRATION_REQUESTED',
       resource: `USER:${pending.id}`,
-      details: `Pending educator registration for ${pending.username}`,
+      details: `Pending educator registration for ${pending.email}`,
     });
 
     res.status(201).json({
       status: 'PENDING',
-      message:
-        'Your educator account request has been submitted and is awaiting administrator approval.',
+      message: 'Awaiting administrator approval.',
     });
   } catch (err) {
     next(err);
@@ -209,7 +226,8 @@ authRouter.post('/register', async (req, res, next) => {
 authRouter.post('/forgot-password', recoveryRateLimiter(), async (req, res, next) => {
   try {
     const { email } = forgotPasswordSchema.parse(req.body);
-    const user = await userRepo.findByEmail(email);
+    const normalizedEmail = normalizeEmail(email);
+    const user = await userRepo.findByEmail(normalizedEmail);
 
     if (user && user.isActive && user.approvalStatus === 'APPROVED') {
       const rawToken = crypto.randomBytes(32).toString('hex');
@@ -244,23 +262,21 @@ authRouter.post('/reset-password', async (req, res, next) => {
   try {
     const { token, newPassword } = resetPasswordSchema.parse(req.body);
     const tokenHash = sha256Token(token);
-    const record = await userRepo.findValidPasswordResetToken(tokenHash);
-
-    if (!record || record.usedAt !== null || record.expiresAt.getTime() < Date.now()) {
-      throw new ValidationError('This password reset link is invalid or has expired.');
-    }
-
     const passwordHash = await hashPassword(newPassword);
-    await userRepo.consumePasswordResetTokenAndUpdatePassword(
-      record.id,
-      record.userId,
+
+    const updatedUserId = await userRepo.consumePasswordResetTokenAndUpdatePassword(
+      tokenHash,
       passwordHash,
     );
 
+    if (!updatedUserId) {
+      throw new ValidationError('This password reset link is invalid or has expired.');
+    }
+
     await recordAudit({
-      userId: record.userId,
+      userId: updatedUserId,
       action: 'PASSWORD_RESET_COMPLETED',
-      resource: `USER:${record.userId}`,
+      resource: `USER:${updatedUserId}`,
     });
 
     res.json({ message: 'Your password has been updated. You can now sign in.' });
@@ -289,6 +305,8 @@ async function handleProviderSignIn(
   sub: string,
   email: string | undefined,
   fullName: string | undefined,
+  termsAccepted?: boolean,
+  privacyAccepted?: boolean,
 ) {
   const bySub =
     provider === 'google'
@@ -296,16 +314,7 @@ async function handleProviderSignIn(
       : await userRepo.findByAppleSub(sub);
 
   if (bySub) {
-    if (bySub.approvalStatus === 'PENDING') {
-      throw new AppError(
-        403,
-        'ACCOUNT_PENDING',
-        'Your educator account is awaiting administrator approval.',
-      );
-    }
-    if (bySub.approvalStatus === 'REJECTED' || !bySub.isActive) {
-      throw new ForbiddenError('This account is not active.');
-    }
+    assertStaffEligible(bySub);
     await recordAudit({
       userId: bySub.id,
       action: `LOGIN_${provider.toUpperCase()}_SUCCESS`,
@@ -320,28 +329,54 @@ async function handleProviderSignIn(
     );
   }
 
-  const existingByEmail = await userRepo.findByEmail(email);
+  const normalizedEmail = normalizeEmail(email);
+  const existingByEmail = await userRepo.findByEmail(normalizedEmail);
   if (existingByEmail) {
-    // Require proof of ownership before linking an external provider to an existing password account
-    const linkToken = signLinkToken({ provider, sub, email });
+    // Do not link or leak eligibility before password ownership is verified
+    const linkToken = signLinkToken({ provider, sub, email: normalizedEmail });
     return {
       kind: 'LINK_REQUIRED' as const,
       data: {
         code: 'LINK_REQUIRED' as const,
-        message: `An account with ${email} already exists. Enter your MindSpark password to link it.`,
+        message: `An account with ${normalizedEmail} already exists. Enter your MindSpark password to link it.`,
         provider,
-        email,
+        email: normalizedEmail,
         linkToken,
       },
     };
   }
 
+  // New user: enforce explicit Terms & Privacy consent on the server before creating account
+  const resolvedName = fullName || normalizedEmail.split('@')[0];
+  if (termsAccepted !== true || privacyAccepted !== true) {
+    const consentToken = signConsentToken({
+      provider,
+      sub,
+      email: normalizedEmail,
+      fullName: resolvedName,
+    });
+    return {
+      kind: 'CONSENT_REQUIRED' as const,
+      data: {
+        code: 'CONSENT_REQUIRED' as const,
+        message: 'Please review and accept the Terms of Service and Privacy Policy to continue.',
+        provider,
+        email: normalizedEmail,
+        fullName: resolvedName,
+        consentToken,
+      },
+    };
+  }
+
   const pending = await userRepo.createPendingEducator({
-    username: makeSafeUsername(email),
-    email,
-    fullName: fullName || email.split('@')[0],
+    username: generateInternalUsername(normalizedEmail),
+    email: normalizedEmail,
+    fullName: resolvedName,
     googleSub: provider === 'google' ? sub : undefined,
     appleSub: provider === 'apple' ? sub : undefined,
+    termsAcceptedVersion: CURRENT_TERMS_VERSION,
+    privacyAcceptedVersion: CURRENT_PRIVACY_VERSION,
+    legalAcceptedAt: new Date(),
   });
 
   await recordAudit({
@@ -354,8 +389,7 @@ async function handleProviderSignIn(
     kind: 'PENDING' as const,
     data: {
       status: 'PENDING' as const,
-      message:
-        'Your educator account request has been submitted and is awaiting administrator approval.',
+      message: 'Awaiting administrator approval.',
     },
   };
 }
@@ -366,18 +400,24 @@ authRouter.post('/google', async (req, res, next) => {
       throw new AppError(
         503,
         'PROVIDER_NOT_CONFIGURED',
-        'Google Sign-In is not configured on this server. Set GOOGLE_CLIENT_ID in the server environment.',
+        'Google sign-in is not available right now. Please sign in with your email or username.',
       );
     }
-    const { idToken } = googleAuthSchema.parse(req.body);
+    const { idToken, termsAccepted, privacyAccepted } = googleAuthSchema.parse(req.body);
     const verified = await oauthVerifiers.verifyGoogle(idToken, config.GOOGLE_CLIENT_ID);
     const result = await handleProviderSignIn(
       'google',
       verified.sub,
       verified.email,
       verified.fullName,
+      termsAccepted,
+      privacyAccepted,
     );
 
+    if (result.kind === 'CONSENT_REQUIRED') {
+      res.status(428).json(result.data);
+      return;
+    }
     if (result.kind === 'LINK_REQUIRED') {
       res.status(409).json(result.data);
       return;
@@ -398,13 +438,24 @@ authRouter.post('/apple', async (req, res, next) => {
       throw new AppError(
         503,
         'PROVIDER_NOT_CONFIGURED',
-        'Sign in with Apple is not configured on this server. Set APPLE_CLIENT_ID in the server environment.',
+        'Apple sign-in is not available right now. Please sign in with your email or username.',
       );
     }
-    const { idToken, fullName } = appleAuthSchema.parse(req.body);
+    const { idToken, fullName, termsAccepted, privacyAccepted } = appleAuthSchema.parse(req.body);
     const verified = await oauthVerifiers.verifyApple(idToken, config.APPLE_CLIENT_ID);
-    const result = await handleProviderSignIn('apple', verified.sub, verified.email, fullName);
+    const result = await handleProviderSignIn(
+      'apple',
+      verified.sub,
+      verified.email,
+      fullName,
+      termsAccepted,
+      privacyAccepted,
+    );
 
+    if (result.kind === 'CONSENT_REQUIRED') {
+      res.status(428).json(result.data);
+      return;
+    }
     if (result.kind === 'LINK_REQUIRED') {
       res.status(409).json(result.data);
       return;
@@ -419,6 +470,64 @@ authRouter.post('/apple', async (req, res, next) => {
   }
 });
 
+authRouter.post('/complete-oauth-registration', async (req, res, next) => {
+  try {
+    const { consentToken } = completeOAuthConsentSchema.parse(req.body);
+    const payload = verifyConsentToken(consentToken);
+
+    const existingSub =
+      payload.provider === 'google'
+        ? await userRepo.findByGoogleSub(payload.sub)
+        : await userRepo.findByAppleSub(payload.sub);
+    if (existingSub) {
+      assertStaffEligible(existingSub);
+      res.json(issueSession(existingSub));
+      return;
+    }
+
+    const existingEmail = await userRepo.findByEmail(payload.email);
+    if (existingEmail) {
+      const linkToken = signLinkToken({
+        provider: payload.provider,
+        sub: payload.sub,
+        email: payload.email,
+      });
+      res.status(409).json({
+        code: 'LINK_REQUIRED',
+        message: `An account with ${payload.email} already exists. Enter your MindSpark password to link it.`,
+        provider: payload.provider,
+        email: payload.email,
+        linkToken,
+      });
+      return;
+    }
+
+    const pending = await userRepo.createPendingEducator({
+      username: generateInternalUsername(payload.email),
+      email: payload.email,
+      fullName: payload.fullName,
+      googleSub: payload.provider === 'google' ? payload.sub : undefined,
+      appleSub: payload.provider === 'apple' ? payload.sub : undefined,
+      termsAcceptedVersion: CURRENT_TERMS_VERSION,
+      privacyAcceptedVersion: CURRENT_PRIVACY_VERSION,
+      legalAcceptedAt: new Date(),
+    });
+
+    await recordAudit({
+      userId: pending.id,
+      action: `EDUCATOR_REGISTRATION_${payload.provider.toUpperCase()}_PENDING`,
+      resource: `USER:${pending.id}`,
+    });
+
+    res.status(201).json({
+      status: 'PENDING',
+      message: 'Awaiting administrator approval.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 authRouter.post('/link-provider', async (req, res, next) => {
   try {
     const { linkToken, password } = linkProviderSchema.parse(req.body);
@@ -426,23 +535,21 @@ authRouter.post('/link-provider', async (req, res, next) => {
 
     const found = await userRepo.findByUsernameWithPassword(payload.email);
     if (!found || !found.passwordHash) {
-      throw new UnauthorizedError('Password verification is required to link this account.');
+      throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
 
     const valid = await verifyPassword(password, found.passwordHash);
     if (!valid) {
-      throw new UnauthorizedError('Incorrect password. Account linking cancelled.');
+      throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    if (found.approvalStatus === 'PENDING') {
-      throw new AppError(
-        403,
-        'ACCOUNT_PENDING',
-        'Your educator account is awaiting administrator approval.',
-      );
-    }
+    const { passwordHash: _omitted, ...safeUser } = found;
+    void _omitted;
 
-    const updated = await userRepo.linkProviderSub(found.id, payload.provider, payload.sub);
+    // Enforce eligibility BEFORE writing provider association
+    assertStaffEligible(safeUser);
+
+    const updated = await userRepo.linkProviderSub(safeUser.id, payload.provider, payload.sub);
     await recordAudit({
       userId: updated.id,
       action: `LINK_${payload.provider.toUpperCase()}_ACCOUNT`,
@@ -460,9 +567,11 @@ authRouter.post('/refresh', async (req, res, next) => {
     const { refreshToken } = refreshSchema.parse(req.body);
     const payload = verifyRefreshToken(refreshToken);
     const user = await userRepo.findById(payload.sub);
-    if (!user || !user.isActive || user.approvalStatus !== 'APPROVED') {
-      throw new UnauthorizedError('User account is inactive or unapproved');
+    if (!user) {
+      throw new UnauthorizedError('User account not found');
     }
+
+    assertStaffEligible(user);
 
     const token = signAccessToken({ sub: user.id, username: user.username, role: user.role });
     res.json({ token, user });
@@ -477,6 +586,7 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
     if (!user) {
       throw new UnauthorizedError('User not found');
     }
+    assertStaffEligible(user);
     res.json({ user });
   } catch (err) {
     next(err);

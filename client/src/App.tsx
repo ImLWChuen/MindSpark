@@ -119,9 +119,28 @@ export function App() {
     }
   }
 
+  function handleAuthSuccess(loggedIn: User) {
+    setUser(loggedIn);
+    if (isCreateEducatorRoute() && loggedIn.role === 'ADMIN') {
+      setPermissionNotice(null);
+      setActiveTab('create-educator');
+    } else if (isCreateEducatorRoute() && loggedIn.role !== 'ADMIN') {
+      setPermissionNotice('Only centre administrators can create educator accounts.');
+      setActiveTab('students');
+    } else {
+      setPermissionNotice(null);
+      setActiveTab(loggedIn.role === 'ADMIN' ? 'admin' : 'students');
+    }
+  }
+
   if (!user) {
     if (publicRoute === 'register') {
-      return <RegisterEducatorScreen onBackToSignIn={() => navigatePublic('login')} />;
+      return (
+        <RegisterEducatorScreen
+          onBackToSignIn={() => navigatePublic('login')}
+          onLoginSuccess={handleAuthSuccess}
+        />
+      );
     }
     if (publicRoute === 'forgot-password') {
       return <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />;
@@ -138,19 +157,7 @@ export function App() {
       <LoginScreen
         permissionNotice={permissionNotice}
         onNavigate={navigatePublic}
-        onLoginSuccess={(loggedIn) => {
-          setUser(loggedIn);
-          if (isCreateEducatorRoute() && loggedIn.role === 'ADMIN') {
-            setPermissionNotice(null);
-            setActiveTab('create-educator');
-          } else if (isCreateEducatorRoute() && loggedIn.role !== 'ADMIN') {
-            setPermissionNotice('Only centre administrators can create educator accounts.');
-            setActiveTab('students');
-          } else {
-            setPermissionNotice(null);
-            setActiveTab(loggedIn.role === 'ADMIN' ? 'admin' : 'students');
-          }
-        }}
+        onLoginSuccess={handleAuthSuccess}
       />
     );
   }

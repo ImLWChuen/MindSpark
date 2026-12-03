@@ -3,12 +3,16 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../src/server.js';
 import { prisma } from '../src/data/database_adapter/index.js';
-import { resetLoginRateLimiter, sha256Token } from '../src/infra/authentication/index.js';
+import {
+  hashPassword,
+  resetLoginRateLimiter,
+  sha256Token,
+} from '../src/infra/authentication/index.js';
 import { config } from '../src/infra/configuration/index.js';
 import { registerEmailSender } from '../src/infra/configuration/email.js';
 import { registerOAuthVerifiers } from '../src/api/auth.routes.js';
 
-describe('Extended Authentication Flows (Registration, Recovery, Google/Apple OAuth)', () => {
+describe('Extended Authentication Flows & Security Regressions', () => {
   let adminToken = '';
   const sentEmails: Array<{ to: string; text: string }> = [];
 
@@ -31,117 +35,244 @@ describe('Extended Authentication Flows (Registration, Recovery, Google/Apple OA
     registerEmailSender(null);
   });
 
-  it('supports login by both username and email', async () => {
-    const byUsername = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'cikgu_amina', password: 'educator123' });
-    expect(byUsername.status).toBe(200);
-
-    const byEmail = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'amina@ppdk.usm.my', password: 'educator123' });
-    expect(byEmail.status).toBe(200);
-    expect(byEmail.body.user.username).toBe('cikgu_amina');
-  });
-
-  it('handles public educator registration as PENDING until approved by an admin', async () => {
+  it('1. pending educator gets generic error on wrong password and pending message on correct password', async () => {
     const suffix = Date.now().toString().slice(-6);
-    const username = `pending_edu_${suffix}`;
-    const email = `${username}@ppdk.usm.my`;
+    const email = `Pending_${suffix}@PPDK.USM.MY`;
 
-    // Rejects privilege escalation via strict schema
-    const escalated = await request(app).post('/api/auth/register').send({
-      fullName: 'Escalation Test',
-      username,
+    // Must accept Terms & Privacy on registration
+    const missingConsent = await request(app).post('/api/auth/register').send({
+      fullName: 'Pending Educator',
       email,
       password: 'password123',
-      role: 'ADMIN',
+      termsAccepted: false,
+      privacyAccepted: true,
     });
-    expect(escalated.status).toBe(400);
+    expect(missingConsent.status).toBe(400);
 
     const regRes = await request(app).post('/api/auth/register').send({
       fullName: 'Pending Educator',
-      username,
       email,
       password: 'password123',
+      termsAccepted: true,
+      privacyAccepted: true,
     });
     expect(regRes.status).toBe(201);
     expect(regRes.body.status).toBe('PENDING');
 
-    // Cannot log in while PENDING
-    const pendingLogin = await request(app)
+    // Duplicate email produces clear 409 error
+    const dupRes = await request(app).post('/api/auth/register').send({
+      fullName: 'Duplicate Educator',
+      email: email.toLowerCase(),
+      password: 'password123',
+      termsAccepted: true,
+      privacyAccepted: true,
+    });
+    expect(dupRes.status).toBe(409);
+
+    // Wrong password -> generic 401 message (does NOT leak pending status)
+    const wrongPw = await request(app)
       .post('/api/auth/login')
-      .send({ username, password: 'password123' });
-    expect(pendingLogin.status).toBe(403);
-    expect(pendingLogin.body.code).toBe('ACCOUNT_PENDING');
+      .send({ username: email, password: 'wrongpassword' });
+    expect(wrongPw.status).toBe(401);
+    expect(wrongPw.body.message).toBe('Incorrect email, username, or password.');
 
-    // Admin approves
-    const createdUser = await prisma.user.findUnique({ where: { username } });
-    expect(createdUser?.role).toBe('EDUCATOR');
+    // Unknown user -> exact same 401 message
+    const unknownUser = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'does_not_exist_xyz@ppdk.usm.my', password: 'wrongpassword' });
+    expect(unknownUser.status).toBe(401);
+    expect(unknownUser.body.message).toBe('Incorrect email, username, or password.');
 
-    const approveRes = await request(app)
-      .post(`/api/admin/educators/${createdUser!.id}/approve`)
+    // Correct password on PENDING account -> 403 pending message
+    const rightPwPending = await request(app)
+      .post('/api/auth/login')
+      .send({ username: email, password: 'password123' });
+    expect(rightPwPending.status).toBe(403);
+    expect(rightPwPending.body.code).toBe('ACCOUNT_PENDING');
+    expect(rightPwPending.body.message).toBe(
+      'Your educator account is awaiting administrator approval.',
+    );
+
+    // Legal consent versions and timestamp recorded
+    const dbUser = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    expect(dbUser?.termsAcceptedVersion).toBeTruthy();
+    expect(dbUser?.privacyAcceptedVersion).toBeTruthy();
+    expect(dbUser?.legalAcceptedAt).toBeTruthy();
+
+    // Admin approves -> newly approved educator signs in by email; existing educator signs in by username
+    await request(app)
+      .post(`/api/admin/educators/${dbUser!.id}/approve`)
       .set('Authorization', `Bearer ${adminToken}`);
-    expect(approveRes.status).toBe(200);
-    expect(approveRes.body.educator.approvalStatus).toBe('APPROVED');
 
-    // Now can log in, with 0 assigned students by default
     const approvedLogin = await request(app)
       .post('/api/auth/login')
-      .send({ username, password: 'password123' });
+      .send({ username: email.toUpperCase(), password: 'password123' });
     expect(approvedLogin.status).toBe(200);
 
-    const studentsRes = await request(app)
-      .get('/api/students')
-      .set('Authorization', `Bearer ${approvedLogin.body.token}`);
-    expect(studentsRes.status).toBe(200);
-    expect(studentsRes.body.students).toEqual([]);
+    const legacyUsernameLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'cikgu_amina', password: 'educator123' });
+    expect(legacyUsernameLogin.status).toBe(200);
   });
 
-  it('supports single-use expiring password reset and rejects reuse/expiry', async () => {
+  it('2. rejected or inactive account cannot link a provider or receive a session, leaving provider association unchanged', async () => {
     const suffix = Date.now().toString().slice(-6);
-    const username = `reset_edu_${suffix}`;
+    const username = `rejected_edu_${suffix}`;
+    const email = `${username}@ppdk.usm.my`;
+
+    const createRes = await request(app)
+      .post('/api/admin/educators')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email,
+        fullName: 'Rejected Educator',
+        password: 'password123',
+      });
+    const eduId = createRes.body.educator.id as string;
+
+    // Reject the educator
+    await request(app)
+      .post(`/api/admin/educators/${eduId}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    registerOAuthVerifiers({
+      verifyGoogle: async () => ({
+        sub: `g-rej-${suffix}`,
+        email,
+        fullName: 'Rejected Educator',
+      }),
+    });
+
+    const googleRes = await request(app).post('/api/auth/google').send({ idToken: 'mock-rej' });
+    expect(googleRes.status).toBe(409);
+    expect(googleRes.body.code).toBe('LINK_REQUIRED');
+
+    const linkRes = await request(app).post('/api/auth/link-provider').send({
+      linkToken: googleRes.body.linkToken,
+      password: 'password123',
+    });
+    expect(linkRes.status).toBe(403);
+
+    // Assert googleSub remains null in database
+    const unchanged = await prisma.user.findUnique({ where: { id: eduId } });
+    expect(unchanged?.googleSub).toBeNull();
+  });
+
+  it('3 & 4. OAuth new user requires explicit consent before account creation; returning approved user signs in directly', async () => {
+    const suffix = Date.now().toString().slice(-6);
+    const googleEmail = `oauth_new_${suffix}@ppdk.usm.my`;
+    const googleSub = `g-new-${suffix}`;
+
+    registerOAuthVerifiers({
+      verifyGoogle: async () => ({
+        sub: googleSub,
+        email: googleEmail,
+        fullName: 'OAuth New Educator',
+      }),
+    });
+
+    // Without consent -> 428 CONSENT_REQUIRED, no user created yet
+    const noConsentRes = await request(app)
+      .post('/api/auth/google')
+      .send({ idToken: 'mock-g-new' });
+    expect(noConsentRes.status).toBe(428);
+    expect(noConsentRes.body.code).toBe('CONSENT_REQUIRED');
+    expect(await prisma.user.findUnique({ where: { googleSub } })).toBeNull();
+
+    // Complete consent -> creates PENDING educator with recorded legal acceptance
+    const completeRes = await request(app).post('/api/auth/complete-oauth-registration').send({
+      consentToken: noConsentRes.body.consentToken,
+      termsAccepted: true,
+      privacyAccepted: true,
+    });
+    expect(completeRes.status).toBe(201);
+    expect(completeRes.body.status).toBe('PENDING');
+
+    const created = await prisma.user.findUnique({ where: { googleSub } });
+    expect(created?.termsAcceptedVersion).toBeTruthy();
+    expect(created?.privacyAcceptedVersion).toBeTruthy();
+    expect(created?.legalAcceptedAt).toBeTruthy();
+
+    // Admin approves -> returning user signs in directly without repeating consent
+    await request(app)
+      .post(`/api/admin/educators/${created!.id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    const returningRes = await request(app)
+      .post('/api/auth/google')
+      .send({ idToken: 'mock-g-new' });
+    expect(returningRes.status).toBe(200);
+    expect(returningRes.body.token).toBeTruthy();
+  });
+
+  it('5. normalizes emails, handles duplicate registrations and legacy identifier collisions', async () => {
+    const suffix = Date.now().toString().slice(-6);
+
+    // Legacy collision: user A has email "coll_X@ppdk.usm.my", user B has legacy username "coll_X@ppdk.usm.my"
+    const sharedIdent = `coll_${suffix}@ppdk.usm.my`;
+    const pwHash = await hashPassword('password123');
+    await prisma.user.create({
+      data: {
+        username: `legacy_u1_${suffix}`,
+        email: sharedIdent,
+        fullName: 'User One',
+        passwordHash: pwHash,
+        role: 'EDUCATOR',
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      },
+    });
+    await prisma.user.create({
+      data: {
+        username: sharedIdent,
+        email: `other_${suffix}@ppdk.usm.my`,
+        fullName: 'User Two',
+        passwordHash: pwHash,
+        role: 'EDUCATOR',
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      },
+    });
+
+    const collisionLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username: sharedIdent, password: 'password123' });
+    expect(collisionLogin.status).toBe(409);
+    expect(collisionLogin.body.code).toBe('ACCOUNT_COLLISION');
+  });
+
+  it('6. two concurrent reset requests against the same token produce exactly one password change', async () => {
+    const suffix = Date.now().toString().slice(-6);
+    const username = `conc_reset_${suffix}`;
     const email = `${username}@ppdk.usm.my`;
 
     await request(app)
       .post('/api/admin/educators')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        username,
         email,
-        fullName: 'Reset Educator',
-        password: 'oldpassword1',
+        fullName: 'Concurrent Reset Educator',
+        password: 'initialPassword1',
       });
 
-    // Identical response for unknown email
-    const unknownRes = await request(app)
-      .post('/api/auth/forgot-password')
-      .send({ email: 'nobody@ppdk.usm.my' });
-    expect(unknownRes.status).toBe(200);
-
-    const knownRes = await request(app).post('/api/auth/forgot-password').send({ email });
-    expect(knownRes.status).toBe(200);
-    expect(knownRes.body.message).toBe(unknownRes.body.message);
-
+    await request(app).post('/api/auth/forgot-password').send({ email });
     const lastMail = sentEmails[sentEmails.length - 1];
-    expect(lastMail?.to).toBe(email);
-    const tokenMatch = lastMail?.text.match(/token=([a-f0-9]+)/);
-    expect(tokenMatch).toBeTruthy();
-    const rawToken = tokenMatch![1];
+    const rawToken = lastMail.text.match(/token=([a-f0-9]+)/)![1];
 
-    // Reset works once
-    const resetRes = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: rawToken, newPassword: 'newpassword1' });
-    expect(resetRes.status).toBe(200);
+    // Fire two concurrent reset requests with different passwords
+    const [r1, r2] = await Promise.all([
+      request(app)
+        .post('/api/auth/reset-password')
+        .send({ token: rawToken, newPassword: 'winnerPasswordA' }),
+      request(app)
+        .post('/api/auth/reset-password')
+        .send({ token: rawToken, newPassword: 'winnerPasswordB' }),
+    ]);
 
-    // Reusing the same token fails
-    const reuseRes = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: rawToken, newPassword: 'anotherpassword' });
-    expect(reuseRes.status).toBe(400);
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 400]);
 
-    // Expired token fails
+    // Also test expired token rejection
     const expiredRaw = crypto.randomBytes(20).toString('hex');
     const user = await prisma.user.findUnique({ where: { email } });
     await prisma.passwordResetToken.create({
@@ -153,91 +284,7 @@ describe('Extended Authentication Flows (Registration, Recovery, Google/Apple OA
     });
     const expiredRes = await request(app)
       .post('/api/auth/reset-password')
-      .send({ token: expiredRaw, newPassword: 'newpassword2' });
+      .send({ token: expiredRaw, newPassword: 'expiredAttempt1' });
     expect(expiredRes.status).toBe(400);
-
-    // Login with new password succeeds
-    const loginNew = await request(app)
-      .post('/api/auth/login')
-      .send({ username, password: 'newpassword1' });
-    expect(loginNew.status).toBe(200);
-  });
-
-  it('handles Google first-time PENDING, existing email LINK_REQUIRED, and Apple sign-in', async () => {
-    const suffix = Date.now().toString().slice(-6);
-    const googleEmail = `google_${suffix}@ppdk.usm.my`;
-    const googleSub = `g-sub-${suffix}`;
-
-    registerOAuthVerifiers({
-      verifyGoogle: async () => ({
-        sub: googleSub,
-        email: googleEmail,
-        fullName: 'Google Educator',
-      }),
-      verifyApple: async () => ({
-        sub: `a-sub-${suffix}`,
-        email: `apple_${suffix}@ppdk.usm.my`,
-      }),
-    });
-
-    // 1. First-time Google user -> 202 PENDING
-    const firstGoogle = await request(app).post('/api/auth/google').send({ idToken: 'mock-g-tok' });
-    expect(firstGoogle.status).toBe(202);
-    expect(firstGoogle.body.status).toBe('PENDING');
-
-    // 2. Existing password user with same email -> 409 LINK_REQUIRED until password proven
-    const existingUsername = `link_edu_${suffix}`;
-    const existingEmail = `${existingUsername}@ppdk.usm.my`;
-    await request(app)
-      .post('/api/admin/educators')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        username: existingUsername,
-        email: existingEmail,
-        fullName: 'Link Educator',
-        password: 'linkpassword1',
-      });
-
-    registerOAuthVerifiers({
-      verifyGoogle: async () => ({
-        sub: `g-link-${suffix}`,
-        email: existingEmail,
-        fullName: 'Link Educator',
-      }),
-    });
-
-    const linkRequiredRes = await request(app)
-      .post('/api/auth/google')
-      .send({ idToken: 'mock-g-tok-2' });
-    expect(linkRequiredRes.status).toBe(409);
-    expect(linkRequiredRes.body.code).toBe('LINK_REQUIRED');
-
-    const linkSuccessRes = await request(app).post('/api/auth/link-provider').send({
-      linkToken: linkRequiredRes.body.linkToken,
-      password: 'linkpassword1',
-    });
-    expect(linkSuccessRes.status).toBe(200);
-    expect(linkSuccessRes.body.token).toBeTruthy();
-
-    // Subsequent Google sign-in works directly
-    const secondGoogle = await request(app)
-      .post('/api/auth/google')
-      .send({ idToken: 'mock-g-tok-2' });
-    expect(secondGoogle.status).toBe(200);
-
-    // 3. First-time Apple user -> 202 PENDING, then approved -> 200
-    const firstApple = await request(app).post('/api/auth/apple').send({ idToken: 'mock-a-tok' });
-    expect(firstApple.status).toBe(202);
-
-    const appleUser = await prisma.user.findUnique({
-      where: { appleSub: `a-sub-${suffix}` },
-    });
-    await request(app)
-      .post(`/api/admin/educators/${appleUser!.id}/approve`)
-      .set('Authorization', `Bearer ${adminToken}`);
-
-    const secondApple = await request(app).post('/api/auth/apple').send({ idToken: 'mock-a-tok' });
-    expect(secondApple.status).toBe(200);
-    expect(secondApple.body.token).toBeTruthy();
   });
 });

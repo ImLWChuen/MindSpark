@@ -44,18 +44,17 @@ export interface IUserRepository {
     passwordHash?: string;
     googleSub?: string;
     appleSub?: string;
+    termsAcceptedVersion?: string;
+    privacyAcceptedVersion?: string;
+    legalAcceptedAt?: Date;
   }): Promise<User>;
   update(id: string, input: UpdateUserInput & { passwordHash?: string }): Promise<User>;
   linkProviderSub(id: string, provider: 'google' | 'apple', sub: string): Promise<User>;
   createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
-  findValidPasswordResetToken(
-    tokenHash: string,
-  ): Promise<{ id: string; userId: string; expiresAt: Date; usedAt: Date | null } | null>;
   consumePasswordResetTokenAndUpdatePassword(
-    tokenId: string,
-    userId: string,
+    tokenHash: string,
     passwordHash: string,
-  ): Promise<void>;
+  ): Promise<string | null>;
 }
 
 export interface IStudentRepository {

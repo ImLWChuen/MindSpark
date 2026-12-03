@@ -1,9 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { User } from '@shared/models/user.model.js';
-import type { OAuthLinkRequiredResponse, OAuthProvidersConfig } from '@shared/types/auth.types.js';
+import type {
+  OAuthConsentRequiredResponse,
+  OAuthLinkRequiredResponse,
+  OAuthProvidersConfig,
+} from '@shared/types/auth.types.js';
 import { profileService, type OAuthOutcome } from '@service/profile_service/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { AuthPanelLayout } from './AuthPanelLayout.js';
+import { LegalConsentModal } from './LegalConsentModal.js';
+import { startAppleProviderFlow, startGoogleProviderFlow } from './oauthClient.js';
 
 export type PublicAuthRoute = 'login' | 'register' | 'forgot-password' | 'terms' | 'privacy';
 
@@ -12,57 +18,6 @@ interface LoginScreenProps {
   onNavigate: (route: PublicAuthRoute) => void;
   permissionNotice?: string | null;
   photoSrc?: string;
-}
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        id?: {
-          initialize: (cfg: {
-            client_id: string;
-            callback: (resp: { credential?: string }) => void;
-          }) => void;
-          prompt: (
-            cb?: (notification: {
-              isNotDisplayed: () => boolean;
-              isSkippedMoment: () => boolean;
-            }) => void,
-          ) => void;
-        };
-      };
-    };
-    AppleID?: {
-      auth?: {
-        init: (cfg: {
-          clientId: string;
-          scope: string;
-          redirectURI: string;
-          usePopup: boolean;
-        }) => void;
-        signIn: () => Promise<{
-          authorization?: { id_token?: string };
-          user?: { name?: { firstName?: string; lastName?: string } };
-        }>;
-      };
-    };
-  }
-}
-
-function loadExternalScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`);
-    if (existing) {
-      resolve();
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`Failed to load ${src}`));
-    document.head.appendChild(script);
-  });
 }
 
 export function LoginScreen({
@@ -74,12 +29,21 @@ export function LoginScreen({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [providers, setProviders] = useState<OAuthProvidersConfig | null>(null);
   const [linkChallenge, setLinkChallenge] = useState<OAuthLinkRequiredResponse | null>(null);
   const [linkPassword, setLinkPassword] = useState('');
+  const [consentChallenge, setConsentChallenge] = useState<OAuthConsentRequiredResponse | null>(
+    null,
+  );
+  const [oauthConsentChecked, setOauthConsentChecked] = useState(false);
+  const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
+
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -89,7 +53,7 @@ export function LoginScreen({
         if (active) setProviders(cfg);
       })
       .catch(() => {
-        // Provider discovery is optional; buttons still report unconfigured state cleanly.
+        // Provider discovery is optional
       });
     return () => {
       active = false;
@@ -105,6 +69,11 @@ export function LoginScreen({
       setPendingNotice(res.message);
       return;
     }
+    if (res.outcome === 'CONSENT_REQUIRED') {
+      setOauthConsentChecked(false);
+      setConsentChallenge(res.data);
+      return;
+    }
     setLinkChallenge(res.data);
   }
 
@@ -113,6 +82,25 @@ export function LoginScreen({
     if (isSubmitting) return;
     setError(null);
     setPendingNotice(null);
+
+    const nextErrors: { username?: string; password?: string } = {};
+    if (!username.trim()) {
+      nextErrors.username = 'Enter your email.';
+    }
+    if (!password) {
+      nextErrors.password = 'Enter your password.';
+    }
+    setFieldErrors(nextErrors);
+
+    if (nextErrors.username) {
+      usernameRef.current?.focus();
+      return;
+    }
+    if (nextErrors.password) {
+      passwordRef.current?.focus();
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const user = await profileService.login(username.trim(), password);
@@ -129,90 +117,47 @@ export function LoginScreen({
   }
 
   async function handleGoogleClick() {
+    if (isSubmitting) return;
     setError(null);
     setPendingNotice(null);
-    if (!providers?.google.configured || !providers.google.clientId) {
-      setError(
-        'Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID to the server environment.',
-      );
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      await loadExternalScript('https://accounts.google.com/gsi/client');
-      const googleId = window.google?.accounts?.id;
-      if (!googleId) {
-        throw new Error('Google Sign-In SDK did not initialize.');
-      }
-
-      await new Promise<void>((resolve, reject) => {
-        googleId.initialize({
-          client_id: providers.google.clientId!,
-          callback: async (resp) => {
-            try {
-              if (!resp.credential) {
-                reject(new Error('Google Sign-In was cancelled.'));
-                return;
-              }
-              const outcome = await profileService.signInWithGoogle(resp.credential);
-              applyOAuthOutcome(outcome);
-              resolve();
-            } catch (err) {
-              reject(err);
-            }
-          },
-        });
-        googleId.prompt((notification) => {
-          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-            reject(new Error('Google Sign-In prompt was closed or blocked by the browser.'));
-          }
-        });
-      });
+      const outcome = await startGoogleProviderFlow(providers);
+      applyOAuthOutcome(outcome);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setIsSubmitting(false);
     }
   }
 
   async function handleAppleClick() {
+    if (isSubmitting) return;
     setError(null);
     setPendingNotice(null);
-    if (!providers?.apple.configured || !providers.apple.clientId) {
-      setError(
-        'Sign in with Apple is not configured yet. Add APPLE_CLIENT_ID to the server environment.',
-      );
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      await loadExternalScript(
-        'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js',
-      );
-      const appleAuth = window.AppleID?.auth;
-      if (!appleAuth) {
-        throw new Error('Sign in with Apple SDK did not initialize.');
-      }
-      appleAuth.init({
-        clientId: providers.apple.clientId,
-        scope: 'name email',
-        redirectURI: providers.apple.redirectUri ?? window.location.origin,
-        usePopup: true,
-      });
-      const response = await appleAuth.signIn();
-      const idToken = response.authorization?.id_token;
-      if (!idToken) {
-        throw new Error('Sign in with Apple was cancelled.');
-      }
-      const firstName = response.user?.name?.firstName ?? '';
-      const lastName = response.user?.name?.lastName ?? '';
-      const fullName = `${firstName} ${lastName}`.trim() || undefined;
-      const outcome = await profileService.signInWithApple(idToken, fullName);
+      const outcome = await startAppleProviderFlow(providers);
       applyOAuthOutcome(outcome);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in with Apple was cancelled or failed.');
+      setError(err instanceof Error ? err.message : 'Apple sign-in was cancelled or failed.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleCompleteOAuthConsent(e: FormEvent) {
+    e.preventDefault();
+    if (!consentChallenge || !oauthConsentChecked || isSubmitting) return;
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const res = await profileService.completeOAuthRegistration(consentChallenge.consentToken);
+      setConsentChallenge(null);
+      setOauthConsentChecked(false);
+      setPendingNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete registration.');
     } finally {
       setIsSubmitting(false);
     }
@@ -250,7 +195,66 @@ export function LoginScreen({
         </div>
       )}
 
-      {linkChallenge ? (
+      {consentChallenge ? (
+        <form onSubmit={handleCompleteOAuthConsent}>
+          <div className="ms-alert-success" role="status">
+            {consentChallenge.message}
+          </div>
+          <div className="ms-checkbox-row">
+            <input
+              id="oauth-consent-checkbox"
+              type="checkbox"
+              className="ms-checkbox-input"
+              checked={oauthConsentChecked}
+              onChange={(e) => setOauthConsentChecked(e.target.checked)}
+            />
+            <label htmlFor="oauth-consent-checkbox">
+              I agree to the{' '}
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => setActiveLegalModal('terms')}
+              >
+                Terms of Service
+              </button>{' '}
+              &amp;{' '}
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => setActiveLegalModal('privacy')}
+              >
+                Privacy Policy
+              </button>
+              .
+            </label>
+          </div>
+          {error && (
+            <div role="alert" className="ms-alert-error" style={{ marginTop: '16px' }}>
+              {error}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={isSubmitting || !oauthConsentChecked}
+            className="ms-login-submit"
+          >
+            {isSubmitting ? 'Submitting request…' : 'Complete registration'}
+          </button>
+          <p className="ms-login-register-row">
+            <button
+              type="button"
+              className="ms-login-inline-link"
+              onClick={() => {
+                setConsentChallenge(null);
+                setOauthConsentChecked(false);
+                setError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </p>
+        </form>
+      ) : linkChallenge ? (
         <form onSubmit={handleLinkAccount}>
           <div className="ms-alert-success" role="status">
             {linkChallenge.message}
@@ -297,10 +301,10 @@ export function LoginScreen({
         </form>
       ) : (
         <>
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="ms-login-field-group">
               <label htmlFor="login-username" className="ms-login-label">
-                Email or username
+                Email
               </label>
               <div className="ms-login-input-wrap">
                 <svg
@@ -313,21 +317,34 @@ export function LoginScreen({
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
                 </svg>
                 <input
+                  ref={usernameRef}
                   id="login-username"
                   name="username"
                   type="text"
                   autoComplete="username"
                   required
+                  aria-invalid={Boolean(fieldErrors.username)}
+                  aria-describedby={fieldErrors.username ? 'login-username-error' : undefined}
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter your email or username"
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (fieldErrors.username) {
+                      setFieldErrors((prev) => ({ ...prev, username: undefined }));
+                    }
+                  }}
+                  placeholder="Enter your email"
                   className="ms-login-input"
                 />
               </div>
+              {fieldErrors.username && (
+                <p id="login-username-error" className="ms-field-error">
+                  {fieldErrors.username}
+                </p>
+              )}
             </div>
 
             <div className="ms-login-field-group">
@@ -358,13 +375,21 @@ export function LoginScreen({
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <input
+                  ref={passwordRef}
                   id="login-password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) {
+                      setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                    }
+                  }}
                   placeholder="Enter your password"
                   className="ms-login-input ms-login-password-input"
                 />
@@ -409,6 +434,11 @@ export function LoginScreen({
                   )}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p id="login-password-error" className="ms-field-error">
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
 
             {error && (
@@ -494,6 +524,10 @@ export function LoginScreen({
           Privacy Policy
         </button>
       </footer>
+
+      {activeLegalModal && (
+        <LegalConsentModal doc={activeLegalModal} onClose={() => setActiveLegalModal(null)} />
+      )}
     </AuthPanelLayout>
   );
 }

@@ -29,9 +29,10 @@
   min-height: min(760px, calc(100vh - 64px));
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.8) 0%,
-    rgba(248, 252, 255, 0.74) 60%,
-    rgba(243, 240, 255, 0.68) 100%
+    rgba(197, 186, 255, 0.22) 0%,
+    rgba(196, 217, 255, 0.24) 16%,
+    rgba(232, 249, 255, 0.45) 34%,
+    rgba(255, 255, 255, 0.86) 52%
   );
   backdrop-filter: blur(28px) saturate(160%);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
@@ -66,6 +67,16 @@
 .ms-login-media-col {
   padding: 24px;
   display: flex;
+}
+
+.ms-login-panel--media-right {
+  background: linear-gradient(
+    315deg,
+    rgba(197, 186, 255, 0.22) 0%,
+    rgba(196, 217, 255, 0.24) 16%,
+    rgba(232, 249, 255, 0.45) 34%,
+    rgba(255, 255, 255, 0.86) 52%
+  );
 }
 
 .ms-login-panel--media-right .ms-login-media-col {
@@ -228,6 +239,18 @@
   outline: 2px solid var(--apple-blue);
   outline-offset: 0;
   box-shadow: none;
+}
+
+.ms-login-input[aria-invalid='true'] {
+  border-color: var(--error-border);
+}
+
+.ms-field-error {
+  margin: 6px 0 0 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--error-ink);
 }
 
 .ms-login-password-input {

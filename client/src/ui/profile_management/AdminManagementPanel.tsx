@@ -10,7 +10,6 @@ interface AdminManagementPanelProps {
 export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPanelProps) {
   const [educators, setEducators] = useState<User[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -42,7 +41,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg(null);
-    const parsed = educatorFormSchema.safeParse({ username, email, fullName, password });
+    const parsed = educatorFormSchema.safeParse({ email, fullName, password });
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues[0]?.message ?? 'Invalid educator details');
       return;
@@ -50,11 +49,10 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
 
     try {
       const created = await profileService.createEducator(parsed.data);
-      setUsername('');
       setEmail('');
       setFullName('');
       setPassword('');
-      setStatusMsg(`Created educator account "${created.username}".`);
+      setStatusMsg(`Created educator account for "${created.fullName}".`);
       await loadAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to create educator');
@@ -192,9 +190,9 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
           >
             <input
               type="text"
-              placeholder="Username (e.g. cikgu_hana)"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Full Name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               required
               style={{
                 minHeight: '48px',
@@ -208,19 +206,6 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               placeholder="Email (e.g. hana@ppdk.usm.my)"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
-            />
-            <input
-              type="text"
-              placeholder="Full Name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
               required
               style={{
                 minHeight: '48px',
@@ -274,7 +259,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                 }}
               >
                 <div>
-                  <strong>{edu.fullName}</strong> ({edu.username})
+                  <strong>{edu.fullName}</strong>
                   <div style={{ fontSize: '0.875rem', color: '#475569' }}>
                     {edu.email} • {edu.approvalStatus ?? 'APPROVED'}
                   </div>

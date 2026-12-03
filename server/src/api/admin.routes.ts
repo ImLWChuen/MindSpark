@@ -14,9 +14,8 @@ const profileService = new ProfileService(
 );
 
 const createEducatorSchema = z.object({
-  username: z.string().min(3).max(40),
-  email: z.string().email(),
-  fullName: z.string().min(2).max(100),
+  email: z.string().trim().email(),
+  fullName: z.string().trim().min(2).max(100),
   password: z.string().min(6).max(100),
 });
 

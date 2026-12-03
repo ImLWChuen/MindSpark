@@ -1,13 +1,33 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
-import { educatorFormSchema, profileService } from '@service/profile_service/index.js';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { User } from '@shared/models/user.model.js';
+import type {
+  OAuthConsentRequiredResponse,
+  OAuthLinkRequiredResponse,
+  OAuthProvidersConfig,
+} from '@shared/types/auth.types.js';
+import {
+  educatorFormSchema,
+  profileService,
+  type OAuthOutcome,
+} from '@service/profile_service/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { AuthPanelLayout } from './AuthPanelLayout.js';
+import { LegalConsentModal } from './LegalConsentModal.js';
+import { startAppleProviderFlow, startGoogleProviderFlow } from './oauthClient.js';
 
 export const REGISTER_HERO_PHOTO_SRC = '/assets/educator-register-session.jpg';
 
 interface RegisterEducatorScreenProps {
   onBackToSignIn: () => void;
+  onLoginSuccess: (user: User) => void;
+}
+
+interface RegisterFieldErrors {
+  fullName?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+  legal?: string;
 }
 
 function EyeIcon({ visible }: { visible: boolean }) {
@@ -45,22 +65,35 @@ function EyeIcon({ visible }: { visible: boolean }) {
   );
 }
 
-export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScreenProps) {
+export function RegisterEducatorScreen({
+  onBackToSignIn,
+  onLoginSuccess,
+}: RegisterEducatorScreenProps) {
   const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [hasOpenedTos, setHasOpenedTos] = useState(false);
-  const [hasOpenedPrivacy, setHasOpenedPrivacy] = useState(false);
   const [agreedToLegal, setAgreedToLegal] = useState(false);
   const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
   const [providers, setProviders] = useState<OAuthProvidersConfig | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [linkChallenge, setLinkChallenge] = useState<OAuthLinkRequiredResponse | null>(null);
+  const [linkPassword, setLinkPassword] = useState('');
+  const [consentChallenge, setConsentChallenge] = useState<OAuthConsentRequiredResponse | null>(
+    null,
+  );
+  const [oauthConsentChecked, setOauthConsentChecked] = useState(false);
+
+  const fullNameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmPasswordRef = useRef<HTMLInputElement>(null);
+  const legalCheckboxRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -77,62 +110,84 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
     };
   }, []);
 
-  function openLegal(doc: 'terms' | 'privacy') {
-    setActiveLegalModal(doc);
-    if (doc === 'terms') setHasOpenedTos(true);
-    if (doc === 'privacy') setHasOpenedPrivacy(true);
-  }
-
-  function handleCheckboxChange() {
-    if (!hasOpenedTos) {
-      openLegal('terms');
+  function applyOAuthOutcome(res: OAuthOutcome) {
+    if (res.outcome === 'SESSION') {
+      onLoginSuccess(res.user);
       return;
     }
-    if (!hasOpenedPrivacy) {
-      openLegal('privacy');
+    if (res.outcome === 'PENDING') {
+      setPendingMessage(res.message);
       return;
     }
-    setAgreedToLegal((prev) => !prev);
-  }
-
-  function handleCloseModalAndContinue() {
-    const closingDoc = activeLegalModal;
-    setActiveLegalModal(null);
-    if (closingDoc === 'terms' && !hasOpenedPrivacy) {
+    if (res.outcome === 'CONSENT_REQUIRED') {
+      setOauthConsentChecked(false);
+      setConsentChallenge(res.data);
       return;
     }
-    if (hasOpenedTos && hasOpenedPrivacy) {
-      setAgreedToLegal(true);
-    }
+    setLinkChallenge(res.data);
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (isSubmitting || !agreedToLegal) return;
+    if (isSubmitting) return;
     setError(null);
 
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-
+    const nextErrors: RegisterFieldErrors = {};
     const parsed = educatorFormSchema.safeParse({
       fullName: fullName.trim(),
-      username: username.trim(),
       email: email.trim(),
       password,
     });
+
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Please check your registration details.');
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof RegisterFieldErrors;
+        if (key && !nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
+      }
+    }
+
+    if (password !== confirmPassword) {
+      nextErrors.confirmPassword = 'Passwords don’t match';
+    }
+
+    if (!agreedToLegal) {
+      nextErrors.legal = 'You must agree to the Terms of Service & Privacy Policy.';
+    }
+
+    setFieldErrors(nextErrors);
+
+    if (nextErrors.fullName) {
+      fullNameRef.current?.focus();
+      return;
+    }
+    if (nextErrors.email) {
+      emailRef.current?.focus();
+      return;
+    }
+    if (nextErrors.password) {
+      passwordRef.current?.focus();
+      return;
+    }
+    if (nextErrors.confirmPassword) {
+      confirmPasswordRef.current?.focus();
+      return;
+    }
+    if (nextErrors.legal) {
+      legalCheckboxRef.current?.focus();
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const res = await profileService.registerEducator(parsed.data);
+      const res = await profileService.registerEducator({
+        ...parsed.data!,
+        termsAccepted: true,
+        privacyAccepted: true,
+      });
       setPendingMessage(res.message);
       setFullName('');
-      setUsername('');
       setEmail('');
       setPassword('');
       setConfirmPassword('');
@@ -148,23 +203,58 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
     }
   }
 
-  function handleProviderRegister(provider: 'google' | 'apple') {
+  async function handleProviderClick(provider: 'google' | 'apple') {
+    if (isSubmitting) return;
     setError(null);
-    if (!agreedToLegal) {
-      setError('Please read and agree to the Terms of Service & Privacy Policy first.');
-      return;
-    }
-    const isConfigured =
-      provider === 'google' ? providers?.google.configured : providers?.apple.configured;
-    if (!isConfigured) {
-      setError(
+    setIsSubmitting(true);
+    try {
+      const consent = agreedToLegal ? { termsAccepted: true, privacyAccepted: true } : undefined;
+      const outcome =
         provider === 'google'
-          ? 'Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID to the server environment.'
-          : 'Sign in with Apple is not configured yet. Add APPLE_CLIENT_ID to the server environment.',
+          ? await startGoogleProviderFlow(providers, consent)
+          : await startAppleProviderFlow(providers, consent);
+      applyOAuthOutcome(outcome);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : `${provider === 'google' ? 'Google' : 'Apple'} sign-in failed.`,
       );
-      return;
+    } finally {
+      setIsSubmitting(false);
     }
-    onBackToSignIn();
+  }
+
+  async function handleCompleteOAuthConsent(e: FormEvent) {
+    e.preventDefault();
+    if (!consentChallenge || !oauthConsentChecked || isSubmitting) return;
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const res = await profileService.completeOAuthRegistration(consentChallenge.consentToken);
+      setConsentChallenge(null);
+      setOauthConsentChecked(false);
+      setPendingMessage(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete registration.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleLinkAccount(e: FormEvent) {
+    e.preventDefault();
+    if (!linkChallenge || isSubmitting) return;
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const user = await profileService.linkProviderAccount(linkChallenge.linkToken, linkPassword);
+      onLoginSuccess(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to link account.');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -187,9 +277,98 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
             Return to sign in
           </button>
         </div>
+      ) : consentChallenge ? (
+        <form onSubmit={handleCompleteOAuthConsent}>
+          <div className="ms-alert-success" role="status">
+            {consentChallenge.message}
+          </div>
+          <div className="ms-checkbox-row">
+            <input
+              id="reg-oauth-consent"
+              type="checkbox"
+              className="ms-checkbox-input"
+              checked={oauthConsentChecked}
+              onChange={(e) => setOauthConsentChecked(e.target.checked)}
+            />
+            <label htmlFor="reg-oauth-consent">
+              I agree to the{' '}
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => setActiveLegalModal('terms')}
+              >
+                Terms of Service
+              </button>{' '}
+              &amp;{' '}
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => setActiveLegalModal('privacy')}
+              >
+                Privacy Policy
+              </button>
+              .
+            </label>
+          </div>
+          {error && (
+            <div role="alert" className="ms-alert-error" style={{ marginTop: '16px' }}>
+              {error}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={isSubmitting || !oauthConsentChecked}
+            className="ms-login-submit"
+          >
+            {isSubmitting ? 'Submitting request…' : 'Complete registration'}
+          </button>
+        </form>
+      ) : linkChallenge ? (
+        <form onSubmit={handleLinkAccount}>
+          <div className="ms-alert-success" role="status">
+            {linkChallenge.message}
+          </div>
+          <div className="ms-login-field-group">
+            <label htmlFor="reg-link-password" className="ms-login-label">
+              MindSpark password for {linkChallenge.email}
+            </label>
+            <input
+              id="reg-link-password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={linkPassword}
+              onChange={(e) => setLinkPassword(e.target.value)}
+              placeholder="Enter your existing password"
+              className="ms-login-input"
+              style={{ paddingLeft: '14px' }}
+            />
+          </div>
+          {error && (
+            <div role="alert" className="ms-alert-error">
+              {error}
+            </div>
+          )}
+          <button type="submit" disabled={isSubmitting} className="ms-login-submit">
+            {isSubmitting ? 'Linking account…' : 'Verify & link account'}
+          </button>
+          <p className="ms-login-register-row">
+            <button
+              type="button"
+              className="ms-login-inline-link"
+              onClick={() => {
+                setLinkChallenge(null);
+                setLinkPassword('');
+                setError(null);
+              }}
+            >
+              Cancel linking
+            </button>
+          </p>
+        </form>
       ) : (
         <>
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="ms-login-field-group">
               <label htmlFor="pub-reg-fullname" className="ms-login-label">
                 Full name
@@ -209,47 +388,29 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                   <circle cx="12" cy="7" r="4" />
                 </svg>
                 <input
+                  ref={fullNameRef}
                   id="pub-reg-fullname"
                   type="text"
                   autoComplete="name"
                   required
+                  aria-invalid={Boolean(fieldErrors.fullName)}
+                  aria-describedby={fieldErrors.fullName ? 'pub-reg-fullname-error' : undefined}
                   value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    if (fieldErrors.fullName) {
+                      setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                    }
+                  }}
                   placeholder="Enter your full name"
                   className="ms-login-input"
                 />
               </div>
-            </div>
-
-            <div className="ms-login-field-group">
-              <label htmlFor="pub-reg-username" className="ms-login-label">
-                Username
-              </label>
-              <div className="ms-login-input-wrap">
-                <svg
-                  className="ms-login-field-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94" />
-                </svg>
-                <input
-                  id="pub-reg-username"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Choose a username"
-                  className="ms-login-input"
-                />
-              </div>
+              {fieldErrors.fullName && (
+                <p id="pub-reg-fullname-error" className="ms-field-error">
+                  {fieldErrors.fullName}
+                </p>
+              )}
             </div>
 
             <div className="ms-login-field-group">
@@ -271,16 +432,29 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                   <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
                 </svg>
                 <input
+                  ref={emailRef}
                   id="pub-reg-email"
                   type="email"
                   autoComplete="email"
                   required
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'pub-reg-email-error' : undefined}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) {
+                      setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                    }
+                  }}
                   placeholder="Enter your email"
                   className="ms-login-input"
                 />
               </div>
+              {fieldErrors.email && (
+                <p id="pub-reg-email-error" className="ms-field-error">
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
             <div className="ms-login-field-group">
@@ -288,7 +462,10 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                 <label htmlFor="pub-reg-password" className="ms-login-label">
                   Password
                 </label>
-                <span style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
+                <span
+                  id="pub-reg-password-hint"
+                  style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}
+                >
                   At least 6 characters
                 </span>
               </div>
@@ -307,13 +484,25 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <input
+                  ref={passwordRef}
                   id="pub-reg-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   required
                   minLength={6}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={
+                    fieldErrors.password
+                      ? 'pub-reg-password-error pub-reg-password-hint'
+                      : 'pub-reg-password-hint'
+                  }
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) {
+                      setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                    }
+                  }}
                   placeholder="Enter a password"
                   className="ms-login-input ms-login-password-input"
                 />
@@ -327,6 +516,11 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                   <EyeIcon visible={showPassword} />
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p id="pub-reg-password-error" className="ms-field-error">
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
 
             <div className="ms-login-field-group">
@@ -348,13 +542,23 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <input
+                  ref={confirmPasswordRef}
                   id="pub-reg-confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   required
                   minLength={6}
+                  aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                  aria-describedby={
+                    fieldErrors.confirmPassword ? 'pub-reg-confirm-password-error' : undefined
+                  }
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (fieldErrors.confirmPassword) {
+                      setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+                    }
+                  }}
                   placeholder="Re-enter your password"
                   className="ms-login-input ms-login-password-input"
                 />
@@ -370,22 +574,35 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                   <EyeIcon visible={showConfirmPassword} />
                 </button>
               </div>
+              {fieldErrors.confirmPassword && (
+                <p id="pub-reg-confirm-password-error" className="ms-field-error">
+                  {fieldErrors.confirmPassword}
+                </p>
+              )}
             </div>
 
             <div className="ms-checkbox-row">
               <input
+                ref={legalCheckboxRef}
                 id="reg-agree-legal"
                 type="checkbox"
                 className="ms-checkbox-input"
+                aria-invalid={Boolean(fieldErrors.legal)}
+                aria-describedby={fieldErrors.legal ? 'reg-legal-error' : undefined}
                 checked={agreedToLegal}
-                onChange={handleCheckboxChange}
+                onChange={(e) => {
+                  setAgreedToLegal(e.target.checked);
+                  if (fieldErrors.legal) {
+                    setFieldErrors((prev) => ({ ...prev, legal: undefined }));
+                  }
+                }}
               />
               <label htmlFor="reg-agree-legal">
                 I agree to the{' '}
                 <button
                   type="button"
                   className="ms-login-inline-link"
-                  onClick={() => openLegal('terms')}
+                  onClick={() => setActiveLegalModal('terms')}
                 >
                   Terms of Service
                 </button>{' '}
@@ -393,13 +610,18 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
                 <button
                   type="button"
                   className="ms-login-inline-link"
-                  onClick={() => openLegal('privacy')}
+                  onClick={() => setActiveLegalModal('privacy')}
                 >
                   Privacy Policy
                 </button>
                 .
               </label>
             </div>
+            {fieldErrors.legal && (
+              <p id="reg-legal-error" className="ms-field-error">
+                {fieldErrors.legal}
+              </p>
+            )}
 
             {error && (
               <div role="alert" className="ms-alert-error" style={{ marginTop: '16px' }}>
@@ -407,11 +629,7 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={isSubmitting || !agreedToLegal}
-              className="ms-login-submit"
-            >
+            <button type="submit" disabled={isSubmitting} className="ms-login-submit">
               {isSubmitting ? 'Submitting request…' : 'Request educator account'}
             </button>
           </form>
@@ -423,9 +641,9 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
           <div className="ms-oauth-stack">
             <button
               type="button"
-              disabled={isSubmitting || !agreedToLegal}
+              disabled={isSubmitting}
               className="ms-oauth-btn ms-oauth-btn--google"
-              onClick={() => handleProviderRegister('google')}
+              onClick={() => void handleProviderClick('google')}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -450,9 +668,9 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
 
             <button
               type="button"
-              disabled={isSubmitting || !agreedToLegal}
+              disabled={isSubmitting}
               className="ms-oauth-btn ms-oauth-btn--apple"
-              onClick={() => handleProviderRegister('apple')}
+              onClick={() => void handleProviderClick('apple')}
             >
               <svg
                 width="18"
@@ -477,60 +695,7 @@ export function RegisterEducatorScreen({ onBackToSignIn }: RegisterEducatorScree
       )}
 
       {activeLegalModal && (
-        <div
-          className="ms-legal-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="legal-modal-title"
-        >
-          <div className="ms-legal-modal">
-            <p
-              style={{
-                margin: '0 0 6px 0',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                color: 'var(--ink-muted)',
-              }}
-            >
-              Draft for Project-Owner Review
-            </p>
-            <h2 id="legal-modal-title" style={{ margin: '0 0 12px 0', fontSize: '1.5rem' }}>
-              {activeLegalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
-            </h2>
-            <div style={{ display: 'grid', gap: '10px', fontSize: '0.9375rem', lineHeight: 1.55 }}>
-              {activeLegalModal === 'terms' ? (
-                <>
-                  <p style={{ margin: 0 }}>
-                    <strong>Authorized Use:</strong> MindSpark is intended for authorized educators
-                    and administrators supporting learners. Educator accounts require administrator
-                    approval and assigned student permissions.
-                  </p>
-                  <p style={{ margin: 0 }}>
-                    <strong>Learner Access:</strong> Learners do not create personal email or
-                    password accounts and use profiles selected by their assigned educator.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p style={{ margin: 0 }}>
-                    <strong>Account Information:</strong> MindSpark stores educator and
-                    administrator names, usernames, email addresses, and hashed passwords or
-                    external sign-in identifiers solely for authentication and access control.
-                  </p>
-                  <p style={{ margin: 0 }}>
-                    <strong>Learner Privacy:</strong> Learner profiles exclude email addresses and
-                    passwords and are accessible only to assigned educators and administrators.
-                  </p>
-                </>
-              )}
-            </div>
-            <button type="button" className="ms-login-submit" onClick={handleCloseModalAndContinue}>
-              {activeLegalModal === 'terms' && !hasOpenedPrivacy
-                ? 'Done reading Terms of Service'
-                : 'Done reading'}
-            </button>
-          </div>
-        </div>
+        <LegalConsentModal doc={activeLegalModal} onClose={() => setActiveLegalModal(null)} />
       )}
     </AuthPanelLayout>
   );

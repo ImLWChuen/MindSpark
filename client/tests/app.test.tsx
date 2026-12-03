@@ -34,11 +34,15 @@ describe('Client App Shell & Auth Routing', () => {
     window.location.hash = '#/terms';
     const r4 = render(<App />);
     expect(screen.getByRole('heading', { name: 'Terms of Service' })).toBeTruthy();
+    expect(screen.getAllByText(/PDPA 2024/i).length).toBeGreaterThan(0);
     r4.unmount();
 
     window.location.hash = '#/privacy';
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeTruthy();
+    expect(screen.getByText(/Data Protection Officer \(DPO\) at privacy@mindspark\.my/i)).toBeTruthy();
+    expect(screen.getByText(/data portability/i)).toBeTruthy();
+    expect(screen.getByText(/Personal Data Protection Commissioner \(JPDP\)/i)).toBeTruthy();
   });
 
   it('blocks unauthenticated direct navigation to #/admin/create-educator', () => {

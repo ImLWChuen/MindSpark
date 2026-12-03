@@ -7,12 +7,12 @@ describe('LoginScreen (UC-01)', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders Welcome back!, Email or username, Forgot password?, OAuth buttons, registration link, and legal footer', () => {
+  it('renders Welcome back!, Email, Forgot password?, OAuth buttons, registration link, and legal footer', () => {
     const { container } = render(<LoginScreen onLoginSuccess={vi.fn()} onNavigate={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: 'Welcome back!' })).toBeTruthy();
     expect(screen.getByText('Sign in to your MindSpark account.')).toBeTruthy();
-    expect(screen.getByLabelText('Email or username')).toBeTruthy();
+    expect(screen.getByLabelText('Email')).toBeTruthy();
     expect(screen.getByLabelText('Password')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Forgot password?' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
@@ -57,7 +57,7 @@ describe('LoginScreen (UC-01)', () => {
     });
 
     render(<LoginScreen onLoginSuccess={vi.fn()} onNavigate={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Email or username'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'cikgu_amina' },
     });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
@@ -101,7 +101,7 @@ describe('LoginScreen (UC-01)', () => {
     const onSuccess = vi.fn();
     render(<LoginScreen onLoginSuccess={onSuccess} onNavigate={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Email or username'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'cikgu_amina' },
     });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'educator123' } });

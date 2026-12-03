@@ -15,6 +15,7 @@ import type {
 } from '@shared/models/index.js';
 import type {
   LoginResponse,
+  OAuthConsentRequiredResponse,
   OAuthLinkRequiredResponse,
   OAuthPendingResponse,
   OAuthProvidersConfig,
@@ -37,9 +38,8 @@ export const studentFormSchema = z.object({
 });
 
 export const educatorFormSchema = z.object({
-  username: z.string().trim().min(3, 'Username must be at least 3 characters').max(40),
-  email: z.string().trim().email('Valid email required'),
-  fullName: z.string().trim().min(2, 'Full name is required').max(100),
+  email: z.string().trim().email('Enter a valid email address'),
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
   password: z.string().min(6, 'Password must be at least 6 characters').max(100),
 });
 
@@ -55,7 +55,8 @@ export const preferenceSchema = z.object({
 export type OAuthOutcome =
   | { outcome: 'SESSION'; user: User }
   | { outcome: 'PENDING'; message: string }
-  | { outcome: 'LINK_REQUIRED'; data: OAuthLinkRequiredResponse };
+  | { outcome: 'LINK_REQUIRED'; data: OAuthLinkRequiredResponse }
+  | { outcome: 'CONSENT_REQUIRED'; data: OAuthConsentRequiredResponse };
 
 async function postOAuthToken(
   endpoint: '/auth/google' | '/auth/apple',
@@ -68,6 +69,10 @@ async function postOAuthToken(
   });
 
   const payload = await response.json().catch(() => ({}));
+
+  if (response.status === 428 && payload?.code === 'CONSENT_REQUIRED') {
+    return { outcome: 'CONSENT_REQUIRED', data: payload as OAuthConsentRequiredResponse };
+  }
 
   if (response.status === 409 && payload?.code === 'LINK_REQUIRED') {
     return { outcome: 'LINK_REQUIRED', data: payload as OAuthLinkRequiredResponse };
@@ -104,14 +109,18 @@ export const profileService = {
     const validated = educatorFormSchema.parse(input);
     return apiFetch<RegisterEducatorResponse>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify(validated),
+      body: JSON.stringify({
+        ...validated,
+        termsAccepted: input.termsAccepted,
+        privacyAccepted: input.privacyAccepted,
+      }),
     });
   },
 
   async requestPasswordReset(email: string): Promise<{ message: string }> {
     return apiFetch<{ message: string }>('/auth/forgot-password', {
       method: 'POST',
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email: email.trim() }),
     });
   },
 
@@ -126,12 +135,30 @@ export const profileService = {
     return apiFetch<OAuthProvidersConfig>('/auth/providers');
   },
 
-  async signInWithGoogle(idToken: string): Promise<OAuthOutcome> {
-    return postOAuthToken('/auth/google', { idToken });
+  async signInWithGoogle(
+    idToken: string,
+    consent?: { termsAccepted?: boolean; privacyAccepted?: boolean },
+  ): Promise<OAuthOutcome> {
+    return postOAuthToken('/auth/google', { idToken, ...consent });
   },
 
-  async signInWithApple(idToken: string, fullName?: string): Promise<OAuthOutcome> {
-    return postOAuthToken('/auth/apple', { idToken, fullName });
+  async signInWithApple(
+    idToken: string,
+    fullName?: string,
+    consent?: { termsAccepted?: boolean; privacyAccepted?: boolean },
+  ): Promise<OAuthOutcome> {
+    return postOAuthToken('/auth/apple', { idToken, fullName, ...consent });
+  },
+
+  async completeOAuthRegistration(consentToken: string): Promise<OAuthPendingResponse> {
+    return apiFetch<OAuthPendingResponse>('/auth/complete-oauth-registration', {
+      method: 'POST',
+      body: JSON.stringify({
+        consentToken,
+        termsAccepted: true,
+        privacyAccepted: true,
+      }),
+    });
   },
 
   async linkProviderAccount(linkToken: string, password: string): Promise<User> {

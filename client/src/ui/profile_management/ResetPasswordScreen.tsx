@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { profileService } from '@service/profile_service/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { AuthPanelLayout } from './AuthPanelLayout.js';
@@ -12,20 +12,36 @@ export function ResetPasswordScreen({ token, onBackToSignIn }: ResetPasswordScre
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    newPassword?: string;
+    confirmPassword?: string;
+  }>({});
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const newPasswordRef = useRef<HTMLInputElement>(null);
+  const confirmPasswordRef = useRef<HTMLInputElement>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (isSubmitting) return;
     setError(null);
 
+    const nextErrors: { newPassword?: string; confirmPassword?: string } = {};
     if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
+      nextErrors.newPassword = 'Password must be at least 6 characters.';
     }
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.');
+      nextErrors.confirmPassword = 'Passwords don’t match';
+    }
+    setFieldErrors(nextErrors);
+
+    if (nextErrors.newPassword) {
+      newPasswordRef.current?.focus();
+      return;
+    }
+    if (nextErrors.confirmPassword) {
+      confirmPasswordRef.current?.focus();
       return;
     }
 
@@ -59,23 +75,48 @@ export function ResetPasswordScreen({ token, onBackToSignIn }: ResetPasswordScre
           </button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="ms-login-field-group">
-            <label htmlFor="reset-new-password" className="ms-login-label">
-              New password
-            </label>
+            <div className="ms-login-label-row">
+              <label htmlFor="reset-new-password" className="ms-login-label">
+                New password
+              </label>
+              <span
+                id="reset-password-hint"
+                style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}
+              >
+                At least 6 characters
+              </span>
+            </div>
             <input
+              ref={newPasswordRef}
               id="reset-new-password"
               type="password"
               autoComplete="new-password"
               required
               minLength={6}
+              aria-invalid={Boolean(fieldErrors.newPassword)}
+              aria-describedby={
+                fieldErrors.newPassword
+                  ? 'reset-new-password-error reset-password-hint'
+                  : 'reset-password-hint'
+              }
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                if (fieldErrors.newPassword) {
+                  setFieldErrors((prev) => ({ ...prev, newPassword: undefined }));
+                }
+              }}
               placeholder="Minimum 6 characters"
               className="ms-login-input"
               style={{ paddingLeft: '14px' }}
             />
+            {fieldErrors.newPassword && (
+              <p id="reset-new-password-error" className="ms-field-error">
+                {fieldErrors.newPassword}
+              </p>
+            )}
           </div>
 
           <div className="ms-login-field-group">
@@ -83,17 +124,32 @@ export function ResetPasswordScreen({ token, onBackToSignIn }: ResetPasswordScre
               Confirm new password
             </label>
             <input
+              ref={confirmPasswordRef}
               id="reset-confirm-password"
               type="password"
               autoComplete="new-password"
               required
               minLength={6}
+              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              aria-describedby={
+                fieldErrors.confirmPassword ? 'reset-confirm-password-error' : undefined
+              }
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                if (fieldErrors.confirmPassword) {
+                  setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+                }
+              }}
               placeholder="Re-enter your new password"
               className="ms-login-input"
               style={{ paddingLeft: '14px' }}
             />
+            {fieldErrors.confirmPassword && (
+              <p id="reset-confirm-password-error" className="ms-field-error">
+                {fieldErrors.confirmPassword}
+              </p>
+            )}
           </div>
 
           {error && (

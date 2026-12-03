@@ -25,6 +25,25 @@ export interface LinkTokenPayload {
   email: string;
 }
 
+export interface ConsentTokenPayload {
+  provider: 'google' | 'apple';
+  sub: string;
+  email: string;
+  fullName: string;
+}
+
+export function signConsentToken(payload: ConsentTokenPayload): string {
+  return jwt.sign(payload, config.JWT_SECRET, { expiresIn: '15m' });
+}
+
+export function verifyConsentToken(token: string): ConsentTokenPayload {
+  try {
+    return jwt.verify(token, config.JWT_SECRET) as ConsentTokenPayload;
+  } catch {
+    throw new UnauthorizedError('Invalid or expired consent token');
+  }
+}
+
 export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 10);
 }
@@ -35,6 +54,17 @@ export async function verifyPassword(plain: string, hash: string): Promise<boole
 
 export function sha256Token(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function generateInternalUsername(email: string): string {
+  const base = email
+    .split('@')[0]
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '_')
+    .slice(0, 24);
+  const suffix = crypto.randomBytes(4).toString('hex');
+  return `${base || 'educator'}_${suffix}`;
 }
 
 export function signAccessToken(payload: Omit<AuthTokenPayload, 'iat' | 'exp'>): string {

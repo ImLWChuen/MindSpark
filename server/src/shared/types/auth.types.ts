@@ -13,9 +13,10 @@ export interface LoginResponse {
 
 export interface RegisterEducatorRequest {
   fullName: string;
-  username: string;
   email: string;
   password: string;
+  termsAccepted: boolean;
+  privacyAccepted: boolean;
 }
 
 export interface RegisterEducatorResponse {
@@ -55,6 +56,15 @@ export interface OAuthLinkRequiredResponse {
   provider: 'google' | 'apple';
   email: string;
   linkToken: string;
+}
+
+export interface OAuthConsentRequiredResponse {
+  code: 'CONSENT_REQUIRED';
+  message: string;
+  provider: 'google' | 'apple';
+  email: string;
+  fullName: string;
+  consentToken: string;
 }
 
 export interface RefreshTokenRequest {

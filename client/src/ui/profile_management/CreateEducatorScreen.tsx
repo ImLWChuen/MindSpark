@@ -10,7 +10,6 @@ interface CreateEducatorScreenProps {
 }
 
 export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducatorScreenProps) {
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -25,7 +24,6 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
     setError(null);
 
     const parsed = educatorFormSchema.safeParse({
-      username: username.trim(),
       email: email.trim(),
       fullName: fullName.trim(),
       password,
@@ -39,7 +37,6 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
     try {
       const created = await profileService.createEducator(parsed.data);
       setCreatedEducator(created);
-      setUsername('');
       setEmail('');
       setFullName('');
       setPassword('');
@@ -72,7 +69,7 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
         <div>
           <div role="status" className="ms-alert-success">
             Educator account created for <strong>{createdEducator.fullName}</strong> (
-            {createdEducator.username}).
+            {createdEducator.email}).
           </div>
           <div style={{ display: 'grid', gap: '12px' }}>
             <button type="button" className="ms-login-submit" onClick={onDone}>
@@ -98,24 +95,6 @@ export function CreateEducatorScreen({ onDone, onEducatorCreated }: CreateEducat
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Cikgu Hana"
-              className="ms-login-input"
-              style={{ paddingLeft: '14px' }}
-            />
-          </div>
-
-          <div className="ms-login-field-group">
-            <label htmlFor="reg-username" className="ms-login-label">
-              Username
-            </label>
-            <input
-              id="reg-username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. cikgu_hana"
               className="ms-login-input"
               style={{ paddingLeft: '14px' }}
             />
