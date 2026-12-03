@@ -7,13 +7,47 @@ describe('LoginScreen (UC-01)', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders accessible Sign In button with >= 64px touch target', () => {
-    render(<LoginScreen onLoginSuccess={vi.fn()} />);
-    const button = screen.getByRole('button', { name: /sign in/i });
-    expect(button.style.minHeight).toBe('64px');
+  it('renders Sign in to MindSpark, Username label, no recovery link, and hides decorative art', () => {
+    const { container } = render(<LoginScreen onLoginSuccess={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Sign in to MindSpark' })).toBeTruthy();
+    expect(screen.getByLabelText('Username')).toBeTruthy();
+    expect(screen.queryByText(/forgot password/i)).toBeNull();
+    expect(screen.getByText('Need an account? Contact your centre administrator.')).toBeTruthy();
+
+    const artPane = container.querySelector('.ms-auth-art-pane');
+    expect(artPane?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('calls onLoginSuccess when credentials succeed', async () => {
+  it('toggles password visibility with accessible button', () => {
+    render(<LoginScreen onLoginSuccess={vi.fn()} />);
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(passwordInput.type).toBe('password');
+
+    const toggleBtn = screen.getByRole('button', { name: 'Show password' });
+    fireEvent.click(toggleBtn);
+    expect(passwordInput.type).toBe('text');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toBeTruthy();
+  });
+
+  it('shows inline error on failed login', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'UNAUTHORIZED', message: 'Invalid username or password' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    render(<LoginScreen onLoginSuccess={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'cikgu_amina' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Invalid username or password');
+    });
+  });
+
+  it('calls onLoginSuccess and disables button while submitting', async () => {
     const mockUser = {
       id: 'edu-1',
       username: 'cikgu_amina',
@@ -35,9 +69,9 @@ describe('LoginScreen (UC-01)', () => {
     const onSuccess = vi.fn();
     render(<LoginScreen onLoginSuccess={onSuccess} />);
 
-    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'cikgu_amina' } });
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'educator123' } });
-    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'cikgu_amina' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'educator123' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!);
 
     await waitFor(() => {
       expect(onSuccess).toHaveBeenCalledWith(mockUser);

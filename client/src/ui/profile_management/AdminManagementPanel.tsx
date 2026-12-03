@@ -3,7 +3,11 @@ import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
 import { educatorFormSchema, profileService } from '@service/profile_service/index.js';
 
-export function AdminManagementPanel() {
+interface AdminManagementPanelProps {
+  onOpenCreateEducator?: () => void;
+}
+
+export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPanelProps) {
   const [educators, setEducators] = useState<User[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [username, setUsername] = useState('');
@@ -144,7 +148,22 @@ export function AdminManagementPanel() {
             padding: '24px',
           }}
         >
-          <h3 style={{ marginTop: 0 }}>Educator Accounts (UC-05)</h3>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '16px',
+            }}
+          >
+            <h3 style={{ margin: 0 }}>Educator Accounts (UC-05)</h3>
+            {onOpenCreateEducator && (
+              <button type="button" className="btn btn-primary" onClick={onOpenCreateEducator}>
+                Create educator account
+              </button>
+            )}
+          </div>
           <form
             onSubmit={handleCreateEducator}
             style={{ display: 'grid', gap: '10px', marginBottom: '20px' }}
