@@ -60,7 +60,7 @@ body {
   min-width: var(--target);
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   font: 600 1rem/1.5 var(--font-ui);
   background: var(--surface);
   color: var(--ink);
@@ -82,6 +82,21 @@ body {
 
 .btn-primary:active:enabled {
   background: var(--action-pressed);
+}
+
+@media (hover: hover) {
+  .btn-cancel:hover:enabled {
+    border-color: var(--error-border);
+    color: var(--error-ink);
+    background: var(--error-bg);
+  }
+}
+
+.btn-cancel:active:enabled,
+.btn-cancel:focus-visible {
+  border-color: var(--error-border);
+  color: var(--error-ink);
+  background: var(--error-bg);
 }
 
 .btn:focus-visible,

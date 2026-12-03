@@ -10,11 +10,11 @@ import {
 import type { User } from '@shared/models/user.model.js';
 import { profileService } from '@service/profile_service/index.js';
 import { LegalConsentModal } from '@ui/profile_management/LegalConsentModal.js';
+import { ProfilePhotoCropModal } from './ProfilePhotoCropModal.js';
 import { SearchableSelect } from './SearchableSelect.js';
 import {
   formatAddressParts,
   formatDisplayDate,
-  formatDisplayNameWithTitle,
   formatPhoneForDisplay,
   formatPhoneForStorage,
   GENDER_OPTIONS,
@@ -24,10 +24,8 @@ import {
   parsePhoneNumber,
   PHONE_COUNTRIES,
   searchMalaysianAddresses,
-  TITLE_OPTIONS,
   type AddressParts,
   type AddressSuggestion,
-  type TitlePlacement,
 } from './profileHelpers.js';
 
 interface EducatorSettingsPanelProps {
@@ -80,10 +78,6 @@ export function EducatorSettingsPanel({
   const [isEditingProfile, setIsEditingProfile] = useState(false);
 
   const [draftName, setDraftName] = useState(user.fullName);
-  const [draftTitle, setDraftTitle] = useState(user.title ?? '');
-  const [draftTitlePlacement, setDraftTitlePlacement] = useState<TitlePlacement>(
-    user.titlePlacement ?? 'before',
-  );
   const [draftDob, setDraftDob] = useState(user.dateOfBirth ?? '');
   const [draftGender, setDraftGender] = useState(user.gender ?? '');
   const [draftNationality, setDraftNationality] = useState(normalizeNationality(user.nationality));
@@ -113,6 +107,7 @@ export function EducatorSettingsPanel({
 
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
+  const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     fullName?: string;
     officePhone?: string;
@@ -158,8 +153,6 @@ export function EducatorSettingsPanel({
     const office = parsePhoneNumber(user.officePhone);
     const personal = parsePhoneNumber(user.personalPhone);
     setDraftName(user.fullName);
-    setDraftTitle(user.title ?? '');
-    setDraftTitlePlacement(user.titlePlacement ?? 'before');
     setDraftDob(user.dateOfBirth ?? '');
     setDraftGender(user.gender ?? '');
     setDraftNationality(normalizeNationality(user.nationality));
@@ -387,8 +380,6 @@ export function EducatorSettingsPanel({
     try {
       const updated = await profileService.updateProfile({
         fullName: trimmedName,
-        title: draftTitle.trim() || null,
-        titlePlacement: draftTitle.trim() ? draftTitlePlacement : null,
         dateOfBirth: draftDob.trim() || null,
         gender: draftGender.trim() || null,
         nationality: draftNationality.trim() || null,
@@ -423,14 +414,13 @@ export function EducatorSettingsPanel({
       setFieldErrors({ form: 'Please choose an image file.' });
       return;
     }
-    if (file.size > 280_000) {
-      setFieldErrors({ form: 'Profile picture must be smaller than 280 KB.' });
+    if (file.size > 10 * 1024 * 1024) {
+      setFieldErrors({ form: 'Profile picture must be smaller than 10 MB.' });
       return;
     }
 
     setFieldErrors({});
     setProfileSavedMsg(null);
-    setIsSavingPhoto(true);
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -438,13 +428,29 @@ export function EducatorSettingsPanel({
         reader.onerror = () => reject(new Error('Unable to read image file.'));
         reader.readAsDataURL(file);
       });
-      const updated = await profileService.updateProfile({ avatarUrl: dataUrl });
+      setPendingCropImage(dataUrl);
+    } catch (err) {
+      setFieldErrors({
+        form: err instanceof Error ? err.message : 'Unable to read image file.',
+      });
+    }
+  }
+
+  async function handleSaveCroppedPhoto(croppedDataUrl: string) {
+    if (isSavingPhoto) return;
+    setFieldErrors({});
+    setProfileSavedMsg(null);
+    setIsSavingPhoto(true);
+    try {
+      const updated = await profileService.updateProfile({ avatarUrl: croppedDataUrl });
       onUserUpdated(updated);
+      setPendingCropImage(null);
       setProfileSavedMsg('Profile updated');
     } catch (err) {
       setFieldErrors({
         form: err instanceof Error ? err.message : 'Unable to update profile picture.',
       });
+      setPendingCropImage(null);
     } finally {
       setIsSavingPhoto(false);
     }
@@ -517,7 +523,7 @@ export function EducatorSettingsPanel({
             <div className="ms-settings-profile-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
                 <div className="ms-settings-avatar-wrap">
-                  <span className="ms-settings-avatar ms-settings-avatar--square">
+                  <span className="ms-settings-avatar ms-settings-avatar--square ms-settings-avatar--compact">
                     {user.avatarUrl ? (
                       <img
                         src={user.avatarUrl}
@@ -561,9 +567,7 @@ export function EducatorSettingsPanel({
                   </button>
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div className="ms-settings-profile-name">
-                    {formatDisplayNameWithTitle(user.fullName, user.title, user.titlePlacement)}
-                  </div>
+                  <div className="ms-settings-profile-name">{user.fullName}</div>
                   <div className="ms-settings-profile-role">
                     {user.role === 'ADMIN' ? 'Administrator' : 'Educator'}
                   </div>
@@ -610,44 +614,78 @@ export function EducatorSettingsPanel({
             )}
 
             {!isEditingProfile ? (
-              <div className="ms-profile-sections">
-                <div className="ms-profile-section">
-                  <h3 className="ms-profile-section-title">Personal details</h3>
-                  <div className="ms-profile-grid">
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Title</div>
-                      <div
-                        className={`ms-profile-value ${!user.title ? 'ms-profile-value--muted' : ''}`}
-                      >
-                        {user.title || 'Not set'}
+              <div className="ms-profile-view-columns">
+                <div className="ms-profile-view-col">
+                  <h3 className="ms-profile-view-heading">Personal details</h3>
+                  <div className="ms-profile-view-stack">
+                    <div>
+                      <div className="ms-profile-view-label">
+                        <svg
+                          className="ms-settings-org-field-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+                          <line x1="16" x2="16" y1="2" y2="6" />
+                          <line x1="8" x2="8" y1="2" y2="6" />
+                          <line x1="3" x2="21" y1="10" y2="10" />
+                        </svg>
+                        Date of birth
                       </div>
-                    </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Display name</div>
-                      <div className="ms-profile-value">
-                        {formatDisplayNameWithTitle(user.fullName, user.title, user.titlePlacement)}
-                      </div>
-                    </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Date of birth</div>
                       <div
-                        className={`ms-profile-value ${!user.dateOfBirth ? 'ms-profile-value--muted' : ''}`}
+                        className={`ms-profile-view-value ${!user.dateOfBirth ? 'ms-profile-view-value--muted' : ''}`}
                       >
                         {formatDisplayDate(user.dateOfBirth)}
                       </div>
                     </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Gender</div>
+                    <div>
+                      <div className="ms-profile-view-label">
+                        <svg
+                          className="ms-settings-org-field-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                        Gender
+                      </div>
                       <div
-                        className={`ms-profile-value ${!user.gender ? 'ms-profile-value--muted' : ''}`}
+                        className={`ms-profile-view-value ${!user.gender ? 'ms-profile-view-value--muted' : ''}`}
                       >
                         {user.gender || 'Not set'}
                       </div>
                     </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Nationality</div>
+                    <div>
+                      <div className="ms-profile-view-label">
+                        <svg
+                          className="ms-settings-org-field-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="10" />
+                          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+                          <path d="M2 12h20" />
+                        </svg>
+                        Nationality
+                      </div>
                       <div
-                        className={`ms-profile-value ${!user.nationality ? 'ms-profile-value--muted' : ''}`}
+                        className={`ms-profile-view-value ${!user.nationality ? 'ms-profile-view-value--muted' : ''}`}
                       >
                         {normalizeNationality(user.nationality) || 'Not set'}
                       </div>
@@ -655,29 +693,54 @@ export function EducatorSettingsPanel({
                   </div>
                 </div>
 
-                <div className="ms-profile-section">
-                  <h3 className="ms-profile-section-title">Work details</h3>
-                  <div className="ms-profile-grid">
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Organization</div>
-                      <div className="ms-profile-value">{ORGANIZATION_WORKSPACE.centreName}</div>
-                    </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Role</div>
-                      <div className="ms-profile-value">{getRoleLabel(user.role)}</div>
-                    </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Room number</div>
+                <div className="ms-profile-view-col">
+                  <h3 className="ms-profile-view-heading">Work details</h3>
+                  <div className="ms-profile-view-stack">
+                    <div>
+                      <div className="ms-profile-view-label">
+                        <svg
+                          className="ms-settings-org-field-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M13 4h3a2 2 0 0 1 2 2v14" />
+                          <path d="M2 20h3" />
+                          <path d="M13 20h9" />
+                          <path d="M10 12v.01" />
+                          <path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z" />
+                        </svg>
+                        Room number
+                      </div>
                       <div
-                        className={`ms-profile-value ${!user.roomNumber ? 'ms-profile-value--muted' : ''}`}
+                        className={`ms-profile-view-value ${!user.roomNumber ? 'ms-profile-view-value--muted' : ''}`}
                       >
                         {user.roomNumber || 'Not set'}
                       </div>
                     </div>
-                    <div className="ms-profile-field ms-profile-field--full">
-                      <div className="ms-profile-label">Qualifications</div>
+                    <div>
+                      <div className="ms-profile-view-label">
+                        <svg
+                          className="ms-settings-org-field-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                          <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                        </svg>
+                        Qualifications
+                      </div>
                       <div
-                        className={`ms-profile-value ${!user.qualifications ? 'ms-profile-value--muted' : ''}`}
+                        className={`ms-profile-view-value ${!user.qualifications ? 'ms-profile-view-value--muted' : ''}`}
                       >
                         {user.qualifications || 'Not set'}
                       </div>
@@ -685,33 +748,96 @@ export function EducatorSettingsPanel({
                   </div>
                 </div>
 
-                <div className="ms-profile-section">
-                  <h3 className="ms-profile-section-title">Contact details</h3>
-                  <div className="ms-profile-grid">
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Sign-in email</div>
-                      <div className="ms-profile-value">{user.email}</div>
-                    </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Office phone</div>
-                      <div
-                        className={`ms-profile-value ${!user.officePhone ? 'ms-profile-value--muted' : ''}`}
-                      >
-                        {formatPhoneForDisplay(user.officePhone)}
+                <div className="ms-profile-view-col ms-profile-view-col--contact">
+                  <h3 className="ms-profile-view-heading">Contact details</h3>
+                  <div className="ms-profile-view-stack">
+                    <div>
+                      <div className="ms-profile-view-label">
+                        <svg
+                          className="ms-settings-org-field-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect width="20" height="16" x="2" y="4" rx="2" />
+                          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                        </svg>
+                        Sign-in email
+                      </div>
+                      <div className="ms-profile-view-value ms-profile-view-value--email">
+                        {user.email}
                       </div>
                     </div>
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Personal phone</div>
-                      <div
-                        className={`ms-profile-value ${!user.personalPhone ? 'ms-profile-value--muted' : ''}`}
-                      >
-                        {formatPhoneForDisplay(user.personalPhone)}
+                    <div className="ms-profile-view-phones">
+                      <div>
+                        <div className="ms-profile-view-label">
+                          <svg
+                            className="ms-settings-org-field-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                          </svg>
+                          Office phone
+                        </div>
+                        <div
+                          className={`ms-profile-view-value ${!user.officePhone ? 'ms-profile-view-value--muted' : ''}`}
+                        >
+                          {formatPhoneForDisplay(user.officePhone)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="ms-profile-view-label">
+                          <svg
+                            className="ms-settings-org-field-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+                            <path d="M12 18h.01" />
+                          </svg>
+                          Personal phone
+                        </div>
+                        <div
+                          className={`ms-profile-view-value ${!user.personalPhone ? 'ms-profile-view-value--muted' : ''}`}
+                        >
+                          {formatPhoneForDisplay(user.personalPhone)}
+                        </div>
                       </div>
                     </div>
-                    <div className="ms-profile-field ms-profile-field--full">
-                      <div className="ms-profile-label">Home address</div>
+                    <div>
+                      <div className="ms-profile-view-label">
+                        <svg
+                          className="ms-settings-org-field-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                          <circle cx="12" cy="10" r="3" />
+                        </svg>
+                        Home address
+                      </div>
                       <div
-                        className={`ms-profile-value ${!user.homeAddress ? 'ms-profile-value--muted' : ''}`}
+                        className={`ms-profile-view-value ${!user.homeAddress ? 'ms-profile-view-value--muted' : ''}`}
                       >
                         {user.homeAddress || 'Not set'}
                       </div>
@@ -721,207 +847,135 @@ export function EducatorSettingsPanel({
               </div>
             ) : (
               <form onSubmit={handleSaveProfile} className="ms-profile-sections" noValidate>
-                <div className="ms-profile-section">
-                  <h3 className="ms-profile-section-title">Personal details</h3>
-                  <div className="ms-profile-grid">
-                    <div className="ms-profile-field">
-                      <label htmlFor="settings-title" className="ms-profile-label">
-                        Title
-                      </label>
-                      <SearchableSelect
-                        id="settings-title"
-                        ariaLabel="Title"
-                        value={draftTitle}
-                        options={TITLE_OPTIONS}
-                        placeholder="Select title…"
-                        disabled={isSavingProfile}
-                        onChange={(val) => setDraftTitle(val)}
-                      />
-                    </div>
-
-                    <div className="ms-profile-field">
-                      <label htmlFor="settings-full-name" className="ms-profile-label">
-                        Display name
-                      </label>
-                      <input
-                        ref={displayNameInputRef}
-                        id="settings-full-name"
-                        type="text"
-                        className="ms-input"
-                        value={draftName}
-                        onChange={(e) => {
-                          setDraftName(e.target.value);
-                          if (fieldErrors.fullName) {
-                            setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                <div className="ms-profile-top-row">
+                  <div className="ms-profile-section">
+                    <h3 className="ms-profile-section-title">Personal details</h3>
+                    <div className="ms-profile-grid">
+                      <div className="ms-profile-field">
+                        <label htmlFor="settings-full-name" className="ms-profile-label">
+                          Display name
+                        </label>
+                        <input
+                          ref={displayNameInputRef}
+                          id="settings-full-name"
+                          type="text"
+                          className="ms-input"
+                          value={draftName}
+                          onChange={(e) => {
+                            setDraftName(e.target.value);
+                            if (fieldErrors.fullName) {
+                              setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                            }
+                          }}
+                          aria-invalid={Boolean(fieldErrors.fullName)}
+                          aria-describedby={
+                            fieldErrors.fullName ? 'settings-full-name-error' : undefined
                           }
-                        }}
-                        aria-invalid={Boolean(fieldErrors.fullName)}
-                        aria-describedby={
-                          fieldErrors.fullName ? 'settings-full-name-error' : undefined
-                        }
-                        disabled={isSavingProfile}
-                      />
-                      {fieldErrors.fullName && (
-                        <p
-                          id="settings-full-name-error"
-                          role="alert"
-                          className="ms-field-error"
-                          style={{ margin: '6px 0 0' }}
-                        >
-                          {fieldErrors.fullName}
-                        </p>
-                      )}
-                    </div>
+                          disabled={isSavingProfile}
+                        />
+                        {fieldErrors.fullName && (
+                          <p
+                            id="settings-full-name-error"
+                            role="alert"
+                            className="ms-field-error"
+                            style={{ margin: '6px 0 0' }}
+                          >
+                            {fieldErrors.fullName}
+                          </p>
+                        )}
+                      </div>
 
-                    <div className="ms-profile-field ms-profile-field--full">
-                      <div className="ms-profile-label">Title arrangement on display name</div>
-                      <div
-                        className="ms-title-checklist"
-                        role="radiogroup"
-                        aria-label="Title arrangement on display name"
-                      >
-                        <label className="ms-title-check-item">
-                          <input
-                            type="radio"
-                            name="titlePlacement"
-                            value="before"
-                            checked={draftTitlePlacement === 'before'}
-                            onChange={() => setDraftTitlePlacement('before')}
-                            disabled={isSavingProfile}
-                          />
-                          <span>
-                            Title before name (e.g. {draftTitle || 'Dr.'}{' '}
-                            {draftName.trim() || user.fullName})
-                          </span>
+                      <div className="ms-profile-field">
+                        <label htmlFor="settings-dob" className="ms-profile-label">
+                          Date of birth
                         </label>
-                        <label className="ms-title-check-item">
-                          <input
-                            type="radio"
-                            name="titlePlacement"
-                            value="after"
-                            checked={draftTitlePlacement === 'after'}
-                            onChange={() => setDraftTitlePlacement('after')}
-                            disabled={isSavingProfile}
-                          />
-                          <span>
-                            Title after name (e.g. {draftName.trim() || user.fullName},{' '}
-                            {draftTitle || 'Dr.'})
-                          </span>
+                        <input
+                          id="settings-dob"
+                          type="date"
+                          className="ms-input"
+                          value={draftDob}
+                          onChange={(e) => setDraftDob(e.target.value)}
+                          disabled={isSavingProfile}
+                        />
+                      </div>
+
+                      <div className="ms-profile-field">
+                        <label htmlFor="settings-gender" className="ms-profile-label">
+                          Gender
                         </label>
-                        <label className="ms-title-check-item">
-                          <input
-                            type="radio"
-                            name="titlePlacement"
-                            value="none"
-                            checked={draftTitlePlacement === 'none'}
-                            onChange={() => setDraftTitlePlacement('none')}
-                            disabled={isSavingProfile}
-                          />
-                          <span>Name only without title ({draftName.trim() || user.fullName})</span>
+                        <SearchableSelect
+                          id="settings-gender"
+                          ariaLabel="Gender"
+                          value={draftGender}
+                          options={GENDER_OPTIONS}
+                          placeholder="Select gender…"
+                          disabled={isSavingProfile}
+                          onChange={(val) => setDraftGender(val)}
+                        />
+                      </div>
+
+                      <div className="ms-profile-field">
+                        <label htmlFor="settings-nationality" className="ms-profile-label">
+                          Nationality
                         </label>
-                        <div className="ms-title-preview">
-                          Preview:{' '}
-                          <strong>
-                            {formatDisplayNameWithTitle(
-                              draftName.trim() || user.fullName,
-                              draftTitle,
-                              draftTitlePlacement,
-                            )}
-                          </strong>
-                        </div>
+                        <SearchableSelect
+                          id="settings-nationality"
+                          ariaLabel="Nationality"
+                          value={draftNationality}
+                          options={nationalityOptions}
+                          placeholder="Search nationality…"
+                          disabled={isSavingProfile}
+                          onChange={(val) => setDraftNationality(val)}
+                        />
                       </div>
                     </div>
+                  </div>
 
-                    <div className="ms-profile-field">
-                      <label htmlFor="settings-dob" className="ms-profile-label">
-                        Date of birth
-                      </label>
-                      <input
-                        id="settings-dob"
-                        type="date"
-                        className="ms-input"
-                        value={draftDob}
-                        onChange={(e) => setDraftDob(e.target.value)}
-                        disabled={isSavingProfile}
-                      />
-                    </div>
+                  <div className="ms-profile-section">
+                    <h3 className="ms-profile-section-title">Work details</h3>
+                    <div className="ms-profile-grid">
+                      <div className="ms-profile-field">
+                        <div className="ms-profile-label">Organization</div>
+                        <div className="ms-profile-value">{ORGANIZATION_WORKSPACE.centreName}</div>
+                      </div>
 
-                    <div className="ms-profile-field">
-                      <label htmlFor="settings-gender" className="ms-profile-label">
-                        Gender
-                      </label>
-                      <SearchableSelect
-                        id="settings-gender"
-                        ariaLabel="Gender"
-                        value={draftGender}
-                        options={GENDER_OPTIONS}
-                        placeholder="Select gender…"
-                        disabled={isSavingProfile}
-                        onChange={(val) => setDraftGender(val)}
-                      />
-                    </div>
+                      <div className="ms-profile-field">
+                        <div className="ms-profile-label">Role</div>
+                        <div className="ms-profile-value">{getRoleLabel(user.role)}</div>
+                      </div>
 
-                    <div className="ms-profile-field">
-                      <label htmlFor="settings-nationality" className="ms-profile-label">
-                        Nationality
-                      </label>
-                      <SearchableSelect
-                        id="settings-nationality"
-                        ariaLabel="Nationality"
-                        value={draftNationality}
-                        options={nationalityOptions}
-                        placeholder="Search nationality…"
-                        disabled={isSavingProfile}
-                        onChange={(val) => setDraftNationality(val)}
-                      />
+                      <div className="ms-profile-field">
+                        <label htmlFor="settings-room-number" className="ms-profile-label">
+                          Room number
+                        </label>
+                        <input
+                          id="settings-room-number"
+                          type="text"
+                          className="ms-input"
+                          value={draftRoomNumber}
+                          onChange={(e) => setDraftRoomNumber(e.target.value)}
+                          disabled={isSavingProfile}
+                        />
+                      </div>
+
+                      <div className="ms-profile-field ms-profile-field--full">
+                        <label htmlFor="settings-qualifications" className="ms-profile-label">
+                          Qualifications
+                        </label>
+                        <input
+                          id="settings-qualifications"
+                          type="text"
+                          className="ms-input"
+                          value={draftQualifications}
+                          onChange={(e) => setDraftQualifications(e.target.value)}
+                          disabled={isSavingProfile}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="ms-profile-section">
-                  <h3 className="ms-profile-section-title">Work details</h3>
-                  <div className="ms-profile-grid">
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Organization</div>
-                      <div className="ms-profile-value">{ORGANIZATION_WORKSPACE.centreName}</div>
-                    </div>
-
-                    <div className="ms-profile-field">
-                      <div className="ms-profile-label">Role</div>
-                      <div className="ms-profile-value">{getRoleLabel(user.role)}</div>
-                    </div>
-
-                    <div className="ms-profile-field">
-                      <label htmlFor="settings-room-number" className="ms-profile-label">
-                        Room number
-                      </label>
-                      <input
-                        id="settings-room-number"
-                        type="text"
-                        className="ms-input"
-                        value={draftRoomNumber}
-                        onChange={(e) => setDraftRoomNumber(e.target.value)}
-                        disabled={isSavingProfile}
-                      />
-                    </div>
-
-                    <div className="ms-profile-field ms-profile-field--full">
-                      <label htmlFor="settings-qualifications" className="ms-profile-label">
-                        Qualifications
-                      </label>
-                      <input
-                        id="settings-qualifications"
-                        type="text"
-                        className="ms-input"
-                        value={draftQualifications}
-                        onChange={(e) => setDraftQualifications(e.target.value)}
-                        disabled={isSavingProfile}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="ms-profile-section">
+                <div className="ms-profile-section ms-profile-section--separated">
                   <h3 className="ms-profile-section-title">Contact details</h3>
                   <div className="ms-profile-grid">
                     <div className="ms-profile-field ms-profile-field--full">
@@ -1215,7 +1269,7 @@ export function EducatorSettingsPanel({
                   </button>
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-cancel"
                     onClick={cancelEditProfile}
                     disabled={isSavingProfile}
                   >
@@ -1602,6 +1656,15 @@ export function EducatorSettingsPanel({
 
       {legalModalDoc && (
         <LegalConsentModal doc={legalModalDoc} onClose={() => setLegalModalDoc(null)} />
+      )}
+
+      {pendingCropImage && (
+        <ProfilePhotoCropModal
+          imageSrc={pendingCropImage}
+          isSaving={isSavingPhoto}
+          onCancel={() => setPendingCropImage(null)}
+          onSave={(cropped) => void handleSaveCroppedPhoto(cropped)}
+        />
       )}
     </div>
   );
