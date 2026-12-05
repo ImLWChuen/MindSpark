@@ -1,6 +1,6 @@
 /**
- * server/src/service/assignment_service
- * Responsibility: Assigning activities with difficulty level and ordering the student queue (UC-08).
+- server/src/service/assignment_service
+- Responsibility: Assigning activities with difficulty level and ordering the student queue (UC-08).
  */
 import type { Assignment, CreateAssignmentInput, UserRole } from '@shared/models/index.js';
 import type {
@@ -20,22 +20,40 @@ export class AssignmentService {
     private readonly activityRepo: IActivityRepository,
   ) {}
 
-  async assignActivity(
+  private async verifyStudentAccess(
     actorId: string,
     actorRole: UserRole,
-    input: CreateAssignmentInput,
-  ): Promise<Assignment> {
-    const student = await this.studentRepo.findById(input.studentId);
+    studentId: string,
+  ): Promise<void> {
+    const student = await this.studentRepo.findById(studentId);
     if (!student || !student.isActive) {
       throw new NotFoundError('Learner not found or inactive.');
     }
 
     if (actorRole !== 'ADMIN') {
-      const assigned = await this.studentRepo.isEducatorAssigned(actorId, input.studentId);
+      const assigned = await this.studentRepo.isEducatorAssigned(actorId, studentId);
       if (!assigned) {
         throw new ForbiddenError('You are not assigned to this learner.');
       }
     }
+  }
+
+  async listStudentQueue(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+  ): Promise<Assignment[]> {
+    await this.verifyStudentAccess(actorId, actorRole, studentId);
+    return this.assignmentRepo.listByStudent(studentId);
+  }
+
+  async assignActivity(
+    actorId: string,
+    actorRole: UserRole,
+    input: CreateAssignmentInput,
+  ): Promise<Assignment> {
+    await this.verifyStudentAccess(actorId, actorRole, input.studentId);
+    const student = await this.studentRepo.findById(input.studentId);
 
     const activity = await this.activityRepo.findById(input.activityId);
     if (!activity || !activity.isActive) {
@@ -53,9 +71,50 @@ export class AssignmentService {
       userId: actorId,
       action: 'ASSIGN_ACTIVITY',
       resource: `assignment:${created.id}`,
-      details: `Assigned ${activity.code} (${input.difficulty}) to ${student.displayName}`,
+      details: `Assigned ${activity.code} (${input.difficulty}) to ${student?.displayName ?? input.studentId}`,
     });
 
     return created;
+  }
+
+  async reorderStudentQueue(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    orderedAssignmentIds: string[],
+  ): Promise<Assignment[]> {
+    await this.verifyStudentAccess(actorId, actorRole, studentId);
+    const updated = await this.assignmentRepo.reorder(studentId, orderedAssignmentIds);
+    await recordAudit({
+      userId: actorId,
+      action: 'REORDER_QUEUE',
+      resource: `student:${studentId}`,
+      details: `Reordered ${orderedAssignmentIds.length} queue items`,
+    });
+    return updated;
+  }
+
+  async removeAssignment(
+    actorId: string,
+    actorRole: UserRole,
+    assignmentId: string,
+  ): Promise<void> {
+    const existing = await this.assignmentRepo.findById(assignmentId);
+    if (!existing) {
+      throw new NotFoundError('Assignment not found.');
+    }
+
+    await this.verifyStudentAccess(actorId, actorRole, existing.studentId);
+    if (existing.status === 'COMPLETED') {
+      throw new ValidationError('Completed assignments cannot be removed.');
+    }
+
+    await this.assignmentRepo.remove(assignmentId);
+    await recordAudit({
+      userId: actorId,
+      action: 'REMOVE_ASSIGNMENT',
+      resource: `assignment:${assignmentId}`,
+      details: `Removed assignment from learner ${existing.studentId}`,
+    });
   }
 }

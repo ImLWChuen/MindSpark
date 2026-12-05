@@ -589,10 +589,15 @@ export function EducatorShell({
         {activeTab === 'activities' && (
           <ActivitiesCatalogPanel
             activities={dashboardData?.activities ?? []}
+            students={dashboardData?.students ?? []}
+            assignments={dashboardData?.assignments ?? []}
             isLoading={isLoading}
             error={error}
             onRetry={() => void loadDashboard()}
-            onAssignActivity={(activityId) => setAssignModal({ open: true, activityId })}
+            onRefresh={() => void loadDashboard()}
+            onAssignActivity={(activityId, studentId) =>
+              setAssignModal({ open: true, activityId, studentId })
+            }
           />
         )}
 
