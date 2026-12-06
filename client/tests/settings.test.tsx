@@ -71,8 +71,6 @@ describe('Educator Settings Page', () => {
         const updatedUser = {
           ...BASE_USER,
           fullName: 'Cikgu Amina Updated',
-          title: 'Dr.',
-          titlePlacement: 'before' as const,
           dateOfBirth: '1990-05-14',
           gender: 'Female',
           nationality: 'Malaysian',
@@ -138,13 +136,6 @@ describe('Educator Settings Page', () => {
       target: { value: '1990-05-14' },
     });
 
-    // Title + arrangement checklist
-    const titleBox = screen.getByLabelText('Title');
-    fireEvent.focus(titleBox);
-    fireEvent.change(titleBox, { target: { value: 'Dr.' } });
-    fireEvent.keyDown(titleBox, { key: 'ArrowDown' });
-    fireEvent.keyDown(titleBox, { key: 'Enter' });
-
     // Searchable Gender dropdown
     const genderBox = screen.getByLabelText('Gender');
     fireEvent.focus(genderBox);
@@ -202,7 +193,7 @@ describe('Educator Settings Page', () => {
       expect(screen.getByText('Profile updated')).toBeTruthy();
     });
     expect(screen.queryByLabelText('Display name')).toBeNull();
-    expect(screen.getAllByText('Dr. Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('14 May 1990')).toBeTruthy();
     expect(screen.getByText('B.Ed Special Education')).toBeTruthy();
     expect(screen.getByText('H41-203')).toBeTruthy();
@@ -210,7 +201,7 @@ describe('Educator Settings Page', () => {
     expect(screen.getByText('+60 12-345 6789')).toBeTruthy();
     expect(screen.getByPlaceholderText('Search settings...')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Welcome back/ })).toBeNull();
-    expect(screen.getAllByText('Dr. Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
     expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Updated' })).toBeTruthy();

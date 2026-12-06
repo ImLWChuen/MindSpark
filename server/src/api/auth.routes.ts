@@ -605,7 +605,7 @@ const updateProfileSchema = z
       .optional(),
     title: optionalProfileText(30),
     titlePlacement: z.enum(['before', 'after', 'none']).nullable().optional(),
-    avatarUrl: z.string().max(400_000, 'Profile picture is too large').nullable().optional(),
+    avatarUrl: z.string().max(1_500_000, 'Profile picture is too large').nullable().optional(),
     dateOfBirth: optionalProfileText(30),
     homeAddress: optionalProfileText(300),
     nationality: optionalProfileText(80),
