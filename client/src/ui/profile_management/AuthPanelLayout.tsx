@@ -27,7 +27,13 @@ export function AuthPanelLayout({
           <div className="ms-login-photo-wrap">
             <img src={photoSrc} alt="" className="ms-login-photo" loading="eager" />
             <div className="ms-login-photo-scrim" />
-            <div className="ms-login-brand">MindSpark</div>
+            <div className="ms-login-brand">
+              <img
+                src="/assets/mindspark-logo-wordmark.svg"
+                alt="MindSpark"
+                className="ms-login-brand-img"
+              />
+            </div>
           </div>
         </div>
 
