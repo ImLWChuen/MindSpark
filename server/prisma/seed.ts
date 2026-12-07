@@ -1,5 +1,4 @@
 import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcrypt';
 import crypto from 'node:crypto';
 import {
   DEFAULT_PREFERENCES,
@@ -7,6 +6,7 @@ import {
   type ActivityType,
   type DifficultyLevel,
 } from '../src/shared/models/index.js';
+import { ensureDemoAccounts } from '../src/data/database_adapter/seedDemoUsers.js';
 
 const prisma = new PrismaClient();
 
@@ -378,47 +378,10 @@ const PREDEFINED_ACTIVITIES: Array<{
 ];
 
 async function main() {
-  const adminPasswordHash = await bcrypt.hash('admin123', 10);
-  const educatorPasswordHash = await bcrypt.hash('educator123', 10);
-
-  const admin = await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: {},
-    create: {
-      username: 'admin',
-      email: 'admin@ppdk.usm.my',
-      fullName: 'PPDK Administrator',
-      passwordHash: adminPasswordHash,
-      role: 'ADMIN',
-      isActive: true,
-    },
-  });
-
-  const educatorAmina = await prisma.user.upsert({
-    where: { username: 'cikgu_amina' },
-    update: {},
-    create: {
-      username: 'cikgu_amina',
-      email: 'amina@ppdk.usm.my',
-      fullName: 'Cikgu Amina',
-      passwordHash: educatorPasswordHash,
-      role: 'EDUCATOR',
-      isActive: true,
-    },
-  });
-
-  const educatorFarid = await prisma.user.upsert({
-    where: { username: 'cikgu_farid' },
-    update: {},
-    create: {
-      username: 'cikgu_farid',
-      email: 'farid@ppdk.usm.my',
-      fullName: 'Cikgu Farid',
-      passwordHash: educatorPasswordHash,
-      role: 'EDUCATOR',
-      isActive: true,
-    },
-  });
+  const { adminId, aminaId, faridId, teamEducatorIds } = await ensureDemoAccounts(prisma);
+  const admin = { id: adminId, username: 'admin' };
+  const educatorAmina = { id: aminaId, username: 'cikgu_amina' };
+  const educatorFarid = { id: faridId, username: 'cikgu_farid' };
 
   // Seed 5 students with different educator assignments
   let aimanId: string;
@@ -480,7 +443,7 @@ async function main() {
 
     aimanId = aiman.id;
 
-    // Aiman, Mei Ling, Danial -> Cikgu Amina; Arif, Siti -> Cikgu Farid
+    // Aiman, Mei Ling, Danial -> Cikgu Amina + team educators; Arif, Siti -> Cikgu Farid
     await prisma.educatorStudentAccess.createMany({
       data: [
         { educatorId: educatorAmina.id, studentId: aiman.id },
@@ -488,6 +451,11 @@ async function main() {
         { educatorId: educatorAmina.id, studentId: danial.id },
         { educatorId: educatorFarid.id, studentId: arif.id },
         { educatorId: educatorFarid.id, studentId: siti.id },
+        ...teamEducatorIds.flatMap((educatorId) => [
+          { educatorId, studentId: aiman.id },
+          { educatorId, studentId: meiLing.id },
+          { educatorId, studentId: danial.id },
+        ]),
       ],
     });
   } else {
