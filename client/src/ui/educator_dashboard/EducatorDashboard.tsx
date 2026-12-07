@@ -14,6 +14,7 @@ interface EducatorDashboardProps {
   onOpenAssignModal: (studentId?: string, activityId?: string) => void;
   onOpenLearner: (studentId: string) => void;
   onGoToLearners: () => void;
+  onStartSession?: (assignment: DashboardAssignmentItem) => void;
 }
 
 function toLocalDateKey(date: Date): string {
@@ -69,6 +70,7 @@ export function EducatorDashboard({
   onOpenAssignModal,
   onOpenLearner,
   onGoToLearners,
+  onStartSession,
 }: EducatorDashboardProps) {
   const today = useMemo(() => new Date(), []);
   const todayKey = toLocalDateKey(today);
@@ -497,13 +499,24 @@ export function EducatorDashboard({
                         </span>
                       </td>
                       <td className="ms-col-action">
-                        <button
-                          type="button"
-                          className="btn ms-open-btn"
-                          onClick={() => onOpenLearner(row.studentId)}
-                        >
-                          Open learner
-                        </button>
+                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                          {onStartSession && (
+                            <button
+                              type="button"
+                              className="btn btn-primary ms-open-btn"
+                              onClick={() => onStartSession(row)}
+                            >
+                              Start
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn ms-open-btn"
+                            onClick={() => onOpenLearner(row.studentId)}
+                          >
+                            Open learner
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -534,13 +547,24 @@ export function EducatorDashboard({
                       {formatShortDate(row.assignedAt)}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => onOpenLearner(row.studentId)}
-                  >
-                    Open learner
-                  </button>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    {onStartSession && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => onStartSession(row)}
+                      >
+                        Start
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => onOpenLearner(row.studentId)}
+                    >
+                      Open learner
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>

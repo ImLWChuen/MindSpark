@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
 import { AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
 import { profileService } from '@service/profile_service/index.js';
+import { learningEngineService } from '@service/learning_engine/index.js';
 import {
   AdminManagementPanel,
   CreateEducatorScreen,
@@ -13,7 +14,12 @@ import {
   StudentManagementPanel,
   type PublicAuthRoute,
 } from '@ui/profile_management/index.js';
-import { EducatorShell, type WorkspaceTab } from '@ui/educator_dashboard/index.js';
+import {
+  EducatorShell,
+  type LaunchLearningSessionPayload,
+  type WorkspaceTab,
+} from '@ui/educator_dashboard/index.js';
+import { LearningPlayer, type LearningCompletionPayload } from '@ui/learning_player/index.js';
 
 function isCreateEducatorRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -56,6 +62,8 @@ export function App() {
     return current?.role === 'ADMIN' ? 'admin' : 'dashboard';
   });
   const [selectedLearnerId, setSelectedLearnerId] = useState<string | undefined>(undefined);
+  const [activeLearningSession, setActiveLearningSession] =
+    useState<LaunchLearningSessionPayload | null>(null);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && (!current || current.role !== 'ADMIN')) {
@@ -91,12 +99,23 @@ export function App() {
   useEffect(() => {
     function handleAuthExpired() {
       setUser(null);
+      setActiveLearningSession(null);
       setPermissionNotice('Your session expired. Please sign in again.');
       setPublicRoute('login');
     }
     window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    void learningEngineService.flushOfflineAttempts();
+    function handleOnline() {
+      void learningEngineService.flushOfflineAttempts();
+    }
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [user]);
 
   function navigatePublic(route: PublicAuthRoute) {
     setPermissionNotice(null);
@@ -178,6 +197,24 @@ export function App() {
     return <CreateEducatorScreen onDone={closeCreateEducator} />;
   }
 
+  if (activeLearningSession) {
+    return (
+      <LearningPlayer
+        student={activeLearningSession.student}
+        activity={activeLearningSession.activity}
+        difficulty={activeLearningSession.difficulty}
+        assignmentId={activeLearningSession.assignmentId}
+        onComplete={(payload: LearningCompletionPayload) => {
+          // Integration hook for Module 4 (rewards_feedback)
+          window.dispatchEvent(
+            new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
+          );
+        }}
+        onExit={() => setActiveLearningSession(null)}
+      />
+    );
+  }
+
   const shellTab: WorkspaceTab = activeTab === 'create-educator' ? 'admin' : activeTab;
 
   return (
@@ -196,6 +233,7 @@ export function App() {
       }}
       onLogout={handleLogout}
       onUserUpdated={(updatedUser) => setUser(updatedUser)}
+      onLaunchLearningSession={setActiveLearningSession}
       renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}
       renderAdminView={() => <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />}
     />

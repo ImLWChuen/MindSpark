@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { User } from '@shared/models/user.model.js';
-import type { DashboardSummaryResponse } from '@shared/types/dashboard.types.js';
+import type { Activity, DifficultyLevel, Student, User } from '@shared/models/index.js';
+import type {
+  DashboardAssignmentItem,
+  DashboardSummaryResponse,
+} from '@shared/types/dashboard.types.js';
 import { progressService } from '@service/progress_service/index.js';
 import { MindSparkWordmark } from '@ui/profile_management/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
@@ -22,6 +25,14 @@ interface EducatorShellProps {
   onUserUpdated?: (user: User) => void;
   renderLearnersView: () => ReactNode;
   renderAdminView: () => ReactNode;
+  onLaunchLearningSession?: (payload: LaunchLearningSessionPayload) => void;
+}
+
+export interface LaunchLearningSessionPayload {
+  student: Student;
+  activity: Activity;
+  difficulty: DifficultyLevel;
+  assignmentId: string;
 }
 
 function getInitials(name: string): string {
@@ -41,6 +52,7 @@ export function EducatorShell({
   onUserUpdated,
   renderLearnersView,
   renderAdminView,
+  onLaunchLearningSession,
 }: EducatorShellProps) {
   const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -65,6 +77,19 @@ export function EducatorShell({
     } finally {
       setIsLoading(false);
     }
+  }
+
+  function handleStartAssignment(item: DashboardAssignmentItem) {
+    if (!dashboardData || !onLaunchLearningSession) return;
+    const student = dashboardData.students.find((s) => s.id === item.studentId);
+    const activity = dashboardData.activities.find((a) => a.id === item.activityId);
+    if (!student || !activity) return;
+    onLaunchLearningSession({
+      student,
+      activity,
+      difficulty: item.difficulty,
+      assignmentId: item.id,
+    });
   }
 
   useEffect(() => {
@@ -536,6 +561,7 @@ export function EducatorShell({
               onOpenLearner(studentId);
             }}
             onGoToLearners={() => handleNavClick('students')}
+            onStartSession={onLaunchLearningSession ? handleStartAssignment : undefined}
           />
         )}
 
@@ -570,13 +596,24 @@ export function EducatorShell({
                         })}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn ms-open-btn"
-                      onClick={() => onOpenLearner(item.studentId)}
-                    >
-                      Open learner
-                    </button>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      {onLaunchLearningSession && (
+                        <button
+                          type="button"
+                          className="btn btn-primary ms-open-btn"
+                          onClick={() => handleStartAssignment(item)}
+                        >
+                          Start
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn ms-open-btn"
+                        onClick={() => onOpenLearner(item.studentId)}
+                      >
+                        Open learner
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

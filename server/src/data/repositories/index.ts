@@ -113,6 +113,15 @@ export interface IAttemptRepository {
     input: SubmitAttemptInput,
     metrics: { totalQuestions: number; correctCount: number; accuracy: number; retries: number },
   ): Promise<Attempt>;
+  createFromSubmissionWithAssignment(
+    input: SubmitAttemptInput,
+    metrics: { totalQuestions: number; correctCount: number; accuracy: number; retries: number },
+  ): Promise<{ attempt: Attempt; duplicate: boolean }>;
+  recoverAssignmentStatusIfNotCompleted(
+    assignmentId: string,
+    status: AssignmentStatus,
+    completedAt?: string,
+  ): Promise<void>;
 }
 
 export interface IRewardRepository {
