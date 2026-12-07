@@ -46,6 +46,11 @@
 .ms-sidebar .ms-wordmark {
   font-size: 1.125rem;
   gap: 10px;
+  min-width: 0;
+}
+
+.ms-sidebar .ms-wordmark-img {
+  height: 32px;
 }
 
 .ms-shell--collapsed .ms-sidebar-brand {
