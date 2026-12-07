@@ -2,7 +2,7 @@
   min-height: 100vh;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
-  background: linear-gradient(180deg, #edf2f8 0%, #e6ecf5 100%);
+  background: linear-gradient(180deg, #dce4ef 0%, #cfd9e8 100%);
   color: var(--ink);
   font-family: var(--font-ui);
   transition: grid-template-columns 180ms ease;
@@ -46,6 +46,11 @@
 .ms-sidebar .ms-wordmark {
   font-size: 1.125rem;
   gap: 10px;
+  min-width: 0;
+}
+
+.ms-sidebar .ms-wordmark-img {
+  height: 32px;
 }
 
 .ms-shell--collapsed .ms-sidebar-brand {
@@ -1524,15 +1529,79 @@
 .ms-settings-card--profile {
   position: relative;
   overflow: hidden;
-  padding: 24px;
+  padding: 20px;
   background:
     radial-gradient(
       circle at 100% 0%,
-      rgba(196, 217, 255, 0.5) 0%,
-      rgba(197, 186, 255, 0.3) 34%,
-      rgba(255, 255, 255, 0) 68%
+      rgba(196, 217, 255, 0.65) 0%,
+      rgba(197, 186, 255, 0.38) 30%,
+      rgba(255, 255, 255, 0) 62%
     ),
     var(--surface);
+}
+
+.ms-settings-avatar--compact {
+  width: 46px;
+  height: 46px;
+  font-size: 1rem;
+}
+
+.ms-profile-view-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 20px 24px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.ms-profile-view-col {
+  min-width: 0;
+}
+
+.ms-profile-view-heading {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ms-profile-view-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.ms-profile-view-phones {
+  display: grid;
+  gap: 12px;
+}
+
+.ms-profile-view-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.ms-profile-view-value {
+  font-size: 0.96875rem;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--ink);
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.ms-profile-view-value--email {
+  overflow-wrap: anywhere;
+}
+
+.ms-profile-view-value--muted {
+  color: var(--ink-muted);
 }
 
 .ms-profile-head-actions {
@@ -1556,13 +1625,25 @@
 
 .ms-profile-sections {
   display: grid;
-  gap: 28px;
+  gap: 24px;
   margin-top: 24px;
+}
+
+.ms-profile-top-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  align-items: start;
 }
 
 .ms-profile-section {
   display: grid;
   gap: 18px;
+}
+
+.ms-profile-section--separated {
+  padding-top: 24px;
+  border-top: 1px solid #e2e8f0;
 }
 
 .ms-profile-section-title {
@@ -1786,9 +1867,157 @@
   margin-top: 12px;
 }
 
+.ms-workspace-footer {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid rgba(23, 32, 51, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.ms-workspace-footer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ms-workspace-footer-link {
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .ms-workspace-footer-link:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+}
+
+.ms-workspace-footer-link:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ms-workspace-footer-sep {
+  color: rgba(72, 85, 105, 0.45);
+  user-select: none;
+}
+
+.ms-crop-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.ms-crop-dialog {
+  width: 100%;
+  max-width: 380px;
+  background: var(--surface);
+  border-radius: var(--radius-dialog);
+  padding: 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
+  display: grid;
+  gap: 18px;
+}
+
+.ms-crop-header {
+  display: grid;
+  gap: 4px;
+}
+
+.ms-crop-hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.ms-crop-stage {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  margin: 0 auto;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: #0f172a;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.ms-crop-stage:active {
+  cursor: grabbing;
+}
+
+.ms-crop-image {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.ms-crop-frame {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: var(--radius-card);
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.25);
+}
+
+.ms-crop-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.ms-crop-slider {
+  width: 100%;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+
+.ms-crop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 980px) {
+  .ms-settings-org-grid,
+  .ms-settings-org-single-body,
+  .ms-profile-top-row,
+  .ms-profile-view-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ms-profile-view-col--contact {
+    grid-column: 1 / -1;
+  }
+
+  .ms-profile-view-phones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+  }
+}
+
 @media (max-width: 960px) {
   .ms-settings-org-grid,
-  .ms-settings-org-single-body {
+  .ms-settings-org-single-body,
+  .ms-profile-top-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1799,7 +2028,9 @@
   .ms-settings-org-details,
   .ms-profile-grid,
   .ms-phone-row,
-  .ms-address-manual-grid {
+  .ms-address-manual-grid,
+  .ms-profile-view-columns,
+  .ms-profile-view-phones {
     grid-template-columns: minmax(0, 1fr);
   }
 }

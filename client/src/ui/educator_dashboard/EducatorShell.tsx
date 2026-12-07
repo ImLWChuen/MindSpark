@@ -623,10 +623,15 @@ export function EducatorShell({
         {activeTab === 'activities' && (
           <ActivitiesCatalogPanel
             activities={dashboardData?.activities ?? []}
+            students={dashboardData?.students ?? []}
+            assignments={dashboardData?.assignments ?? []}
             isLoading={isLoading}
             error={error}
             onRetry={() => void loadDashboard()}
-            onAssignActivity={(activityId) => setAssignModal({ open: true, activityId })}
+            onRefresh={() => void loadDashboard()}
+            onAssignActivity={(activityId, studentId) =>
+              setAssignModal({ open: true, activityId, studentId })
+            }
           />
         )}
 
@@ -683,6 +688,29 @@ export function EducatorShell({
         )}
 
         {activeTab === 'admin' && user.role === 'ADMIN' && renderAdminView()}
+
+        <footer className="ms-workspace-footer" aria-label="Workspace footer">
+          <span>Copyright © 2026 MindSpark · PPDK USM. All rights reserved.</span>
+          <div className="ms-workspace-footer-links">
+            <a className="ms-workspace-footer-link" href="#/legal/privacy">
+              Privacy Policy
+            </a>
+            <span className="ms-workspace-footer-sep" aria-hidden="true">
+              |
+            </span>
+            <a className="ms-workspace-footer-link" href="#/legal/terms">
+              Terms of Service
+            </a>
+            <span className="ms-workspace-footer-sep" aria-hidden="true">
+              |
+            </span>
+            <span>PDPA 2024</span>
+            <span className="ms-workspace-footer-sep" aria-hidden="true">
+              |
+            </span>
+            <span>Malaysia</span>
+          </div>
+        </footer>
       </main>
 
       {assignModal.open && (
