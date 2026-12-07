@@ -23,15 +23,58 @@ const createAssignmentSchema = z
   })
   .strict();
 
+const reorderQueueSchema = z
+  .object({
+    orderedAssignmentIds: z.array(z.string().min(1)).min(1),
+  })
+  .strict();
+
 export const assignmentsRouter = Router();
 
 assignmentsRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
+
+assignmentsRouter.get('/student/:studentId', async (req, res, next) => {
+  try {
+    const assignments = await assignmentService.listStudentQueue(
+      req.user!.sub,
+      req.user!.role,
+      String(req.params.studentId),
+    );
+    res.json({ assignments });
+  } catch (err) {
+    next(err);
+  }
+});
 
 assignmentsRouter.post('/', async (req, res, next) => {
   try {
     const input = createAssignmentSchema.parse(req.body);
     const assignment = await assignmentService.assignActivity(req.user!.sub, req.user!.role, input);
     res.status(201).json({ assignment });
+  } catch (err) {
+    next(err);
+  }
+});
+
+assignmentsRouter.patch('/student/:studentId/reorder', async (req, res, next) => {
+  try {
+    const { orderedAssignmentIds } = reorderQueueSchema.parse(req.body);
+    const assignments = await assignmentService.reorderStudentQueue(
+      req.user!.sub,
+      req.user!.role,
+      String(req.params.studentId),
+      orderedAssignmentIds,
+    );
+    res.json({ assignments });
+  } catch (err) {
+    next(err);
+  }
+});
+
+assignmentsRouter.delete('/:id', async (req, res, next) => {
+  try {
+    await assignmentService.removeAssignment(req.user!.sub, req.user!.role, String(req.params.id));
+    res.json({ deleted: true });
   } catch (err) {
     next(err);
   }

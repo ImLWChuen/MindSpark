@@ -1,10 +1,11 @@
 /**
- * server/src/data/repositories
- * Responsibility: Repository interfaces for users, students, preferences, activities,
- * assignments, sessions, attempts, rewards, educator notes, and audit logs.
+- server/src/data/repositories
+- Responsibility: Repository interfaces for users, students, preferences, activities,
+- assignments, sessions, attempts, rewards, educator notes, and audit logs.
  */
 import type {
   Activity,
+  ActivityQuestion,
   ActivityType,
   Assignment,
   AssignmentStatus,
@@ -69,9 +70,20 @@ export interface IStudentRepository {
   isEducatorAssigned(educatorId: string, studentId: string): Promise<boolean>;
 }
 
+export interface CreateActivityInput {
+  code: string;
+  title: string;
+  description: string;
+  type: ActivityType;
+  supportedDifficulties: DifficultyLevel[];
+  estimatedMinutes: number;
+  questionsByDifficulty: Record<DifficultyLevel, ActivityQuestion[]>;
+}
+
 export interface IActivityRepository {
   list(filter?: { type?: ActivityType; difficulty?: DifficultyLevel }): Promise<Activity[]>;
   findById(id: string): Promise<Activity | null>;
+  create(input: CreateActivityInput): Promise<Activity>;
 }
 
 export interface IAssignmentRepository {
@@ -79,6 +91,8 @@ export interface IAssignmentRepository {
   findById(id: string): Promise<Assignment | null>;
   create(educatorId: string, input: CreateAssignmentInput): Promise<Assignment>;
   updateStatus(id: string, status: AssignmentStatus, completedAt?: string): Promise<Assignment>;
+  reorder(studentId: string, orderedAssignmentIds: string[]): Promise<Assignment[]>;
+  remove(id: string): Promise<void>;
 }
 
 export interface ISessionRepository {

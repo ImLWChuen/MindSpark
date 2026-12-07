@@ -23,6 +23,7 @@ import {
 } from '@shared/models/index.js';
 import { ConflictError } from '@infra/error_handling/index.js';
 import type {
+  CreateActivityInput,
   IActivityRepository,
   IAssignmentRepository,
   IAuditLogRepository,
@@ -552,6 +553,29 @@ export class PrismaActivityRepository implements IActivityRepository {
     const row = await prisma.activity.findUnique({ where: { id } });
     return row ? mapActivity(row) : null;
   }
+
+  async create(input: CreateActivityInput): Promise<Activity> {
+    try {
+      const row = await prisma.activity.create({
+        data: {
+          code: input.code.trim().toUpperCase(),
+          title: input.title.trim(),
+          description: input.description.trim(),
+          type: input.type,
+          supportedDifficulties: JSON.stringify(input.supportedDifficulties),
+          estimatedMinutes: input.estimatedMinutes,
+          questionsJson: JSON.stringify(input.questionsByDifficulty),
+          isActive: true,
+        },
+      });
+      return mapActivity(row);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictError('An activity with this code already exists.');
+      }
+      throw err;
+    }
+  }
 }
 
 export class PrismaAssignmentRepository implements IAssignmentRepository {
@@ -600,6 +624,22 @@ export class PrismaAssignmentRepository implements IAssignmentRepository {
       },
     });
     return mapAssignment(row);
+  }
+
+  async reorder(studentId: string, orderedAssignmentIds: string[]): Promise<Assignment[]> {
+    await prisma.$transaction(
+      orderedAssignmentIds.map((assignmentId, index) =>
+        prisma.assignment.updateMany({
+          where: { id: assignmentId, studentId },
+          data: { queueOrder: index + 1 },
+        }),
+      ),
+    );
+    return this.listByStudent(studentId);
+  }
+
+  async remove(id: string): Promise<void> {
+    await prisma.assignment.delete({ where: { id } });
   }
 }
 
