@@ -73,11 +73,7 @@ assignmentsRouter.patch('/student/:studentId/reorder', async (req, res, next) =>
 
 assignmentsRouter.delete('/:id', async (req, res, next) => {
   try {
-    await assignmentService.removeAssignment(
-      req.user!.sub,
-      req.user!.role,
-      String(req.params.id),
-    );
+    await assignmentService.removeAssignment(req.user!.sub, req.user!.role, String(req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     next(err);

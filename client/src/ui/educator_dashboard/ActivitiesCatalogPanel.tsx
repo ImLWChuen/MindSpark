@@ -186,11 +186,7 @@ export function ActivitiesCatalogPanel({
     ];
 
     const chosenCorrectId =
-      correctOption === 'C' && optionC.trim()
-        ? 'opt-c'
-        : correctOption === 'B'
-          ? 'opt-b'
-          : 'opt-a';
+      correctOption === 'C' && optionC.trim() ? 'opt-c' : correctOption === 'B' ? 'opt-b' : 'opt-a';
 
     const question: ActivityQuestion = {
       id: `${newCode.trim().toLowerCase()}-q1`,
@@ -375,13 +371,17 @@ export function ActivitiesCatalogPanel({
                       marginBottom: '6px',
                     }}
                   >
-                    <span className="ms-status-badge ms-status-badge--pending">{activity.code}</span>
+                    <span className="ms-status-badge ms-status-badge--pending">
+                      {activity.code}
+                    </span>
                     <span style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
                       {activity.estimatedMinutes} min · {formatTypeLabel(activity.type)}
                     </span>
                   </div>
                   <h3 style={{ margin: '0 0 6px', fontSize: '1rem' }}>{activity.title}</h3>
-                  <p style={{ margin: '0 0 10px', fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
+                  <p
+                    style={{ margin: '0 0 10px', fontSize: '0.875rem', color: 'var(--ink-muted)' }}
+                  >
                     {activity.description}
                   </p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -416,9 +416,7 @@ export function ActivitiesCatalogPanel({
                     type="button"
                     className="btn btn-primary"
                     style={{ flex: 1 }}
-                    onClick={() =>
-                      onAssignActivity(activity.id, effectiveStudentId || undefined)
-                    }
+                    onClick={() => onAssignActivity(activity.id, effectiveStudentId || undefined)}
                   >
                     Assign
                   </button>
@@ -463,9 +461,7 @@ export function ActivitiesCatalogPanel({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() =>
-                  onAssignActivity(activities[0]?.id ?? '', effectiveStudentId)
-                }
+                onClick={() => onAssignActivity(activities[0]?.id ?? '', effectiveStudentId)}
                 disabled={activities.length === 0}
               >
                 + Assign to learner
@@ -523,7 +519,9 @@ export function ActivitiesCatalogPanel({
                       </div>
                       <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
                         Difficulty: <strong>{item.difficulty}</strong> · Status: {item.status}
-                        {act ? ` · ${act.questionsByDifficulty[item.difficulty]?.length ?? 0} questions` : ''}
+                        {act
+                          ? ` · ${act.questionsByDifficulty[item.difficulty]?.length ?? 0} questions`
+                          : ''}
                       </div>
                     </div>
                   </div>
@@ -587,18 +585,17 @@ export function ActivitiesCatalogPanel({
                 <span className="ms-status-badge ms-status-badge--pending">
                   {previewActivity.code} · {formatTypeLabel(previewActivity.type)}
                 </span>
-                <h2 id="preview-activity-title" style={{ margin: '6px 0 4px', fontSize: '1.25rem' }}>
+                <h2
+                  id="preview-activity-title"
+                  style={{ margin: '6px 0 4px', fontSize: '1.25rem' }}
+                >
                   {previewActivity.title}
                 </h2>
                 <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
                   {previewActivity.description}
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setPreviewActivity(null)}
-              >
+              <button type="button" className="btn" onClick={() => setPreviewActivity(null)}>
                 Close
               </button>
             </div>
@@ -922,7 +919,14 @@ export function ActivitiesCatalogPanel({
                 </label>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '10px',
+                  marginTop: '6px',
+                }}
+              >
                 <button type="button" className="btn" onClick={() => setAddModalOpen(false)}>
                   Cancel
                 </button>
