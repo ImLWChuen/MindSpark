@@ -35,6 +35,21 @@
   z-index: 1;
 }
 
+.ms-wordmark-img {
+  height: 36px;
+  width: auto;
+  max-width: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.ms-wordmark-icon-img {
+  width: 32px;
+  height: 32px;
+  display: block;
+  object-fit: contain;
+}
+
 .ms-wordmark-spark {
   display: inline-flex;
   align-items: center;
