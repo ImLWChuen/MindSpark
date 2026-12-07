@@ -31,7 +31,12 @@ export function AuthPanelLayout({
               <img
                 src="/assets/mindspark-logo-wordmark.svg"
                 alt="MindSpark"
-                className="ms-login-brand-img"
+                className="ms-login-brand-img ms-login-brand-img--light-only"
+              />
+              <img
+                src="/assets/mindspark-logo-wordmark-dark.svg"
+                alt="MindSpark"
+                className="ms-login-brand-img ms-login-brand-img--dark-only"
               />
             </div>
           </div>

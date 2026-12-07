@@ -83,6 +83,9 @@ export interface IAssignmentRepository {
 
 export interface ISessionRepository {
   create(studentId: string, educatorId: string, deviceId: string): Promise<Session>;
+  findById(sessionId: string): Promise<Session | null>;
+  findActiveByDevice(educatorId: string, deviceId: string): Promise<Session | null>;
+  endActiveByDevice(educatorId: string, deviceId: string): Promise<number>;
   end(sessionId: string): Promise<Session>;
 }
 

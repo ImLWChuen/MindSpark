@@ -128,4 +128,76 @@ describe('Profile Management Module (UC-02, UC-03, UC-05, UC-06)', () => {
       });
     expect(res.status).toBe(403);
   });
+
+  it('supports UC-04 supervised learning sessions on a shared tablet with educator isolation', async () => {
+    // Create two assigned learners under Amina: one audio-enabled, one visual-only
+    const stuAudioRes = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${aminaToken}`)
+      .send({
+        displayName: 'Haziq Audio',
+        preferences: { audioEnabled: true, difficulty: 'EASY' },
+      });
+    expect(stuAudioRes.status).toBe(201);
+    const haziqId = stuAudioRes.body.student.id as string;
+
+    const stuVisualRes = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${aminaToken}`)
+      .send({
+        displayName: 'Mei Visual',
+        preferences: { audioEnabled: false, difficulty: 'MEDIUM' },
+      });
+    expect(stuVisualRes.status).toBe(201);
+    const meiId = stuVisualRes.body.student.id as string;
+
+    const deviceId = 'tablet-room-a1';
+
+    // Start session for Haziq (audio prompts)
+    const start1 = await request(app)
+      .post('/api/sessions')
+      .set('Authorization', `Bearer ${aminaToken}`)
+      .send({ studentId: haziqId, deviceId });
+    expect(start1.status).toBe(201);
+    expect(start1.body.session.studentId).toBe(haziqId);
+    expect(start1.body.student.preferences.audioEnabled).toBe(true);
+
+    // Switch same tablet to Mei (visual prompts only) -> auto-closes previous session
+    const start2 = await request(app)
+      .post('/api/sessions')
+      .set('Authorization', `Bearer ${aminaToken}`)
+      .send({ studentId: meiId, deviceId });
+    expect(start2.status).toBe(201);
+    expect(start2.body.session.studentId).toBe(meiId);
+    expect(start2.body.student.preferences.audioEnabled).toBe(false);
+
+    // Active session lookup returns Mei
+    const activeRes = await request(app)
+      .get(`/api/sessions/active?deviceId=${encodeURIComponent(deviceId)}`)
+      .set('Authorization', `Bearer ${aminaToken}`);
+    expect(activeRes.status).toBe(200);
+    expect(activeRes.body.activeSession.student.id).toBe(meiId);
+    expect(activeRes.body.activeSession.student.preferences.audioEnabled).toBe(false);
+
+    // Unassigned educator Farid cannot start a session for Amina's learner (403)
+    const forbiddenStart = await request(app)
+      .post('/api/sessions')
+      .set('Authorization', `Bearer ${faridToken}`)
+      .send({ studentId: meiId, deviceId: 'tablet-farid' });
+    expect(forbiddenStart.status).toBe(403);
+
+    // End Mei's session
+    const endRes = await request(app)
+      .post(`/api/sessions/${start2.body.session.id}/end`)
+      .set('Authorization', `Bearer ${aminaToken}`);
+    expect(endRes.status).toBe(200);
+    expect(endRes.body.session.endedAt).toBeTruthy();
+
+    // Active session is now null
+    const afterEndRes = await request(app)
+      .get(`/api/sessions/active?deviceId=${encodeURIComponent(deviceId)}`)
+      .set('Authorization', `Bearer ${aminaToken}`);
+    expect(afterEndRes.status).toBe(200);
+    expect(afterEndRes.body.activeSession).toBeNull();
+  });
 });

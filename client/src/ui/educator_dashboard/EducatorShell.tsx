@@ -48,6 +48,9 @@ export function EducatorShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState<boolean>(false);
+  const [notificationsOpen, setNotificationsOpen] = useState<boolean>(false);
+  const [notificationsRead, setNotificationsRead] = useState<boolean>(false);
+  const [topbarSearch, setTopbarSearch] = useState<string>('');
   const [assignModal, setAssignModal] = useState<{
     open: boolean;
     studentId?: string;
@@ -73,16 +76,49 @@ export function EducatorShell({
 
   const [settingsSearch, setSettingsSearch] = useState('');
 
-  const currentDateLabel = new Date().toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const searchPlaceholderByTab: Record<WorkspaceTab, string> = {
+    dashboard: 'Search learners, activities, or schedule...',
+    schedule: 'Search scheduled activities...',
+    students: 'Search assigned learners...',
+    activities: 'Search activity catalogue...',
+    reports: 'Search student reports...',
+    settings: 'Search settings...',
+    admin: 'Search educators or permissions...',
+  };
+
+  const activeSearchValue = activeTab === 'settings' ? settingsSearch : topbarSearch;
+  function handleTopbarSearchChange(value: string) {
+    if (activeTab === 'settings') {
+      setSettingsSearch(value);
+    } else {
+      setTopbarSearch(value);
+    }
+  }
+
+  const notifications = [
+    ...(dashboardData?.recentActivity?.slice(0, 3).map((attempt) => ({
+      id: `att-${attempt.id}`,
+      title: `${attempt.studentName} ${attempt.status === 'COMPLETED' ? 'completed' : 'worked on'} ${attempt.activityTitle}`,
+      detail: `${Math.round(attempt.accuracy)}% accuracy`,
+      studentId: attempt.studentId,
+    })) ?? []),
+    ...(dashboardData?.assignments
+      ?.filter((a) => a.status === 'PENDING')
+      .slice(0, 2)
+      .map((a) => ({
+        id: `asg-${a.id}`,
+        title: `Queued for ${a.studentName}: ${a.activityTitle}`,
+        detail: `${a.difficulty} difficulty • Pending`,
+        studentId: a.studentId,
+      })) ?? []),
+  ];
+  const unreadCount = notificationsRead ? 0 : notifications.length;
 
   function handleNavClick(tab: WorkspaceTab) {
     onSelectTab(tab);
     setMobileMenuOpen(false);
+    setNotificationsOpen(false);
+    setProfileMenuOpen(false);
   }
 
   return (
@@ -426,12 +462,51 @@ export function EducatorShell({
                 <line x1="3" y1="18" x2="21" y2="18" />
               </svg>
             </button>
-            {activeTab === 'settings' ? (
-              <div className="ms-topbar-search">
+            <div className="ms-topbar-search">
+              <svg
+                className="ms-topbar-search-icon"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                type="search"
+                className="ms-topbar-search-input"
+                placeholder={searchPlaceholderByTab[activeTab]}
+                aria-label={searchPlaceholderByTab[activeTab].replace('...', '')}
+                value={activeSearchValue}
+                onChange={(e) => handleTopbarSearchChange(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="ms-topbar-actions">
+            <div className="ms-notif-menu-wrap">
+              <button
+                type="button"
+                className="ms-notif-trigger"
+                aria-label={
+                  unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'
+                }
+                aria-expanded={notificationsOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setNotificationsOpen((prev) => !prev);
+                  setProfileMenuOpen(false);
+                }}
+              >
                 <svg
-                  className="ms-topbar-search-icon"
-                  width="16"
-                  height="16"
+                  width="20"
+                  height="20"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -440,79 +515,119 @@ export function EducatorShell({
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                 </svg>
-                <input
-                  type="search"
-                  className="ms-topbar-search-input"
-                  placeholder="Search settings..."
-                  aria-label="Search settings"
-                  value={settingsSearch}
-                  onChange={(e) => setSettingsSearch(e.target.value)}
-                />
-              </div>
-            ) : (
-              <div>
-                <h1 className="ms-welcome-title">Welcome back, {user.fullName}</h1>
-                <p className="ms-welcome-date">{currentDateLabel}</p>
-              </div>
-            )}
-          </div>
-
-          <div className="ms-profile-menu-wrap">
-            <button
-              type="button"
-              className="ms-profile-trigger"
-              aria-label={`Account menu for ${user.fullName}`}
-              aria-expanded={profileMenuOpen}
-              aria-haspopup="menu"
-              onClick={() => setProfileMenuOpen((prev) => !prev)}
-            >
-              <span className="ms-avatar-circle" aria-hidden="true" style={{ overflow: 'hidden' }}>
-                {user.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="ms-avatar-img" />
-                ) : (
-                  getInitials(user.fullName)
+                {unreadCount > 0 && (
+                  <span className="ms-notif-badge" aria-hidden="true">
+                    {unreadCount}
+                  </span>
                 )}
-              </span>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
+              </button>
 
-            {profileMenuOpen && (
-              <div className="ms-profile-dropdown" role="menu">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>{user.fullName}</div>
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                    {user.email}
+              {notificationsOpen && (
+                <div className="ms-notif-dropdown" role="menu" aria-label="Notifications">
+                  <div className="ms-notif-dropdown-head">
+                    <span className="ms-notif-dropdown-title">Notifications</span>
+                    {notifications.length > 0 && !notificationsRead && (
+                      <button
+                        type="button"
+                        className="ms-link-btn"
+                        style={{ fontSize: '0.78rem', padding: '2px 4px' }}
+                        onClick={() => setNotificationsRead(true)}
+                      >
+                        Mark all read
+                      </button>
+                    )}
                   </div>
-                  <div style={{ marginTop: '6px' }}>
-                    <span className="ms-status-badge ms-status-badge--reward">{user.role}</span>
-                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="ms-notif-empty">You&apos;re all caught up.</p>
+                  ) : (
+                    <ul className="ms-notif-list">
+                      {notifications.map((item) => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="ms-notif-item"
+                            onClick={() => {
+                              setNotificationsOpen(false);
+                              setNotificationsRead(true);
+                              onOpenLearner(item.studentId);
+                            }}
+                          >
+                            <span className="ms-notif-item-title">{item.title}</span>
+                            <span className="ms-notif-item-detail">{item.detail}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="btn"
-                  onClick={() => {
-                    setProfileMenuOpen(false);
-                    onLogout();
-                  }}
+              )}
+            </div>
+
+            <div className="ms-profile-menu-wrap">
+              <button
+                type="button"
+                className="ms-profile-trigger"
+                aria-label={`Account menu for ${user.fullName}`}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setProfileMenuOpen((prev) => !prev);
+                  setNotificationsOpen(false);
+                }}
+              >
+                <span
+                  className="ms-avatar-circle"
+                  aria-hidden="true"
+                  style={{ overflow: 'hidden' }}
                 >
-                  Sign out
-                </button>
-              </div>
-            )}
+                  {user.avatarUrl ? (
+                    <img src={user.avatarUrl} alt="" className="ms-avatar-img" />
+                  ) : (
+                    getInitials(user.fullName)
+                  )}
+                </span>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="ms-profile-dropdown" role="menu">
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>{user.fullName}</div>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
+                      {user.email}
+                    </div>
+                    <div style={{ marginTop: '6px' }}>
+                      <span className="ms-status-badge ms-status-badge--reward">{user.role}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn btn-cancel ms-signout-btn"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

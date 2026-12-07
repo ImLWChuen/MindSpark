@@ -7,21 +7,32 @@ import type {
   CreateStudentInput,
   CreateUserInput,
   Preference,
+  Session,
   Student,
   UpdateStudentInput,
   UpdateUserInput,
   User,
 } from '@shared/models/index.js';
-import type { IStudentRepository, IUserRepository } from '@data/repositories/index.js';
+import type {
+  ISessionRepository,
+  IStudentRepository,
+  IUserRepository,
+} from '@data/repositories/index.js';
 import { generateInternalUsername, hashPassword } from '@infra/authentication/index.js';
-import { ConflictError, NotFoundError } from '@infra/error_handling/index.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 import { normalizeEmail } from '@data/repositories/prisma.repositories.js';
+
+export interface ActiveLearningSession {
+  session: Session;
+  student: Student;
+}
 
 export class ProfileService {
   constructor(
     private readonly userRepo: IUserRepository,
     private readonly studentRepo: IStudentRepository,
+    private readonly sessionRepo?: ISessionRepository,
   ) {}
 
   // --- Admin: Educator Account Management (UC-05) ---
@@ -235,5 +246,74 @@ export class ProfileService {
       details: JSON.stringify(prefs),
     });
     return updated;
+  }
+
+  // --- Educator: Select Student for Learning Session (UC-04) ---
+  async startLearningSession(
+    actorUserId: string,
+    studentId: string,
+    deviceId: string,
+  ): Promise<ActiveLearningSession> {
+    if (!this.sessionRepo) {
+      throw new Error('Session repository is not configured.');
+    }
+    const student = await this.studentRepo.findById(studentId);
+    if (!student) {
+      throw new NotFoundError('Student not found');
+    }
+    // Ensure a shared tablet only has one active learner session bound at a time.
+    await this.sessionRepo.endActiveByDevice(actorUserId, deviceId);
+    const session = await this.sessionRepo.create(studentId, actorUserId, deviceId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'START_LEARNING_SESSION',
+      resource: `SESSION:${session.id}`,
+      details: JSON.stringify({
+        studentId,
+        deviceId: session.deviceId,
+        audioEnabled: student.preferences.audioEnabled,
+        difficulty: student.preferences.difficulty,
+      }),
+    });
+    return { session, student };
+  }
+
+  async getActiveLearningSession(
+    actorUserId: string,
+    deviceId: string,
+  ): Promise<ActiveLearningSession | null> {
+    if (!this.sessionRepo) {
+      return null;
+    }
+    const session = await this.sessionRepo.findActiveByDevice(actorUserId, deviceId);
+    if (!session) return null;
+    const student = await this.studentRepo.findById(session.studentId);
+    if (!student) return null;
+    return { session, student };
+  }
+
+  async endLearningSession(
+    actorUserId: string,
+    actorRole: 'ADMIN' | 'EDUCATOR',
+    sessionId: string,
+  ): Promise<Session> {
+    if (!this.sessionRepo) {
+      throw new Error('Session repository is not configured.');
+    }
+    const existing = await this.sessionRepo.findById(sessionId);
+    if (!existing) {
+      throw new NotFoundError('Learning session not found');
+    }
+    if (actorRole !== 'ADMIN' && existing.educatorId !== actorUserId) {
+      throw new ForbiddenError('You can only end learning sessions that you started.');
+    }
+    const ended = existing.endedAt ? existing : await this.sessionRepo.end(sessionId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'END_LEARNING_SESSION',
+      resource: `SESSION:${ended.id}`,
+      details: JSON.stringify({ studentId: ended.studentId, deviceId: ended.deviceId }),
+    });
+    return ended;
   }
 }

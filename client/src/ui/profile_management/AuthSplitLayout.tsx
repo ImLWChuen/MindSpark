@@ -13,17 +13,31 @@ export function MindSparkWordmark({ iconOnly = false }: { iconOnly?: boolean } =
   return (
     <div className="ms-wordmark">
       {iconOnly ? (
-        <img
-          src="/assets/mindspark-logo-icon.svg"
-          alt="MindSpark"
-          className="ms-wordmark-icon-img"
-        />
+        <>
+          <img
+            src="/assets/mindspark-logo-icon.svg"
+            alt="MindSpark"
+            className="ms-wordmark-icon-img ms-wordmark--light-only"
+          />
+          <img
+            src="/assets/mindspark-logo-icon-dark.svg"
+            alt="MindSpark"
+            className="ms-wordmark-icon-img ms-wordmark--dark-only"
+          />
+        </>
       ) : (
-        <img
-          src="/assets/mindspark-logo-wordmark.svg"
-          alt="MindSpark"
-          className="ms-wordmark-img"
-        />
+        <>
+          <img
+            src="/assets/mindspark-logo-wordmark.svg"
+            alt="MindSpark"
+            className="ms-wordmark-img ms-wordmark--light-only"
+          />
+          <img
+            src="/assets/mindspark-logo-wordmark-dark.svg"
+            alt="MindSpark"
+            className="ms-wordmark-img ms-wordmark--dark-only"
+          />
+        </>
       )}
     </div>
   );

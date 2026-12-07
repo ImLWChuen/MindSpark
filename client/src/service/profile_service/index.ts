@@ -8,6 +8,7 @@ import type {
   CreateStudentInput,
   CreateUserInput,
   Preference,
+  Session,
   Student,
   UpdateStudentInput,
   UpdateUserInput,
@@ -22,10 +23,14 @@ import type {
   RegisterEducatorRequest,
   RegisterEducatorResponse,
 } from '@shared/types/auth.types.js';
+import { localCache, type ActiveSessionRecord } from '@data/local_cache/index.js';
+export type { ActiveSessionRecord };
+import { syncQueue } from '@data/sync_queue/index.js';
 import { apiFetch, tokenStorage } from '@infra/authentication/index.js';
 import { clientConfig } from '@infra/configuration/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
+import { syncManager } from '@service/sync_manager/index.js';
 
 export const studentFormSchema = z.object({
   displayName: z.string().trim().min(1, 'Student name is required').max(80),
@@ -90,6 +95,8 @@ async function postOAuthToken(
   tokenStorage.setSession(session.token, session.refreshToken, session.user);
   return { outcome: 'SESSION', user: session.user };
 }
+
+let inFlightStudentsRequest: Promise<Student[]> | null = null;
 
 export const profileService = {
   async login(username: string, password: string): Promise<User> {
@@ -219,6 +226,11 @@ export const profileService = {
   },
 
   logout(): void {
+    const current = tokenStorage.getUser();
+    if (current) {
+      localCache.clearUserCache(current.id);
+      syncQueue.clearUser(current.id);
+    }
     tokenStorage.clear();
     clientLogger.info('User logged out');
   },
@@ -227,10 +239,50 @@ export const profileService = {
     return tokenStorage.getUser();
   },
 
-  // UC-02: Assigned Student Profiles
+  getDeviceId(): string {
+    return localCache.getOrCreateDeviceId();
+  },
+
+  // UC-02: Assigned Student Profiles (with in-flight dedupe + offline local cache fallback)
+  async listStudentsWithMeta(): Promise<{
+    students: Student[];
+    fromCache: boolean;
+    cachedAt?: string;
+  }> {
+    const userId = tokenStorage.getUser()?.id;
+    try {
+      if (!inFlightStudentsRequest) {
+        inFlightStudentsRequest = apiFetch<{ students: Student[] }>('/students')
+          .then((res) => res.students)
+          .finally(() => {
+            inFlightStudentsRequest = null;
+          });
+      }
+      const students = await inFlightStudentsRequest;
+      if (userId) {
+        localCache.saveAssignedStudents(userId, students);
+      }
+      return { students, fromCache: false };
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      if (userId) {
+        const cached = localCache.getAssignedStudents(userId);
+        if (cached) {
+          clientLogger.warn('Loaded assigned students from local cache (offline fallback)', {
+            count: cached.students.length,
+          });
+          return { students: cached.students, fromCache: true, cachedAt: cached.cachedAt };
+        }
+      }
+      throw err;
+    }
+  },
+
   async listStudents(): Promise<Student[]> {
-    const res = await apiFetch<{ students: Student[] }>('/students');
-    return res.students;
+    const result = await this.listStudentsWithMeta();
+    return result.students;
   },
 
   async createStudent(input: CreateStudentInput): Promise<Student> {
@@ -239,6 +291,10 @@ export const profileService = {
       method: 'POST',
       body: JSON.stringify(validated),
     });
+    const userId = tokenStorage.getUser()?.id;
+    if (userId) {
+      localCache.upsertCachedStudent(userId, res.student);
+    }
     return res.student;
   },
 
@@ -247,10 +303,14 @@ export const profileService = {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
+    const userId = tokenStorage.getUser()?.id;
+    if (userId) {
+      localCache.upsertCachedStudent(userId, res.student);
+    }
     return res.student;
   },
 
-  // UC-03: Preference Lookup & Update
+  // UC-03: Preference Lookup & Update (with offline queue fallback)
   async getStudentPreferences(studentId: string): Promise<Preference> {
     const res = await apiFetch<{ preferences: Preference }>(`/students/${studentId}/preferences`);
     return res.preferences;
@@ -264,7 +324,134 @@ export const profileService = {
       method: 'PUT',
       body: JSON.stringify(prefs),
     });
+    const userId = tokenStorage.getUser()?.id;
+    if (userId) {
+      const cached = localCache.getAssignedStudents(userId);
+      const match = cached?.students.find((s) => s.id === studentId);
+      if (match) {
+        localCache.upsertCachedStudent(userId, { ...match, preferences: res.preferences });
+      }
+    }
     return res.preferences;
+  },
+
+  async updateStudentPreferencesResilient(
+    student: Student,
+    prefs: Partial<Preference>,
+  ): Promise<{ preferences: Preference; queuedOffline: boolean }> {
+    const merged: Preference = { ...student.preferences, ...prefs };
+    const userId = tokenStorage.getUser()?.id;
+    try {
+      const saved = await this.updateStudentPreferences(student.id, prefs);
+      return { preferences: saved, queuedOffline: false };
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      if (userId) {
+        localCache.upsertCachedStudent(userId, { ...student, preferences: merged });
+        syncQueue.enqueuePreferenceUpdate(userId, student.id, prefs);
+        syncManager.notifyChanged(userId);
+        return { preferences: merged, queuedOffline: true };
+      }
+      throw err;
+    }
+  },
+
+  // UC-04: Select Student for Learning Session (tablet/device binding)
+  async getActiveLearningSession(): Promise<ActiveSessionRecord | null> {
+    const userId = tokenStorage.getUser()?.id;
+    const deviceId = this.getDeviceId();
+    try {
+      const res = await apiFetch<{ activeSession: ActiveSessionRecord | null }>(
+        `/sessions/active?deviceId=${encodeURIComponent(deviceId)}`,
+      );
+      if (userId) {
+        if (res.activeSession) {
+          localCache.saveActiveSession(userId, res.activeSession);
+        } else {
+          const cached = localCache.getActiveSession(userId);
+          if (cached?.pendingSync) {
+            return cached;
+          }
+          localCache.clearActiveSession(userId);
+        }
+      }
+      return res.activeSession;
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      return userId ? localCache.getActiveSession(userId) : null;
+    }
+  },
+
+  async startLearningSession(student: Student): Promise<ActiveSessionRecord> {
+    const user = tokenStorage.getUser();
+    const deviceId = this.getDeviceId();
+    try {
+      const res = await apiFetch<{ session: Session; student: Student }>('/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ studentId: student.id, deviceId }),
+      });
+      const record: ActiveSessionRecord = {
+        session: res.session,
+        student: res.student,
+        pendingSync: false,
+      };
+      if (user) {
+        localCache.saveActiveSession(user.id, record);
+      }
+      clientLogger.info('Started supervised learning session', {
+        sessionId: res.session.id,
+        studentId: res.student.id,
+        deviceId,
+      });
+      return record;
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      if (!user) throw err;
+      const provisional: ActiveSessionRecord = {
+        session: {
+          id: `offline-session-${Date.now().toString(36)}`,
+          studentId: student.id,
+          educatorId: user.id,
+          deviceId,
+          startedAt: new Date().toISOString(),
+        },
+        student,
+        pendingSync: true,
+      };
+      localCache.saveActiveSession(user.id, provisional);
+      syncQueue.enqueueStartSession(user.id, student.id, deviceId);
+      syncManager.notifyChanged(user.id);
+      return provisional;
+    }
+  },
+
+  async endLearningSession(sessionId: string): Promise<void> {
+    const userId = tokenStorage.getUser()?.id;
+    if (userId) {
+      localCache.clearActiveSession(userId);
+    }
+    if (sessionId.startsWith('offline-session-')) {
+      return;
+    }
+    try {
+      await apiFetch<{ session: Session }>(`/sessions/${sessionId}/end`, {
+        method: 'POST',
+      });
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status >= 400 && err.status < 500) {
+        throw err;
+      }
+      if (userId) {
+        syncQueue.enqueueEndSession(userId, sessionId);
+        syncManager.notifyChanged(userId);
+      }
+    }
   },
 
   // UC-05: Admin Educator Accounts
@@ -324,3 +511,28 @@ export const profileService = {
     });
   },
 };
+
+syncManager.registerHandler('UPDATE_PREFERENCES', async (item) => {
+  if (item.type !== 'UPDATE_PREFERENCES') return;
+  await profileService.updateStudentPreferences(item.studentId, item.payload);
+});
+
+syncManager.registerHandler('START_SESSION', async (item) => {
+  if (item.type !== 'START_SESSION') return;
+  const res = await apiFetch<{ session: Session; student: Student }>('/sessions', {
+    method: 'POST',
+    body: JSON.stringify({ studentId: item.studentId, deviceId: item.deviceId }),
+  });
+  localCache.saveActiveSession(item.userId, {
+    session: res.session,
+    student: res.student,
+    pendingSync: false,
+  });
+});
+
+syncManager.registerHandler('END_SESSION', async (item) => {
+  if (item.type !== 'END_SESSION') return;
+  await apiFetch<{ session: Session }>(`/sessions/${item.sessionId}/end`, {
+    method: 'POST',
+  });
+});

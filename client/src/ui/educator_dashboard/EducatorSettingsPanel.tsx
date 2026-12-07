@@ -8,6 +8,15 @@ import {
   type KeyboardEvent,
 } from 'react';
 import type { User } from '@shared/models/user.model.js';
+import {
+  DEFAULT_ACCESSIBILITY_SETTINGS,
+  loadAccessibilitySettings,
+  saveAccessibilitySettings,
+  type AccessibilitySettings,
+  type ColorBlindMode,
+  type TextScale,
+  type ThemeMode,
+} from '@infra/configuration/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { LegalConsentModal } from '@ui/profile_management/LegalConsentModal.js';
 import { ProfilePhotoCropModal } from './ProfilePhotoCropModal.js';
@@ -35,7 +44,7 @@ interface EducatorSettingsPanelProps {
   searchQuery?: string;
 }
 
-type SettingsSection = 'profile' | 'organization' | 'security';
+type SettingsSection = 'profile' | 'organization' | 'accessibility' | 'security';
 
 const ORGANIZATION_WORKSPACE = {
   centreName: 'PPDK USM',
@@ -127,6 +136,21 @@ export function EducatorSettingsPanel({
   const [resetError, setResetError] = useState<string | null>(null);
 
   const [legalModalDoc, setLegalModalDoc] = useState<'terms' | 'privacy' | null>(null);
+  const [a11y, setA11y] = useState<AccessibilitySettings>(() => loadAccessibilitySettings());
+
+  function updateA11y(patch: Partial<AccessibilitySettings>) {
+    setA11y((prev) => {
+      const next = { ...prev, ...patch };
+      saveAccessibilitySettings(next);
+      return next;
+    });
+  }
+
+  function resetA11y() {
+    const defaults = { ...DEFAULT_ACCESSIBILITY_SETTINGS };
+    setA11y(defaults);
+    saveAccessibilitySettings(defaults);
+  }
 
   const phoneCountryOptions = useMemo(
     () =>
@@ -186,6 +210,23 @@ export function EducatorSettingsPanel({
       q.includes('ppdk')
     ) {
       setSection('organization');
+    } else if (
+      q.includes('access') ||
+      q.includes('dark') ||
+      q.includes('theme') ||
+      q.includes('color') ||
+      q.includes('colour') ||
+      q.includes('blind') ||
+      q.includes('epilep') ||
+      q.includes('seizure') ||
+      q.includes('motion') ||
+      q.includes('contrast') ||
+      q.includes('text') ||
+      q.includes('font') ||
+      q.includes('dyslex') ||
+      q.includes('sound')
+    ) {
+      setSection('accessibility');
     } else if (
       q.includes('pass') ||
       q.includes('google') ||
@@ -497,6 +538,17 @@ export function EducatorSettingsPanel({
             onClick={() => setSection('organization')}
           >
             Organization
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="settings-tab-accessibility"
+            aria-selected={section === 'accessibility'}
+            aria-controls="settings-panel-accessibility"
+            className={`ms-settings-tab ${section === 'accessibility' ? 'ms-settings-tab--active' : ''}`}
+            onClick={() => setSection('accessibility')}
+          >
+            Accessibility
           </button>
           <button
             type="button"
@@ -1531,6 +1583,187 @@ export function EducatorSettingsPanel({
                   <div className="ms-settings-org-value">
                     {ORGANIZATION_WORKSPACE.operatingHours}
                   </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {section === 'accessibility' && (
+        <div
+          id="settings-panel-accessibility"
+          role="tabpanel"
+          aria-labelledby="settings-tab-accessibility"
+          className="ms-settings-org-wrap"
+        >
+          <section className="ms-card ms-settings-card--accessibility" aria-label="Accessibility">
+            <div className="ms-a11y-head">
+              <div>
+                <h3 className="ms-card-title" style={{ margin: 0 }}>
+                  Accessibility
+                </h3>
+                <p className="ms-a11y-subtitle">
+                  Personalise display, colour vision, motion safety, and reading comfort on this
+                  device.
+                </p>
+              </div>
+              <button type="button" className="btn btn-cancel" onClick={resetA11y}>
+                Reset to defaults
+              </button>
+            </div>
+
+            <div className="ms-a11y-sections">
+              <div className="ms-a11y-group">
+                <div className="ms-profile-view-label">Display theme</div>
+                <p className="ms-a11y-desc">
+                  Switch between light, dark mode, or high-contrast colours.
+                </p>
+                <div className="ms-a11y-pill-row" role="group" aria-label="Display theme">
+                  {(
+                    [
+                      ['light', 'Light mode'],
+                      ['dark', 'Dark mode'],
+                      ['high-contrast', 'High contrast'],
+                    ] as Array<[ThemeMode, string]>
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={a11y.theme === mode}
+                      className={`ms-a11y-pill ${a11y.theme === mode ? 'ms-a11y-pill--active' : ''}`}
+                      onClick={() => updateA11y({ theme: mode })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ms-a11y-group">
+                <div className="ms-profile-view-label">Colour-blind support</div>
+                <p className="ms-a11y-desc">
+                  Apply calibrated colour-vision filters across charts, badges, and controls.
+                </p>
+                <div className="ms-a11y-pill-row" role="group" aria-label="Colour-blind support">
+                  {(
+                    [
+                      ['none', 'Default'],
+                      ['protanopia', 'Protanopia (red-blind)'],
+                      ['deuteranopia', 'Deuteranopia (green-blind)'],
+                      ['tritanopia', 'Tritanopia (blue-blind)'],
+                      ['monochrome', 'Monochrome'],
+                    ] as Array<[ColorBlindMode, string]>
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={a11y.colorBlindMode === mode}
+                      className={`ms-a11y-pill ${a11y.colorBlindMode === mode ? 'ms-a11y-pill--active' : ''}`}
+                      onClick={() => updateA11y({ colorBlindMode: mode })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ms-a11y-group">
+                <div className="ms-profile-view-label">Text size</div>
+                <p className="ms-a11y-desc">
+                  Increase text size across the workspace for easier reading.
+                </p>
+                <div className="ms-a11y-pill-row" role="group" aria-label="Text size">
+                  {(
+                    [
+                      ['100', 'Default (100%)'],
+                      ['112', 'Large (112%)'],
+                      ['125', 'Extra large (125%)'],
+                    ] as Array<[TextScale, string]>
+                  ).map(([scale, label]) => (
+                    <button
+                      key={scale}
+                      type="button"
+                      aria-pressed={a11y.textScale === scale}
+                      className={`ms-a11y-pill ${a11y.textScale === scale ? 'ms-a11y-pill--active' : ''}`}
+                      onClick={() => updateA11y({ textScale: scale })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ms-a11y-group">
+                <div className="ms-a11y-toggle-row">
+                  <div>
+                    <div className="ms-profile-view-label">Reduce epilepsy &amp; motion</div>
+                    <p className="ms-a11y-desc">
+                      Disables animations, transitions, and flashing effects to support
+                      photosensitive and sensory-sensitive users.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={a11y.reduceEpilepsy}
+                    aria-label="Reduce epilepsy and motion"
+                    className={`ms-a11y-switch ${a11y.reduceEpilepsy ? 'ms-a11y-switch--on' : ''}`}
+                    onClick={() => updateA11y({ reduceEpilepsy: !a11y.reduceEpilepsy })}
+                  />
+                </div>
+
+                <div className="ms-a11y-toggle-row">
+                  <div>
+                    <div className="ms-profile-view-label">Dyslexia &amp; reading spacing</div>
+                    <p className="ms-a11y-desc">
+                      Increases letter spacing, word spacing, and line height for clearer reading.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={a11y.readingSpacing}
+                    aria-label="Dyslexia and reading spacing"
+                    className={`ms-a11y-switch ${a11y.readingSpacing ? 'ms-a11y-switch--on' : ''}`}
+                    onClick={() => updateA11y({ readingSpacing: !a11y.readingSpacing })}
+                  />
+                </div>
+
+                <div className="ms-a11y-toggle-row">
+                  <div>
+                    <div className="ms-profile-view-label">Strong keyboard focus outlines</div>
+                    <p className="ms-a11y-desc">
+                      Shows high-visibility amber outlines when navigating with keyboard or switch
+                      controls.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={a11y.strongFocus}
+                    aria-label="Strong keyboard focus outlines"
+                    className={`ms-a11y-switch ${a11y.strongFocus ? 'ms-a11y-switch--on' : ''}`}
+                    onClick={() => updateA11y({ strongFocus: !a11y.strongFocus })}
+                  />
+                </div>
+
+                <div className="ms-a11y-toggle-row">
+                  <div>
+                    <div className="ms-profile-view-label">Mute interface sound cues</div>
+                    <p className="ms-a11y-desc">
+                      Keeps educator workspace cues silent while individual learner audio settings
+                      remain in each learner&apos;s profile.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={a11y.muteInterfaceSounds}
+                    aria-label="Mute interface sound cues"
+                    className={`ms-a11y-switch ${a11y.muteInterfaceSounds ? 'ms-a11y-switch--on' : ''}`}
+                    onClick={() => updateA11y({ muteInterfaceSounds: !a11y.muteInterfaceSounds })}
+                  />
                 </div>
               </div>
             </div>

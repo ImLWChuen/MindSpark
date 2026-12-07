@@ -199,7 +199,11 @@ describe('Educator Dashboard', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Account menu for Cikgu Amina Binti Razak' }),
+      ).toBeTruthy();
+      expect(screen.getByPlaceholderText('Search learners, activities, or schedule...')).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Notifications/i })).toBeTruthy();
     });
 
     expect(screen.getByText('2 activities completed this week')).toBeTruthy();

@@ -50,6 +50,20 @@
   object-fit: contain;
 }
 
+.ms-wordmark--dark-only {
+  display: none;
+}
+
+:root[data-theme='dark'] .ms-wordmark--light-only,
+:root[data-theme='high-contrast'] .ms-wordmark--light-only {
+  display: none;
+}
+
+:root[data-theme='dark'] .ms-wordmark--dark-only,
+:root[data-theme='high-contrast'] .ms-wordmark--dark-only {
+  display: block;
+}
+
 .ms-wordmark-spark {
   display: inline-flex;
   align-items: center;

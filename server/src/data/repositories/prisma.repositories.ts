@@ -15,6 +15,7 @@ import {
   type CreateUserInput,
   type DifficultyLevel,
   type Preference,
+  type Session,
   type Student,
   type UpdateStudentInput,
   type UpdateUserInput,
@@ -26,6 +27,7 @@ import type {
   IActivityRepository,
   IAssignmentRepository,
   IAuditLogRepository,
+  ISessionRepository,
   IStudentRepository,
   IUserRepository,
 } from './index.js';
@@ -717,5 +719,73 @@ export class PrismaDashboardRepository {
       startedAt: row.startedAt.toISOString(),
       completedAt: row.completedAt?.toISOString(),
     }));
+  }
+}
+
+export class PrismaSessionRepository implements ISessionRepository {
+  private mapRow(row: {
+    id: string;
+    studentId: string;
+    educatorId: string;
+    deviceId: string;
+    startedAt: Date;
+    endedAt: Date | null;
+  }): Session {
+    return {
+      id: row.id,
+      studentId: row.studentId,
+      educatorId: row.educatorId,
+      deviceId: row.deviceId,
+      startedAt: row.startedAt.toISOString(),
+      endedAt: row.endedAt?.toISOString(),
+    };
+  }
+
+  async create(studentId: string, educatorId: string, deviceId: string): Promise<Session> {
+    const row = await prisma.session.create({
+      data: {
+        studentId,
+        educatorId,
+        deviceId: deviceId.trim(),
+      },
+    });
+    return this.mapRow(row);
+  }
+
+  async findById(sessionId: string): Promise<Session | null> {
+    const row = await prisma.session.findUnique({ where: { id: sessionId } });
+    return row ? this.mapRow(row) : null;
+  }
+
+  async findActiveByDevice(educatorId: string, deviceId: string): Promise<Session | null> {
+    const row = await prisma.session.findFirst({
+      where: {
+        educatorId,
+        deviceId: deviceId.trim(),
+        endedAt: null,
+      },
+      orderBy: { startedAt: 'desc' },
+    });
+    return row ? this.mapRow(row) : null;
+  }
+
+  async endActiveByDevice(educatorId: string, deviceId: string): Promise<number> {
+    const result = await prisma.session.updateMany({
+      where: {
+        educatorId,
+        deviceId: deviceId.trim(),
+        endedAt: null,
+      },
+      data: { endedAt: new Date() },
+    });
+    return result.count;
+  }
+
+  async end(sessionId: string): Promise<Session> {
+    const row = await prisma.session.update({
+      where: { id: sessionId },
+      data: { endedAt: new Date() },
+    });
+    return this.mapRow(row);
   }
 }

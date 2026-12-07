@@ -6,6 +6,7 @@ import type { User } from '@shared/models/user.model.js';
 import type { ApiErrorBody } from '@shared/types/api.types.js';
 import { clientConfig } from '../configuration/index.js';
 import { ApiClientError } from '../error_handling/index.js';
+import { clientMonitor, SERVER_REQUEST_SLA_MS } from '../monitoring/index.js';
 
 const ACCESS_TOKEN_KEY = 'ppdk_access_token';
 const REFRESH_TOKEN_KEY = 'ppdk_refresh_token';
@@ -101,7 +102,33 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+const DEFAULT_TIMEOUT_MS = 10_000;
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
+  if (init.signal || typeof AbortController === 'undefined') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const start =
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+
   const buildHeaders = (tokenOverride?: string | null): Headers => {
     const headers = new Headers(init.headers);
     if (!headers.has('Content-Type') && init.body) {
@@ -114,10 +141,31 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     return headers;
   };
 
-  let response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
-    ...init,
-    headers: buildHeaders(),
-  });
+  const url = `${clientConfig.apiBaseUrl}${path}`;
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(url, {
+      ...init,
+      headers: buildHeaders(),
+    });
+    if (method === 'GET' && RETRYABLE_STATUSES.has(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      response = await fetchWithTimeout(url, {
+        ...init,
+        headers: buildHeaders(),
+      });
+    }
+  } catch (err) {
+    if (method === 'GET') {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      response = await fetchWithTimeout(url, {
+        ...init,
+        headers: buildHeaders(),
+      });
+    } else {
+      throw err;
+    }
+  }
 
   if (
     response.status === 401 &&
@@ -127,12 +175,22 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   ) {
     const newToken = await tryRefreshAccessToken();
     if (newToken) {
-      response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
+      response = await fetchWithTimeout(url, {
         ...init,
         headers: buildHeaders(newToken),
       });
     }
   }
+
+  const end =
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  clientMonitor.recordLatency(
+    `api:${method}:${path.split('?')[0]}`,
+    end - start,
+    SERVER_REQUEST_SLA_MS,
+  );
 
   if (!response.ok) {
     let body: Partial<ApiErrorBody> = {};

@@ -139,6 +139,30 @@
   object-fit: contain;
 }
 
+.ms-login-brand-img--dark-only {
+  display: none;
+}
+
+:root[data-theme='dark'] .ms-login-brand {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme='high-contrast'] .ms-login-brand {
+  background: #000000;
+  border: 2px solid #ffffff;
+}
+
+:root[data-theme='dark'] .ms-login-brand-img--light-only,
+:root[data-theme='high-contrast'] .ms-login-brand-img--light-only {
+  display: none;
+}
+
+:root[data-theme='dark'] .ms-login-brand-img--dark-only,
+:root[data-theme='high-contrast'] .ms-login-brand-img--dark-only {
+  display: block;
+}
+
 .ms-login-form-col {
   display: flex;
   flex-direction: column;

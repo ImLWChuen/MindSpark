@@ -1,16 +1,49 @@
 :root {
   --font-ui: 'Montserrat', system-ui, sans-serif;
-  --canvas: #fbfbfb;
+  --canvas: #eef4fc;
+  --canvas-gradient:
+    radial-gradient(circle at 12% 10%, rgba(196, 217, 255, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 88% 16%, rgba(216, 198, 255, 0.42) 0%, transparent 42%),
+    radial-gradient(circle at 52% 92%, rgba(214, 245, 255, 0.5) 0%, transparent 50%),
+    linear-gradient(150deg, #eef4fc 0%, #e6eef9 50%, #eef2fb 100%);
   --surface: #ffffff;
+  --surface-soft: rgba(248, 250, 252, 0.72);
+  --surface-hover: rgba(232, 244, 255, 0.88);
   --surface-info: #e8f9ff;
   --surface-selected: #c4d9ff;
   --surface-reward: #c5baff;
+  --glass-bg: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(248, 251, 255, 0.54) 100%
+  );
+  --glass-bg-strong: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(246, 250, 255, 0.68) 100%
+  );
+  --glass-bg-popover: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(248, 250, 255, 0.94) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-shadow:
+    0 10px 28px rgba(15, 23, 42, 0.08),
+    0 2px 8px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.14);
+  --glass-blur: blur(22px) saturate(180%);
+  --border: rgba(203, 213, 225, 0.72);
+  --border-strong: #94a3b8;
+  --shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.06);
   --ink: #172033;
   --ink-muted: #485569;
   --apple-blue: #007aff;
   --action: #0066cc;
   --action-hover: #005bb8;
   --action-pressed: #004c99;
+  --action-ink: #ffffff;
   --control-border: #707c8d;
   --brand-spark: #f97316;
   --usm-purple: #4a154b;
@@ -22,6 +55,9 @@
   --success-bg: #ecfdf5;
   --success-border: #059669;
   --success-ink: #065f46;
+  --warning-bg: #fffbeb;
+  --warning-border: #d97706;
+  --warning-ink: #92400e;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -29,9 +65,11 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
+  --radius-md: 12px;
   --radius-control: 12px;
-  --radius-card: 16px;
+  --radius-card: 18px;
   --radius-dialog: 20px;
+  --transition-fast: 140ms ease;
   --target: 44px;
   --target-learner: 64px;
 }
@@ -44,8 +82,10 @@
 
 body {
   margin: 0;
+  min-height: 100vh;
   font-family: var(--font-ui);
-  background-color: var(--canvas);
+  background: var(--canvas-gradient);
+  background-attachment: fixed;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
@@ -144,4 +184,265 @@ body {
   cursor: pointer;
   text-decoration: underline;
   border-radius: 6px;
+}
+
+/* Global Accessibility Modes */
+:root[data-theme='dark'] {
+  --canvas: #0f172a;
+  --canvas-gradient:
+    radial-gradient(circle at 14% 12%, rgba(56, 189, 248, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 86% 20%, rgba(129, 140, 248, 0.14) 0%, transparent 40%),
+    linear-gradient(155deg, #0b1120 0%, #0f172a 52%, #111c33 100%);
+  --surface: #1e293b;
+  --surface-soft: rgba(30, 41, 59, 0.65);
+  --surface-hover: rgba(51, 65, 85, 0.85);
+  --surface-info: #172554;
+  --surface-selected: #1d4ed8;
+  --surface-reward: #3b2f63;
+  --glass-bg: linear-gradient(
+    155deg,
+    rgba(30, 41, 59, 0.7) 0%,
+    rgba(15, 23, 42, 0.56) 100%
+  );
+  --glass-bg-strong: linear-gradient(
+    155deg,
+    rgba(30, 41, 59, 0.84) 0%,
+    rgba(15, 23, 42, 0.72) 100%
+  );
+  --glass-bg-popover: linear-gradient(
+    155deg,
+    rgba(30, 41, 59, 0.96) 0%,
+    rgba(15, 23, 42, 0.95) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --glass-blur: blur(22px) saturate(160%);
+  --border: rgba(148, 163, 184, 0.24);
+  --border-strong: #64748b;
+  --ink: #f8fafc;
+  --ink-muted: #cbd5e1;
+  --apple-blue: #38bdf8;
+  --action: #2563eb;
+  --action-hover: #3b82f6;
+  --action-pressed: #1d4ed8;
+  --action-ink: #ffffff;
+  --control-border: #475569;
+  --error-bg: #450a0a;
+  --error-border: #f87171;
+  --error-ink: #fecaca;
+  --success-bg: #052e16;
+  --success-border: #34d399;
+  --success-ink: #a7f3d0;
+  --warning-bg: #451a03;
+  --warning-border: #f59e0b;
+  --warning-ink: #fde68a;
+}
+
+:root[data-theme='dark'] .ms-shell {
+  background: var(--canvas-gradient);
+}
+
+:root[data-theme='dark'] .ms-sidebar,
+:root[data-theme='dark'] .ms-topbar,
+:root[data-theme='dark'] .ms-card,
+:root[data-theme='dark'] .ms-settings-card--org,
+:root[data-theme='dark'] .ms-settings-card--profile,
+:root[data-theme='dark'] .ms-settings-card--accessibility {
+  background: var(--glass-bg);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+:root[data-theme='dark'] .ms-input,
+:root[data-theme='dark'] .ms-topbar-search-input,
+:root[data-theme='dark'] .ms-settings-tab,
+:root[data-theme='dark'] .ms-combobox-list,
+:root[data-theme='dark'] .ms-address-suggestions,
+:root[data-theme='dark'] .ms-profile-dropdown {
+  background: #0f172a;
+  border-color: #475569;
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] .ms-settings-tab--active {
+  background: var(--action);
+  border-color: var(--apple-blue);
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .ms-settings-profile-head,
+:root[data-theme='dark'] .ms-settings-org-head,
+:root[data-theme='dark'] .ms-settings-row,
+:root[data-theme='dark'] .ms-profile-section-title,
+:root[data-theme='dark'] .ms-profile-section--separated,
+:root[data-theme='dark'] .ms-workspace-footer {
+  border-color: #334155;
+}
+
+/* WCAG 2.1 AAA / Forced-Colors High Contrast Palette */
+:root[data-theme='high-contrast'] {
+  --canvas: #000000;
+  --canvas-gradient: #000000;
+  --surface: #000000;
+  --surface-soft: #000000;
+  --surface-hover: #ffd400;
+  --surface-info: #0a0a0a;
+  --surface-selected: #ffd400;
+  --surface-reward: #111827;
+  --glass-bg: #000000;
+  --glass-bg-strong: #000000;
+  --glass-bg-popover: #000000;
+  --glass-border: #ffffff;
+  --glass-shadow: none;
+  --glass-blur: none;
+  --border: #ffffff;
+  --border-strong: #ffffff;
+  --ink: #ffffff;
+  --ink-muted: #e2e8f0;
+  --apple-blue: #00ffff;
+  --action: #ffd400;
+  --action-hover: #ffe44d;
+  --action-pressed: #e6bf00;
+  --action-ink: #000000;
+  --control-border: #ffffff;
+  --error-bg: #000000;
+  --error-border: #ff6b6b;
+  --error-ink: #ff6b6b;
+  --success-bg: #000000;
+  --success-border: #4ade80;
+  --success-ink: #4ade80;
+  --warning-bg: #000000;
+  --warning-border: #ffd400;
+  --warning-ink: #ffd400;
+  --toggle-on: #ffd400;
+  --toggle-thumb-on: #000000;
+}
+
+:root[data-theme='high-contrast'] .ms-shell {
+  background: #000000;
+}
+
+:root[data-theme='high-contrast'] .ms-sidebar,
+:root[data-theme='high-contrast'] .ms-topbar,
+:root[data-theme='high-contrast'] .ms-card,
+:root[data-theme='high-contrast'] .ms-settings-card--org,
+:root[data-theme='high-contrast'] .ms-settings-card--profile,
+:root[data-theme='high-contrast'] .ms-settings-card--accessibility,
+:root[data-theme='high-contrast'] .ms-input,
+:root[data-theme='high-contrast'] .ms-settings-tab,
+:root[data-theme='high-contrast'] .ms-a11y-pill {
+  background: #000000;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+}
+
+:root[data-theme='high-contrast'] .btn-primary,
+:root[data-theme='high-contrast'] .ms-settings-tab--active,
+:root[data-theme='high-contrast'] .ms-a11y-pill--active,
+:root[data-theme='high-contrast'] .ms-nav-btn--active {
+  background: #ffd400;
+  color: #000000;
+  border-color: #ffd400;
+}
+
+:root[data-theme='high-contrast'] a {
+  color: #7dd3fc;
+}
+
+/* Research-Based Colour-Blind Palettes (Okabe-Ito & Paul Tol) */
+:root[data-color-blind='protanopia'],
+:root[data-color-blind='deuteranopia'] {
+  --action: #0072b2;
+  --action-hover: #005b8f;
+  --action-pressed: #004770;
+  --apple-blue: #56b4e9;
+  --surface-info: #e6f4fb;
+  --surface-selected: #cce8f8;
+  --error-bg: #fff4ec;
+  --error-border: #d55e00;
+  --error-ink: #9c4400;
+  --success-bg: #e6f6f1;
+  --success-border: #009e73;
+  --success-ink: #006b4e;
+  --toggle-on: #0072b2;
+}
+
+:root[data-color-blind='tritanopia'] {
+  --action: #009988;
+  --action-hover: #007a6d;
+  --action-pressed: #005e54;
+  --apple-blue: #ee3377;
+  --surface-info: #e6f7f5;
+  --surface-selected: #cceee9;
+  --error-bg: #fff0ed;
+  --error-border: #cc3311;
+  --error-ink: #99220a;
+  --success-bg: #e6f7f5;
+  --success-border: #009988;
+  --success-ink: #00665b;
+  --toggle-on: #009988;
+}
+
+:root[data-color-blind='monochrome'] {
+  --action: #1f2937;
+  --action-hover: #111827;
+  --action-pressed: #030712;
+  --apple-blue: #374151;
+  --surface-info: #f3f4f6;
+  --surface-selected: #d1d5db;
+  --error-bg: #f3f4f6;
+  --error-border: #111827;
+  --error-ink: #111827;
+  --success-bg: #f3f4f6;
+  --success-border: #374151;
+  --success-ink: #111827;
+  --toggle-on: #1f2937;
+}
+
+:root[data-color-blind='protanopia'] #root {
+  filter: url(#ms-cb-protanopia);
+}
+
+:root[data-color-blind='deuteranopia'] #root {
+  filter: url(#ms-cb-deuteranopia);
+}
+
+:root[data-color-blind='tritanopia'] #root {
+  filter: url(#ms-cb-tritanopia);
+}
+
+:root[data-color-blind='monochrome'] #root {
+  filter: grayscale(100%);
+}
+
+:root[data-reduce-epilepsy='true'],
+:root[data-reduce-epilepsy='true'] *,
+:root[data-reduce-epilepsy='true'] *::before,
+:root[data-reduce-epilepsy='true'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-text-scale='112'] {
+  font-size: 112%;
+}
+
+:root[data-text-scale='125'] {
+  font-size: 125%;
+}
+
+:root[data-reading-spacing='true'] body {
+  letter-spacing: 0.03em;
+  word-spacing: 0.12em;
+  line-height: 1.65;
+}
+
+:root[data-strong-focus='true'] *:focus-visible {
+  outline: 3px solid #f59e0b !important;
+  outline-offset: 3px !important;
 }

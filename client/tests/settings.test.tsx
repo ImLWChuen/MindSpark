@@ -98,7 +98,9 @@ describe('Educator Settings Page', () => {
     const view = render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Account menu for Cikgu Amina Binti Razak' }),
+      ).toBeTruthy();
     });
 
     // Open Settings from sidebar
@@ -204,12 +206,17 @@ describe('Educator Settings Page', () => {
     expect(screen.getAllByText('Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
-    expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Updated' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Account menu for Cikgu Amina Updated' }),
+    ).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search learners, activities, or schedule...')).toBeTruthy();
 
     view.unmount();
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Updated' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Account menu for Cikgu Amina Updated' }),
+      ).toBeTruthy();
     });
   });
 
@@ -268,5 +275,54 @@ describe('Educator Settings Page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('applies and persists dark mode, high contrast, colour-blind mode, reduce epilepsy, and resets in Accessibility', async () => {
+    tokenStorage.setSession('tok', 'ref', BASE_USER);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(EMPTY_DASHBOARD), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ user: BASE_USER }), { status: 200 }));
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Accessibility' }));
+    expect(screen.getByRole('heading', { name: 'Accessibility' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    fireEvent.click(screen.getByRole('button', { name: 'High contrast' }));
+    expect(document.documentElement.dataset.theme).toBe('high-contrast');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deuteranopia (green-blind)' }));
+    expect(document.documentElement.dataset.colorBlind).toBe('deuteranopia');
+
+    const epilepsySwitch = screen.getByRole('switch', { name: 'Reduce epilepsy and motion' });
+    expect(epilepsySwitch.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(epilepsySwitch);
+    expect(epilepsySwitch.getAttribute('aria-checked')).toBe('true');
+    expect(document.documentElement.dataset.reduceEpilepsy).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Large (112%)' }));
+    expect(document.documentElement.dataset.textScale).toBe('112');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.colorBlind).toBe('none');
+    expect(document.documentElement.dataset.reduceEpilepsy).toBe('false');
+    expect(document.documentElement.dataset.textScale).toBe('100');
   });
 });

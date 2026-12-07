@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
 import { educatorFormSchema, profileService } from '@service/profile_service/index.js';
+import './ProfileManagement.css';
 
 interface AdminManagementPanelProps {
   onOpenCreateEducator?: () => void;
@@ -119,87 +120,37 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   }
 
   return (
-    <div style={{ display: 'grid', gap: '24px', textAlign: 'left', width: '100%' }}>
+    <div className="ms-pm-root">
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            backgroundColor: '#FEF2F2',
-            border: '2px solid #DC2626',
-            color: '#991B1B',
-            padding: '12px 16px',
-            borderRadius: '10px',
-            fontWeight: 600,
-          }}
-        >
+        <div role="alert" className="ms-pm-banner ms-pm-banner--error">
           {errorMsg}
         </div>
       )}
       {statusMsg && (
-        <div
-          role="status"
-          style={{
-            backgroundColor: '#ECFDF5',
-            border: '2px solid #059669',
-            color: '#065F46',
-            padding: '12px 16px',
-            borderRadius: '10px',
-            fontWeight: 600,
-          }}
-        >
+        <div role="status" className="ms-pm-banner ms-pm-banner--status">
           {statusMsg}
         </div>
       )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '24px',
-        }}
-      >
+      <div className="ms-pm-grid">
         {/* UC-05: Educator Accounts */}
-        <section
-          aria-label="Educator Accounts"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '2px solid #CBD5E1',
-            borderRadius: '16px',
-            padding: '24px',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '16px',
-            }}
-          >
-            <h3 style={{ margin: 0 }}>Educator Accounts (UC-05)</h3>
+        <section className="ms-pm-card" aria-label="Educator Accounts">
+          <div className="ms-pm-card-head">
+            <h3 className="ms-pm-card-title">Educator Accounts (UC-05)</h3>
             {onOpenCreateEducator && (
               <button type="button" className="btn btn-primary" onClick={onOpenCreateEducator}>
                 Create educator account
               </button>
             )}
           </div>
-          <form
-            onSubmit={handleCreateEducator}
-            style={{ display: 'grid', gap: '10px', marginBottom: '20px' }}
-          >
+          <form onSubmit={handleCreateEducator} className="ms-pm-form" style={{ marginBottom: 20 }}>
             <input
               type="text"
               placeholder="Full Name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
+              className="ms-pm-input"
             />
             <input
               type="email"
@@ -207,12 +158,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
+              className="ms-pm-input"
             />
             <input
               type="password"
@@ -220,47 +166,19 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
+              className="ms-pm-input"
             />
-            <button
-              type="submit"
-              style={{
-                minHeight: '64px',
-                backgroundColor: '#1E3A8A',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
+            <button type="submit" className="ms-pm-btn ms-pm-btn--primary">
               Create Educator
             </button>
           </form>
 
-          <div style={{ display: 'grid', gap: '10px' }}>
+          <div className="ms-pm-student-list">
             {educators.map((edu) => (
-              <div
-                key={edu.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '10px',
-                  flexWrap: 'wrap',
-                  padding: '12px',
-                  borderRadius: '10px',
-                  border: '2px solid #E2E8F0',
-                }}
-              >
+              <div key={edu.id} className="ms-pm-student-row">
                 <div>
                   <strong>{edu.fullName}</strong>
-                  <div style={{ fontSize: '0.875rem', color: '#475569' }}>
+                  <div className="ms-pm-student-meta">
                     {edu.email} • {edu.approvalStatus ?? 'APPROVED'}
                   </div>
                 </div>
@@ -268,12 +186,16 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button
                       type="button"
-                      className="btn btn-primary"
+                      className="ms-pm-btn ms-pm-btn--primary ms-pm-btn--compact"
                       onClick={() => void handleApprove(edu)}
                     >
                       Approve
                     </button>
-                    <button type="button" className="btn" onClick={() => void handleReject(edu)}>
+                    <button
+                      type="button"
+                      className="ms-pm-btn ms-pm-btn--compact"
+                      onClick={() => void handleReject(edu)}
+                    >
                       Reject
                     </button>
                   </div>
@@ -281,16 +203,9 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   <button
                     type="button"
                     onClick={() => void handleToggleActive(edu)}
-                    style={{
-                      minHeight: '48px',
-                      padding: '0 16px',
-                      borderRadius: '10px',
-                      border: '2px solid #1E3A8A',
-                      backgroundColor: edu.isActive ? '#ECFDF5' : '#FEF2F2',
-                      color: '#0F172A',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
+                    className={`ms-pm-btn ms-pm-btn--compact ${
+                      edu.isActive ? 'ms-pm-badge--visual' : 'ms-pm-btn--danger'
+                    }`}
                   >
                     {edu.isActive ? 'Active' : 'Inactive'}
                   </button>
@@ -301,30 +216,18 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
         </section>
 
         {/* UC-06: Access Permissions */}
-        <section
-          aria-label="Access Permissions"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '2px solid #CBD5E1',
-            borderRadius: '16px',
-            padding: '24px',
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Student Access Permissions (UC-06)</h3>
-          <div style={{ display: 'grid', gap: '12px', marginBottom: '20px' }}>
-            <label style={{ fontWeight: 700 }}>
+        <section className="ms-pm-card" aria-label="Access Permissions">
+          <h3 className="ms-pm-card-title" style={{ marginBottom: '14px' }}>
+            Student Access Permissions (UC-06)
+          </h3>
+          <div className="ms-pm-form" style={{ marginBottom: '20px' }}>
+            <label className="ms-pm-label">
               Educator
               <select
                 value={selectedEducatorId}
                 onChange={(e) => setSelectedEducatorId(e.target.value)}
-                style={{
-                  width: '100%',
-                  minHeight: '52px',
-                  marginTop: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '2px solid #64748B',
-                }}
+                className="ms-pm-select"
+                style={{ marginTop: '6px' }}
               >
                 {educators.map((edu) => (
                   <option key={edu.id} value={edu.id}>
@@ -334,19 +237,13 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               </select>
             </label>
 
-            <label style={{ fontWeight: 700 }}>
+            <label className="ms-pm-label">
               Student
               <select
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
-                style={{
-                  width: '100%',
-                  minHeight: '52px',
-                  marginTop: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '2px solid #64748B',
-                }}
+                className="ms-pm-select"
+                style={{ marginTop: '6px' }}
               >
                 {students.map((stu) => (
                   <option key={stu.id} value={stu.id}>
@@ -356,57 +253,35 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               </select>
             </label>
 
-            <div style={{ display: 'flex', gap: '12px' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => void handleAssign()}
-                style={{
-                  flex: 1,
-                  minHeight: '64px',
-                  backgroundColor: '#047857',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
+                className="ms-pm-btn ms-pm-btn--primary"
+                style={{ flex: 1 }}
               >
                 Assign Access
               </button>
               <button
                 type="button"
                 onClick={() => void handleUnassign()}
-                style={{
-                  flex: 1,
-                  minHeight: '64px',
-                  backgroundColor: '#B91C1C',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
+                className="ms-pm-btn ms-pm-btn--danger"
+                style={{ flex: 1 }}
               >
                 Remove Access
               </button>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gap: '8px' }}>
+          <div className="ms-pm-student-list">
             {students.map((stu) => (
-              <div
-                key={stu.id}
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  backgroundColor: '#F8FAFC',
-                  border: '1px solid #CBD5E1',
-                }}
-              >
-                <strong>{stu.displayName}</strong> →{' '}
-                {stu.assignedEducators
-                  .map((id) => educators.find((e) => e.id === id)?.fullName ?? id)
-                  .join(', ') || 'Unassigned'}
+              <div key={stu.id} className="ms-pm-student-row">
+                <div>
+                  <strong>{stu.displayName}</strong> →{' '}
+                  {stu.assignedEducators
+                    .map((id) => educators.find((e) => e.id === id)?.fullName ?? id)
+                    .join(', ') || 'Unassigned'}
+                </div>
               </div>
             ))}
           </div>
