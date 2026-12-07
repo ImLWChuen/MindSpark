@@ -7,6 +7,7 @@ import { registerAuditWriter, requestLogger } from '@infra/logging_audit/index.j
 import { registerStudentAccessChecker } from '@infra/authorization/index.js';
 import { buildHealthPayload, getRouteMetrics, metricsMiddleware } from '@infra/monitoring/index.js';
 import { prisma } from '@data/database_adapter/index.js';
+import { ensureDemoAccounts } from '@data/database_adapter/seedDemoUsers.js';
 import {
   PrismaAuditLogRepository,
   PrismaStudentRepository,
@@ -65,9 +66,19 @@ app.use('/api/attempts', attemptsRouter);
 app.use(errorHandler);
 
 if (config.NODE_ENV !== 'test') {
-  app.listen(config.PORT, () => {
-    console.log(
-      `[server] PPDK Digital Learning Platform API listening on http://localhost:${config.PORT}`,
-    );
-  });
+  const startServer = async () => {
+    if (config.NODE_ENV === 'development') {
+      try {
+        await ensureDemoAccounts(prisma);
+      } catch (err) {
+        console.warn('[server] Failed to ensure demo accounts on startup:', err);
+      }
+    }
+    app.listen(config.PORT, () => {
+      console.log(
+        `[server] PPDK Digital Learning Platform API listening on http://localhost:${config.PORT}`,
+      );
+    });
+  };
+  void startServer();
 }

@@ -53,3 +53,14 @@ npm run dev
 ```
 - Client PWA: `http://localhost:5173`
 - Server API: `http://localhost:4000`
+
+### Demo Accounts
+Running `npm run db:seed` (and starting the dev server with `npm run dev`) automatically ensures these accounts exist:
+- **Educators:**
+  - `amina@ppdk.usm.my` / `educator123`
+  - `lohwchuen@student.usm.my` / `123456`
+  - `limpeixuan8@student.usm.my` / `123456`
+  - `koaykeying@student.usm.my` / `123456`
+  - `hanzheng05z@student.usm.my` / `123456`
+  - `chengxinyi@student.usm.my` / `123456`
+- **Admin:** `admin` (or `admin@ppdk.usm.my`) / `admin123`
