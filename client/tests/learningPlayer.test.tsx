@@ -262,4 +262,82 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
         expect(queued).toHaveLength(1);
         expect(queued[0].clientId).toBe('offline-client-1');
     });
+
+    it('falls back to in-memory queue when localStorage.setItem throws quota error', async () => {
+        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+        });
+        vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null);
+
+        const res = await learningEngineService.submitAttempt({
+            clientId: 'quota-fallback-1',
+            studentId: MOCK_STUDENT.id,
+            activityId: MOCK_LITERACY_ACTIVITY.id,
+            difficulty: 'EASY',
+            status: 'INCOMPLETE',
+            responses: [],
+            startedAt: new Date().toISOString(),
+            completedAt: new Date().toISOString(),
+        });
+
+        expect(res.queuedOffline).toBe(true);
+        expect(getOfflineAttemptQueue().some((item) => item.clientId === 'quota-fallback-1')).toBe(
+            true,
+        );
+    });
+
+    it('shows retry state on non-transient submission failure and handles empty question banks', async () => {
+        const emptyActivity = {
+            ...MOCK_LITERACY_ACTIVITY,
+            questionsByDifficulty: {
+                ...MOCK_LITERACY_ACTIVITY.questionsByDifficulty,
+                HARD: [],
+            },
+        };
+        const startSpy = vi.spyOn(learningEngineService, 'startSession');
+
+        const { unmount } = render(
+            <LearningPlayer
+                student={MOCK_STUDENT}
+                activity={emptyActivity}
+                difficulty="HARD"
+                onExit={vi.fn()}
+            />,
+        );
+        expect(screen.getByText(/no questions available/i)).toBeTruthy();
+        expect(startSpy).not.toHaveBeenCalled();
+        unmount();
+
+        startSpy.mockRejectedValue(new Error('offline'));
+        const submitSpy = vi
+            .spyOn(learningEngineService, 'submitAttempt')
+            .mockRejectedValueOnce(new Error('Validation failed'))
+            .mockResolvedValueOnce({ queuedOffline: false });
+
+        render(
+            <LearningPlayer
+                student={MOCK_STUDENT}
+                activity={MOCK_LITERACY_ACTIVITY}
+                difficulty="EASY"
+                onExit={vi.fn()}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /apple/i }));
+        fireEvent.click(screen.getByRole('button', { name: /next question/i }));
+        fireEvent.click(screen.getByRole('button', { name: /ball/i }));
+        fireEvent.click(screen.getByRole('button', { name: /finish activity/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/validation failed/i)).toBeTruthy();
+        });
+        expect(screen.queryByText(/queued for sync/i)).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: /retry saving/i }));
+        await waitFor(() => {
+            expect(submitSpy).toHaveBeenCalledTimes(2);
+            expect(screen.getByText(/results saved to mindspark/i)).toBeTruthy();
+        });
+    });
 });

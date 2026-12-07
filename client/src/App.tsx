@@ -19,10 +19,7 @@ import {
   type LaunchLearningSessionPayload,
   type WorkspaceTab,
 } from '@ui/educator_dashboard/index.js';
-import {
-  LearningPlayer,
-  type LearningCompletionPayload,
-} from '@ui/learning_player/index.js';
+import { LearningPlayer, type LearningCompletionPayload } from '@ui/learning_player/index.js';
 
 function isCreateEducatorRoute(): boolean {
   if (typeof window === 'undefined') return false;

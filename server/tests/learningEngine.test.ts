@@ -258,4 +258,130 @@ describe('Module 3 — Learning Sessions & Attempts API (UC-10)', () => {
             .set('Authorization', `Bearer ${aminaToken}`);
         expect(forbiddenList.status).toBe(403);
     });
+
+    it('rejects duplicate questionIds, incomplete COMPLETED submissions, difficulty mismatches, and preserves COMPLETED assignments', async () => {
+        const now = new Date().toISOString();
+        const questions = literacyActivity.questionsByDifficulty.EASY;
+        expect(questions.length).toBeGreaterThanOrEqual(2);
+
+        // 1. Reject duplicate questionId
+        const dupRes = await request(app)
+            .post('/api/attempts')
+            .set('Authorization', `Bearer ${aminaToken}`)
+            .send({
+                clientId: crypto.randomUUID(),
+                studentId: assignedStudent.id,
+                activityId: literacyActivity.id,
+                difficulty: 'EASY',
+                status: 'INCOMPLETE',
+                startedAt: now,
+                completedAt: now,
+                responses: [
+                    {
+                        questionId: questions[0].id,
+                        selectedOptionId: questions[0].correctOptionId,
+                        isCorrect: true,
+                        retryCount: 0,
+                        responseTimeMs: 500,
+                        answeredAt: now,
+                    },
+                    {
+                        questionId: questions[0].id,
+                        selectedOptionId: questions[0].correctOptionId,
+                        isCorrect: true,
+                        retryCount: 0,
+                        responseTimeMs: 500,
+                        answeredAt: now,
+                    },
+                ],
+            });
+        expect(dupRes.status).toBe(400);
+
+        // 2. Reject COMPLETED without full question coverage
+        const partialCompletedRes = await request(app)
+            .post('/api/attempts')
+            .set('Authorization', `Bearer ${aminaToken}`)
+            .send({
+                clientId: crypto.randomUUID(),
+                studentId: assignedStudent.id,
+                activityId: literacyActivity.id,
+                difficulty: 'EASY',
+                status: 'COMPLETED',
+                startedAt: now,
+                completedAt: now,
+                responses: [],
+            });
+        expect(partialCompletedRes.status).toBe(400);
+
+        // 3. Reject difficulty mismatch against linked assignment & protect COMPLETED status
+        const asgRes = await request(app)
+            .post('/api/assignments')
+            .set('Authorization', `Bearer ${aminaToken}`)
+            .send({
+                studentId: assignedStudent.id,
+                activityId: literacyActivity.id,
+                difficulty: 'EASY',
+            });
+        expect(asgRes.status).toBe(201);
+        const assignmentId = asgRes.body.assignment.id as string;
+
+        const wrongDiffRes = await request(app)
+            .post('/api/attempts')
+            .set('Authorization', `Bearer ${aminaToken}`)
+            .send({
+                clientId: crypto.randomUUID(),
+                assignmentId,
+                studentId: assignedStudent.id,
+                activityId: literacyActivity.id,
+                difficulty: 'HARD',
+                status: 'INCOMPLETE',
+                startedAt: now,
+                completedAt: now,
+                responses: [],
+            });
+        expect(wrongDiffRes.status).toBe(400);
+
+        const completeRes = await request(app)
+            .post('/api/attempts')
+            .set('Authorization', `Bearer ${aminaToken}`)
+            .send({
+                clientId: crypto.randomUUID(),
+                assignmentId,
+                studentId: assignedStudent.id,
+                activityId: literacyActivity.id,
+                difficulty: 'EASY',
+                status: 'COMPLETED',
+                startedAt: now,
+                completedAt: now,
+                responses: questions.map((q) => ({
+                    questionId: q.id,
+                    selectedOptionId: q.correctOptionId,
+                    isCorrect: true,
+                    retryCount: 0,
+                    responseTimeMs: 400,
+                    answeredAt: now,
+                })),
+            });
+        expect(completeRes.status).toBe(201);
+
+        // Delayed INCOMPLETE must not overwrite COMPLETED assignment
+        const delayedIncompleteRes = await request(app)
+            .post('/api/attempts')
+            .set('Authorization', `Bearer ${aminaToken}`)
+            .send({
+                clientId: crypto.randomUUID(),
+                assignmentId,
+                studentId: assignedStudent.id,
+                activityId: literacyActivity.id,
+                difficulty: 'EASY',
+                status: 'INCOMPLETE',
+                startedAt: now,
+                completedAt: now,
+                responses: [],
+            });
+        expect(delayedIncompleteRes.status).toBe(201);
+
+        const assignmentAfter = await prisma.assignment.findUnique({ where: { id: assignmentId } });
+        expect(assignmentAfter?.status).toBe('COMPLETED');
+    });
 });

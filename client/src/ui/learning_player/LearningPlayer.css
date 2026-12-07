@@ -70,14 +70,19 @@
 }
 
 .lp-exit-btn {
-    min-height: 48px;
+    min-height: var(--target-learner);
     border-width: 2px;
 }
 
 .lp-dev-toggle {
-    min-height: 48px;
+    min-height: var(--target-learner);
     font-size: 0.85rem;
     padding: var(--space-2) var(--space-3);
+}
+
+.lp-confirm-btn {
+    min-height: var(--target-learner);
+    padding: var(--space-3) var(--space-5);
 }
 
 .lp-progress-wrap {

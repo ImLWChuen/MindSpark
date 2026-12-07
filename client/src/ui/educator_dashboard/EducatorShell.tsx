@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Activity, DifficultyLevel, Student, User } from '@shared/models/index.js';
-import type { DashboardAssignmentItem, DashboardSummaryResponse, } from '@shared/types/dashboard.types.js';
+import type {
+  DashboardAssignmentItem,
+  DashboardSummaryResponse,
+} from '@shared/types/dashboard.types.js';
 import { progressService } from '@service/progress_service/index.js';
 import { MindSparkWordmark } from '@ui/profile_management/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
