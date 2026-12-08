@@ -39,12 +39,15 @@ export function DeviceSyncPanel({
     try {
       const result = await onSyncNow();
       const synced = result.syncedAttempts + result.syncedNotes;
+      const rejected = result.rejectedNotes ?? 0;
       setMessage(
-        result.remaining === 0
-          ? 'Synced. Everything on this device is saved to the server.'
-          : synced > 0
-            ? `Synced ${synced}. ${result.remaining} still waiting; it will retry automatically.`
-            : 'Still offline. Results stay on this device and will sync automatically.',
+        rejected > 0
+          ? `${plural(rejected, 'observation', 'observations')} could not be saved and ${rejected === 1 ? 'was' : 'were'} removed.`
+          : result.remaining === 0
+            ? 'Synced. Everything on this device is saved to the server.'
+            : synced > 0
+              ? `Synced ${synced}. ${result.remaining} still waiting; it will retry automatically.`
+              : 'Still offline. Results stay on this device and will sync automatically.',
       );
     } finally {
       setIsSyncing(false);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@shared/models/index.js';
 import {
   REPORT_RANGES,
@@ -41,22 +41,29 @@ export function ProgressReportsPanel({ user, initialStudentId }: ProgressReports
   const [deviceSync, setDeviceSync] = useState<DeviceSyncStatus>(() =>
     progressService.getDeviceSyncStatus(),
   );
+  const overviewRequestIdRef = useRef<number>(0);
 
   useEffect(() => {
     setSelectedId(initialStudentId);
   }, [initialStudentId]);
 
   const loadOverview = useCallback(async () => {
+    const requestId = ++overviewRequestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      setOverview(await progressService.getOverview(range));
+      const nextOverview = await progressService.getOverview(range);
+      if (requestId !== overviewRequestIdRef.current) return;
+      setOverview(nextOverview);
       setLoadedAt(new Date());
     } catch (err) {
+      if (requestId !== overviewRequestIdRef.current) return;
       setError(err instanceof Error ? err.message : 'Unable to load progress reports.');
     } finally {
-      setIsLoading(false);
-      setDeviceSync(progressService.getDeviceSyncStatus());
+      if (requestId === overviewRequestIdRef.current) {
+        setIsLoading(false);
+        setDeviceSync(progressService.getDeviceSyncStatus());
+      }
     }
   }, [range]);
 
@@ -75,6 +82,9 @@ export function ProgressReportsPanel({ user, initialStudentId }: ProgressReports
 
   useEffect(() => {
     if (!selectedId) void loadOverview();
+    return () => {
+      overviewRequestIdRef.current += 1;
+    };
   }, [selectedId, loadOverview]);
 
   function changeRange(next: ReportRange) {

@@ -6,6 +6,7 @@
 export const CLIENT_SYNC_QUEUE_PACKAGE = 'data.sync_queue';
 
 export {
+  clearPendingNotes,
   enqueuePendingNote,
   getPendingNotes,
   removePendingNote,

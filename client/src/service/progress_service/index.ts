@@ -12,7 +12,7 @@ import type {
   SessionComparisonReport,
   StudentProgressReport,
 } from '@shared/types/index.js';
-import { apiFetch } from '@infra/authentication/index.js';
+import { apiFetch, tokenStorage } from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import {
@@ -50,12 +50,20 @@ export interface DeviceSyncStatus {
 export interface SyncNowResult {
   syncedAttempts: number;
   syncedNotes: number;
+  rejectedNotes?: number;
   remaining: number;
 }
 
-function isOfflineOrTransientError(err: unknown): boolean {
+function getAuthenticatedEducatorId(): string | undefined {
+  return tokenStorage.getUser()?.id;
+}
+
+function isRetryableSyncError(err: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
-  if (err instanceof ApiClientError) return err.status >= 500;
+  if (err instanceof ApiClientError) {
+    // Retain queued notes on 5xx server errors AND 401 auth expiration so re-signing in recovers them.
+    return err.status >= 500 || err.status === 401;
+  }
   return true; // fetch() network failure
 }
 
@@ -115,6 +123,7 @@ export const progressService = {
   }): Promise<AddNoteResult> {
     const pending: PendingNote = {
       localId: newLocalId(),
+      educatorId: getAuthenticatedEducatorId(),
       attemptId: input.attemptId,
       studentId: input.studentId,
       assistanceLevel: input.assistanceLevel,
@@ -131,7 +140,7 @@ export const progressService = {
       const note = await postNote(pending.attemptId, pending.assistanceLevel, pending.text);
       return { status: 'synced', note };
     } catch (err) {
-      if (isOfflineOrTransientError(err)) {
+      if (isRetryableSyncError(err)) {
         enqueuePendingNote(pending);
         clientLogger.warn('progress.note_queued', { attemptId: input.attemptId });
         return { status: 'queued', pending };
@@ -147,7 +156,8 @@ export const progressService = {
   },
 
   getPendingNotes(studentId?: string): PendingNote[] {
-    return getPendingNotes(studentId);
+    const educatorId = getAuthenticatedEducatorId();
+    return getPendingNotes(studentId, educatorId);
   },
 
   /**
@@ -155,6 +165,7 @@ export const progressService = {
    * activities from the learning player's offline queue and observation notes.
    */
   getDeviceSyncStatus(studentId?: string): DeviceSyncStatus {
+    const educatorId = getAuthenticatedEducatorId();
     const attempts = getOfflineAttemptQueue()
       .filter((a) => !studentId || a.studentId === studentId)
       .map((a) => ({
@@ -166,7 +177,7 @@ export const progressService = {
         correctCount: a.responses.filter((r) => r.isCorrect).length,
         completedAt: a.completedAt,
       }));
-    return { attempts, notes: getPendingNotes(studentId) };
+    return { attempts, notes: getPendingNotes(studentId, educatorId) };
   },
 
   /**
@@ -179,20 +190,21 @@ export const progressService = {
     return {
       syncedAttempts: attempts.synced,
       syncedNotes: notes.synced,
+      rejectedNotes: notes.rejected,
       remaining: attempts.remaining + notes.remaining,
     };
   },
 
   discardPendingNote(localId: string): void {
-    removePendingNote(localId);
+    removePendingNote(localId, getAuthenticatedEducatorId());
   },
 
   /**
-   * Sends queued notes to the server. Notes rejected as invalid (4xx) are dropped.
-   * Single-flight: concurrent callers (mount, `online` event, manual retry) share one run,
-   * so a queued note is never posted twice.
+   * Sends queued notes owned by the authenticated educator to the server.
+   * Auth failures (401) and transient/offline errors stay queued for retry.
+   * Permanently invalid notes (other 4xx) are dropped and counted under `rejected`.
    */
-  flushPendingNotes(): Promise<{ synced: number; remaining: number }> {
+  flushPendingNotes(): Promise<{ synced: number; rejected: number; remaining: number }> {
     if (!flushInFlight) {
       flushInFlight = flushQueue().finally(() => {
         flushInFlight = null;
@@ -202,21 +214,24 @@ export const progressService = {
   },
 };
 
-let flushInFlight: Promise<{ synced: number; remaining: number }> | null = null;
+let flushInFlight: Promise<{ synced: number; rejected: number; remaining: number }> | null = null;
 
-async function flushQueue(): Promise<{ synced: number; remaining: number }> {
+async function flushQueue(): Promise<{ synced: number; rejected: number; remaining: number }> {
+  const educatorId = getAuthenticatedEducatorId();
   let synced = 0;
-  for (const note of getPendingNotes()) {
+  let rejected = 0;
+  for (const note of getPendingNotes(undefined, educatorId)) {
     try {
       await postNote(note.attemptId, note.assistanceLevel, note.text);
-      removePendingNote(note.localId);
+      removePendingNote(note.localId, educatorId);
       synced += 1;
     } catch (err) {
-      if (!isOfflineOrTransientError(err)) {
-        removePendingNote(note.localId);
+      if (!isRetryableSyncError(err)) {
+        removePendingNote(note.localId, educatorId);
+        rejected += 1;
         clientLogger.warn('progress.note_dropped', { attemptId: note.attemptId });
       }
     }
   }
-  return { synced, remaining: getPendingNotes().length };
+  return { synced, rejected, remaining: getPendingNotes(undefined, educatorId).length };
 }
