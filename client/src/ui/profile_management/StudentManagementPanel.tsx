@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { DifficultyLevel, Preference, Student } from '@shared/models/student.model.js';
 import { profileService, studentFormSchema } from '@service/profile_service/index.js';
+import { StickerBookModal } from '@ui/rewards_feedback/index.js';
 
 const AVATAR_COLORS = ['#2563EB', '#0D9488', '#D97706', '#7C3AED', '#DB2777'];
 
 export function StudentManagementPanel({ initialStudentId }: { initialStudentId?: string } = {}) {
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [ageGroup, setAgeGroup] = useState('7-9');
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
@@ -404,7 +406,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
         </section>
       </div>
 
-      {/* UC-03: Learning Preferences Panel */}
+      {/* UC-03: Learning Preferences & Rewards Panel */}
       {selectedStudent && (
         <section
           aria-label="Learning Preferences"
@@ -415,9 +417,38 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
             padding: '24px',
           }}
         >
-          <h3 style={{ marginTop: 0, fontSize: '1.25rem' }}>
-            Learning &amp; Sensory Preferences — {selectedStudent.displayName}
-          </h3>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+              marginBottom: '16px',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1.25rem' }}>
+              Learning &amp; Sensory Preferences — {selectedStudent.displayName}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setViewingStickerBookFor(selectedStudent)}
+              style={{
+                minHeight: '56px',
+                padding: '0 20px',
+                borderRadius: '12px',
+                border: '3px solid #1E3A8A',
+                backgroundColor: '#EFF6FF',
+                color: '#1E3A8A',
+                fontWeight: 800,
+                fontSize: '1rem',
+                cursor: 'pointer',
+              }}
+            >
+              📘 View {selectedStudent.displayName}&apos;s Sticker Book
+            </button>
+          </div>
+
           <div
             style={{
               display: 'grid',
@@ -497,6 +528,13 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
             </div>
           </div>
         </section>
+      )}
+
+      {viewingStickerBookFor && (
+        <StickerBookModal
+          student={viewingStickerBookFor}
+          onClose={() => setViewingStickerBookFor(null)}
+        />
       )}
     </div>
   );
