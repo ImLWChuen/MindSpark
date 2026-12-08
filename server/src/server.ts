@@ -21,6 +21,7 @@ import { dashboardRouter } from '@api/dashboard.routes.js';
 import { sessionsRouter } from '@api/sessions.routes.js';
 import { attemptsRouter } from '@api/attempts.routes.js';
 import { rewardsRouter } from '@api/rewards.routes.js';
+import { progressRouter } from '@api/progress.routes.js';
 
 const auditRepo = new PrismaAuditLogRepository();
 const studentRepo = new PrismaStudentRepository();
@@ -64,6 +65,7 @@ app.use('/api/assignments', assignmentsRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/sessions', sessionsRouter);
 app.use('/api/attempts', attemptsRouter);
+app.use('/api/progress', progressRouter);
 
 app.use(errorHandler);
 

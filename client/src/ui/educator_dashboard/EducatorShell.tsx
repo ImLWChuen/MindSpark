@@ -6,6 +6,7 @@ import type {
 } from '@shared/types/dashboard.types.js';
 import { progressService } from '@service/progress_service/index.js';
 import { MindSparkWordmark } from '@ui/profile_management/index.js';
+import { ProgressReportsPanel } from '@ui/progress_reports/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
 import { ActivitiesCatalogPanel } from './ActivitiesCatalogPanel.js';
 import { EducatorDashboard } from './EducatorDashboard.js';
@@ -638,48 +639,7 @@ export function EducatorShell({
           />
         )}
 
-        {activeTab === 'reports' && (
-          <section className="ms-card" aria-label="Progress reports">
-            <div className="ms-card-header">
-              <h2 className="ms-card-title">Reports</h2>
-              <span className="ms-card-meta">Past 7 days summary</span>
-            </div>
-            <div style={{ display: 'grid', gap: '12px' }}>
-              <p style={{ margin: 0 }}>
-                <strong>Completed sessions:</strong>{' '}
-                {dashboardData?.dailySessions.totalCompleted ?? 0} across{' '}
-                {dashboardData?.weeklySummary.activeLearnersCount ?? 0} learners.
-              </p>
-              {!dashboardData || dashboardData.recentActivity.length === 0 ? (
-                <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
-                  No completed session records yet.
-                </p>
-              ) : (
-                <ul className="ms-recent-list">
-                  {dashboardData.recentActivity.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className="ms-recent-item"
-                        onClick={() => onOpenLearner(item.studentId)}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{item.studentName}</div>
-                          <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                            {item.activityTitle} · {item.difficulty}
-                          </div>
-                        </div>
-                        <div style={{ fontWeight: 600 }}>
-                          {Math.round(item.accuracy)}% ({item.correctCount}/{item.totalQuestions})
-                        </div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </section>
-        )}
+        {activeTab === 'reports' && <ProgressReportsPanel user={user} />}
 
         {activeTab === 'settings' && (
           <EducatorSettingsPanel

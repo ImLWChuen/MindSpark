@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { AssistanceLevel } from '@shared/models/index.js';
+import { ASSISTANCE_LEVELS, EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
+import type { SessionComparisonEntry } from '@shared/models/index.js';
+import { progressService, type AddNoteResult } from '@service/progress_service/index.js';
+import {
+  ASSISTANCE_INFO,
+  CONTEXT_TAGS,
+  DIFFICULTY_LABELS,
+  formatDate,
+  formatTime,
+  scoreLabel,
+} from './labels.js';
+
+interface ObservationDialogProps {
+  studentId: string;
+  studentName: string;
+  attempt: SessionComparisonEntry;
+  onClose: () => void;
+  onSaved: (result: AddNoteResult) => void;
+}
+
+/** Composes the stored note text from the selected context tags and the free-text note. */
+export function composeNoteText(tags: string[], note: string): string {
+  const trimmed = note.trim();
+  if (tags.length === 0) return trimmed;
+  const context = `Context: ${tags.join(', ')}.`;
+  return trimmed ? `${context} ${trimmed}` : context;
+}
+
+export function ObservationDialog({
+  studentId,
+  studentName,
+  attempt,
+  onClose,
+  onSaved,
+}: ObservationDialogProps) {
+  const [assistance, setAssistance] = useState<AssistanceLevel | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [assistanceError, setAssistanceError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const firstFieldRef = useRef<HTMLInputElement>(null);
+
+  const composed = composeNoteText(tags, note);
+  const overLimit = composed.length > EDUCATOR_NOTE_MAX_LENGTH;
+
+  useEffect(() => {
+    firstFieldRef.current?.focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !isSaving) onClose();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSaving, onClose]);
+
+  function toggleTag(tag: string) {
+    setTags((cur) => (cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag]));
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (isSaving) return;
+    if (!assistance) {
+      setAssistanceError('Choose how much help the learner needed.');
+      return;
+    }
+    if (overLimit) return;
+    setIsSaving(true);
+    setFormError(null);
+    try {
+      const result = await progressService.addNote({
+        attemptId: attempt.attemptId,
+        studentId,
+        assistanceLevel: assistance,
+        text: composed,
+      });
+      onSaved(result);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to save this observation.');
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="ms-legal-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pr-observation-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !isSaving) onClose();
+      }}
+    >
+      <div className="ms-legal-modal pr-dialog">
+        <div className="pr-dialog-head">
+          <div>
+            <h2 id="pr-observation-title" className="pr-dialog-title">
+              Add observation
+            </h2>
+            <p className="pr-meta">
+              {studentName} · {attempt.activityTitle} · {DIFFICULTY_LABELS[attempt.difficulty]}
+            </p>
+            <p className="pr-meta">
+              {formatDate(attempt.completedAt)}, {formatTime(attempt.completedAt)} ·{' '}
+              {scoreLabel(attempt.correctCount, attempt.totalQuestions)}
+            </p>
+          </div>
+          <button type="button" className="btn" onClick={onClose} disabled={isSaving}>
+            Close
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="pr-form" noValidate>
+          <fieldset
+            className="pr-fieldset"
+            aria-describedby={assistanceError ? 'pr-assistance-error' : undefined}
+          >
+            <legend className="pr-legend">Assistance given</legend>
+            <div className="pr-radio-grid">
+              {ASSISTANCE_LEVELS.map((level, index) => {
+                const info = ASSISTANCE_INFO[level];
+                const checked = assistance === level;
+                return (
+                  <label
+                    key={level}
+                    className={`pr-radio-card ${checked ? 'pr-radio-card--selected' : ''}`}
+                  >
+                    <input
+                      ref={index === 0 ? firstFieldRef : undefined}
+                      type="radio"
+                      name="assistance"
+                      value={level}
+                      checked={checked}
+                      onChange={() => {
+                        setAssistance(level);
+                        setAssistanceError(null);
+                      }}
+                    />
+                    <span className="pr-radio-text">
+                      <span className="pr-radio-label">
+                        {checked && (
+                          <span aria-hidden="true" className="pr-check">
+                            ✓
+                          </span>
+                        )}
+                        {info.label}
+                      </span>
+                      <span className="pr-radio-desc">{info.description}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            {assistanceError && (
+              <p id="pr-assistance-error" className="pr-field-error" role="alert">
+                {assistanceError}
+              </p>
+            )}
+          </fieldset>
+
+          <fieldset className="pr-fieldset">
+            <legend className="pr-legend">Circumstances (optional)</legend>
+            <div className="pr-tag-row">
+              {CONTEXT_TAGS.map((tag) => {
+                const pressed = tags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`pr-tag ${pressed ? 'pr-tag--on' : ''}`}
+                    aria-pressed={pressed}
+                    onClick={() => toggleTag(tag)}
+                  >
+                    {pressed && <span aria-hidden="true">✓ </span>}
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <label className="pr-field">
+            <span className="pr-legend">Note (optional)</span>
+            <textarea
+              className="ms-input pr-textarea"
+              rows={4}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="For example: Needed hand-over-hand guidance for the last two questions."
+              aria-describedby="pr-note-count"
+              aria-invalid={overLimit}
+            />
+            <span
+              id="pr-note-count"
+              className={overLimit ? 'pr-field-error' : 'pr-meta'}
+              aria-live="polite"
+            >
+              {overLimit
+                ? `Shorten the note by ${composed.length - EDUCATOR_NOTE_MAX_LENGTH} characters.`
+                : `${composed.length} of ${EDUCATOR_NOTE_MAX_LENGTH} characters`}
+            </span>
+          </label>
+
+          {formError && (
+            <div role="alert" className="ms-alert-error">
+              {formError}
+            </div>
+          )}
+
+          <div className="pr-dialog-actions">
+            <button type="button" className="btn" onClick={onClose} disabled={isSaving}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary pr-save-btn"
+              disabled={isSaving || overLimit}
+              aria-busy={isSaving}
+            >
+              {isSaving ? 'Saving…' : 'Save observation'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

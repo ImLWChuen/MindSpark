@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { User } from '@shared/models/index.js';
+import {
+  REPORT_RANGES,
+  type ProgressOverviewResponse,
+  type ReportRange,
+} from '@shared/types/index.js';
+import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
+import { DeviceSyncPanel } from './DeviceSyncPanel.js';
+import { LearnerReport } from './LearnerReport.js';
+import { RANGE_LABELS, formatDate, formatPercent, formatTime, initials } from './labels.js';
+import './ProgressReports.css';
+
+interface ProgressReportsPanelProps {
+  user: User;
+  /** Open this learner's report directly (e.g. from the dashboard). */
+  initialStudentId?: string;
+}
+
+const RANGE_STORAGE_KEY = 'ms_progress_range';
+
+function readStoredRange(): ReportRange {
+  try {
+    const stored = globalThis.localStorage?.getItem(RANGE_STORAGE_KEY);
+    if (stored && (REPORT_RANGES as readonly string[]).includes(stored)) {
+      return stored as ReportRange;
+    }
+  } catch {
+    // Storage unavailable: fall back to default.
+  }
+  return '30d';
+}
+
+export function ProgressReportsPanel({ user, initialStudentId }: ProgressReportsPanelProps) {
+  const [range, setRange] = useState<ReportRange>(readStoredRange);
+  const [selectedId, setSelectedId] = useState<string | undefined>(initialStudentId);
+  const [overview, setOverview] = useState<ProgressOverviewResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [deviceSync, setDeviceSync] = useState<DeviceSyncStatus>(() =>
+    progressService.getDeviceSyncStatus(),
+  );
+  const overviewRequestIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    setSelectedId(initialStudentId);
+  }, [initialStudentId]);
+
+  const loadOverview = useCallback(async () => {
+    const requestId = ++overviewRequestIdRef.current;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const nextOverview = await progressService.getOverview(range);
+      if (requestId !== overviewRequestIdRef.current) return;
+      setOverview(nextOverview);
+      setLoadedAt(new Date());
+    } catch (err) {
+      if (requestId !== overviewRequestIdRef.current) return;
+      setError(err instanceof Error ? err.message : 'Unable to load progress reports.');
+    } finally {
+      if (requestId === overviewRequestIdRef.current) {
+        setIsLoading(false);
+        setDeviceSync(progressService.getDeviceSyncStatus());
+      }
+    }
+  }, [range]);
+
+  const syncNow = useCallback(async () => {
+    const result = await progressService.syncNow();
+    setDeviceSync(progressService.getDeviceSyncStatus());
+    if (result.syncedAttempts + result.syncedNotes > 0) await loadOverview();
+    return result;
+  }, [loadOverview]);
+
+  const learnerName = useCallback(
+    (studentId: string) =>
+      overview?.learners.find((l) => l.studentId === studentId)?.displayName ?? 'Learner',
+    [overview],
+  );
+
+  useEffect(() => {
+    if (!selectedId) void loadOverview();
+    return () => {
+      overviewRequestIdRef.current += 1;
+    };
+  }, [selectedId, loadOverview]);
+
+  function changeRange(next: ReportRange) {
+    setRange(next);
+    try {
+      globalThis.localStorage?.setItem(RANGE_STORAGE_KEY, next);
+    } catch {
+      // Non-essential preference.
+    }
+  }
+
+  return (
+    <div className="pr-panel">
+      <div className="pr-toolbar">
+        <div>
+          <h1 className="pr-page-title">Progress reports</h1>
+          <p className="pr-meta">
+            Results are recorded automatically. Add observations to explain what the numbers
+            can&apos;t.
+          </p>
+        </div>
+        <div className="pr-range" role="group" aria-label="Report period">
+          {REPORT_RANGES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={`pr-range-btn ${range === r ? 'pr-range-btn--on' : ''}`}
+              aria-pressed={range === r}
+              onClick={() => changeRange(r)}
+            >
+              {RANGE_LABELS[r]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {selectedId ? (
+        <LearnerReport
+          key={selectedId}
+          user={user}
+          studentId={selectedId}
+          range={range}
+          onBack={() => setSelectedId(undefined)}
+        />
+      ) : (
+        <>
+          <DeviceSyncPanel status={deviceSync} learnerName={learnerName} onSyncNow={syncNow} />
+          <section className="ms-card" aria-labelledby="pr-overview-title" aria-busy={isLoading}>
+            <div className="ms-card-header">
+              <h2 id="pr-overview-title" className="ms-card-title">
+                Learners
+              </h2>
+              <div className="pr-refresh">
+                <span className="ms-card-meta">
+                  {RANGE_LABELS[range]}
+                  {loadedAt ? ` · Updated ${formatTime(loadedAt.toISOString())}` : ''}
+                </span>
+                <button
+                  type="button"
+                  className="btn pr-small-btn"
+                  onClick={() => void loadOverview()}
+                  disabled={isLoading}
+                  aria-busy={isLoading}
+                >
+                  {isLoading ? 'Refreshing…' : 'Refresh'}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div role="alert" className="ms-alert-error pr-row">
+                <span>{error}</span>
+                <button type="button" className="btn" onClick={() => void loadOverview()}>
+                  Try again
+                </button>
+              </div>
+            )}
+
+            {!overview && isLoading && <p className="pr-meta">Loading learners…</p>}
+
+            {overview && overview.learners.length === 0 && (
+              <p className="pr-meta">No learners are assigned to you yet.</p>
+            )}
+
+            {overview && overview.learners.length > 0 && (
+              <ul className="pr-learner-list">
+                {overview.learners.map((l) => (
+                  <li key={l.studentId}>
+                    <button
+                      type="button"
+                      className="pr-learner-row"
+                      onClick={() => setSelectedId(l.studentId)}
+                    >
+                      <span
+                        className="ms-avatar-circle"
+                        style={{ background: l.avatarColor }}
+                        aria-hidden="true"
+                      >
+                        {initials(l.displayName)}
+                      </span>
+                      <span className="pr-learner-row-main">
+                        <span className="pr-strong">{l.displayName}</span>
+                        <span className="pr-meta">
+                          {l.lastAttemptAt
+                            ? `Last activity ${formatDate(l.lastAttemptAt)}`
+                            : 'No activities in this period'}
+                        </span>
+                      </span>
+                      <span className="pr-learner-stat">
+                        <span className="pr-strong">
+                          {l.completedCount} of {l.attemptsCount}
+                        </span>
+                        <span className="pr-meta">completed</span>
+                      </span>
+                      <span className="pr-learner-stat pr-learner-stat--secondary">
+                        <span className="pr-strong">
+                          {l.averageAccuracy === null ? '—' : formatPercent(l.averageAccuracy)}
+                        </span>
+                        <span className="pr-meta">accuracy</span>
+                      </span>
+                      <span className="pr-learner-stat pr-learner-stat--secondary">
+                        {l.attemptsWithoutNotes > 0 ? (
+                          <span className="ms-status-badge ms-status-badge--pending">
+                            {l.attemptsWithoutNotes} without notes
+                          </span>
+                        ) : (
+                          <span className="pr-meta">
+                            {l.attemptsCount > 0 ? 'All observed' : ''}
+                          </span>
+                        )}
+                      </span>
+                      <span className="pr-chevron" aria-hidden="true">
+                        ›
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

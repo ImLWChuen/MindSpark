@@ -3,14 +3,39 @@
  * Responsibility: Progress report calculation, session comparison, educator observation notes,
  * and educator dashboard summary aggregation (UC-12..UC-14).
  */
-import type { UserRole } from '@shared/models/index.js';
 import type {
+  AssistanceLevel,
+  DifficultyLevel,
+  EducatorNote,
+  ProgressRecord,
+  RewardSummary,
+  SessionComparisonEntry,
+  Student,
+  UserRole,
+} from '@shared/models/index.js';
+import type {
+  ActivityProgressSummary,
   DashboardDailySession,
   DashboardRecentActivityItem,
   DashboardSummaryResponse,
+  LearnerProgressOverviewItem,
+  ProgressOverviewResponse,
+  ReportRange,
+  SessionComparisonReport,
+  SessionProgressSummary,
+  StudentProgressReport,
 } from '@shared/types/index.js';
-import type { IActivityRepository, IStudentRepository } from '@data/repositories/index.js';
+import type {
+  IActivityRepository,
+  IProgressRepository,
+  IStudentRepository,
+  OverviewAttemptRow,
+  ReportAttemptRow,
+} from '@data/repositories/index.js';
 import type { PrismaDashboardRepository } from '@data/repositories/prisma.repositories.js';
+import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
+import { recordAudit } from '@infra/logging_audit/index.js';
+import { EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
 
 export const PROGRESS_SERVICE_PACKAGE = 'service.progress_service';
 
@@ -114,5 +139,360 @@ export class ProgressService {
       recentActivity,
       assignments,
     };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Module 5 — Progress tracking, reports and educator observations (UC-13..UC-15)
+// ---------------------------------------------------------------------------
+
+const RANGE_DAYS: Record<Exclude<ReportRange, 'all'>, number> = { '7d': 7, '30d': 30, '90d': 90 };
+
+/** Start of the reporting window (local midnight, inclusive), or undefined for "all". */
+export function rangeStart(range: ReportRange, now: Date = new Date()): Date | undefined {
+  if (range === 'all') return undefined;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  start.setDate(start.getDate() - (RANGE_DAYS[range] - 1));
+  return start;
+}
+
+function round1(value: number): number {
+  return Number(value.toFixed(1));
+}
+
+function mean(values: number[]): number {
+  if (values.length === 0) return 0;
+  return round1(values.reduce((sum, v) => sum + v, 0) / values.length);
+}
+
+function occurredAt(row: Pick<ReportAttemptRow, 'startedAt' | 'completedAt'>): string {
+  return row.completedAt ?? row.startedAt;
+}
+
+function latestAssistance(notes: EducatorNote[]): AssistanceLevel | undefined {
+  return notes.length > 0 ? notes[notes.length - 1].assistanceLevel : undefined;
+}
+
+export function toComparisonEntry(row: ReportAttemptRow): SessionComparisonEntry {
+  return {
+    attemptId: row.id,
+    sessionId: row.sessionId,
+    activityId: row.activityId,
+    activityCode: row.activityCode,
+    activityTitle: row.activityTitle,
+    activityType: row.activityType,
+    difficulty: row.difficulty,
+    status: row.status,
+    accuracy: row.accuracy,
+    correctCount: row.correctCount,
+    totalQuestions: row.totalQuestions,
+    retries: row.retries,
+    startedAt: row.startedAt,
+    completedAt: occurredAt(row),
+    educatorNotes: row.educatorNotes,
+  };
+}
+
+/** Accuracy change between the first and latest COMPLETED attempts (oldest-first input). */
+export function accuracyTrend(
+  chronological: Array<Pick<ReportAttemptRow, 'status' | 'accuracy'>>,
+): number {
+  const completed = chronological.filter((a) => a.status === 'COMPLETED');
+  if (completed.length < 2) return 0;
+  return round1(completed[completed.length - 1].accuracy - completed[0].accuracy);
+}
+
+export function summariseByActivity(rows: ReportAttemptRow[]): ActivityProgressSummary[] {
+  const groups = new Map<string, ReportAttemptRow[]>();
+  for (const row of rows) {
+    const key = `${row.activityId}:${row.difficulty}`;
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+
+  const summaries: ActivityProgressSummary[] = [];
+  for (const list of groups.values()) {
+    const chronological = [...list].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const latest = chronological[chronological.length - 1];
+    const completed = chronological.filter((a) => a.status === 'COMPLETED');
+    summaries.push({
+      activityId: latest.activityId,
+      activityCode: latest.activityCode,
+      activityTitle: latest.activityTitle,
+      activityType: latest.activityType,
+      difficulty: latest.difficulty,
+      attemptsCount: chronological.length,
+      completedCount: completed.length,
+      latestAttemptId: latest.id,
+      latestAccuracy: latest.accuracy,
+      latestCorrectCount: latest.correctCount,
+      latestTotalQuestions: latest.totalQuestions,
+      latestAssistanceLevel: latestAssistance(latest.educatorNotes),
+      bestAccuracy: completed.length > 0 ? Math.max(...completed.map((a) => a.accuracy)) : 0,
+      averageAccuracy: mean(completed.map((a) => a.accuracy)),
+      accuracyTrendDelta: accuracyTrend(chronological),
+      lastAttemptAt: occurredAt(latest),
+    });
+  }
+  return summaries.sort((a, b) => b.lastAttemptAt.localeCompare(a.lastAttemptAt));
+}
+
+export function summariseBySession(rows: ReportAttemptRow[]): SessionProgressSummary[] {
+  const groups = new Map<string, SessionProgressSummary>();
+  const sorted = [...rows].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const accuracies = new Map<string, number[]>();
+
+  for (const row of sorted) {
+    const key = row.sessionId ?? `day:${toLocalDateKey(new Date(row.startedAt))}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        sessionId: row.sessionId,
+        startedAt: row.sessionStartedAt ?? row.startedAt,
+        endedAt: row.sessionEndedAt,
+        attemptsCount: 0,
+        completedCount: 0,
+        correctCount: 0,
+        totalQuestions: 0,
+        averageAccuracy: 0,
+        notesCount: 0,
+        attemptIds: [],
+      };
+      groups.set(key, group);
+      accuracies.set(key, []);
+    }
+    group.attemptsCount += 1;
+    group.notesCount += row.educatorNotes.length;
+    group.attemptIds.push(row.id);
+    if (row.status === 'COMPLETED') {
+      group.completedCount += 1;
+      group.correctCount += row.correctCount;
+      group.totalQuestions += row.totalQuestions;
+      accuracies.get(key)!.push(row.accuracy);
+    }
+  }
+
+  for (const [key, group] of groups) {
+    group.averageAccuracy = mean(accuracies.get(key) ?? []);
+  }
+  return Array.from(groups.values()).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export function buildProgressRecord(
+  studentId: string,
+  rows: ReportAttemptRow[],
+  sessionsCount: number,
+  rewards: RewardSummary,
+): ProgressRecord {
+  const completed = rows.filter((r) => r.status === 'COMPLETED');
+  const lastSessionAt = rows.reduce<string | undefined>((latest, r) => {
+    const at = occurredAt(r);
+    return !latest || at > latest ? at : latest;
+  }, undefined);
+  return {
+    studentId,
+    totalAttempts: rows.length,
+    completedAttempts: completed.length,
+    incompleteAttempts: rows.length - completed.length,
+    averageAccuracy: mean(completed.map((r) => r.accuracy)),
+    totalCorrect: completed.reduce((sum, r) => sum + r.correctCount, 0),
+    totalQuestions: completed.reduce((sum, r) => sum + r.totalQuestions, 0),
+    totalRetries: rows.reduce((sum, r) => sum + r.retries, 0),
+    sessionsCount,
+    notesCount: rows.reduce((sum, r) => sum + r.educatorNotes.length, 0),
+    totalStarsEarned: rewards.totalStars,
+    lastSessionAt,
+  };
+}
+
+export function summariseLearner(
+  student: Pick<Student, 'id' | 'displayName' | 'avatarColor' | 'ageGroup'>,
+  rows: OverviewAttemptRow[],
+): LearnerProgressOverviewItem {
+  const completed = rows.filter((r) => r.status === 'COMPLETED');
+  const lastAttemptAt = rows.reduce<string | undefined>((latest, r) => {
+    const at = r.completedAt ?? r.startedAt;
+    return !latest || at > latest ? at : latest;
+  }, undefined);
+  return {
+    studentId: student.id,
+    displayName: student.displayName,
+    avatarColor: student.avatarColor,
+    ageGroup: student.ageGroup,
+    attemptsCount: rows.length,
+    completedCount: completed.length,
+    averageAccuracy: completed.length > 0 ? mean(completed.map((r) => r.accuracy)) : null,
+    lastAttemptAt,
+    attemptsWithoutNotes: rows.filter((r) => r.notesCount === 0).length,
+  };
+}
+
+export interface AddNoteInput {
+  assistanceLevel: AssistanceLevel;
+  text: string;
+}
+
+export class ProgressReportService {
+  constructor(
+    private readonly studentRepo: IStudentRepository,
+    private readonly progressRepo: IProgressRepository,
+  ) {}
+
+  private async assertStudentAccess(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+  ): Promise<Student> {
+    const student = await this.studentRepo.findById(studentId);
+    if (!student) {
+      throw new NotFoundError('Learner not found.');
+    }
+    if (actorRole !== 'ADMIN') {
+      const assigned = await this.studentRepo.isEducatorAssigned(actorId, studentId);
+      if (!assigned) {
+        throw new ForbiddenError('You are not assigned to this learner.');
+      }
+    }
+    return student;
+  }
+
+  async getOverview(
+    actorId: string,
+    actorRole: UserRole,
+    range: ReportRange,
+    now: Date = new Date(),
+  ): Promise<ProgressOverviewResponse> {
+    const students = (
+      actorRole === 'ADMIN'
+        ? await this.studentRepo.listAll()
+        : await this.studentRepo.listByEducator(actorId)
+    ).filter((s) => s.isActive);
+
+    const rows = await this.progressRepo.listOverviewAttempts(
+      students.map((s) => s.id),
+      rangeStart(range, now),
+    );
+    const byStudent = new Map<string, OverviewAttemptRow[]>();
+    for (const row of rows) {
+      const list = byStudent.get(row.studentId) ?? [];
+      list.push(row);
+      byStudent.set(row.studentId, list);
+    }
+
+    const learners = students
+      .map((s) => summariseLearner(s, byStudent.get(s.id) ?? []))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+    return { range, generatedAt: now.toISOString(), learners };
+  }
+
+  async getStudentReport(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    range: ReportRange,
+    now: Date = new Date(),
+  ): Promise<StudentProgressReport> {
+    const student = await this.assertStudentAccess(actorId, actorRole, studentId);
+    const since = rangeStart(range, now);
+    const [rows, rewards] = await Promise.all([
+      this.progressRepo.listReportAttempts(studentId, since),
+      this.progressRepo.getRewardSummary(studentId, since),
+    ]);
+
+    const sessions = summariseBySession(rows);
+    return {
+      student,
+      range,
+      generatedAt: now.toISOString(),
+      summary: buildProgressRecord(studentId, rows, sessions.length, rewards),
+      rewards,
+      activities: summariseByActivity(rows),
+      sessions,
+      recentAttempts: rows.map(toComparisonEntry),
+    };
+  }
+
+  async getSessionComparison(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    activityId: string,
+    difficulty: DifficultyLevel,
+  ): Promise<SessionComparisonReport> {
+    await this.assertStudentAccess(actorId, actorRole, studentId);
+    const rows = (await this.progressRepo.listReportAttempts(studentId))
+      .filter((r) => r.activityId === activityId && r.difficulty === difficulty)
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+
+    if (rows.length === 0) {
+      throw new NotFoundError('No attempts recorded for this activity and difficulty.');
+    }
+
+    return {
+      studentId,
+      activityId,
+      activityTitle: rows[0].activityTitle,
+      difficulty,
+      sessions: rows.map(toComparisonEntry),
+      accuracyTrendDelta: accuracyTrend(rows),
+    };
+  }
+
+  async addNote(
+    actorId: string,
+    actorRole: UserRole,
+    attemptId: string,
+    input: AddNoteInput,
+  ): Promise<EducatorNote> {
+    const attempt = await this.progressRepo.findAttemptOwner(attemptId);
+    if (!attempt) {
+      throw new NotFoundError('Attempt not found.');
+    }
+    const student = await this.assertStudentAccess(actorId, actorRole, attempt.studentId);
+
+    const text = input.text.trim();
+    if (text.length > EDUCATOR_NOTE_MAX_LENGTH) {
+      throw new ValidationError(
+        `Observation must be ${EDUCATOR_NOTE_MAX_LENGTH} characters or fewer.`,
+      );
+    }
+
+    const note = await this.progressRepo.addEducatorNote(attempt.studentId, actorId, {
+      attemptId,
+      assistanceLevel: input.assistanceLevel,
+      text,
+    });
+
+    await recordAudit({
+      userId: actorId,
+      action: 'ADD_EDUCATOR_NOTE',
+      resource: `attempt:${attemptId}`,
+      details: `Observation (${input.assistanceLevel}) added for ${student.displayName}`,
+    });
+
+    return note;
+  }
+
+  async deleteNote(actorId: string, actorRole: UserRole, noteId: string): Promise<void> {
+    const note = await this.progressRepo.findNoteById(noteId);
+    if (!note) {
+      throw new NotFoundError('Observation not found.');
+    }
+    await this.assertStudentAccess(actorId, actorRole, note.studentId);
+    if (actorRole !== 'ADMIN' && note.educatorId !== actorId) {
+      throw new ForbiddenError('You can only remove observations you wrote.');
+    }
+
+    await this.progressRepo.deleteNote(noteId);
+
+    await recordAudit({
+      userId: actorId,
+      action: 'DELETE_EDUCATOR_NOTE',
+      resource: `attempt:${note.attemptId}`,
+      details: `Observation ${noteId} removed`,
+    });
   }
 }
