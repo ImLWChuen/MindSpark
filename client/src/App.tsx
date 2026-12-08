@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
 import { AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
 import { profileService } from '@service/profile_service/index.js';
@@ -68,6 +68,18 @@ export function App() {
     useState<LaunchLearningSessionPayload | null>(null);
   const [celebrationData, setCelebrationData] = useState<InstantCelebrationData | null>(null);
   const [stickerBookOpen, setStickerBookOpen] = useState<boolean>(false);
+  const sessionGenerationRef = useRef<number>(0);
+  const playerContainerRef = useRef<HTMLDivElement | null>(null);
+  const celebrationContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (playerContainerRef.current) {
+      playerContainerRef.current.inert = Boolean(celebrationData || stickerBookOpen);
+    }
+    if (celebrationContainerRef.current) {
+      celebrationContainerRef.current.inert = Boolean(stickerBookOpen);
+    }
+  }, [celebrationData, stickerBookOpen, activeLearningSession]);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && (!current || current.role !== 'ADMIN')) {
@@ -208,46 +220,56 @@ export function App() {
   }
 
   if (activeLearningSession) {
+    const currentGeneration = sessionGenerationRef.current;
+    const sessionStudent = activeLearningSession.student;
+
     return (
       <>
-        <LearningPlayer
-          student={activeLearningSession.student}
-          activity={activeLearningSession.activity}
-          difficulty={activeLearningSession.difficulty}
-          assignmentId={activeLearningSession.assignmentId}
-          onComplete={(payload: LearningCompletionPayload) => {
-            // Integration hook for Module 4 (rewards_feedback)
-            window.dispatchEvent(
-              new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
-            );
-            const celebration = feedbackService.processCompletionOptimistically(
-              activeLearningSession.student.id,
-              payload,
-            );
-            if (celebration) {
-              setCelebrationData(celebration);
-            }
-          }}
-          onExit={() => {
-            setCelebrationData(null);
-            setStickerBookOpen(false);
-            setActiveLearningSession(null);
-          }}
-        />
-        {celebrationData && (
-          <RewardCelebrationModal
-            student={activeLearningSession.student}
-            celebration={celebrationData}
-            onOpenStickerBook={() => setStickerBookOpen(true)}
-            onClose={() => {
+        <div ref={playerContainerRef}>
+          <LearningPlayer
+            student={sessionStudent}
+            activity={activeLearningSession.activity}
+            difficulty={activeLearningSession.difficulty}
+            assignmentId={activeLearningSession.assignmentId}
+            onComplete={(payload: LearningCompletionPayload) => {
+              // Integration hook for Module 4 (rewards_feedback)
+              window.dispatchEvent(
+                new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
+              );
+              const celebration = feedbackService.processCompletionOptimistically(
+                sessionStudent.id,
+                payload,
+              );
+              // Only update modal state if this session is still the active generation.
+              if (celebration && sessionGenerationRef.current === currentGeneration) {
+                setCelebrationData(celebration);
+              }
+            }}
+            onExit={() => {
+              sessionGenerationRef.current += 1;
               setCelebrationData(null);
+              setStickerBookOpen(false);
               setActiveLearningSession(null);
             }}
           />
+        </div>
+        {celebrationData && (
+          <div ref={celebrationContainerRef}>
+            <RewardCelebrationModal
+              student={sessionStudent}
+              celebration={celebrationData}
+              onOpenStickerBook={() => setStickerBookOpen(true)}
+              onClose={() => {
+                sessionGenerationRef.current += 1;
+                setCelebrationData(null);
+                setActiveLearningSession(null);
+              }}
+            />
+          </div>
         )}
         {stickerBookOpen && (
           <StickerBookModal
-            student={activeLearningSession.student}
+            student={sessionStudent}
             initialSummary={celebrationData?.summary}
             onClose={() => setStickerBookOpen(false)}
           />
@@ -274,7 +296,12 @@ export function App() {
       }}
       onLogout={handleLogout}
       onUserUpdated={(updatedUser) => setUser(updatedUser)}
-      onLaunchLearningSession={setActiveLearningSession}
+      onLaunchLearningSession={(payload) => {
+        sessionGenerationRef.current += 1;
+        setCelebrationData(null);
+        setStickerBookOpen(false);
+        setActiveLearningSession(payload);
+      }}
       renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}
       renderAdminView={() => <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />}
     />

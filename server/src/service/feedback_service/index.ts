@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@data/database_adapter/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
@@ -21,6 +22,8 @@ export interface AwardAttemptOutcome {
 }
 
 export class FeedbackService {
+  private readonly inFlightAwards = new Map<string, Promise<AwardAttemptOutcome>>();
+
   private async assertStudentAccess(actorId: string, actorRole: UserRole, studentId: string) {
     const student = await prisma.student.findUnique({
       where: { id: studentId },
@@ -131,71 +134,149 @@ export class FeedbackService {
       };
     }
 
-    const beforeSummary = await this.getStudentRewardSummary(actorId, actorRole, input.studentId);
+    // Serialize concurrent requests for the same attempt on this instance while the
+    // deterministic primary key `star-claim:${attempt.id}` enforces uniqueness in the DB.
+    const existingInFlight = this.inFlightAwards.get(attempt.id);
+    if (existingInFlight) {
+      await existingInFlight.catch(() => {});
+      const claimedRewards = await prisma.rewardTransaction.findMany({
+        where: { attemptId: attempt.id, studentId: input.studentId },
+      });
+      if (claimedRewards.length > 0) {
+        const summary = await this.getStudentRewardSummary(actorId, actorRole, input.studentId);
+        return {
+          starsEarned: claimedRewards
+            .filter((r) => r.rewardType === 'STAR')
+            .reduce((acc, r) => acc + r.amount, 0),
+          pointsEarned: claimedRewards
+            .filter((r) => r.rewardType === 'POINT')
+            .reduce((acc, r) => acc + r.amount, 0),
+          newlyUnlockedStickers: claimedRewards
+            .filter((r) => r.rewardType === 'BADGE' && r.badgeCode)
+            .map((r) => r.badgeCode!),
+          summary,
+          alreadyAwarded: true,
+        };
+      }
+    }
 
-    // Base completion reward: 1 star + points; 1 bonus star for a perfect score (100%)
-    const starsEarned = attempt.accuracy >= 100 ? 2 : 1;
-    const pointsEarned = Math.max(10, Math.round(attempt.accuracy / 5));
-    const newTotalStars = beforeSummary.totalStars + starsEarned;
+    const executeAward = async (): Promise<AwardAttemptOutcome> => {
+      const starsEarned = attempt.accuracy >= 100 ? 2 : 1;
+      const pointsEarned = Math.max(10, Math.round(attempt.accuracy / 5));
+      const now = new Date();
 
-    // Check if crossing a 3-star threshold unlocks any new stickers
-    const allUnlocked = getUnlockedStickers(newTotalStars);
-    const newlyUnlockedStickers = allUnlocked
-      .map((s) => s.code)
-      .filter((code) => !beforeSummary.badges.includes(code));
+      let newlyUnlockedStickers: string[] = [];
+      try {
+        newlyUnlockedStickers = await prisma.$transaction(async (tx) => {
+          const priorTransactions = await tx.rewardTransaction.findMany({
+            where: { studentId: input.studentId },
+            orderBy: { createdAt: 'asc' },
+          });
 
-    const now = new Date();
-    await prisma.$transaction([
-      prisma.rewardTransaction.create({
-        data: {
-          studentId: input.studentId,
-          attemptId: attempt.id,
-          rewardType: 'STAR',
-          amount: starsEarned,
-          status: 'CONFIRMED',
-          validatedAt: now,
-        },
-      }),
-      prisma.rewardTransaction.create({
-        data: {
-          studentId: input.studentId,
-          attemptId: attempt.id,
-          rewardType: 'POINT',
-          amount: pointsEarned,
-          status: 'CONFIRMED',
-          validatedAt: now,
-        },
-      }),
-      ...newlyUnlockedStickers.map((badgeCode) =>
-        prisma.rewardTransaction.create({
-          data: {
-            studentId: input.studentId,
-            attemptId: attempt.id,
-            rewardType: 'BADGE',
-            amount: 1,
-            badgeCode,
-            status: 'CONFIRMED',
-            validatedAt: now,
-          },
-        }),
-      ),
-    ]);
+          let priorStars = 0;
+          const priorBadges = new Set<string>();
+          for (const row of priorTransactions) {
+            if (row.rewardType === 'STAR') priorStars += row.amount;
+            if (row.rewardType === 'BADGE' && row.badgeCode) priorBadges.add(row.badgeCode);
+          }
+          for (const sticker of getUnlockedStickers(priorStars)) {
+            priorBadges.add(sticker.code);
+          }
 
-    await recordAudit({
-      userId: actorId,
-      action: 'AWARD_COMPLETION_REWARD',
-      resource: `student:${student.id}`,
-      details: `Awarded ${starsEarned} star(s) and ${newlyUnlockedStickers.length} sticker(s) for attempt ${attempt.id}`,
-    });
+          const newTotalStars = priorStars + starsEarned;
+          const unlockedNow = getUnlockedStickers(newTotalStars)
+            .map((s) => s.code)
+            .filter((code) => !priorBadges.has(code));
 
-    const summary = await this.getStudentRewardSummary(actorId, actorRole, input.studentId);
-    return {
-      starsEarned,
-      pointsEarned,
-      newlyUnlockedStickers,
-      summary,
-      alreadyAwarded: false,
+          // Deterministic primary key on the STAR row enforces atomic per-attempt idempotency in DB.
+          await tx.rewardTransaction.create({
+            data: {
+              id: `star-claim:${attempt.id}`,
+              studentId: input.studentId,
+              attemptId: attempt.id,
+              rewardType: 'STAR',
+              amount: starsEarned,
+              status: 'CONFIRMED',
+              validatedAt: now,
+            },
+          });
+
+          await tx.rewardTransaction.create({
+            data: {
+              studentId: input.studentId,
+              attemptId: attempt.id,
+              rewardType: 'POINT',
+              amount: pointsEarned,
+              status: 'CONFIRMED',
+              validatedAt: now,
+            },
+          });
+
+          for (const badgeCode of unlockedNow) {
+            await tx.rewardTransaction.create({
+              data: {
+                studentId: input.studentId,
+                attemptId: attempt.id,
+                rewardType: 'BADGE',
+                amount: 1,
+                badgeCode,
+                status: 'CONFIRMED',
+                validatedAt: now,
+              },
+            });
+          }
+
+          return unlockedNow;
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          const claimedRewards = await prisma.rewardTransaction.findMany({
+            where: { attemptId: attempt.id, studentId: input.studentId },
+          });
+          const summary = await this.getStudentRewardSummary(actorId, actorRole, input.studentId);
+          return {
+            starsEarned: claimedRewards
+              .filter((r) => r.rewardType === 'STAR')
+              .reduce((acc, r) => acc + r.amount, 0),
+            pointsEarned: claimedRewards
+              .filter((r) => r.rewardType === 'POINT')
+              .reduce((acc, r) => acc + r.amount, 0),
+            newlyUnlockedStickers: claimedRewards
+              .filter((r) => r.rewardType === 'BADGE' && r.badgeCode)
+              .map((r) => r.badgeCode!),
+            summary,
+            alreadyAwarded: true,
+          };
+        }
+        throw err;
+      }
+
+      await recordAudit({
+        userId: actorId,
+        action: 'AWARD_COMPLETION_REWARD',
+        resource: `student:${student.id}`,
+        details: `Awarded ${starsEarned} star(s) and ${newlyUnlockedStickers.length} sticker(s) for attempt ${attempt.id}`,
+      });
+
+      const summary = await this.getStudentRewardSummary(actorId, actorRole, input.studentId);
+      return {
+        starsEarned,
+        pointsEarned,
+        newlyUnlockedStickers,
+        summary,
+        alreadyAwarded: false,
+      };
     };
+
+    const claimPromise = executeAward();
+    this.inFlightAwards.set(attempt.id, claimPromise);
+    try {
+      return await claimPromise;
+    } finally {
+      if (this.inFlightAwards.get(attempt.id) === claimPromise) {
+        this.inFlightAwards.delete(attempt.id);
+      }
+    }
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Student } from '@shared/models/student.model.js';
 import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import type { InstantCelebrationData } from '@service/feedback_service/index.js';
@@ -26,9 +26,10 @@ export function RewardCelebrationModal({
 }: RewardCelebrationModalProps) {
   const { rewardsEnabled, animationEnabled, celebrationSoundEnabled } = student.preferences;
   const isCalmMode = !animationEnabled;
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!rewardsEnabled || !celebrationSoundEnabled) return;
+    if (!rewardsEnabled || !celebrationSoundEnabled || isCalmMode) return;
     const starText =
       celebration.starsEarned > 0
         ? `You earned ${celebration.starsEarned} ${celebration.starsEarned === 1 ? 'star' : 'stars'}!`
@@ -41,10 +42,58 @@ export function RewardCelebrationModal({
   }, [
     rewardsEnabled,
     celebrationSoundEnabled,
+    isCalmMode,
     student.displayName,
     celebration.starsEarned,
     celebration.feedback.spokenMessage,
   ]);
+
+  useEffect(() => {
+    if (!rewardsEnabled) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const dialogEl = dialogRef.current;
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialogEl) return [];
+      return Array.from(
+        dialogEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+    };
+
+    const focusables = getFocusable();
+    if (focusables.length > 0) {
+      focusables[0].focus();
+    } else {
+      dialogEl?.focus();
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = getFocusable();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus?.();
+    };
+  }, [rewardsEnabled, onClose]);
 
   if (!rewardsEnabled) {
     return null;
@@ -69,6 +118,8 @@ export function RewardCelebrationModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Celebration for ${student.displayName}`}
@@ -87,6 +138,8 @@ export function RewardCelebrationModal({
         style={{
           width: '100%',
           maxWidth: '520px',
+          maxHeight: '92vh',
+          overflowY: 'auto',
           backgroundColor: '#FFFFFF',
           borderRadius: '24px',
           border: '3px solid #2563EB',

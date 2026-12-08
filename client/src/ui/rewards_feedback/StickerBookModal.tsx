@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RewardSummary } from '@shared/models/reward.model.js';
 import type { Student } from '@shared/models/student.model.js';
 import { getUnlockedStickers, STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
@@ -35,16 +35,67 @@ export function StickerBookModal({
   const [praiseNote, setPraiseNote] = useState<EducatorPraiseNote | null>(() =>
     feedbackService.getEducatorPraise(student.id),
   );
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
+    const unsubscribe = feedbackService.subscribeSummaryUpdates(student.id, (updated) => {
+      if (active) setSummary(updated);
+    });
     void feedbackService.fetchStudentSummary(student.id).then((fresh) => {
       if (active) setSummary(fresh);
     });
     return () => {
       active = false;
+      unsubscribe();
     };
   }, [student.id]);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const dialogEl = dialogRef.current;
+    const getFocusable = (): HTMLElement[] => {
+      if (!dialogEl) return [];
+      return Array.from(
+        dialogEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+    };
+
+    const focusables = getFocusable();
+    if (focusables.length > 0) {
+      focusables[0].focus();
+    } else {
+      dialogEl?.focus();
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = getFocusable();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus?.();
+    };
+  }, [onClose]);
 
   function handleSelectPraise(text: string) {
     const saved = feedbackService.saveEducatorPraise(student.id, text);
@@ -55,6 +106,8 @@ export function StickerBookModal({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`${student.displayName}'s Sticker Book`}
