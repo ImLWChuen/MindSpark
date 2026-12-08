@@ -7,6 +7,7 @@ import {
 } from '@service/feedback_service/index.js';
 import { RewardCelebrationModal, StickerBookModal } from '@ui/rewards_feedback/index.js';
 import type { Student } from '@shared/models/student.model.js';
+import { speakPrompt } from '@ui/learning_player/audioPrompt.js';
 
 vi.mock('@ui/learning_player/audioPrompt.js', () => ({
   speakPrompt: vi.fn(),
@@ -160,5 +161,103 @@ describe('Module 4: Rewards and Feedback', () => {
     );
 
     expect(container.firstChild).toBeNull();
+  });
+
+  it('keeps Calm Mode silent even when celebrationSoundEnabled is true', () => {
+    vi.mocked(speakPrompt).mockClear();
+
+    const calmStudent: Student = {
+      ...baseStudent,
+      preferences: {
+        ...baseStudent.preferences,
+        rewardsEnabled: true,
+        animationEnabled: false,
+        celebrationSoundEnabled: true,
+      },
+    };
+
+    const celebration = feedbackService.processCompletionOptimistically(
+      calmStudent.id,
+      makePayload(100, 1, 0),
+    )!;
+
+    render(
+      <RewardCelebrationModal
+        student={calmStudent}
+        celebration={celebration}
+        onOpenStickerBook={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(speakPrompt).not.toHaveBeenCalled();
+  });
+
+  it('queues online awards before syncing and preserves awards added mid-flush', async () => {
+    const studentId = `stu-queue-${Date.now()}`;
+    let resolveFirst!: (res: Response) => void;
+    let callCount = 0;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            summary: {
+              studentId,
+              totalStars: 3,
+              totalPoints: 30,
+              badges: ['STAR_EXPLORER'],
+              hasProvisionalRewards: false,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    });
+
+    // Queue A offline
+    const payloadA = { ...makePayload(80, 101, 0), queuedOffline: true };
+    feedbackService.processCompletionOptimistically(studentId, payloadA);
+
+    // Start flushing A
+    const flushPromise = feedbackService.flushOfflineRewards();
+
+    // While A is in-flight, enqueue B offline with distinct clientId
+    const payloadB = { ...makePayload(100, 102, 0), queuedOffline: true };
+    feedbackService.processCompletionOptimistically(studentId, payloadB);
+
+    // Resolve A with server total 1 star (B is still pending!)
+    resolveFirst(
+      new Response(
+        JSON.stringify({
+          summary: {
+            studentId,
+            totalStars: 1,
+            totalPoints: 16,
+            badges: [],
+            hasProvisionalRewards: false,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    await flushPromise;
+
+    // B must still be preserved in the queue and reflected in the reconciled summary (1 + 2 = 3 stars)
+    const afterFirstFlush = feedbackService.getCachedSummary(studentId);
+    expect(afterFirstFlush.totalStars).toBe(3);
+    expect(afterFirstFlush.hasProvisionalRewards).toBe(true);
+
+    // A second flush confirms B
+    await feedbackService.flushOfflineRewards();
+    const afterSecondFlush = feedbackService.getCachedSummary(studentId);
+    expect(afterSecondFlush.totalStars).toBe(3);
+    expect(afterSecondFlush.hasProvisionalRewards).toBe(false);
   });
 });
