@@ -133,6 +133,39 @@ export interface IRewardRepository {
   getSummaryByStudent(studentId: string): Promise<RewardSummary>;
 }
 
+/** Attempt row joined with the activity, session and observation notes, for reporting. */
+export interface ReportAttemptRow {
+  id: string;
+  sessionId?: string;
+  sessionStartedAt?: string;
+  sessionEndedAt?: string;
+  studentId: string;
+  activityId: string;
+  activityCode: string;
+  activityTitle: string;
+  activityType: ActivityType;
+  difficulty: DifficultyLevel;
+  status: Attempt['status'];
+  accuracy: number;
+  correctCount: number;
+  totalQuestions: number;
+  retries: number;
+  startedAt: string;
+  completedAt?: string;
+  educatorNotes: EducatorNote[];
+}
+
+/** Lightweight attempt stats used for the multi-learner overview. */
+export interface OverviewAttemptRow {
+  id: string;
+  studentId: string;
+  status: Attempt['status'];
+  accuracy: number;
+  startedAt: string;
+  completedAt?: string;
+  notesCount: number;
+}
+
 export interface IProgressRepository {
   addEducatorNote(
     studentId: string,
@@ -140,6 +173,12 @@ export interface IProgressRepository {
     input: CreateEducatorNoteInput,
   ): Promise<EducatorNote>;
   listNotesByAttempt(attemptId: string): Promise<EducatorNote[]>;
+  findNoteById(noteId: string): Promise<EducatorNote | null>;
+  deleteNote(noteId: string): Promise<void>;
+  findAttemptOwner(attemptId: string): Promise<{ id: string; studentId: string } | null>;
+  listReportAttempts(studentId: string, since?: Date): Promise<ReportAttemptRow[]>;
+  listOverviewAttempts(studentIds: string[], since?: Date): Promise<OverviewAttemptRow[]>;
+  getRewardSummary(studentId: string, since?: Date): Promise<RewardSummary>;
 }
 
 export interface IAuditLogRepository {
