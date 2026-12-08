@@ -533,6 +533,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
       {viewingStickerBookFor && (
         <StickerBookModal
           student={viewingStickerBookFor}
+          canEditPraise
           onClose={() => setViewingStickerBookFor(null)}
         />
       )}

@@ -120,8 +120,10 @@ describe('Module 4: Rewards and Feedback', () => {
     expect(screen.getByText(/First-Try Ace/i)).toBeTruthy();
   });
 
-  it('allows educators to send encouragement notes in StickerBookModal', () => {
-    render(<StickerBookModal student={baseStudent} onClose={vi.fn()} />);
+  it('allows educators to send encouragement notes in StickerBookModal and keeps learner view read-only', () => {
+    const { unmount } = render(
+      <StickerBookModal student={baseStudent} canEditPraise onClose={vi.fn()} />,
+    );
 
     const presetBtn = screen.getByRole('button', { name: PRESET_EDUCATOR_PRAISES[1] });
     fireEvent.click(presetBtn);
@@ -129,6 +131,12 @@ describe('Module 4: Rewards and Feedback', () => {
     expect(feedbackService.getEducatorPraise(baseStudent.id)?.message).toBe(
       PRESET_EDUCATOR_PRAISES[1],
     );
+    unmount();
+
+    // Learner view should display the note without edit buttons
+    render(<StickerBookModal student={baseStudent} onClose={vi.fn()} />);
+    expect(screen.getByText(PRESET_EDUCATOR_PRAISES[1])).toBeTruthy();
+    expect(screen.queryByRole('button', { name: PRESET_EDUCATOR_PRAISES[0] })).toBeNull();
   });
 
   it('hides celebration modal when rewardsEnabled is false', () => {
