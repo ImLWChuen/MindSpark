@@ -275,7 +275,12 @@ const PREDEFINED_ACTIVITIES: Array<{
           promptAudioText: 'Tap the Blue Circle',
           promptVisual: '🔵',
           options: [
-            { id: 'opt-blue-circle', label: 'Blue Circle', visualSymbol: '🔵', colorHex: '#2563EB' },
+            {
+              id: 'opt-blue-circle',
+              label: 'Blue Circle',
+              visualSymbol: '🔵',
+              colorHex: '#2563EB',
+            },
             { id: 'opt-red-square', label: 'Red Square', visualSymbol: '🟥', colorHex: '#DC2626' },
           ],
           correctOptionId: 'opt-blue-circle',
@@ -303,8 +308,7 @@ const PREDEFINED_ACTIVITIES: Array<{
         {
           id: 'vis01-h-1',
           promptText: 'Find the pattern that comes next: 🔵 🟥 🔵 __',
-          promptAudioText:
-            'Find the shape that comes next: Blue Circle, Red Square, Blue Circle.',
+          promptAudioText: 'Find the shape that comes next: Blue Circle, Red Square, Blue Circle.',
           promptVisual: '🔵 🟥 🔵 ❓',
           options: [
             { id: 'opt-p1', label: 'Blue Circle', visualSymbol: '🔵' },

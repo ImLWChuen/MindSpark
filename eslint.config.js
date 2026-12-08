@@ -28,8 +28,17 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@data/*', '**/data/*', '**/data/**', '../data/*', '../data/**', '../../data/*', '../../data/**'],
-              message: 'Architectural violation: ui.* must not import data.* directly. Go through service.*.',
+              group: [
+                '@data/*',
+                '**/data/*',
+                '**/data/**',
+                '../data/*',
+                '../data/**',
+                '../../data/*',
+                '../../data/**',
+              ],
+              message:
+                'Architectural violation: ui.* must not import data.* directly. Go through service.*.',
             },
             {
               group: ['@api/*', '**/api/*', '**/api/**'],
@@ -48,11 +57,27 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@ui/*', '**/ui/*', '**/ui/**', '../ui/*', '../ui/**', '../../ui/*', '../../ui/**'],
+              group: [
+                '@ui/*',
+                '**/ui/*',
+                '**/ui/**',
+                '../ui/*',
+                '../ui/**',
+                '../../ui/*',
+                '../../ui/**',
+              ],
               message: 'Architectural violation: service.* must not import ui.*.',
             },
             {
-              group: ['@api/*', '**/api/*', '**/api/**', '../api/*', '../api/**', '../../api/*', '../../api/**'],
+              group: [
+                '@api/*',
+                '**/api/*',
+                '**/api/**',
+                '../api/*',
+                '../api/**',
+                '../../api/*',
+                '../../api/**',
+              ],
               message: 'Architectural violation: service.* must not import api.*.',
             },
           ],
@@ -116,7 +141,8 @@ export default tseslint.config(
                 '../data/*',
                 '../data/**',
               ],
-              message: 'Architectural violation: infra.* is cross-cutting and must not depend on ui.*, service.*, or data.*.',
+              message:
+                'Architectural violation: infra.* is cross-cutting and must not depend on ui.*, service.*, or data.*.',
             },
           ],
         },
@@ -131,8 +157,18 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@ui/*', '@service/*', '@data/*', '@infra/*', '**/ui/**', '**/service/**', '**/data/**', '**/infra/**'],
-              message: 'Architectural violation: shared models/types must not depend on any application layer.',
+              group: [
+                '@ui/*',
+                '@service/*',
+                '@data/*',
+                '@infra/*',
+                '**/ui/**',
+                '**/service/**',
+                '**/data/**',
+                '**/infra/**',
+              ],
+              message:
+                'Architectural violation: shared models/types must not depend on any application layer.',
             },
           ],
         },

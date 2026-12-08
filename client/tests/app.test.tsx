@@ -40,7 +40,9 @@ describe('Client App Shell & Auth Routing', () => {
     window.location.hash = '#/privacy';
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeTruthy();
-    expect(screen.getByText(/Data Protection Officer \(DPO\) at privacy@mindspark\.my/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Data Protection Officer \(DPO\) at privacy@mindspark\.my/i),
+    ).toBeTruthy();
     expect(screen.getByText(/data portability/i)).toBeTruthy();
     expect(screen.getByText(/Personal Data Protection Commissioner \(JPDP\)/i)).toBeTruthy();
   });

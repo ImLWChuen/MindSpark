@@ -8,11 +8,13 @@ export const CLIENT_FEEDBACK_SERVICE_PACKAGE = 'service.feedback_service';
 
 const SUMMARY_CACHE_PREFIX = 'ppdk_reward_summary_';
 const PENDING_REWARDS_KEY = 'ppdk_offline_reward_queue';
+const PRAISE_NOTE_PREFIX = 'ppdk_educator_praise_';
 
 export interface CompletedAttemptPayload {
   attemptInput: SubmitAttemptInput;
   summary: {
     accuracy: number;
+    retries?: number;
   };
   savedAttempt?: Attempt;
   queuedOffline: boolean;
@@ -27,6 +29,27 @@ export interface PendingRewardItem {
   createdAt: string;
 }
 
+export interface EffortBadge {
+  icon: string;
+  label: string;
+}
+
+export interface CompletionFeedback {
+  tier: 'FIRST_TRY_STAR' | 'PERSISTENT_LEARNER' | 'STEADY_EFFORT' | 'GENTLE_PAUSE';
+  icon: string;
+  title: string;
+  message: string;
+  spokenMessage: string;
+  effortBadges: EffortBadge[];
+}
+
+export interface EducatorPraiseNote {
+  studentId: string;
+  message: string;
+  educatorName: string;
+  updatedAt: string;
+}
+
 export interface InstantCelebrationData {
   studentId: string;
   starsEarned: number;
@@ -34,7 +57,15 @@ export interface InstantCelebrationData {
   newlyUnlockedStickers: string[];
   summary: RewardSummary;
   isProvisional: boolean;
+  feedback: CompletionFeedback;
 }
+
+export const PRESET_EDUCATOR_PRAISES = [
+  '🌟 Proud of your calm focus today!',
+  '💪 Great job trying every question step by step!',
+  '🎧 Wonderful listening and careful thinking!',
+  '🌈 You are growing stronger every single day!',
+];
 
 function isOfflineOrTransientError(err: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -77,9 +108,99 @@ function writeCachedSummary(summary: RewardSummary): void {
   }
 }
 
+export function buildCompletionFeedback(payload: CompletedAttemptPayload): CompletionFeedback {
+  const accuracy = Math.max(0, Math.min(100, Math.round(payload.summary.accuracy)));
+  const retries = Math.max(0, payload.summary.retries ?? 0);
+
+  if (payload.attemptInput.status !== 'COMPLETED') {
+    return {
+      tier: 'GENTLE_PAUSE',
+      icon: '🌱',
+      title: 'Good Rest & Effort!',
+      message: 'Taking a break is okay. Your progress is saved safely for next time.',
+      spokenMessage:
+        'Good effort! Taking a break is okay. We will continue whenever you are ready.',
+      effortBadges: [{ icon: '💛', label: 'Safe Pause' }],
+    };
+  }
+
+  if (accuracy === 100 && retries === 0) {
+    return {
+      tier: 'FIRST_TRY_STAR',
+      icon: '🌟',
+      title: 'Super Focus!',
+      message: 'Every single answer was right on the very first try!',
+      spokenMessage: 'Super focus! Every single answer was right on the first try!',
+      effortBadges: [
+        { icon: '🎯', label: '100% Accuracy' },
+        { icon: '⚡', label: 'First-Try Ace' },
+      ],
+    };
+  }
+
+  if (retries > 0 && accuracy >= 70) {
+    return {
+      tier: 'PERSISTENT_LEARNER',
+      icon: '💪',
+      title: 'Great Persistence!',
+      message: 'You kept trying calmly until you found the right answers!',
+      spokenMessage: 'Great persistence! You kept trying until you got it!',
+      effortBadges: [
+        { icon: '🎯', label: `${accuracy}% Accuracy` },
+        { icon: '🔄', label: `${retries} Brave ${retries === 1 ? 'Try' : 'Tries'}` },
+      ],
+    };
+  }
+
+  return {
+    tier: 'STEADY_EFFORT',
+    icon: '🌈',
+    title: 'Wonderful Effort!',
+    message: 'Every practice step helps your brain grow stronger and brighter!',
+    spokenMessage: 'Wonderful effort! Every practice step helps you grow!',
+    effortBadges: [
+      { icon: '✨', label: 'Activity Finished' },
+      { icon: '🧠', label: 'Step-by-Step Learner' },
+    ],
+  };
+}
+
 export const feedbackService = {
   getCachedSummary(studentId: string): RewardSummary {
     return readCachedSummary(studentId);
+  },
+
+  getEducatorPraise(studentId: string): EducatorPraiseNote | null {
+    try {
+      const raw = globalThis.localStorage?.getItem(`${PRAISE_NOTE_PREFIX}${studentId}`);
+      if (raw) return JSON.parse(raw) as EducatorPraiseNote;
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  },
+
+  saveEducatorPraise(
+    studentId: string,
+    message: string,
+    educatorName = 'Your Educator',
+  ): EducatorPraiseNote | null {
+    const trimmed = message.trim();
+    if (!trimmed) return null;
+    const note: EducatorPraiseNote = {
+      studentId,
+      message: trimmed,
+      educatorName,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      globalThis.localStorage?.setItem(`${PRAISE_NOTE_PREFIX}${studentId}`, JSON.stringify(note));
+    } catch (err) {
+      clientLogger.warn('feedback_service.praise_write_failed', {
+        message: err instanceof Error ? err.message : 'Praise write failed',
+      });
+    }
+    return note;
   },
 
   async fetchStudentSummary(studentId: string): Promise<RewardSummary> {
@@ -90,25 +211,29 @@ export const feedbackService = {
       writeCachedSummary(data.summary);
       return data.summary;
     } catch {
-      // Gracefully fall back to the local cache when offline (Fault Tolerance)
       return readCachedSummary(studentId);
     }
   },
 
-  /**
-   * 1. Optimistic local calculation (returns synchronously in <10ms) so students immediately see
-   *    the star and sticker celebration right after clicking "Finish Activity".
-   * 2. Asynchronously confirm with the backend in the background or queue for offline sync.
-   */
   processCompletionOptimistically(
     studentId: string,
     payload: CompletedAttemptPayload,
   ): InstantCelebrationData | null {
+    const current = readCachedSummary(studentId);
+    const feedback = buildCompletionFeedback(payload);
+
     if (payload.attemptInput.status !== 'COMPLETED') {
-      return null;
+      return {
+        studentId,
+        starsEarned: 0,
+        pointsEarned: 0,
+        newlyUnlockedStickers: [],
+        summary: current,
+        isProvisional: false,
+        feedback,
+      };
     }
 
-    const current = readCachedSummary(studentId);
     const starsEarned = payload.summary.accuracy >= 100 ? 2 : 1;
     const pointsEarned = Math.max(10, Math.round(payload.summary.accuracy / 5));
     const nextStars = current.totalStars + starsEarned;
@@ -126,7 +251,6 @@ export const feedbackService = {
 
     writeCachedSummary(optimisticSummary);
 
-    // Asynchronously persist to the backend or enqueue for offline sync
     if (payload.savedAttempt?.id && !payload.queuedOffline) {
       void this.syncAwardToServer({
         studentId,
@@ -151,6 +275,7 @@ export const feedbackService = {
       newlyUnlockedStickers,
       summary: optimisticSummary,
       isProvisional: optimisticSummary.hasProvisionalRewards,
+      feedback,
     };
   },
 

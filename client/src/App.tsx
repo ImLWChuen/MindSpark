@@ -3,6 +3,7 @@ import type { User } from '@shared/models/user.model.js';
 import { AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { learningEngineService } from '@service/learning_engine/index.js';
+import { feedbackService, type InstantCelebrationData } from '@service/feedback_service/index.js';
 import {
   AdminManagementPanel,
   CreateEducatorScreen,
@@ -20,6 +21,7 @@ import {
   type WorkspaceTab,
 } from '@ui/educator_dashboard/index.js';
 import { LearningPlayer, type LearningCompletionPayload } from '@ui/learning_player/index.js';
+import { RewardCelebrationModal, StickerBookModal } from '@ui/rewards_feedback/index.js';
 
 function isCreateEducatorRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -64,6 +66,8 @@ export function App() {
   const [selectedLearnerId, setSelectedLearnerId] = useState<string | undefined>(undefined);
   const [activeLearningSession, setActiveLearningSession] =
     useState<LaunchLearningSessionPayload | null>(null);
+  const [celebrationData, setCelebrationData] = useState<InstantCelebrationData | null>(null);
+  const [stickerBookOpen, setStickerBookOpen] = useState<boolean>(false);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && (!current || current.role !== 'ADMIN')) {
@@ -100,6 +104,8 @@ export function App() {
     function handleAuthExpired() {
       setUser(null);
       setActiveLearningSession(null);
+      setCelebrationData(null);
+      setStickerBookOpen(false);
       setPermissionNotice('Your session expired. Please sign in again.');
       setPublicRoute('login');
     }
@@ -109,12 +115,13 @@ export function App() {
 
   useEffect(() => {
     if (!user) return;
-    void learningEngineService.flushOfflineAttempts();
-    function handleOnline() {
-      void learningEngineService.flushOfflineAttempts();
-    }
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    const syncOfflineData = async () => {
+      await learningEngineService.flushOfflineAttempts();
+      await feedbackService.flushOfflineRewards();
+    };
+    void syncOfflineData();
+    window.addEventListener('online', syncOfflineData);
+    return () => window.removeEventListener('online', syncOfflineData);
   }, [user]);
 
   function navigatePublic(route: PublicAuthRoute) {
@@ -143,6 +150,9 @@ export function App() {
   function handleLogout() {
     profileService.logout();
     setUser(null);
+    setActiveLearningSession(null);
+    setCelebrationData(null);
+    setStickerBookOpen(false);
     setPermissionNotice(null);
     setPublicRoute('login');
     if (window.location.hash === '#/admin/create-educator') {
@@ -199,19 +209,50 @@ export function App() {
 
   if (activeLearningSession) {
     return (
-      <LearningPlayer
-        student={activeLearningSession.student}
-        activity={activeLearningSession.activity}
-        difficulty={activeLearningSession.difficulty}
-        assignmentId={activeLearningSession.assignmentId}
-        onComplete={(payload: LearningCompletionPayload) => {
-          // Integration hook for Module 4 (rewards_feedback)
-          window.dispatchEvent(
-            new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
-          );
-        }}
-        onExit={() => setActiveLearningSession(null)}
-      />
+      <>
+        <LearningPlayer
+          student={activeLearningSession.student}
+          activity={activeLearningSession.activity}
+          difficulty={activeLearningSession.difficulty}
+          assignmentId={activeLearningSession.assignmentId}
+          onComplete={(payload: LearningCompletionPayload) => {
+            // Integration hook for Module 4 (rewards_feedback)
+            window.dispatchEvent(
+              new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
+            );
+            const celebration = feedbackService.processCompletionOptimistically(
+              activeLearningSession.student.id,
+              payload,
+            );
+            if (celebration) {
+              setCelebrationData(celebration);
+            }
+          }}
+          onExit={() => {
+            setCelebrationData(null);
+            setStickerBookOpen(false);
+            setActiveLearningSession(null);
+          }}
+        />
+        {celebrationData && (
+          <RewardCelebrationModal
+            student={activeLearningSession.student}
+            celebration={celebrationData}
+            onOpenStickerBook={() => setStickerBookOpen(true)}
+            onClose={() => {
+              setCelebrationData(null);
+              setActiveLearningSession(null);
+            }}
+          />
+        )}
+        {stickerBookOpen && (
+          <StickerBookModal
+            student={activeLearningSession.student}
+            initialSummary={celebrationData?.summary}
+            onClose={() => setStickerBookOpen(false)}
+          />
+        )}
+      </>
     );
   }
 

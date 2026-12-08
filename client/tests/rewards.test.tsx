@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { feedbackService, type CompletedAttemptPayload } from '@service/feedback_service/index.js';
-import { RewardCelebrationModal } from '@ui/rewards_feedback/index.js';
+import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  feedbackService,
+  PRESET_EDUCATOR_PRAISES,
+  type CompletedAttemptPayload,
+} from '@service/feedback_service/index.js';
+import { RewardCelebrationModal, StickerBookModal } from '@ui/rewards_feedback/index.js';
 import type { Student } from '@shared/models/student.model.js';
 
 vi.mock('@ui/learning_player/audioPrompt.js', () => ({
@@ -28,7 +32,7 @@ const baseStudent: Student = {
   updatedAt: new Date().toISOString(),
 };
 
-function makePayload(accuracy: number, index: number): CompletedAttemptPayload {
+function makePayload(accuracy: number, index: number, retries = 0): CompletedAttemptPayload {
   return {
     attemptInput: {
       clientId: `client-attempt-${index}`,
@@ -42,6 +46,7 @@ function makePayload(accuracy: number, index: number): CompletedAttemptPayload {
     },
     summary: {
       accuracy,
+      retries,
     },
     queuedOffline: true,
   };
@@ -67,30 +72,33 @@ describe('Module 4: Rewards and Feedback', () => {
     });
   });
 
-  it('awards 1 star for completion, 2 stars for 100% accuracy, and unlocks DINO_BUDDY at 3 stars', () => {
+  it('generates tailored completion feedback, awards stars, and unlocks DINO_BUDDY at 3 stars', () => {
+    // 1st attempt: 80% accuracy with 2 retries -> Persistence feedback + 1 star
     const first = feedbackService.processCompletionOptimistically(
       baseStudent.id,
-      makePayload(50, 1),
+      makePayload(80, 1, 2),
     );
     expect(first).not.toBeNull();
     expect(first!.starsEarned).toBe(1);
-    expect(first!.summary.totalStars).toBe(1);
+    expect(first!.feedback.title).toBe('Great Persistence!');
     expect(first!.newlyUnlockedStickers).toEqual([]);
 
+    // 2nd attempt: 100% accuracy on first try -> Super Focus feedback + 2 stars -> unlocks DINO_BUDDY
     const second = feedbackService.processCompletionOptimistically(
       baseStudent.id,
-      makePayload(100, 2),
+      makePayload(100, 2, 0),
     );
     expect(second).not.toBeNull();
     expect(second!.starsEarned).toBe(2);
     expect(second!.summary.totalStars).toBe(3);
+    expect(second!.feedback.title).toBe('Super Focus!');
     expect(second!.newlyUnlockedStickers).toContain('DINO_BUDDY');
   });
 
-  it('renders Calm Mode when animationEnabled is false', () => {
+  it('renders Calm Mode and effort badges when animationEnabled is false', () => {
     const celebration = feedbackService.processCompletionOptimistically(
       baseStudent.id,
-      makePayload(100, 1),
+      makePayload(100, 1, 0),
     )!;
 
     const calmStudent: Student = {
@@ -108,13 +116,25 @@ describe('Module 4: Rewards and Feedback', () => {
     );
 
     expect(screen.getByText(/Calm Mode/i)).toBeTruthy();
-    expect(screen.getByText(/Well Done, Aiman!/i)).toBeTruthy();
+    expect(screen.getByText(/Super Focus!/i)).toBeTruthy();
+    expect(screen.getByText(/First-Try Ace/i)).toBeTruthy();
+  });
+
+  it('allows educators to send encouragement notes in StickerBookModal', () => {
+    render(<StickerBookModal student={baseStudent} onClose={vi.fn()} />);
+
+    const presetBtn = screen.getByRole('button', { name: PRESET_EDUCATOR_PRAISES[1] });
+    fireEvent.click(presetBtn);
+
+    expect(feedbackService.getEducatorPraise(baseStudent.id)?.message).toBe(
+      PRESET_EDUCATOR_PRAISES[1],
+    );
   });
 
   it('hides celebration modal when rewardsEnabled is false', () => {
     const celebration = feedbackService.processCompletionOptimistically(
       baseStudent.id,
-      makePayload(100, 1),
+      makePayload(100, 1, 0),
     )!;
 
     const noRewardsStudent: Student = {

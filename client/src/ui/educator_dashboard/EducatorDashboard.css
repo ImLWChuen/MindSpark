@@ -24,7 +24,9 @@
   border: 1px solid #dbe4f0;
   border-radius: var(--radius-card);
   background: linear-gradient(180deg, #ffffff 0%, #ffffff 82%, rgba(197, 186, 255, 0.16) 100%);
-  box-shadow: 0 12px 30px rgba(23, 32, 51, 0.12), 0 4px 10px rgba(23, 32, 51, 0.06);
+  box-shadow:
+    0 12px 30px rgba(23, 32, 51, 0.12),
+    0 4px 10px rgba(23, 32, 51, 0.06);
   z-index: 30;
   overflow-y: auto;
 }
@@ -72,7 +74,9 @@
   background: transparent;
   color: var(--ink-muted);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 @media (hover: hover) {
@@ -110,7 +114,9 @@
   font: 500 0.9375rem/1.4 var(--font-ui);
   text-align: left;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .ms-nav-icon {
@@ -181,7 +187,9 @@
   font: 600 0.9375rem/1.3 var(--font-ui);
   box-shadow: 0 6px 16px rgba(0, 102, 204, 0.25);
   cursor: pointer;
-  transition: filter 140ms ease, transform 140ms ease;
+  transition:
+    filter 140ms ease,
+    transform 140ms ease;
 }
 
 .ms-shell--collapsed .ms-sidebar-assign-btn {
@@ -463,7 +471,9 @@
   border: 1px solid #dbe4f0;
   border-radius: var(--radius-card);
   padding: 18px 20px;
-  box-shadow: 0 12px 30px rgba(23, 32, 51, 0.12), 0 4px 10px rgba(23, 32, 51, 0.06);
+  box-shadow:
+    0 12px 30px rgba(23, 32, 51, 0.12),
+    0 4px 10px rgba(23, 32, 51, 0.06);
 }
 
 .ms-banner-card {
@@ -478,7 +488,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  box-shadow: 0 12px 30px rgba(23, 32, 51, 0.12), 0 4px 10px rgba(23, 32, 51, 0.06);
+  box-shadow:
+    0 12px 30px rgba(23, 32, 51, 0.12),
+    0 4px 10px rgba(23, 32, 51, 0.06);
 }
 
 .ms-banner-media {
@@ -577,11 +589,13 @@
   align-items: end;
   padding: 12px 4px 0;
   border-bottom: 1px solid #e2e8f0;
-  background-image: repeating-linear-gradient(to bottom,
-      transparent 0,
-      transparent 35px,
-      #f1f5f9 35px,
-      #f1f5f9 36px);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 35px,
+    #f1f5f9 35px,
+    #f1f5f9 36px
+  );
 }
 
 .ms-chart-col {
@@ -654,7 +668,7 @@
   padding: 0;
 }
 
-.ms-recent-list>li+li {
+.ms-recent-list > li + li {
   border-top: 1px solid #eef2f6;
 }
 
@@ -892,7 +906,6 @@
 }
 
 @media (max-width: 767px) {
-
   .ms-shell,
   .ms-shell--collapsed {
     grid-template-columns: minmax(0, 1fr);
@@ -981,7 +994,10 @@
   color: var(--ink-muted);
   font: 600 0.84375rem/1.3 var(--font-ui);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
 }
 
 @media (hover: hover) {
@@ -1495,7 +1511,9 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(2px);
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
 }
 
 .ms-settings-readonly-icon:hover::after,
@@ -2036,7 +2054,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   .ms-nav-btn,
   .ms-chart-bar,
   .ms-sidebar,

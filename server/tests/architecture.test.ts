@@ -61,7 +61,9 @@ describe('Layered Architecture Dependency Rules', () => {
                 .replace(/\\/g, '/')
                 .includes(`/src/${forbidden}/`))
           ) {
-            violations.push(`${file} (${sourceLayer}) imports forbidden layer ${forbidden}: ${imp}`);
+            violations.push(
+              `${file} (${sourceLayer}) imports forbidden layer ${forbidden}: ${imp}`,
+            );
           }
         }
       }

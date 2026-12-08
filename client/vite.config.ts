@@ -21,7 +21,8 @@ export default defineConfig({
       manifest: {
         name: 'PPDK Digital Learning Platform',
         short_name: 'PPDK Learn',
-        description: 'Accessible tablet/web learning platform for special-needs learners at PPDK USM',
+        description:
+          'Accessible tablet/web learning platform for special-needs learners at PPDK USM',
         theme_color: '#1E3A8A',
         background_color: '#F8FAFC',
         display: 'standalone',

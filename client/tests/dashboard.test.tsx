@@ -193,13 +193,17 @@ describe('Educator Dashboard', () => {
           ),
         );
       }
-      return Promise.resolve(new Response(JSON.stringify({ students: initial.students }), { status: 200 }));
+      return Promise.resolve(
+        new Response(JSON.stringify({ students: initial.students }), { status: 200 }),
+      );
     });
 
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' })).toBeTruthy();
+      expect(
+        screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' }),
+      ).toBeTruthy();
     });
 
     expect(screen.getByText('2 activities completed this week')).toBeTruthy();
