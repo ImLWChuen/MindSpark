@@ -98,7 +98,9 @@ describe('Educator Settings Page', () => {
     const view = render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' })).toBeTruthy();
+      expect(
+        screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' }),
+      ).toBeTruthy();
     });
 
     // Open Settings from sidebar
@@ -126,9 +128,9 @@ describe('Educator Settings Page', () => {
 
     // Edit & fail preserves entered value and shows error
     fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
-    expect(
-      (screen.getByLabelText('Office phone country code') as HTMLInputElement).value,
-    ).toBe('Malaysia (+60)');
+    expect((screen.getByLabelText('Office phone country code') as HTMLInputElement).value).toBe(
+      'Malaysia (+60)',
+    );
     fireEvent.change(screen.getByLabelText('Display name'), {
       target: { value: 'Cikgu Amina Updated' },
     });
@@ -209,7 +211,9 @@ describe('Educator Settings Page', () => {
     view.unmount();
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Updated' })).toBeTruthy();
+      expect(
+        screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Updated' }),
+      ).toBeTruthy();
     });
   });
 

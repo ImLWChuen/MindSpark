@@ -20,6 +20,7 @@ import { assignmentsRouter } from '@api/assignments.routes.js';
 import { dashboardRouter } from '@api/dashboard.routes.js';
 import { sessionsRouter } from '@api/sessions.routes.js';
 import { attemptsRouter } from '@api/attempts.routes.js';
+import { rewardsRouter } from '@api/rewards.routes.js';
 
 const auditRepo = new PrismaAuditLogRepository();
 const studentRepo = new PrismaStudentRepository();
@@ -39,6 +40,7 @@ app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
 app.use(express.json());
 app.use(requestLogger);
 app.use(metricsMiddleware);
+app.use('/api/rewards', rewardsRouter);
 
 app.get('/api/health', async (_req, res) => {
   let dbConnected = true;

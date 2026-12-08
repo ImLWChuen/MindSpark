@@ -6,3 +6,4 @@ export * from './attempt.model.js';
 export * from './progress.model.js';
 export * from './reward.model.js';
 export * from './communication.model.js';
+export * from './stickerCatalog.js';

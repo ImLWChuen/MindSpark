@@ -43,9 +43,12 @@ describe('LoginScreen (UC-01)', () => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/auth/providers')) {
         return Promise.resolve(
-          new Response(JSON.stringify({ google: { configured: false }, apple: { configured: false } }), {
-            status: 200,
-          }),
+          new Response(
+            JSON.stringify({ google: { configured: false }, apple: { configured: false } }),
+            {
+              status: 200,
+            },
+          ),
         );
       }
       return Promise.resolve(
@@ -85,9 +88,12 @@ describe('LoginScreen (UC-01)', () => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/auth/providers')) {
         return Promise.resolve(
-          new Response(JSON.stringify({ google: { configured: false }, apple: { configured: false } }), {
-            status: 200,
-          }),
+          new Response(
+            JSON.stringify({ google: { configured: false }, apple: { configured: false } }),
+            {
+              status: 200,
+            },
+          ),
         );
       }
       return Promise.resolve(
