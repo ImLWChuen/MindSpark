@@ -25,7 +25,10 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies (resolve Linux optional binaries)
-        run: rm -f package-lock.json && npm install
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install --include=optional --no-audit --no-fund
+          node -e "require.resolve('@rollup/rollup-linux-x64-gnu')" || npm install --no-save @rollup/rollup-linux-x64-gnu
 
       - name: Generate Prisma client
         run: npm run db:generate
