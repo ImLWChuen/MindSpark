@@ -104,6 +104,7 @@ describe('Module 5 — progress aggregation (unit)', () => {
 
 describe('Module 5 — Progress reports & educator observations API (UC-13..UC-15)', () => {
   let aminaToken = '';
+  let aminaFullName = '';
   let otherToken = '';
   let aimanId = '';
   let attemptId = '';
@@ -115,6 +116,7 @@ describe('Module 5 — Progress reports & educator observations API (UC-13..UC-1
       .send({ username: 'cikgu_amina', password: 'educator123' });
     expect(login.status).toBe(200);
     aminaToken = login.body.token;
+    aminaFullName = login.body.user.fullName;
 
     const aiman = await prisma.student.findFirst({ where: { displayName: 'Aiman' } });
     expect(aiman).toBeTruthy();
@@ -261,7 +263,7 @@ describe('Module 5 — Progress reports & educator observations API (UC-13..UC-1
     expect(created.body.note.text).toBe(
       'Context: Tired, Schedule change. Needed hand-over-hand guidance.',
     );
-    expect(created.body.note.educatorName).toBe('Cikgu Amina');
+    expect(created.body.note.educatorName).toBe(aminaFullName);
 
     const report = await request(app)
       .get(`/api/progress/students/${aimanId}?range=all`)

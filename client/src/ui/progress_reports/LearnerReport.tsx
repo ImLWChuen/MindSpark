@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DifficultyLevel, SessionComparisonEntry, User } from '@shared/models/index.js';
 import type { ReportRange, StudentProgressReport } from '@shared/types/index.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
@@ -46,18 +46,25 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
     difficulty: DifficultyLevel;
   } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const loadRequestIdRef = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      setReport(await progressService.getStudentReport(studentId, range));
+      const nextReport = await progressService.getStudentReport(studentId, range);
+      if (requestId !== loadRequestIdRef.current) return;
+      setReport(nextReport);
       setLoadedAt(new Date());
     } catch (err) {
+      if (requestId !== loadRequestIdRef.current) return;
       setError(err instanceof Error ? err.message : 'Unable to load this progress report.');
     } finally {
-      setIsLoading(false);
-      setDeviceSync(progressService.getDeviceSyncStatus(studentId));
+      if (requestId === loadRequestIdRef.current) {
+        setIsLoading(false);
+        setDeviceSync(progressService.getDeviceSyncStatus(studentId));
+      }
     }
   }, [studentId, range]);
 
@@ -87,6 +94,9 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
 
   useEffect(() => {
     void load();
+    return () => {
+      loadRequestIdRef.current += 1;
+    };
   }, [load]);
 
   useEffect(() => {
