@@ -1,16 +1,32 @@
 import type { Attempt, RewardSummary, SubmitAttemptInput } from '@shared/models/index.js';
-import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
+import { getUnlockedStickers, STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import { apiFetch } from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
+import {
+  calculateResilienceMetrics,
+  evaluateAdaptiveReward,
+  type AttemptHistoryEntry,
+  type EffortBadge,
+  type LearnerResilienceMetrics,
+  type StrategyRewardOutcome,
+} from './rewardStrategies.js';
+
+export type { AttemptHistoryEntry, EffortBadge, LearnerResilienceMetrics, StrategyRewardOutcome };
+export { calculateResilienceMetrics, evaluateAdaptiveReward };
 
 export const CLIENT_FEEDBACK_SERVICE_PACKAGE = 'service.feedback_service';
 
 const SUMMARY_CACHE_PREFIX = 'ppdk_reward_summary_';
 const PENDING_REWARDS_KEY = 'ppdk_offline_reward_queue';
 const PRAISE_NOTE_PREFIX = 'ppdk_educator_praise_';
+const TOKEN_BOARD_PREFIX = 'ppdk_token_board_';
+const ATTEMPT_HISTORY_PREFIX = 'ppdk_attempt_history_';
+const MOOD_LOG_PREFIX = 'ppdk_mood_checkin_';
+const MOOD_HISTORY_PREFIX = 'ppdk_mood_history_';
+const PRACTICE_DAYS_PREFIX = 'ppdk_brave_days_';
+const FAVORITE_BUDDY_PREFIX = 'ppdk_favorite_buddy_';
 
-// Tracks latest mutation version per student to reject stale in-flight summary fetches
 const summaryEpochByStudent = new Map<string, number>();
 
 function bumpStudentEpoch(studentId: string): number {
@@ -21,6 +37,29 @@ function bumpStudentEpoch(studentId: string): number {
 
 function getStudentEpoch(studentId: string): number {
   return summaryEpochByStudent.get(studentId) ?? 0;
+}
+
+export type LearnerMood = 'HAPPY' | 'CALM' | 'TIRED';
+
+export interface MoodCheckInEntry {
+  studentId: string;
+  mood: LearnerMood;
+  recordedAt: string;
+}
+
+export interface MoodWellbeingInsight {
+  totalCheckIns: number;
+  happyCount: number;
+  calmCount: number;
+  tiredCount: number;
+  recentFatigueAlert: boolean;
+  pacingTip: string | null;
+}
+
+export interface BravePracticeStreak {
+  totalDays: number;
+  practicedToday: boolean;
+  lastPracticeDate: string | null;
 }
 
 export interface CompletedAttemptPayload {
@@ -42,24 +81,19 @@ export interface PendingRewardItem {
   createdAt: string;
 }
 
-export interface EffortBadge {
-  icon: string;
-  label: string;
-}
-
-export interface CompletionFeedback {
-  tier: 'FIRST_TRY_STAR' | 'PERSISTENT_LEARNER' | 'STEADY_EFFORT' | 'GENTLE_PAUSE';
-  icon: string;
-  title: string;
-  message: string;
-  spokenMessage: string;
-  effortBadges: EffortBadge[];
-}
-
 export interface EducatorPraiseNote {
   studentId: string;
   message: string;
   educatorName: string;
+  updatedAt: string;
+}
+
+export interface TokenBoardState {
+  studentId: string;
+  goalLabel: string;
+  tokensEarned: number;
+  targetTokens: number;
+  goalsCompletedCount: number;
   updatedAt: string;
 }
 
@@ -70,7 +104,10 @@ export interface InstantCelebrationData {
   newlyUnlockedStickers: string[];
   summary: RewardSummary;
   isProvisional: boolean;
-  feedback: CompletionFeedback;
+  feedback: StrategyRewardOutcome;
+  tokenBoard: TokenBoardState;
+  practiceStreak: BravePracticeStreak;
+  favoriteBuddyCode: string | null;
 }
 
 export const PRESET_EDUCATOR_PRAISES = [
@@ -79,6 +116,17 @@ export const PRESET_EDUCATOR_PRAISES = [
   '🎧 Wonderful listening and careful thinking!',
   '🌈 You are growing stronger every single day!',
 ];
+
+export const PRESET_TOKEN_GOALS = [
+  '🧩 5 mins Sensory Play Time',
+  '🎵 Listen to Favorite Calming Song',
+  '🖍️ Free Drawing & Coloring Break',
+  '🧸 Choose a Classroom Toy',
+];
+
+function getLocalDateKey(date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
 function isOfflineOrTransientError(err: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -140,10 +188,41 @@ function writeCachedSummary(summary: RewardSummary): void {
   }
 }
 
-/**
- * Reconciles a server-confirmed summary with any locally queued awards that have
- * not yet been acknowledged by the server, preventing unconfirmed stars from disappearing.
- */
+function readAttemptHistory(studentId: string): AttemptHistoryEntry[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(`${ATTEMPT_HISTORY_PREFIX}${studentId}`);
+    return raw ? (JSON.parse(raw) as AttemptHistoryEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function appendAttemptHistory(
+  studentId: string,
+  entry: AttemptHistoryEntry,
+): AttemptHistoryEntry[] {
+  const existing = readAttemptHistory(studentId);
+  const updated = [...existing.slice(-19), entry];
+  try {
+    globalThis.localStorage?.setItem(
+      `${ATTEMPT_HISTORY_PREFIX}${studentId}`,
+      JSON.stringify(updated),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  return updated;
+}
+
+function readMoodHistory(studentId: string): MoodCheckInEntry[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(`${MOOD_HISTORY_PREFIX}${studentId}`);
+    return raw ? (JSON.parse(raw) as MoodCheckInEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function reconcileWithPending(serverSummary: RewardSummary): RewardSummary {
   const pendingForStudent = readPendingQueue().filter(
     (item) => item.studentId === serverSummary.studentId,
@@ -169,66 +248,236 @@ function reconcileWithPending(serverSummary: RewardSummary): RewardSummary {
   };
 }
 
-export function buildCompletionFeedback(payload: CompletedAttemptPayload): CompletionFeedback {
-  const accuracy = Math.max(0, Math.min(100, Math.round(payload.summary.accuracy)));
-  const retries = Math.max(0, payload.summary.retries ?? 0);
-
-  if (payload.attemptInput.status !== 'COMPLETED') {
-    return {
-      tier: 'GENTLE_PAUSE',
-      icon: '🌱',
-      title: 'Good Rest & Effort!',
-      message: 'Taking a break is okay. Your progress is saved safely for next time.',
-      spokenMessage:
-        'Good effort! Taking a break is okay. We will continue whenever you are ready.',
-      effortBadges: [{ icon: '💛', label: 'Safe Pause' }],
-    };
-  }
-
-  if (accuracy === 100 && retries === 0) {
-    return {
-      tier: 'FIRST_TRY_STAR',
-      icon: '🌟',
-      title: 'Super Focus!',
-      message: 'Every single answer was right on the very first try!',
-      spokenMessage: 'Super focus! Every single answer was right on the first try!',
-      effortBadges: [
-        { icon: '🎯', label: '100% Accuracy' },
-        { icon: '⚡', label: 'First-Try Ace' },
-      ],
-    };
-  }
-
-  if (retries > 0 && accuracy >= 70) {
-    return {
-      tier: 'PERSISTENT_LEARNER',
-      icon: '💪',
-      title: 'Great Persistence!',
-      message: 'You kept trying calmly until you found the right answers!',
-      spokenMessage: 'Great persistence! You kept trying until you got it!',
-      effortBadges: [
-        { icon: '🎯', label: `${accuracy}% Accuracy` },
-        { icon: '🔄', label: `${retries} Brave ${retries === 1 ? 'Try' : 'Tries'}` },
-      ],
-    };
-  }
-
-  return {
-    tier: 'STEADY_EFFORT',
-    icon: '🌈',
-    title: 'Wonderful Effort!',
-    message: 'Every practice step helps your brain grow stronger and brighter!',
-    spokenMessage: 'Wonderful effort! Every practice step helps you grow!',
-    effortBadges: [
-      { icon: '✨', label: 'Activity Finished' },
-      { icon: '🧠', label: 'Step-by-Step Learner' },
-    ],
-  };
-}
-
 export const feedbackService = {
   getCachedSummary(studentId: string): RewardSummary {
     return readCachedSummary(studentId);
+  },
+
+  getResilienceMetrics(studentId: string): LearnerResilienceMetrics {
+    return calculateResilienceMetrics(readAttemptHistory(studentId));
+  },
+
+  getFavoriteBuddy(studentId: string): string | null {
+    try {
+      return globalThis.localStorage?.getItem(`${FAVORITE_BUDDY_PREFIX}${studentId}`) ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  setFavoriteBuddy(studentId: string, stickerCode: string): string {
+    try {
+      globalThis.localStorage?.setItem(`${FAVORITE_BUDDY_PREFIX}${studentId}`, stickerCode);
+    } catch {
+      // ignore storage errors
+    }
+    return stickerCode;
+  },
+
+  getPracticeStreak(studentId: string): BravePracticeStreak {
+    try {
+      const raw = globalThis.localStorage?.getItem(`${PRACTICE_DAYS_PREFIX}${studentId}`);
+      const dates = raw ? (JSON.parse(raw) as string[]) : [];
+      const today = getLocalDateKey();
+      return {
+        totalDays: dates.length,
+        practicedToday: dates.includes(today),
+        lastPracticeDate: dates.length > 0 ? dates[dates.length - 1] : null,
+      };
+    } catch {
+      return { totalDays: 0, practicedToday: false, lastPracticeDate: null };
+    }
+  },
+
+  recordBravePracticeDay(studentId: string): BravePracticeStreak {
+    const today = getLocalDateKey();
+    try {
+      const raw = globalThis.localStorage?.getItem(`${PRACTICE_DAYS_PREFIX}${studentId}`);
+      const dates = raw ? (JSON.parse(raw) as string[]) : [];
+      if (!dates.includes(today)) {
+        dates.push(today);
+        globalThis.localStorage?.setItem(
+          `${PRACTICE_DAYS_PREFIX}${studentId}`,
+          JSON.stringify(dates),
+        );
+      }
+      return {
+        totalDays: dates.length,
+        practicedToday: true,
+        lastPracticeDate: today,
+      };
+    } catch {
+      return { totalDays: 1, practicedToday: true, lastPracticeDate: today };
+    }
+  },
+
+  getLatestMood(studentId: string): MoodCheckInEntry | null {
+    try {
+      const raw = globalThis.localStorage?.getItem(`${MOOD_LOG_PREFIX}${studentId}`);
+      return raw ? (JSON.parse(raw) as MoodCheckInEntry) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  recordLearnerMood(studentId: string, mood: LearnerMood): MoodCheckInEntry {
+    const entry: MoodCheckInEntry = {
+      studentId,
+      mood,
+      recordedAt: new Date().toISOString(),
+    };
+    try {
+      globalThis.localStorage?.setItem(`${MOOD_LOG_PREFIX}${studentId}`, JSON.stringify(entry));
+      const history = readMoodHistory(studentId);
+      const updated = [...history.slice(-11), entry];
+      globalThis.localStorage?.setItem(
+        `${MOOD_HISTORY_PREFIX}${studentId}`,
+        JSON.stringify(updated),
+      );
+    } catch {
+      // ignore storage errors
+    }
+    return entry;
+  },
+
+  getMoodInsights(studentId: string): MoodWellbeingInsight {
+    const history = readMoodHistory(studentId);
+    const happyCount = history.filter((m) => m.mood === 'HAPPY').length;
+    const calmCount = history.filter((m) => m.mood === 'CALM').length;
+    const tiredCount = history.filter((m) => m.mood === 'TIRED').length;
+
+    const recentThree = history.slice(-3);
+    const recentTired = recentThree.filter((m) => m.mood === 'TIRED').length;
+    const recentFatigueAlert = recentThree.length >= 2 && recentTired >= 2;
+
+    return {
+      totalCheckIns: history.length,
+      happyCount,
+      calmCount,
+      tiredCount,
+      recentFatigueAlert,
+      pacingTip: recentFatigueAlert
+        ? 'Learner reported feeling tired in recent sessions — consider shorter activities or a sensory break.'
+        : null,
+    };
+  },
+
+  buildParentTakeHomeNote(studentId: string, studentName: string): string {
+    const summary = readCachedSummary(studentId);
+    const streak = this.getPracticeStreak(studentId);
+    const tokenBoard = this.getTokenBoard(studentId);
+    const moodEntry = this.getLatestMood(studentId);
+    const praise = this.getEducatorPraise(studentId);
+    const metrics = this.getResilienceMetrics(studentId);
+
+    const unlockedNames = STICKER_CATALOG.filter(
+      (s) =>
+        summary.badges.includes(s.code) ||
+        getUnlockedStickers(summary.totalStars).some((u) => u.code === s.code),
+    ).map((s) => `${s.emoji} ${s.name}`);
+
+    const moodLabel =
+      moodEntry?.mood === 'HAPPY'
+        ? '😊 Happy'
+        : moodEntry?.mood === 'CALM'
+          ? '😌 Calm'
+          : moodEntry?.mood === 'TIRED'
+            ? '😮‍💨 Ready for a gentle rest'
+            : '🌟 Engaged';
+
+    const lines = [
+      `🌟 MindSpark PPDK Home-School Update for ${studentName}`,
+      `• Personal Stars Earned: ${summary.totalStars} ⭐ (${streak.totalDays} Brave Practice ${streak.totalDays === 1 ? 'Day' : 'Days'})`,
+      `• Post-Activity Check-In: ${moodLabel}`,
+      `• Persistence & Focus: ${metrics.persistenceRate}% persistence rate`,
+      unlockedNames.length > 0
+        ? `• Stickers Unlocked: ${unlockedNames.join(', ')}`
+        : '• Stickers Progress: Working toward first sticker!',
+      `• Token Board (${tokenBoard.tokensEarned}/${tokenBoard.targetTokens} • ${tokenBoard.goalsCompletedCount} Goals Redeemed): ${tokenBoard.goalLabel}`,
+      praise
+        ? `• Educator Note: "${praise.message}"`
+        : '• Home Tip: Celebrate small efforts with calm verbal praise today!',
+    ];
+
+    return lines.join('\n');
+  },
+
+  getTokenBoard(studentId: string): TokenBoardState {
+    try {
+      const raw = globalThis.localStorage?.getItem(`${TOKEN_BOARD_PREFIX}${studentId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<TokenBoardState>;
+        return {
+          studentId,
+          goalLabel: parsed.goalLabel || PRESET_TOKEN_GOALS[0],
+          tokensEarned: typeof parsed.tokensEarned === 'number' ? parsed.tokensEarned : 0,
+          targetTokens: typeof parsed.targetTokens === 'number' ? parsed.targetTokens : 5,
+          goalsCompletedCount:
+            typeof parsed.goalsCompletedCount === 'number' ? parsed.goalsCompletedCount : 0,
+          updatedAt: parsed.updatedAt || new Date().toISOString(),
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      studentId,
+      goalLabel: PRESET_TOKEN_GOALS[0],
+      tokensEarned: 0,
+      targetTokens: 5,
+      goalsCompletedCount: 0,
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  updateTokenBoardGoal(studentId: string, goalLabel: string, resetTokens = false): TokenBoardState {
+    const current = this.getTokenBoard(studentId);
+    const next: TokenBoardState = {
+      ...current,
+      goalLabel: goalLabel.trim() || PRESET_TOKEN_GOALS[0],
+      tokensEarned: resetTokens ? 0 : current.tokensEarned,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      globalThis.localStorage?.setItem(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    return next;
+  },
+
+  advanceTokenBoard(studentId: string): TokenBoardState {
+    const current = this.getTokenBoard(studentId);
+    const nextCount = Math.min(current.targetTokens, current.tokensEarned + 1);
+    const next: TokenBoardState = {
+      ...current,
+      tokensEarned: nextCount,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      globalThis.localStorage?.setItem(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    return next;
+  },
+
+  /** Redeems a completed 5/5 token board, increments goalsCompletedCount, and selects the next goal */
+  claimTokenBoardReward(studentId: string, nextGoalLabel?: string): TokenBoardState {
+    const current = this.getTokenBoard(studentId);
+    const next: TokenBoardState = {
+      ...current,
+      goalLabel: nextGoalLabel?.trim() || current.goalLabel,
+      tokensEarned: 0,
+      goalsCompletedCount: current.goalsCompletedCount + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      globalThis.localStorage?.setItem(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    return next;
   },
 
   getEducatorPraise(studentId: string): EducatorPraiseNote | null {
@@ -270,7 +519,6 @@ export const feedbackService = {
       const data = await apiFetch<{ summary: RewardSummary }>(
         `/rewards/students/${encodeURIComponent(studentId)}/summary`,
       );
-      // Reject stale response if a newer award mutation occurred while in flight
       if (getStudentEpoch(studentId) !== requestEpoch) {
         return readCachedSummary(studentId);
       }
@@ -287,9 +535,27 @@ export const feedbackService = {
     payload: CompletedAttemptPayload,
   ): InstantCelebrationData | null {
     const current = readCachedSummary(studentId);
-    const feedback = buildCompletionFeedback(payload);
+    const priorHistory = readAttemptHistory(studentId);
+    const isCompleted = payload.attemptInput.status === 'COMPLETED';
 
-    if (payload.attemptInput.status !== 'COMPLETED') {
+    const feedback = evaluateAdaptiveReward({
+      accuracy: payload.summary.accuracy,
+      retries: payload.summary.retries ?? 0,
+      status: isCompleted ? 'COMPLETED' : 'INCOMPLETE',
+      history: priorHistory,
+    });
+
+    appendAttemptHistory(studentId, {
+      accuracy: Math.max(0, Math.min(100, Math.round(payload.summary.accuracy))),
+      retries: Math.max(0, payload.summary.retries ?? 0),
+      completed: isCompleted,
+      timestamp: new Date().toISOString(),
+    });
+
+    const practiceStreak = this.recordBravePracticeDay(studentId);
+    const favoriteBuddyCode = this.getFavoriteBuddy(studentId);
+
+    if (!isCompleted) {
       return {
         studentId,
         starsEarned: 0,
@@ -298,19 +564,22 @@ export const feedbackService = {
         summary: current,
         isProvisional: false,
         feedback,
+        tokenBoard: this.getTokenBoard(studentId),
+        practiceStreak,
+        favoriteBuddyCode,
       };
     }
 
     bumpStudentEpoch(studentId);
 
-    const starsEarned = payload.summary.accuracy >= 100 ? 2 : 1;
+    const starsEarned = feedback.starsEarned;
     const pointsEarned = Math.max(10, Math.round(payload.summary.accuracy / 5));
     const nextStars = current.totalStars + starsEarned;
+    const tokenBoard = this.advanceTokenBoard(studentId);
 
     const allUnlocked = getUnlockedStickers(nextStars).map((s) => s.code);
     const newlyUnlockedStickers = allUnlocked.filter((code) => !current.badges.includes(code));
 
-    // Always enqueue first until server explicitly confirms persistence
     this.enqueueOfflineReward({
       studentId,
       attemptId: payload.savedAttempt?.id,
@@ -346,6 +615,9 @@ export const feedbackService = {
       summary: optimisticSummary,
       isProvisional: true,
       feedback,
+      tokenBoard,
+      practiceStreak,
+      favoriteBuddyCode,
     };
   },
 
@@ -360,7 +632,6 @@ export const feedbackService = {
         body: JSON.stringify(input),
       });
 
-      // Remove only the confirmed clientId from the latest queue (preserving newer items)
       const latestQueue = readPendingQueue().filter((item) => item.clientId !== input.clientId);
       writePendingQueue(latestQueue);
 

@@ -25,7 +25,16 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies (resolve Linux optional binaries)
-        run: rm -f package-lock.json && npm install
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install --no-audit --no-fund
+          if ! node -e "require.resolve('@rollup/rollup-linux-x64-gnu')" 2>/dev/null; then
+            ROLLUP_VER=$(node -p "require('./node_modules/rollup/package.json').version")
+            mkdir -p node_modules/@rollup/rollup-linux-x64-gnu
+            TARBALL=$(npm pack "@rollup/rollup-linux-x64-gnu@${ROLLUP_VER}" --silent)
+            tar -xzf "${TARBALL}" -C node_modules/@rollup/rollup-linux-x64-gnu --strip-components=1
+            rm -f "${TARBALL}"
+          fi
 
       - name: Generate Prisma client
         run: npm run db:generate
