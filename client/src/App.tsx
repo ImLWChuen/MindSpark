@@ -66,20 +66,10 @@ export function App() {
   const [selectedLearnerId, setSelectedLearnerId] = useState<string | undefined>(undefined);
   const [activeLearningSession, setActiveLearningSession] =
     useState<LaunchLearningSessionPayload | null>(null);
+  const activeSessionRef = useRef<LaunchLearningSessionPayload | null>(null);
+  activeSessionRef.current = activeLearningSession;
   const [celebrationData, setCelebrationData] = useState<InstantCelebrationData | null>(null);
   const [stickerBookOpen, setStickerBookOpen] = useState<boolean>(false);
-  const sessionGenerationRef = useRef<number>(0);
-  const playerContainerRef = useRef<HTMLDivElement | null>(null);
-  const celebrationContainerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (playerContainerRef.current) {
-      playerContainerRef.current.inert = Boolean(celebrationData || stickerBookOpen);
-    }
-    if (celebrationContainerRef.current) {
-      celebrationContainerRef.current.inert = Boolean(stickerBookOpen);
-    }
-  }, [celebrationData, stickerBookOpen, activeLearningSession]);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && (!current || current.role !== 'ADMIN')) {
@@ -115,6 +105,7 @@ export function App() {
   useEffect(() => {
     function handleAuthExpired() {
       setUser(null);
+      activeSessionRef.current = null;
       setActiveLearningSession(null);
       setCelebrationData(null);
       setStickerBookOpen(false);
@@ -162,6 +153,7 @@ export function App() {
   function handleLogout() {
     profileService.logout();
     setUser(null);
+    activeSessionRef.current = null;
     setActiveLearningSession(null);
     setCelebrationData(null);
     setStickerBookOpen(false);
@@ -220,56 +212,56 @@ export function App() {
   }
 
   if (activeLearningSession) {
-    const currentGeneration = sessionGenerationRef.current;
-    const sessionStudent = activeLearningSession.student;
-
+    const sessionSnapshot = activeLearningSession;
     return (
       <>
-        <div ref={playerContainerRef}>
-          <LearningPlayer
-            student={sessionStudent}
-            activity={activeLearningSession.activity}
-            difficulty={activeLearningSession.difficulty}
-            assignmentId={activeLearningSession.assignmentId}
-            onComplete={(payload: LearningCompletionPayload) => {
-              // Integration hook for Module 4 (rewards_feedback)
-              window.dispatchEvent(
-                new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
-              );
-              const celebration = feedbackService.processCompletionOptimistically(
-                sessionStudent.id,
-                payload,
-              );
-              // Only update modal state if this session is still the active generation.
-              if (celebration && sessionGenerationRef.current === currentGeneration) {
-                setCelebrationData(celebration);
-              }
-            }}
-            onExit={() => {
-              sessionGenerationRef.current += 1;
+        <LearningPlayer
+          student={sessionSnapshot.student}
+          activity={sessionSnapshot.activity}
+          difficulty={sessionSnapshot.difficulty}
+          assignmentId={sessionSnapshot.assignmentId}
+          onComplete={(payload: LearningCompletionPayload) => {
+            // Ignore stale completion events if the learner already exited the session
+            if (
+              !activeSessionRef.current ||
+              activeSessionRef.current.student.id !== sessionSnapshot.student.id ||
+              activeSessionRef.current.activity.id !== sessionSnapshot.activity.id
+            ) {
+              return;
+            }
+            window.dispatchEvent(
+              new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
+            );
+            const celebration = feedbackService.processCompletionOptimistically(
+              sessionSnapshot.student.id,
+              payload,
+            );
+            if (celebration) {
+              setCelebrationData(celebration);
+            }
+          }}
+          onExit={() => {
+            activeSessionRef.current = null;
+            setCelebrationData(null);
+            setStickerBookOpen(false);
+            setActiveLearningSession(null);
+          }}
+        />
+        {celebrationData && (
+          <RewardCelebrationModal
+            student={sessionSnapshot.student}
+            celebration={celebrationData}
+            onOpenStickerBook={() => setStickerBookOpen(true)}
+            onClose={() => {
+              activeSessionRef.current = null;
               setCelebrationData(null);
-              setStickerBookOpen(false);
               setActiveLearningSession(null);
             }}
           />
-        </div>
-        {celebrationData && (
-          <div ref={celebrationContainerRef}>
-            <RewardCelebrationModal
-              student={sessionStudent}
-              celebration={celebrationData}
-              onOpenStickerBook={() => setStickerBookOpen(true)}
-              onClose={() => {
-                sessionGenerationRef.current += 1;
-                setCelebrationData(null);
-                setActiveLearningSession(null);
-              }}
-            />
-          </div>
         )}
         {stickerBookOpen && (
           <StickerBookModal
-            student={sessionStudent}
+            student={sessionSnapshot.student}
             initialSummary={celebrationData?.summary}
             onClose={() => setStickerBookOpen(false)}
           />
@@ -296,11 +288,9 @@ export function App() {
       }}
       onLogout={handleLogout}
       onUserUpdated={(updatedUser) => setUser(updatedUser)}
-      onLaunchLearningSession={(payload) => {
-        sessionGenerationRef.current += 1;
-        setCelebrationData(null);
-        setStickerBookOpen(false);
-        setActiveLearningSession(payload);
+      onLaunchLearningSession={(session) => {
+        activeSessionRef.current = session;
+        setActiveLearningSession(session);
       }}
       renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}
       renderAdminView={() => <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />}

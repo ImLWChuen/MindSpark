@@ -11,7 +11,6 @@ import {
 export interface StickerBookModalProps {
   student: Student;
   initialSummary?: RewardSummary;
-  /** True when opened from Educator dashboard/student management; false when opened by learner */
   canEditPraise?: boolean;
   onClose: () => void;
 }
@@ -36,66 +35,46 @@ export function StickerBookModal({
     feedbackService.getEducatorPraise(student.id),
   );
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    closeBtnRef.current?.focus();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   useEffect(() => {
     let active = true;
-    const unsubscribe = feedbackService.subscribeSummaryUpdates(student.id, (updated) => {
-      if (active) setSummary(updated);
-    });
     void feedbackService.fetchStudentSummary(student.id).then((fresh) => {
       if (active) setSummary(fresh);
     });
     return () => {
       active = false;
-      unsubscribe();
     };
   }, [student.id]);
-
-  useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const dialogEl = dialogRef.current;
-    const getFocusable = (): HTMLElement[] => {
-      if (!dialogEl) return [];
-      return Array.from(
-        dialogEl.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-    };
-
-    const focusables = getFocusable();
-    if (focusables.length > 0) {
-      focusables[0].focus();
-    } else {
-      dialogEl?.focus();
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const items = getFocusable();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      previousFocus?.focus?.();
-    };
-  }, [onClose]);
 
   function handleSelectPraise(text: string) {
     const saved = feedbackService.saveEducatorPraise(student.id, text);
@@ -107,7 +86,6 @@ export function StickerBookModal({
   return (
     <div
       ref={dialogRef}
-      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`${student.displayName}'s Sticker Book`}
@@ -153,6 +131,7 @@ export function StickerBookModal({
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             style={{
@@ -172,7 +151,7 @@ export function StickerBookModal({
           </button>
         </div>
 
-        {/* Educator Encouragement Card (Read-only for learners, editable in Educator view) */}
+        {/* Educator Encouragement Card */}
         <div
           style={{
             backgroundColor: '#FFFBEB',

@@ -10,99 +10,17 @@ const SUMMARY_CACHE_PREFIX = 'ppdk_reward_summary_';
 const PENDING_REWARDS_KEY = 'ppdk_offline_reward_queue';
 const PRAISE_NOTE_PREFIX = 'ppdk_educator_praise_';
 
-type SummaryListener = (summary: RewardSummary) => void;
+// Tracks latest mutation version per student to reject stale in-flight summary fetches
+const summaryEpochByStudent = new Map<string, number>();
 
-let memoryPendingQueue: PendingRewardItem[] = [];
-let pendingQueueStorageFailed = false;
-const summaryRevisionByStudent = new Map<string, number>();
-const summaryListenersByStudent = new Map<string, Set<SummaryListener>>();
-let activeFlushPromise: Promise<void> | null = null;
-let flushAgainRequested = false;
-
-function bumpSummaryRevision(studentId: string): number {
-  const next = (summaryRevisionByStudent.get(studentId) ?? 0) + 1;
-  summaryRevisionByStudent.set(studentId, next);
+function bumpStudentEpoch(studentId: string): number {
+  const next = (summaryEpochByStudent.get(studentId) ?? 0) + 1;
+  summaryEpochByStudent.set(studentId, next);
   return next;
 }
 
-function notifySummaryListeners(summary: RewardSummary): void {
-  const listeners = summaryListenersByStudent.get(summary.studentId);
-  if (!listeners) return;
-  for (const listener of listeners) {
-    listener(summary);
-  }
-}
-
-function readPendingQueue(): PendingRewardItem[] {
-  if (pendingQueueStorageFailed || typeof globalThis.localStorage?.getItem !== 'function') {
-    return [...memoryPendingQueue];
-  }
-  try {
-    const raw = globalThis.localStorage.getItem(PENDING_REWARDS_KEY);
-    if (!raw) {
-      memoryPendingQueue = [];
-      return [];
-    }
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      memoryPendingQueue = parsed as PendingRewardItem[];
-      return [...memoryPendingQueue];
-    }
-  } catch (err) {
-    clientLogger.warn('feedback_service.queue_read_failed', {
-      message: err instanceof Error ? err.message : 'Queue read failed',
-    });
-  }
-  return [...memoryPendingQueue];
-}
-
-function writePendingQueue(items: PendingRewardItem[]): void {
-  memoryPendingQueue = [...items];
-  if (typeof globalThis.localStorage?.setItem !== 'function') {
-    return;
-  }
-  try {
-    globalThis.localStorage.setItem(PENDING_REWARDS_KEY, JSON.stringify(items));
-    pendingQueueStorageFailed = false;
-  } catch (err) {
-    pendingQueueStorageFailed = true;
-    clientLogger.warn('feedback_service.queue_write_failed', {
-      message: err instanceof Error ? err.message : 'Queue write failed',
-    });
-  }
-}
-
-function removePendingReward(clientId: string): void {
-  const current = readPendingQueue();
-  const next = current.filter((item) => item.clientId !== clientId);
-  if (next.length !== current.length) {
-    writePendingQueue(next);
-  }
-}
-
-function reconcileSummaryWithPending(
-  confirmed: RewardSummary,
-  excludeClientId?: string,
-): RewardSummary {
-  const pendingForStudent = readPendingQueue().filter(
-    (item) => item.studentId === confirmed.studentId && item.clientId !== excludeClientId,
-  );
-  if (pendingForStudent.length === 0) {
-    return confirmed;
-  }
-  const extraStars = pendingForStudent.reduce((sum, item) => sum + item.starsEarned, 0);
-  const extraPoints = pendingForStudent.reduce((sum, item) => sum + item.pointsEarned, 0);
-  const totalStars = confirmed.totalStars + extraStars;
-  const totalPoints = confirmed.totalPoints + extraPoints;
-  const unlockedCodes = getUnlockedStickers(totalStars).map((s) => s.code);
-
-  return {
-    studentId: confirmed.studentId,
-    totalStars,
-    totalPoints,
-    badges: Array.from(new Set([...confirmed.badges, ...unlockedCodes])),
-    hasProvisionalRewards: true,
-  };
+function getStudentEpoch(studentId: string): number {
+  return summaryEpochByStudent.get(studentId) ?? 0;
 }
 
 export interface CompletedAttemptPayload {
@@ -172,6 +90,25 @@ function isOfflineOrTransientError(err: unknown): boolean {
   return true;
 }
 
+function readPendingQueue(): PendingRewardItem[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(PENDING_REWARDS_KEY);
+    return raw ? (JSON.parse(raw) as PendingRewardItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingQueue(items: PendingRewardItem[]): void {
+  try {
+    globalThis.localStorage?.setItem(PENDING_REWARDS_KEY, JSON.stringify(items));
+  } catch (err) {
+    clientLogger.warn('feedback_service.queue_write_failed', {
+      message: err instanceof Error ? err.message : 'Queue write failed',
+    });
+  }
+}
+
 function readCachedSummary(studentId: string): RewardSummary {
   try {
     const raw = globalThis.localStorage?.getItem(`${SUMMARY_CACHE_PREFIX}${studentId}`);
@@ -201,6 +138,35 @@ function writeCachedSummary(summary: RewardSummary): void {
       message: err instanceof Error ? err.message : 'Storage write failed',
     });
   }
+}
+
+/**
+ * Reconciles a server-confirmed summary with any locally queued awards that have
+ * not yet been acknowledged by the server, preventing unconfirmed stars from disappearing.
+ */
+function reconcileWithPending(serverSummary: RewardSummary): RewardSummary {
+  const pendingForStudent = readPendingQueue().filter(
+    (item) => item.studentId === serverSummary.studentId,
+  );
+  if (pendingForStudent.length === 0) {
+    return {
+      ...serverSummary,
+      hasProvisionalRewards: false,
+    };
+  }
+
+  const extraStars = pendingForStudent.reduce((sum, item) => sum + item.starsEarned, 0);
+  const extraPoints = pendingForStudent.reduce((sum, item) => sum + item.pointsEarned, 0);
+  const totalStars = serverSummary.totalStars + extraStars;
+  const unlockedCodes = getUnlockedStickers(totalStars).map((s) => s.code);
+
+  return {
+    ...serverSummary,
+    totalStars,
+    totalPoints: serverSummary.totalPoints + extraPoints,
+    badges: Array.from(new Set([...serverSummary.badges, ...unlockedCodes])),
+    hasProvisionalRewards: true,
+  };
 }
 
 export function buildCompletionFeedback(payload: CompletedAttemptPayload): CompletionFeedback {
@@ -298,31 +264,17 @@ export const feedbackService = {
     return note;
   },
 
-  subscribeSummaryUpdates(studentId: string, listener: SummaryListener): () => void {
-    let set = summaryListenersByStudent.get(studentId);
-    if (!set) {
-      set = new Set();
-      summaryListenersByStudent.set(studentId, set);
-    }
-    set.add(listener);
-    return () => {
-      set?.delete(listener);
-      if (set && set.size === 0) {
-        summaryListenersByStudent.delete(studentId);
-      }
-    };
-  },
-
   async fetchStudentSummary(studentId: string): Promise<RewardSummary> {
-    const startRev = summaryRevisionByStudent.get(studentId) ?? 0;
+    const requestEpoch = getStudentEpoch(studentId);
     try {
       const data = await apiFetch<{ summary: RewardSummary }>(
         `/rewards/students/${encodeURIComponent(studentId)}/summary`,
       );
-      if ((summaryRevisionByStudent.get(studentId) ?? 0) !== startRev) {
+      // Reject stale response if a newer award mutation occurred while in flight
+      if (getStudentEpoch(studentId) !== requestEpoch) {
         return readCachedSummary(studentId);
       }
-      const reconciled = reconcileSummaryWithPending(data.summary);
+      const reconciled = reconcileWithPending(data.summary);
       writeCachedSummary(reconciled);
       return reconciled;
     } catch {
@@ -349,6 +301,8 @@ export const feedbackService = {
       };
     }
 
+    bumpStudentEpoch(studentId);
+
     const starsEarned = payload.summary.accuracy >= 100 ? 2 : 1;
     const pointsEarned = Math.max(10, Math.round(payload.summary.accuracy / 5));
     const nextStars = current.totalStars + starsEarned;
@@ -356,15 +310,7 @@ export const feedbackService = {
     const allUnlocked = getUnlockedStickers(nextStars).map((s) => s.code);
     const newlyUnlockedStickers = allUnlocked.filter((code) => !current.badges.includes(code));
 
-    const optimisticSummary: RewardSummary = {
-      studentId,
-      totalStars: nextStars,
-      totalPoints: current.totalPoints + pointsEarned,
-      badges: Array.from(new Set([...current.badges, ...allUnlocked])),
-      hasProvisionalRewards: true,
-    };
-
-    // Always persist the pending reward before network submission so transient failures can be retried.
+    // Always enqueue first until server explicitly confirms persistence
     this.enqueueOfflineReward({
       studentId,
       attemptId: payload.savedAttempt?.id,
@@ -374,9 +320,15 @@ export const feedbackService = {
       createdAt: new Date().toISOString(),
     });
 
-    bumpSummaryRevision(studentId);
+    const optimisticSummary: RewardSummary = {
+      studentId,
+      totalStars: nextStars,
+      totalPoints: current.totalPoints + pointsEarned,
+      badges: Array.from(new Set([...current.badges, ...allUnlocked])),
+      hasProvisionalRewards: true,
+    };
+
     writeCachedSummary(optimisticSummary);
-    notifySummaryListeners(optimisticSummary);
 
     if (payload.savedAttempt?.id && !payload.queuedOffline) {
       void this.syncAwardToServer({
@@ -407,11 +359,13 @@ export const feedbackService = {
         method: 'POST',
         body: JSON.stringify(input),
       });
-      removePendingReward(input.clientId);
-      const reconciled = reconcileSummaryWithPending(data.summary, input.clientId);
-      bumpSummaryRevision(input.studentId);
+
+      // Remove only the confirmed clientId from the latest queue (preserving newer items)
+      const latestQueue = readPendingQueue().filter((item) => item.clientId !== input.clientId);
+      writePendingQueue(latestQueue);
+
+      const reconciled = reconcileWithPending(data.summary);
       writeCachedSummary(reconciled);
-      notifySummaryListeners(reconciled);
       return reconciled;
     } catch (err) {
       if (isOfflineOrTransientError(err)) {
@@ -424,41 +378,21 @@ export const feedbackService = {
   enqueueOfflineReward(item: PendingRewardItem): void {
     const list = readPendingQueue();
     if (!list.some((x) => x.clientId === item.clientId)) {
-      writePendingQueue([...list, item]);
+      list.push(item);
+      writePendingQueue(list);
     }
   },
 
   async flushOfflineRewards(): Promise<void> {
-    if (activeFlushPromise) {
-      flushAgainRequested = true;
-      return activeFlushPromise;
+    const snapshot = readPendingQueue();
+    if (snapshot.length === 0) return;
+
+    for (const item of snapshot) {
+      await this.syncAwardToServer({
+        studentId: item.studentId,
+        attemptId: item.attemptId,
+        clientId: item.clientId,
+      });
     }
-
-    const run = async () => {
-      try {
-        do {
-          flushAgainRequested = false;
-          const snapshot = readPendingQueue();
-          if (snapshot.length === 0) break;
-
-          for (const item of snapshot) {
-            await this.syncAwardToServer({
-              studentId: item.studentId,
-              attemptId: item.attemptId,
-              clientId: item.clientId,
-            });
-          }
-        } while (flushAgainRequested);
-      } catch (err) {
-        clientLogger.warn('feedback_service.queue_flush_failed', {
-          message: err instanceof Error ? err.message : 'Queue flush failed',
-        });
-      } finally {
-        activeFlushPromise = null;
-      }
-    };
-
-    activeFlushPromise = run();
-    return activeFlushPromise;
   },
 };
