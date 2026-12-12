@@ -1,8 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Student } from '@shared/models/student.model.js';
 import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
-import type { InstantCelebrationData } from '@service/feedback_service/index.js';
+import {
+  feedbackService,
+  PRESET_TOKEN_GOALS,
+  type InstantCelebrationData,
+  type LearnerMood,
+  type TokenBoardState,
+} from '@service/feedback_service/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
+import { sensorySound } from './soundSynthesizer.js';
 
 export interface RewardCelebrationModalProps {
   student: Student;
@@ -18,6 +25,32 @@ function getRequiredStars(sticker: Record<string, unknown>): number {
   return 3;
 }
 
+const MOOD_OPTIONS: Array<{
+  mood: LearnerMood;
+  emoji: string;
+  label: string;
+  response: string;
+}> = [
+  {
+    mood: 'HAPPY',
+    emoji: '😊',
+    label: 'Happy',
+    response: 'Yay! Learning feels great when you go at your own pace!',
+  },
+  {
+    mood: 'CALM',
+    emoji: '😌',
+    label: 'Calm',
+    response: 'Calm and steady! Your peaceful focus is wonderful.',
+  },
+  {
+    mood: 'TIRED',
+    emoji: '😮‍💨',
+    label: 'Tired',
+    response: "It's okay to feel tired. Take one slow breath with the circle below.",
+  },
+];
+
 export function RewardCelebrationModal({
   student,
   celebration,
@@ -26,77 +59,163 @@ export function RewardCelebrationModal({
 }: RewardCelebrationModalProps) {
   const { rewardsEnabled, animationEnabled, celebrationSoundEnabled } = student.preferences;
   const isCalmMode = !animationEnabled;
+  const shouldSpeak = rewardsEnabled && celebrationSoundEnabled && !isCalmMode;
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const primaryBtnRef = useRef<HTMLButtonElement | null>(null);
+  const firstMoodBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    if (!rewardsEnabled || !celebrationSoundEnabled || isCalmMode) return;
+  const [step, setStep] = useState<1 | 2>(1);
+  const [starBounce, setStarBounce] = useState(false);
+  const [selectedMood, setSelectedMood] = useState<LearnerMood | null>(null);
+  const [showMoodNudge, setShowMoodNudge] = useState(false);
+  const [breathPhase, setBreathPhase] = useState<'INHALE' | 'EXHALE'>('INHALE');
+  const [tokenBoard, setTokenBoard] = useState<TokenBoardState>(celebration.tokenBoard);
+  const [justClaimedReward, setJustClaimedReward] = useState(false);
+
+  const spokenFullText = (() => {
     const starText =
       celebration.starsEarned > 0
         ? `You earned ${celebration.starsEarned} ${celebration.starsEarned === 1 ? 'star' : 'stars'}!`
         : '';
-    speakPrompt(
-      `Well done, ${student.displayName}! ${celebration.feedback.spokenMessage} ${starText}`,
-      celebrationSoundEnabled,
-    );
-    return () => stopSpeech();
-  }, [
-    rewardsEnabled,
-    celebrationSoundEnabled,
-    isCalmMode,
-    student.displayName,
-    celebration.starsEarned,
-    celebration.feedback.spokenMessage,
-  ]);
+    return `Well done, ${student.displayName}! ${celebration.feedback.spokenMessage} ${starText}`;
+  })();
 
+  // Move keyboard focus safely after step controls mount
   useEffect(() => {
     if (!rewardsEnabled) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const dialogEl = dialogRef.current;
-    const getFocusable = (): HTMLElement[] => {
-      if (!dialogEl) return [];
-      return Array.from(
-        dialogEl.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-    };
-
-    const focusables = getFocusable();
-    if (focusables.length > 0) {
-      focusables[0].focus();
-    } else {
-      dialogEl?.focus();
+    if (step === 1) {
+      primaryBtnRef.current?.focus();
+    } else if (step === 2) {
+      firstMoodBtnRef.current?.focus();
     }
+  }, [rewardsEnabled, step]);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
+  // Enforce required mood check-in policy on Escape and trap Tab inside dialog
+  useEffect(() => {
+    if (!rewardsEnabled) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (step === 1) {
+          setStep(2);
+          setShowMoodNudge(false);
+          return;
+        }
+        if (!selectedMood) {
+          setShowMoodNudge(true);
+          return;
+        }
+        feedbackService.recordLearnerMood(student.id, selectedMood);
         onClose();
         return;
       }
-      if (event.key !== 'Tab') return;
-      const items = getFocusable();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
-    };
+    }
 
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      previousFocus?.focus?.();
-    };
-  }, [rewardsEnabled, onClose]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [rewardsEnabled, step, selectedMood, student.id, onClose]);
+
+  useEffect(() => {
+    if (!shouldSpeak) {
+      stopSpeech();
+      return;
+    }
+    if (celebration.newlyUnlockedStickers.length > 0) {
+      sensorySound.playStickerUnlockChime(true);
+    } else if (celebration.starsEarned > 0) {
+      sensorySound.playStarChime(true);
+    }
+    speakPrompt(spokenFullText, true);
+    return () => stopSpeech();
+  }, [
+    shouldSpeak,
+    spokenFullText,
+    celebration.newlyUnlockedStickers.length,
+    celebration.starsEarned,
+  ]);
+
+  useEffect(() => {
+    if (selectedMood !== 'TIRED') return;
+    const timer = setInterval(() => {
+      setBreathPhase((prev) => (prev === 'INHALE' ? 'EXHALE' : 'INHALE'));
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [selectedMood]);
 
   if (!rewardsEnabled) {
     return null;
+  }
+
+  function handleReplayPraise() {
+    if (!shouldSpeak) return;
+    sensorySound.playStarChime(true);
+    speakPrompt(spokenFullText, true);
+  }
+
+  function handleStarCardTap() {
+    if (!isCalmMode) {
+      setStarBounce(true);
+      setTimeout(() => setStarBounce(false), 260);
+    }
+    sensorySound.playGentleTap(shouldSpeak);
+  }
+
+  function handleGoToStep2() {
+    setStep(2);
+    setShowMoodNudge(false);
+    sensorySound.playGentleTap(shouldSpeak);
+    if (shouldSpeak) {
+      speakPrompt('How do you feel after finishing? Tap Happy, Calm, or Tired.', true);
+    }
+  }
+
+  function handleSelectMood(option: (typeof MOOD_OPTIONS)[number]) {
+    // Only update local selection; record once on Continue to prevent duplicate history entries
+    setSelectedMood(option.mood);
+    setShowMoodNudge(false);
+    sensorySound.playGentleTap(shouldSpeak);
+    if (shouldSpeak) {
+      speakPrompt(option.response, true);
+    }
+  }
+
+  function handleClaimTokenReward(nextGoal?: string) {
+    const updated = feedbackService.claimTokenBoardReward(student.id, nextGoal);
+    setTokenBoard(updated);
+    setJustClaimedReward(true);
+    sensorySound.playStickerUnlockChime(shouldSpeak);
+    if (shouldSpeak) {
+      speakPrompt(`Reward claimed! Enjoy ${tokenBoard.goalLabel}!`, true);
+    }
+  }
+
+  function handleStep2Continue() {
+    if (!selectedMood) {
+      setShowMoodNudge(true);
+      sensorySound.playGentleTap(shouldSpeak);
+      if (shouldSpeak) {
+        speakPrompt('Please tap Happy, Calm, or Tired first!', true);
+      }
+      return;
+    }
+    feedbackService.recordLearnerMood(student.id, selectedMood);
+    onClose();
   }
 
   const nextSticker =
@@ -109,17 +228,36 @@ export function RewardCelebrationModal({
     celebration.newlyUnlockedStickers.includes(s.code),
   );
 
+  const favoriteBuddy =
+    STICKER_CATALOG.find((s) => s.code === celebration.favoriteBuddyCode) ?? null;
+
+  // Golden Sparkle progression once all 6 base stickers (18 stars) are unlocked
+  const maxBaseStars = 18;
+  const goldenStars = Math.max(0, celebration.summary.totalStars - maxBaseStars);
+  const goldenRank = Math.min(STICKER_CATALOG.length, Math.floor(goldenStars / 3));
+  const nextGoldenTarget = (goldenRank + 1) * 3;
+  const goldenProgressRatio =
+    goldenRank >= STICKER_CATALOG.length
+      ? 100
+      : Math.min(100, Math.round((goldenStars / Math.max(1, nextGoldenTarget)) * 100));
+
   const nextTarget = nextSticker
     ? getRequiredStars(nextSticker as unknown as Record<string, unknown>)
     : celebration.summary.totalStars;
   const progressRatio = nextSticker
     ? Math.min(100, Math.round((celebration.summary.totalStars / Math.max(1, nextTarget)) * 100))
-    : 100;
+    : goldenProgressRatio;
+
+  const { practiceStreak } = celebration;
+  const latestBoard = feedbackService.getTokenBoard(student.id);
+  const effectiveTokenBoard =
+    latestBoard.tokensEarned !== tokenBoard.tokensEarned ? latestBoard : tokenBoard;
+  const goalCompleted = effectiveTokenBoard.tokensEarned >= effectiveTokenBoard.targetTokens;
+  const activeMoodObj = MOOD_OPTIONS.find((m) => m.mood === selectedMood) ?? null;
 
   return (
     <div
       ref={dialogRef}
-      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Celebration for ${student.displayName}`}
@@ -130,259 +268,706 @@ export function RewardCelebrationModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '1.25rem',
+        padding: '1rem',
         zIndex: 1000,
       }}
     >
       <div
         style={{
           width: '100%',
-          maxWidth: '520px',
+          maxWidth: '580px',
           maxHeight: '92vh',
           overflowY: 'auto',
           backgroundColor: '#FFFFFF',
-          borderRadius: '24px',
+          borderRadius: '28px',
           border: '3px solid #2563EB',
-          padding: '1.75rem',
+          padding: '1.5rem 1.75rem',
           textAlign: 'center',
-          boxShadow: isCalmMode ? 'none' : '0 20px 45px rgba(37, 99, 235, 0.25)',
-          transition: isCalmMode ? 'none' : 'transform 220ms ease-out',
+          boxShadow: isCalmMode ? 'none' : '0 24px 50px rgba(37, 99, 235, 0.22)',
         }}
       >
+        {/* Top Navigation & Step Indicator */}
         <div
           style={{
-            display: 'inline-block',
-            padding: '0.35rem 0.9rem',
-            borderRadius: '999px',
-            backgroundColor: isCalmMode ? '#F1F5F9' : '#DBEAFE',
-            color: '#1E3A8A',
-            fontWeight: 700,
-            fontSize: '0.85rem',
-            marginBottom: '0.75rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            marginBottom: '0.85rem',
           }}
         >
-          {isCalmMode ? 'Calm Mode • Personal Feedback' : '✨ Great Job • Personal Feedback'}
-        </div>
-
-        <h2
-          style={{
-            margin: '0 0 0.75rem',
-            fontSize: '1.7rem',
-            color: '#0F172A',
-            fontWeight: 800,
-          }}
-        >
-          Well Done, {student.displayName}!
-        </h2>
-
-        {/* Personalized Completion Feedback Card */}
-        <div
-          style={{
-            backgroundColor: '#F0F9FF',
-            border: '2px solid #BAE6FD',
-            borderRadius: '16px',
-            padding: '0.95rem 1rem',
-            marginBottom: '1rem',
-          }}
-        >
-          <div style={{ fontSize: '1.6rem', marginBottom: '0.25rem' }}>
-            {celebration.feedback.icon}
-          </div>
-          <div style={{ fontWeight: 800, color: '#0369A1', fontSize: '1.1rem' }}>
-            {celebration.feedback.title}
-          </div>
-          <p style={{ margin: '0.3rem 0 0.65rem', color: '#334155', fontSize: '0.95rem' }}>
-            {celebration.feedback.message}
-          </p>
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              gap: '0.45rem',
-            }}
-          >
-            {celebration.feedback.effortBadges.map((badge) => (
-              <span
-                key={badge.label}
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #CBD5E1',
-                  borderRadius: '999px',
-                  padding: '0.25rem 0.7rem',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  color: '#0F172A',
-                }}
-              >
-                {badge.icon} {badge.label}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Earned Stars Box */}
-        {celebration.starsEarned > 0 && (
-          <div
-            style={{
-              backgroundColor: '#FEF9C3',
-              border: '2px solid #FACC15',
-              borderRadius: '18px',
-              padding: '0.9rem',
-              marginBottom: '1rem',
-            }}
-          >
-            <div style={{ fontSize: '2.1rem', letterSpacing: '0.2rem' }} aria-hidden="true">
-              {'⭐'.repeat(celebration.starsEarned)}
-            </div>
-            <div
+          {step === 2 ? (
+            <button
+              type="button"
+              onClick={() => setStep(1)}
               style={{
-                fontSize: '1.1rem',
-                fontWeight: 800,
-                color: '#854D0E',
-                marginTop: '0.25rem',
+                minHeight: '36px',
+                padding: '0.2rem 0.75rem',
+                borderRadius: '999px',
+                border: '1px solid #CBD5E1',
+                backgroundColor: '#F8FAFC',
+                color: '#334155',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                cursor: 'pointer',
               }}
             >
-              +{celebration.starsEarned} {celebration.starsEarned === 1 ? 'Star' : 'Stars'} Earned!
-            </div>
-            <div style={{ fontSize: '0.9rem', color: '#713F12', marginTop: '0.2rem' }}>
-              Your Personal Total: <strong>{celebration.summary.totalStars} Stars</strong>
-            </div>
-          </div>
-        )}
+              ← Back
+            </button>
+          ) : (
+            <span
+              style={{
+                padding: '0.28rem 0.8rem',
+                borderRadius: '999px',
+                backgroundColor: isCalmMode ? '#F1F5F9' : '#EFF6FF',
+                color: '#1E3A8A',
+                fontWeight: 700,
+                fontSize: '0.8rem',
+              }}
+            >
+              {isCalmMode
+                ? 'Calm Mode'
+                : `🔥 ${practiceStreak.totalDays} Brave ${practiceStreak.totalDays === 1 ? 'Day' : 'Days'}`}
+            </span>
+          )}
 
-        {/* Newly Unlocked Sticker Highlight */}
-        {unlockedItems.length > 0 && (
-          <div
-            style={{
-              backgroundColor: '#ECFDF5',
-              border: '2px solid #10B981',
-              borderRadius: '18px',
-              padding: '0.9rem',
-              marginBottom: '1rem',
-            }}
-          >
-            <div style={{ fontWeight: 800, color: '#065F46', marginBottom: '0.35rem' }}>
-              🎉 New Sticker Unlocked!
-            </div>
-            {unlockedItems.map((sticker) => (
+          {/* Clean 2-Step Progress Pills */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <span
+              style={{
+                width: step === 1 ? '22px' : '8px',
+                height: '8px',
+                borderRadius: '999px',
+                backgroundColor: step === 1 ? '#2563EB' : '#CBD5E1',
+                transition: isCalmMode ? 'none' : 'all 200ms ease',
+              }}
+            />
+            <span
+              style={{
+                width: step === 2 ? '22px' : '8px',
+                height: '8px',
+                borderRadius: '999px',
+                backgroundColor: step === 2 ? '#2563EB' : '#CBD5E1',
+                transition: isCalmMode ? 'none' : 'all 200ms ease',
+              }}
+            />
+          </div>
+
+          {step === 1 && shouldSpeak ? (
+            <button
+              type="button"
+              onClick={handleReplayPraise}
+              style={{
+                minHeight: '36px',
+                padding: '0.2rem 0.75rem',
+                borderRadius: '999px',
+                border: '1.5px solid #2563EB',
+                backgroundColor: '#EFF6FF',
+                color: '#1D4ED8',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              🔊 Replay Praise
+            </button>
+          ) : (
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748B' }}>
+              Step {step} of 2
+            </span>
+          )}
+        </div>
+
+        {/* ==================== STEP 1: CELEBRATE EFFORT & REWARDS ==================== */}
+        {step === 1 && (
+          <>
+            {favoriteBuddy && (
               <div
-                key={sticker.code}
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.22rem 0.75rem',
+                  borderRadius: '999px',
+                  backgroundColor: '#FEF3C7',
+                  color: '#92400E',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  marginBottom: '0.35rem',
+                }}
+              >
+                <span>{favoriteBuddy.emoji}</span>
+                <span>{favoriteBuddy.name} is cheering for you!</span>
+              </div>
+            )}
+
+            <h2
+              style={{
+                margin: '0 0 0.85rem',
+                fontSize: '1.75rem',
+                color: '#0F172A',
+                fontWeight: 800,
+              }}
+            >
+              Well Done, {student.displayName}!
+            </h2>
+
+            {unlockedItems.length > 0 && (
+              <div
+                style={{
+                  backgroundColor: '#ECFDF5',
+                  border: '2px solid #10B981',
+                  borderRadius: '18px',
+                  padding: '0.75rem 1rem',
+                  marginBottom: '0.9rem',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '0.6rem',
-                  fontSize: '1.15rem',
-                  fontWeight: 700,
-                  color: '#064E3B',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
                 }}
               >
-                <span style={{ fontSize: '1.9rem' }}>{sticker.emoji}</span>
-                <span>{sticker.name}</span>
+                <span style={{ fontWeight: 800, color: '#065F46', fontSize: '0.95rem' }}>
+                  🎉 New Sticker Unlocked!
+                </span>
+                {unlockedItems.map((sticker) => (
+                  <span
+                    key={sticker.code}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      fontSize: '1.1rem',
+                      fontWeight: 800,
+                      color: '#064E3B',
+                      backgroundColor: '#D1FAE5',
+                      padding: '0.25rem 0.75rem',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    <span style={{ fontSize: '1.5rem' }}>{sticker.emoji}</span>
+                    <span>{sticker.name}</span>
+                  </span>
+                ))}
               </div>
-            ))}
-          </div>
+            )}
+
+            <div
+              style={{
+                backgroundColor: '#F8FAFC',
+                border: '2px solid #E2E8F0',
+                borderRadius: '22px',
+                padding: '1.1rem 1.2rem',
+                marginBottom: '1.15rem',
+              }}
+            >
+              {celebration.starsEarned > 0 && (
+                <button
+                  type="button"
+                  onClick={handleStarCardTap}
+                  title="Tap to chime your stars!"
+                  style={{
+                    width: '100%',
+                    backgroundColor: '#FEF9C3',
+                    border: '2px solid #FACC15',
+                    borderRadius: '16px',
+                    padding: '0.85rem',
+                    marginBottom: '0.9rem',
+                    cursor: 'pointer',
+                    transform: starBounce ? 'scale(1.03)' : 'scale(1)',
+                    transition: isCalmMode ? 'none' : 'transform 180ms ease-out',
+                  }}
+                >
+                  <div style={{ fontSize: '2.1rem', letterSpacing: '0.2rem' }} aria-hidden="true">
+                    {'⭐'.repeat(celebration.starsEarned)}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '1.15rem',
+                      fontWeight: 800,
+                      color: '#854D0E',
+                      marginTop: '0.2rem',
+                    }}
+                  >
+                    +{celebration.starsEarned} {celebration.starsEarned === 1 ? 'Star' : 'Stars'}{' '}
+                    Earned!
+                  </div>
+                  <div style={{ fontSize: '0.88rem', color: '#713F12', marginTop: '0.15rem' }}>
+                    Your Personal Total: <strong>{celebration.summary.totalStars} Stars</strong>
+                  </div>
+                </button>
+              )}
+
+              <div style={{ fontSize: '1.65rem', marginBottom: '0.2rem' }}>
+                {celebration.feedback.icon}
+              </div>
+              <div style={{ fontWeight: 800, color: '#0369A1', fontSize: '1.15rem' }}>
+                {celebration.feedback.title}
+              </div>
+              <p style={{ margin: '0.3rem 0 0.7rem', color: '#334155', fontSize: '0.94rem' }}>
+                {celebration.feedback.message}
+              </p>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'center',
+                  gap: '0.45rem',
+                }}
+              >
+                {celebration.feedback.effortBadges.map((badge) => (
+                  <span
+                    key={badge.label}
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '999px',
+                      padding: '0.25rem 0.7rem',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      color: '#0F172A',
+                    }}
+                  >
+                    {badge.icon} {badge.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={onOpenStickerBook}
+                style={{
+                  flex: 1,
+                  minHeight: '62px',
+                  borderRadius: '16px',
+                  border: '2px solid #2563EB',
+                  backgroundColor: '#EFF6FF',
+                  color: '#1D4ED8',
+                  fontSize: '1.02rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                📘 Sticker Book
+              </button>
+              <button
+                ref={primaryBtnRef}
+                type="button"
+                onClick={handleGoToStep2}
+                style={{
+                  flex: 1.2,
+                  minHeight: '62px',
+                  borderRadius: '16px',
+                  border: 'none',
+                  backgroundColor: '#2563EB',
+                  color: '#FFFFFF',
+                  fontSize: '1.02rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Next: Check-In →
+              </button>
+            </div>
+          </>
         )}
 
-        {/* Next Personal Milestone */}
-        <div
-          style={{
-            backgroundColor: '#F8FAFC',
-            border: '1px solid #E2E8F0',
-            borderRadius: '14px',
-            padding: '0.8rem 1rem',
-            marginBottom: '1rem',
-            textAlign: 'left',
-          }}
-        >
-          {nextSticker ? (
-            <>
+        {/* ==================== STEP 2: CALM MOOD CHECK-IN & TOKEN REDEMPTION ==================== */}
+        {step === 2 && (
+          <>
+            <h2
+              style={{
+                margin: '0 0 0.25rem',
+                fontSize: '1.5rem',
+                color: '#0F172A',
+                fontWeight: 800,
+              }}
+            >
+              How Do You Feel, {student.displayName}?
+            </h2>
+            <p style={{ margin: '0 0 0.8rem', fontSize: '0.86rem', color: '#475569' }}>
+              Tap one face to finish your activity
+            </p>
+
+            {/* Part A: Required Gentle Mood Check-In & 4s Breathing Guide */}
+            <div
+              style={{
+                backgroundColor: '#F8FAFC',
+                border: showMoodNudge ? '2.5px solid #2563EB' : '2px solid #E2E8F0',
+                borderRadius: '20px',
+                padding: '0.95rem',
+                marginBottom: '0.85rem',
+              }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: '0.6rem',
+                }}
+              >
+                {MOOD_OPTIONS.map((opt, index) => {
+                  const active = selectedMood === opt.mood;
+                  return (
+                    <button
+                      key={opt.mood}
+                      ref={index === 0 ? firstMoodBtnRef : undefined}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleSelectMood(opt)}
+                      style={{
+                        minHeight: '66px',
+                        padding: '0.45rem',
+                        borderRadius: '16px',
+                        border: active ? '2.5px solid #2563EB' : '1.5px solid #CBD5E1',
+                        backgroundColor: active ? '#DBEAFE' : '#FFFFFF',
+                        color: '#0F172A',
+                        fontSize: '0.95rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.2rem',
+                      }}
+                    >
+                      <span style={{ fontSize: '1.55rem' }}>{opt.emoji}</span>
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {showMoodNudge && !selectedMood && (
+                <div
+                  role="status"
+                  style={{
+                    marginTop: '0.6rem',
+                    padding: '0.38rem 0.75rem',
+                    borderRadius: '12px',
+                    backgroundColor: '#DBEAFE',
+                    color: '#1E3A8A',
+                    fontSize: '0.84rem',
+                    fontWeight: 800,
+                  }}
+                >
+                  👆 Please tap Happy, Calm, or Tired above first!
+                </div>
+              )}
+
+              {activeMoodObj && (
+                <div
+                  style={{
+                    marginTop: '0.7rem',
+                    paddingTop: '0.6rem',
+                    borderTop: '1px dashed #CBD5E1',
+                    fontSize: '0.86rem',
+                    color: '#334155',
+                    fontWeight: 600,
+                  }}
+                >
+                  <div>{activeMoodObj.response}</div>
+                  {selectedMood === 'TIRED' && (
+                    <div
+                      style={{
+                        marginTop: '0.45rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.6rem',
+                        padding: '0.32rem 0.9rem',
+                        borderRadius: '999px',
+                        backgroundColor: '#E0F2FE',
+                        color: '#0369A1',
+                        fontWeight: 800,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '50%',
+                          backgroundColor: '#0284C7',
+                          transform:
+                            !isCalmMode && breathPhase === 'INHALE' ? 'scale(1.25)' : 'scale(0.85)',
+                          transition: isCalmMode ? 'none' : 'transform 3.8s ease-in-out',
+                        }}
+                      />
+                      <span>
+                        {breathPhase === 'INHALE'
+                          ? 'Breathe In Slowly (4s)...'
+                          : 'Breathe Out Gently (4s)...'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Part B: Unified "What's Next" Card + Interactive Token Redemption Ritual */}
+            <div
+              style={{
+                backgroundColor: goalCompleted ? '#ECFDF5' : '#F5F3FF',
+                border: goalCompleted ? '2px solid #10B981' : '2px solid #DDD6FE',
+                borderRadius: '20px',
+                padding: '0.9rem 1.05rem',
+                marginBottom: '1rem',
+                textAlign: 'left',
+              }}
+            >
               <div
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  color: '#334155',
-                  marginBottom: '0.4rem',
+                  alignItems: 'center',
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  color: goalCompleted ? '#065F46' : '#5B21B6',
+                  marginBottom: '0.35rem',
                 }}
               >
-                <span>
-                  Next Sticker: {nextSticker.emoji} {nextSticker.name}
-                </span>
-                <span>
-                  {celebration.summary.totalStars} / {nextTarget} ⭐
-                </span>
+                <span>🎯 What&apos;s Next on Your Journey</span>
+                {effectiveTokenBoard.goalsCompletedCount > 0 && (
+                  <span>🏆 {effectiveTokenBoard.goalsCompletedCount} Goals Claimed</span>
+                )}
               </div>
-              <div
-                style={{
-                  width: '100%',
-                  height: '12px',
-                  backgroundColor: '#E2E8F0',
-                  borderRadius: '999px',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    width: `${progressRatio}%`,
-                    height: '100%',
-                    backgroundColor: '#2563EB',
-                    borderRadius: '999px',
-                  }}
-                />
-              </div>
-            </>
-          ) : (
-            <div style={{ fontWeight: 700, color: '#0F172A', textAlign: 'center' }}>
-              🏆 Amazing! You unlocked every sticker in your collection!
+
+              {celebration.starsEarned > 0 && (
+                <div style={{ marginBottom: '0.7rem' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontSize: '0.88rem',
+                      fontWeight: 700,
+                      color: '#1E1B4B',
+                      marginBottom: '0.4rem',
+                    }}
+                  >
+                    <span>
+                      {goalCompleted
+                        ? `🎉 5/5 Tokens Full! ${effectiveTokenBoard.goalLabel}`
+                        : `First-Then: ${effectiveTokenBoard.goalLabel}`}
+                    </span>
+                    <span>
+                      {effectiveTokenBoard.tokensEarned} / {effectiveTokenBoard.targetTokens}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.45rem',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    {Array.from({ length: effectiveTokenBoard.targetTokens }).map((_, idx) => {
+                      const filled = idx < effectiveTokenBoard.tokensEarned;
+                      return (
+                        <span
+                          key={idx}
+                          aria-hidden="true"
+                          style={{
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '50%',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 800,
+                            fontSize: '0.84rem',
+                            backgroundColor: filled ? '#10B981' : '#FFFFFF',
+                            color: filled ? '#FFFFFF' : '#7C3AED',
+                            border: filled ? '2px solid #059669' : '2px solid #7C3AED',
+                          }}
+                        >
+                          {filled ? '★' : idx + 1}
+                        </span>
+                      );
+                    })}
+
+                    {goalCompleted && (
+                      <button
+                        type="button"
+                        onClick={() => handleClaimTokenReward()}
+                        style={{
+                          marginLeft: 'auto',
+                          minHeight: '38px',
+                          padding: '0.25rem 0.85rem',
+                          borderRadius: '12px',
+                          border: 'none',
+                          backgroundColor: '#059669',
+                          color: '#FFFFFF',
+                          fontSize: '0.82rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        🎁 Claim My Reward!
+                      </button>
+                    )}
+                  </div>
+
+                  {justClaimedReward && (
+                    <div
+                      style={{
+                        marginTop: '0.55rem',
+                        paddingTop: '0.5rem',
+                        borderTop: '1px dashed #A7F3D0',
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: '0.8rem',
+                          fontWeight: 800,
+                          color: '#065F46',
+                          marginBottom: '0.35rem',
+                        }}
+                      >
+                        🌟 Reward Claimed! Pick your next goal:
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        {PRESET_TOKEN_GOALS.map((g) => (
+                          <button
+                            key={g}
+                            type="button"
+                            onClick={() => {
+                              const next = feedbackService.updateTokenBoardGoal(
+                                student.id,
+                                g,
+                                false,
+                              );
+                              setTokenBoard(next);
+                              setJustClaimedReward(false);
+                            }}
+                            style={{
+                              minHeight: '32px',
+                              padding: '0.18rem 0.6rem',
+                              borderRadius: '999px',
+                              border: '1px solid #7C3AED',
+                              backgroundColor: '#FFFFFF',
+                              color: '#4C1D95',
+                              fontSize: '0.76rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {g}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {nextSticker ? (
+                <div style={{ paddingTop: '0.55rem', borderTop: '1px dashed #C4B5FD' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '0.85rem',
+                      fontWeight: 700,
+                      color: '#334155',
+                      marginBottom: '0.3rem',
+                    }}
+                  >
+                    <span>
+                      Next Sticker: {nextSticker.emoji} {nextSticker.name}
+                    </span>
+                    <span>
+                      {celebration.summary.totalStars} / {nextTarget} ⭐
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '10px',
+                      backgroundColor: '#E2E8F0',
+                      borderRadius: '999px',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${progressRatio}%`,
+                        height: '100%',
+                        backgroundColor: '#7C3AED',
+                        borderRadius: '999px',
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div style={{ paddingTop: '0.55rem', borderTop: '1px dashed #C4B5FD' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '0.85rem',
+                      fontWeight: 700,
+                      color: '#78350F',
+                      marginBottom: '0.3rem',
+                    }}
+                  >
+                    <span>
+                      👑 Golden Sparkle Stickers ({goldenRank}/{STICKER_CATALOG.length})
+                    </span>
+                    <span>
+                      {goldenRank >= STICKER_CATALOG.length
+                        ? 'All Golden Mastered!'
+                        : `${goldenStars} / ${nextGoldenTarget} Bonus ⭐`}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '10px',
+                      backgroundColor: '#FDE68A',
+                      borderRadius: '999px',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${progressRatio}%`,
+                        height: '100%',
+                        backgroundColor: '#D97706',
+                        borderRadius: '999px',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {celebration.isProvisional && (
-          <p style={{ fontSize: '0.82rem', color: '#64748B', margin: '0 0 0.85rem' }}>
-            Saved offline — will sync automatically when connected.
-          </p>
+            {/* Step 2 Primary Action */}
+            <button
+              type="button"
+              aria-disabled={!selectedMood}
+              onClick={handleStep2Continue}
+              style={{
+                width: '100%',
+                minHeight: '62px',
+                borderRadius: '16px',
+                border: selectedMood ? 'none' : '2px solid #93C5FD',
+                backgroundColor: selectedMood ? '#2563EB' : '#EFF6FF',
+                color: selectedMood ? '#FFFFFF' : '#1E40AF',
+                fontSize: '1.05rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {selectedMood ? 'Continue ✓' : 'Tap How You Feel Above to Continue'}
+            </button>
+          </>
         )}
-
-        <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
-          <button
-            type="button"
-            onClick={onOpenStickerBook}
-            style={{
-              flex: 1,
-              minHeight: '64px',
-              borderRadius: '16px',
-              border: '2px solid #2563EB',
-              backgroundColor: '#EFF6FF',
-              color: '#1D4ED8',
-              fontSize: '1.05rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            📘 My Sticker Book
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              flex: 1,
-              minHeight: '64px',
-              borderRadius: '16px',
-              border: 'none',
-              backgroundColor: '#2563EB',
-              color: '#FFFFFF',
-              fontSize: '1.05rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            Continue ✓
-          </button>
-        </div>
       </div>
     </div>
   );

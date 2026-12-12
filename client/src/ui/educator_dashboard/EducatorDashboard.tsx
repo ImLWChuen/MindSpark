@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
+import type { RewardSummary } from '@shared/models/reward.model.js';
 import type {
   DashboardAssignmentItem,
   DashboardSummaryResponse,
 } from '@shared/types/dashboard.types.js';
+import { feedbackService } from '@service/feedback_service/index.js';
 
 interface EducatorDashboardProps {
   user: User;
@@ -61,6 +63,29 @@ function statusBadgeClass(status: string): string {
   return 'ms-status-badge ms-status-badge--pending';
 }
 
+function getPulseBadge(
+  mood: 'HAPPY' | 'CALM' | 'TIRED' | undefined,
+  needsBreak: boolean,
+): {
+  label: string;
+  bg: string;
+  color: string;
+} {
+  if (needsBreak) {
+    return { label: '⚠️ Needs Break', bg: '#FEE2E2', color: '#B91C1C' };
+  }
+  if (mood === 'HAPPY') {
+    return { label: '😊 Happy', bg: '#DCFCE7', color: '#166534' };
+  }
+  if (mood === 'CALM') {
+    return { label: '😌 Calm', bg: '#DBEAFE', color: '#1E40AF' };
+  }
+  if (mood === 'TIRED') {
+    return { label: '😮‍💨 Tired', bg: '#FEF3C7', color: '#92400E' };
+  }
+  return { label: 'No check-in', bg: '#F1F5F9', color: '#64748B' };
+}
+
 export function EducatorDashboard({
   user,
   data,
@@ -81,14 +106,60 @@ export function EducatorDashboard({
   const [selectedDayKey, setSelectedDayKey] = useState<string>(todayKey);
   const [learnerFilterId, setLearnerFilterId] = useState<string>('ALL');
   const [selectedLearnerId, setSelectedLearnerId] = useState<string>('');
+  const [summariesByStudentId, setSummariesByStudentId] = useState<Record<string, RewardSummary>>(
+    {},
+  );
+
+  const studentIdsKey = useMemo(
+    () => (data?.students ?? []).map((s) => s.id).join(','),
+    [data?.students],
+  );
+
+  useEffect(() => {
+    if (!data || data.students.length === 0) return;
+    let active = true;
+    const targetStudents = data.students;
+
+    void Promise.all(
+      targetStudents.map(async (s) => {
+        const fetched = await feedbackService.fetchStudentSummary(s.id);
+        return [s.id, fetched] as const;
+      }),
+    ).then((entries) => {
+      if (!active) return;
+      setSummariesByStudentId((prev) => {
+        const next = { ...prev };
+        for (const [id, summary] of entries) {
+          next[id] = summary;
+        }
+        return next;
+      });
+    });
+
+    const unsubscribe = feedbackService.subscribeSummaryChanges((updated) => {
+      if (!active) return;
+      setSummariesByStudentId((prev) => ({
+        ...prev,
+        [updated.studentId]: updated,
+      }));
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [studentIdsKey, data]);
 
   const effectiveSelectedLearnerId = useMemo(() => {
     if (!data || data.students.length === 0) return '';
+    if (learnerFilterId !== 'ALL' && data.students.some((s) => s.id === learnerFilterId)) {
+      return learnerFilterId;
+    }
     if (selectedLearnerId && data.students.some((s) => s.id === selectedLearnerId)) {
       return selectedLearnerId;
     }
     return data.students[0].id;
-  }, [data, selectedLearnerId]);
+  }, [data, learnerFilterId, selectedLearnerId]);
 
   const assignmentDateMap = useMemo(() => {
     const map = new Map<string, DashboardAssignmentItem[]>();
@@ -247,7 +318,7 @@ export function EducatorDashboard({
         </div>
       </section>
 
-      {/* Row 2 Left: 40:60 Learning sessions + Recent learner activity */}
+      {/* Row 2 Left: 40:60 Learning sessions + Clean Recent learner activity */}
       <div className="ms-row2-pair">
         <section className="ms-card" aria-label="Learning sessions">
           <div className="ms-card-header">
@@ -572,8 +643,133 @@ export function EducatorDashboard({
         )}
       </section>
 
-      {/* Row 3 Right: Combined Agenda for selected day + learner filter */}
-      <section className="ms-card ms-agenda-card" aria-label="Selected day agenda">
+      {/* Row 3 Right: All-Learners Pulse List + Agenda */}
+      <section className="ms-card ms-agenda-card" aria-label="Learner mood and agenda">
+        {students.length > 0 && (
+          <div style={{ marginBottom: '18px' }}>
+            <div className="ms-card-header" style={{ marginBottom: '10px' }}>
+              <h2 className="ms-card-title">Learner Pulse</h2>
+              <span className="ms-card-meta">
+                {students.length} {students.length === 1 ? 'learner' : 'learners'}
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gap: '8px' }}>
+              {students.map((student) => {
+                const summary = summariesByStudentId[student.id];
+                const tokenBoard = feedbackService.getTokenBoard(student.id);
+                const latestMood = feedbackService.getLatestMood(student.id);
+                const moodInsights = feedbackService.getMoodInsights(student.id);
+                const badge = getPulseBadge(latestMood?.mood, moodInsights.recentFatigueAlert);
+
+                return (
+                  <button
+                    key={student.id}
+                    type="button"
+                    onClick={() => onOpenLearner(student.id)}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      padding: '9px 11px',
+                      borderRadius: '12px',
+                      border: moodInsights.recentFatigueAlert
+                        ? '1px solid #FECACA'
+                        : '1px solid #E2E8F0',
+                      backgroundColor: '#FFFFFF',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: '32px',
+                          height: '32px',
+                          borderRadius: '999px',
+                          backgroundColor: student.avatarColor || 'var(--action)',
+                          color: '#FFFFFF',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {getInitials(student.displayName)}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            fontSize: '0.875rem',
+                            color: 'var(--ink)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {student.displayName}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: '0.74rem',
+                            color: 'var(--ink-muted)',
+                            marginTop: '1px',
+                          }}
+                        >
+                          🎯 {tokenBoard.tokensEarned}/{tokenBoard.targetTokens} · ⭐{' '}
+                          {summary ? summary.totalStars : '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <span
+                        style={{
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          backgroundColor: badge.bg,
+                          color: badge.color,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {badge.label}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        style={{ color: 'var(--ink-muted)', fontSize: '0.9rem', fontWeight: 600 }}
+                      >
+                        ›
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {assignments.length > 0 ? (
           <>
             <div className="ms-card-header">

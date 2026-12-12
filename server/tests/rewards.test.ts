@@ -70,7 +70,10 @@ describe('Module 4 — Rewards & Feedback API (Atomic Idempotency)', () => {
         .send({ studentId, attemptId, clientId }),
     ]);
 
-    expect([res1.status, res2.status].sort(), JSON.stringify({ res1: res1.body, res2: res2.body })).toEqual([200, 201]);
+    expect(
+      [res1.status, res2.status].sort(),
+      JSON.stringify({ res1: res1.body, res2: res2.body }),
+    ).toEqual([200, 201]);
     expect([res1.body.alreadyAwarded, res2.body.alreadyAwarded].sort()).toEqual([false, true]);
 
     const txRows = await prisma.rewardTransaction.findMany({
