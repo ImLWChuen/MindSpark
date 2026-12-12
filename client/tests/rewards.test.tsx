@@ -69,6 +69,7 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
       value: createMemoryStorage(),
       configurable: true,
     });
+    feedbackService.clearOfflineRewards();
   });
 
   it('awards optimistic stars and unlocks DINO_BUDDY once 3 stars are reached', () => {

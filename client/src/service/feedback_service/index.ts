@@ -28,6 +28,20 @@ const PRACTICE_DAYS_PREFIX = 'ppdk_brave_days_';
 const FAVORITE_BUDDY_PREFIX = 'ppdk_favorite_buddy_';
 
 const summaryEpochByStudent = new Map<string, number>();
+let inMemoryPendingQueue: PendingRewardItem[] = [];
+
+type SummaryListener = (summary: RewardSummary) => void;
+const summaryListeners = new Set<SummaryListener>();
+
+function notifySummaryListeners(summary: RewardSummary): void {
+  for (const listener of summaryListeners) {
+    try {
+      listener(summary);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
 
 function bumpStudentEpoch(studentId: string): number {
   const next = (summaryEpochByStudent.get(studentId) ?? 0) + 1;
@@ -141,13 +155,24 @@ function isOfflineOrTransientError(err: unknown): boolean {
 function readPendingQueue(): PendingRewardItem[] {
   try {
     const raw = globalThis.localStorage?.getItem(PENDING_REWARDS_KEY);
-    return raw ? (JSON.parse(raw) as PendingRewardItem[]) : [];
+    if (raw) {
+      const parsed = JSON.parse(raw) as PendingRewardItem[];
+      const merged = [...parsed];
+      for (const memItem of inMemoryPendingQueue) {
+        if (!merged.some((x) => x.clientId === memItem.clientId)) {
+          merged.push(memItem);
+        }
+      }
+      return merged;
+    }
   } catch {
-    return [];
+    // fall back to in-memory queue when storage reads fail
   }
+  return [...inMemoryPendingQueue];
 }
 
 function writePendingQueue(items: PendingRewardItem[]): void {
+  inMemoryPendingQueue = [...items];
   try {
     globalThis.localStorage?.setItem(PENDING_REWARDS_KEY, JSON.stringify(items));
   } catch (err) {
@@ -186,6 +211,7 @@ function writeCachedSummary(summary: RewardSummary): void {
       message: err instanceof Error ? err.message : 'Storage write failed',
     });
   }
+  notifySummaryListeners(summary);
 }
 
 function readAttemptHistory(studentId: string): AttemptHistoryEntry[] {
@@ -249,6 +275,22 @@ function reconcileWithPending(serverSummary: RewardSummary): RewardSummary {
 }
 
 export const feedbackService = {
+  subscribeSummaryChanges(listener: SummaryListener): () => void {
+    summaryListeners.add(listener);
+    return () => {
+      summaryListeners.delete(listener);
+    };
+  },
+
+  clearOfflineRewards(): void {
+    inMemoryPendingQueue = [];
+    try {
+      globalThis.localStorage?.removeItem(PENDING_REWARDS_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  },
+
   getCachedSummary(studentId: string): RewardSummary {
     return readCachedSummary(studentId);
   },
@@ -465,6 +507,9 @@ export const feedbackService = {
   /** Redeems a completed 5/5 token board, increments goalsCompletedCount, and selects the next goal */
   claimTokenBoardReward(studentId: string, nextGoalLabel?: string): TokenBoardState {
     const current = this.getTokenBoard(studentId);
+    if (current.tokensEarned < current.targetTokens) {
+      return current;
+    }
     const next: TokenBoardState = {
       ...current,
       goalLabel: nextGoalLabel?.trim() || current.goalLabel,
@@ -538,12 +583,19 @@ export const feedbackService = {
     const priorHistory = readAttemptHistory(studentId);
     const isCompleted = payload.attemptInput.status === 'COMPLETED';
 
-    const feedback = evaluateAdaptiveReward({
+    const rawFeedback = evaluateAdaptiveReward({
       accuracy: payload.summary.accuracy,
       retries: payload.summary.retries ?? 0,
       status: isCompleted ? 'COMPLETED' : 'INCOMPLETE',
       history: priorHistory,
     });
+
+    // Align optimistic stars with authoritative server rule (completed 100% => 2 stars, else 1 star)
+    const starsEarned = isCompleted ? (payload.summary.accuracy >= 100 ? 2 : 1) : 0;
+    const feedback: StrategyRewardOutcome = {
+      ...rawFeedback,
+      starsEarned,
+    };
 
     appendAttemptHistory(studentId, {
       accuracy: Math.max(0, Math.min(100, Math.round(payload.summary.accuracy))),
@@ -572,7 +624,6 @@ export const feedbackService = {
 
     bumpStudentEpoch(studentId);
 
-    const starsEarned = feedback.starsEarned;
     const pointsEarned = Math.max(10, Math.round(payload.summary.accuracy / 5));
     const nextStars = current.totalStars + starsEarned;
     const tokenBoard = this.advanceTokenBoard(studentId);
@@ -631,6 +682,8 @@ export const feedbackService = {
         method: 'POST',
         body: JSON.stringify(input),
       });
+
+      bumpStudentEpoch(input.studentId);
 
       const latestQueue = readPendingQueue().filter((item) => item.clientId !== input.clientId);
       writePendingQueue(latestQueue);

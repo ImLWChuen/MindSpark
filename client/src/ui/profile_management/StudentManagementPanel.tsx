@@ -534,6 +534,13 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
         <StickerBookModal
           student={viewingStickerBookFor}
           canEditPraise
+          onStudentUpdated={(updatedStudent) => {
+            setStudents((prev) =>
+              prev.map((s) => (s.id === updatedStudent.id ? updatedStudent : s)),
+            );
+            setSelectedStudent((prev) => (prev?.id === updatedStudent.id ? updatedStudent : prev));
+            setViewingStickerBookFor(updatedStudent);
+          }}
           onClose={() => setViewingStickerBookFor(null)}
         />
       )}

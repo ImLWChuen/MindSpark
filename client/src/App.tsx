@@ -66,8 +66,7 @@ export function App() {
   const [selectedLearnerId, setSelectedLearnerId] = useState<string | undefined>(undefined);
   const [activeLearningSession, setActiveLearningSession] =
     useState<LaunchLearningSessionPayload | null>(null);
-  const activeSessionRef = useRef<LaunchLearningSessionPayload | null>(null);
-  activeSessionRef.current = activeLearningSession;
+  const sessionGenerationRef = useRef<number>(0);
   const [celebrationData, setCelebrationData] = useState<InstantCelebrationData | null>(null);
   const [stickerBookOpen, setStickerBookOpen] = useState<boolean>(false);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
@@ -104,8 +103,8 @@ export function App() {
 
   useEffect(() => {
     function handleAuthExpired() {
+      sessionGenerationRef.current += 1;
       setUser(null);
-      activeSessionRef.current = null;
       setActiveLearningSession(null);
       setCelebrationData(null);
       setStickerBookOpen(false);
@@ -152,8 +151,8 @@ export function App() {
 
   function handleLogout() {
     profileService.logout();
+    sessionGenerationRef.current += 1;
     setUser(null);
-    activeSessionRef.current = null;
     setActiveLearningSession(null);
     setCelebrationData(null);
     setStickerBookOpen(false);
@@ -213,6 +212,8 @@ export function App() {
 
   if (activeLearningSession) {
     const sessionSnapshot = activeLearningSession;
+    const launchGeneration = sessionGenerationRef.current;
+
     return (
       <>
         <LearningPlayer
@@ -221,14 +222,7 @@ export function App() {
           difficulty={sessionSnapshot.difficulty}
           assignmentId={sessionSnapshot.assignmentId}
           onComplete={(payload: LearningCompletionPayload) => {
-            // Ignore stale completion events if the learner already exited the session
-            if (
-              !activeSessionRef.current ||
-              activeSessionRef.current.student.id !== sessionSnapshot.student.id ||
-              activeSessionRef.current.activity.id !== sessionSnapshot.activity.id
-            ) {
-              return;
-            }
+            // Always persist completion rewards even if the learner navigated back while saving
             window.dispatchEvent(
               new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
             );
@@ -236,12 +230,16 @@ export function App() {
               sessionSnapshot.student.id,
               payload,
             );
+            // Only present the celebration modal if this exact launch generation is still active
+            if (sessionGenerationRef.current !== launchGeneration) {
+              return;
+            }
             if (celebration) {
               setCelebrationData(celebration);
             }
           }}
           onExit={() => {
-            activeSessionRef.current = null;
+            sessionGenerationRef.current += 1;
             setCelebrationData(null);
             setStickerBookOpen(false);
             setActiveLearningSession(null);
@@ -253,9 +251,11 @@ export function App() {
             celebration={celebrationData}
             onOpenStickerBook={() => setStickerBookOpen(true)}
             onClose={() => {
-              activeSessionRef.current = null;
-              setCelebrationData(null);
-              setActiveLearningSession(null);
+              if (sessionGenerationRef.current === launchGeneration) {
+                sessionGenerationRef.current += 1;
+                setCelebrationData(null);
+                setActiveLearningSession(null);
+              }
             }}
           />
         )}
@@ -289,7 +289,9 @@ export function App() {
       onLogout={handleLogout}
       onUserUpdated={(updatedUser) => setUser(updatedUser)}
       onLaunchLearningSession={(session) => {
-        activeSessionRef.current = session;
+        sessionGenerationRef.current += 1;
+        setCelebrationData(null);
+        setStickerBookOpen(false);
         setActiveLearningSession(session);
       }}
       renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}

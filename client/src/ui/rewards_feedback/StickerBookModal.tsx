@@ -56,9 +56,11 @@ export function StickerBookModal({
   const [customGoal, setCustomGoal] = useState('');
   const [selectedStickerCode, setSelectedStickerCode] = useState<string | null>(null);
   const [copiedParentNote, setCopiedParentNote] = useState(false);
+  const [parentNoteFallbackText, setParentNoteFallbackText] = useState<string | null>(null);
   const [calmModeEnabledLocal, setCalmModeEnabledLocal] = useState(
     !student.preferences.animationEnabled,
   );
+  const [calmModeError, setCalmModeError] = useState<string | null>(null);
   const [enablingCalmMode, setEnablingCalmMode] = useState(false);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -72,6 +74,7 @@ export function StickerBookModal({
   const moodInsights = feedbackService.getMoodInsights(student.id);
 
   useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
     closeBtnRef.current?.focus();
 
     function handleKeyDown(e: KeyboardEvent) {
@@ -100,6 +103,9 @@ export function StickerBookModal({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       stopSpeech();
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
     };
   }, [onClose]);
 
@@ -108,14 +114,21 @@ export function StickerBookModal({
     void feedbackService.fetchStudentSummary(student.id).then((fresh) => {
       if (active) setSummary(fresh);
     });
+    const unsubscribe = feedbackService.subscribeSummaryChanges((updated) => {
+      if (active && updated.studentId === student.id) {
+        setSummary(updated);
+      }
+    });
     return () => {
       active = false;
+      unsubscribe();
     };
   }, [student.id]);
 
   async function handleEnableCalmMode() {
     if (enablingCalmMode || isCalmMode) return;
     setEnablingCalmMode(true);
+    setCalmModeError(null);
     const nextPrefs = {
       ...student.preferences,
       animationEnabled: false,
@@ -128,12 +141,10 @@ export function StickerBookModal({
         ...student,
         preferences: updatedPrefs,
       });
-    } catch {
-      setCalmModeEnabledLocal(true);
-      onStudentUpdated?.({
-        ...student,
-        preferences: nextPrefs,
-      });
+    } catch (err) {
+      setCalmModeError(
+        err instanceof Error ? err.message : 'Unable to save Calm Mode right now. Please retry.',
+      );
     } finally {
       setEnablingCalmMode(false);
     }
@@ -189,13 +200,20 @@ export function StickerBookModal({
 
   async function handleCopyParentUpdate() {
     const text = feedbackService.buildParentTakeHomeNote(student.id, student.displayName);
-    try {
-      await navigator.clipboard?.writeText(text);
-    } catch {
-      // Fallback for restricted clipboard environments
+    setParentNoteFallbackText(null);
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      setCopiedParentNote(false);
+      setParentNoteFallbackText(text);
+      return;
     }
-    setCopiedParentNote(true);
-    setTimeout(() => setCopiedParentNote(false), 2500);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedParentNote(true);
+      setTimeout(() => setCopiedParentNote(false), 2500);
+    } catch {
+      setCopiedParentNote(false);
+      setParentNoteFallbackText(text);
+    }
   }
 
   function handleStickerCardClick(
@@ -1074,6 +1092,22 @@ export function StickerBookModal({
                 💡 Well-being Tip: {moodInsights.pacingTip}
               </div>
             )}
+            {calmModeError && (
+              <div
+                role="alert"
+                style={{
+                  backgroundColor: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  borderRadius: '12px',
+                  padding: '0.65rem 0.9rem',
+                  color: '#991B1B',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                }}
+              >
+                {calmModeError}
+              </div>
+            )}
 
             {/* Action Footer: Calm Mode + Copy Parent Update */}
             <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
@@ -1134,6 +1168,38 @@ export function StickerBookModal({
                 {copiedParentNote ? '✓ Copied Parent Update!' : '📋 Copy Parent Update'}
               </button>
             </div>
+
+            {parentNoteFallbackText && (
+              <div
+                style={{
+                  backgroundColor: '#F8FAFC',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: '12px',
+                  padding: '0.75rem',
+                  display: 'grid',
+                  gap: '0.4rem',
+                }}
+              >
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#92400E' }}>
+                  Clipboard access is unavailable in this browser — select and copy the update
+                  below:
+                </div>
+                <textarea
+                  readOnly
+                  rows={5}
+                  value={parentNoteFallbackText}
+                  onFocus={(e) => e.currentTarget.select()}
+                  style={{
+                    width: '100%',
+                    padding: '0.5rem',
+                    borderRadius: '8px',
+                    border: '1px solid #CBD5E1',
+                    fontSize: '0.78rem',
+                    fontFamily: 'inherit',
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

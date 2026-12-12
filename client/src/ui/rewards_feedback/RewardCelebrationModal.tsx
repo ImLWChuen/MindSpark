@@ -62,6 +62,7 @@ export function RewardCelebrationModal({
   const shouldSpeak = rewardsEnabled && celebrationSoundEnabled && !isCalmMode;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);
+  const firstMoodBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [starBounce, setStarBounce] = useState(false);
@@ -79,12 +80,33 @@ export function RewardCelebrationModal({
     return `Well done, ${student.displayName}! ${celebration.feedback.spokenMessage} ${starText}`;
   })();
 
+  // Move keyboard focus safely after step controls mount
   useEffect(() => {
     if (!rewardsEnabled) return;
-    primaryBtnRef.current?.focus();
+    if (step === 1) {
+      primaryBtnRef.current?.focus();
+    } else if (step === 2) {
+      firstMoodBtnRef.current?.focus();
+    }
+  }, [rewardsEnabled, step]);
+
+  // Enforce required mood check-in policy on Escape and trap Tab inside dialog
+  useEffect(() => {
+    if (!rewardsEnabled) return;
 
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        if (step === 1) {
+          setStep(2);
+          setShowMoodNudge(false);
+          return;
+        }
+        if (!selectedMood) {
+          setShowMoodNudge(true);
+          return;
+        }
+        feedbackService.recordLearnerMood(student.id, selectedMood);
         onClose();
         return;
       }
@@ -107,7 +129,7 @@ export function RewardCelebrationModal({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [rewardsEnabled, onClose]);
+  }, [rewardsEnabled, step, selectedMood, student.id, onClose]);
 
   useEffect(() => {
     if (!shouldSpeak) {
@@ -164,9 +186,9 @@ export function RewardCelebrationModal({
   }
 
   function handleSelectMood(option: (typeof MOOD_OPTIONS)[number]) {
+    // Only update local selection; record once on Continue to prevent duplicate history entries
     setSelectedMood(option.mood);
     setShowMoodNudge(false);
-    feedbackService.recordLearnerMood(student.id, option.mood);
     sensorySound.playGentleTap(shouldSpeak);
     if (shouldSpeak) {
       speakPrompt(option.response, true);
@@ -192,6 +214,7 @@ export function RewardCelebrationModal({
       }
       return;
     }
+    feedbackService.recordLearnerMood(student.id, selectedMood);
     onClose();
   }
 
@@ -226,7 +249,10 @@ export function RewardCelebrationModal({
     : goldenProgressRatio;
 
   const { practiceStreak } = celebration;
-  const goalCompleted = tokenBoard.tokensEarned >= tokenBoard.targetTokens;
+  const latestBoard = feedbackService.getTokenBoard(student.id);
+  const effectiveTokenBoard =
+    latestBoard.tokensEarned !== tokenBoard.tokensEarned ? latestBoard : tokenBoard;
+  const goalCompleted = effectiveTokenBoard.tokensEarned >= effectiveTokenBoard.targetTokens;
   const activeMoodObj = MOOD_OPTIONS.find((m) => m.mood === selectedMood) ?? null;
 
   return (
@@ -582,11 +608,12 @@ export function RewardCelebrationModal({
                   gap: '0.6rem',
                 }}
               >
-                {MOOD_OPTIONS.map((opt) => {
+                {MOOD_OPTIONS.map((opt, index) => {
                   const active = selectedMood === opt.mood;
                   return (
                     <button
                       key={opt.mood}
+                      ref={index === 0 ? firstMoodBtnRef : undefined}
                       type="button"
                       aria-pressed={active}
                       onClick={() => handleSelectMood(opt)}
@@ -703,8 +730,8 @@ export function RewardCelebrationModal({
                 }}
               >
                 <span>🎯 What&apos;s Next on Your Journey</span>
-                {tokenBoard.goalsCompletedCount > 0 && (
-                  <span>🏆 {tokenBoard.goalsCompletedCount} Goals Claimed</span>
+                {effectiveTokenBoard.goalsCompletedCount > 0 && (
+                  <span>🏆 {effectiveTokenBoard.goalsCompletedCount} Goals Claimed</span>
                 )}
               </div>
 
@@ -723,11 +750,11 @@ export function RewardCelebrationModal({
                   >
                     <span>
                       {goalCompleted
-                        ? `🎉 5/5 Tokens Full! ${tokenBoard.goalLabel}`
-                        : `First-Then: ${tokenBoard.goalLabel}`}
+                        ? `🎉 5/5 Tokens Full! ${effectiveTokenBoard.goalLabel}`
+                        : `First-Then: ${effectiveTokenBoard.goalLabel}`}
                     </span>
                     <span>
-                      {tokenBoard.tokensEarned} / {tokenBoard.targetTokens}
+                      {effectiveTokenBoard.tokensEarned} / {effectiveTokenBoard.targetTokens}
                     </span>
                   </div>
 
@@ -739,8 +766,8 @@ export function RewardCelebrationModal({
                       flexWrap: 'wrap',
                     }}
                   >
-                    {Array.from({ length: tokenBoard.targetTokens }).map((_, idx) => {
-                      const filled = idx < tokenBoard.tokensEarned;
+                    {Array.from({ length: effectiveTokenBoard.targetTokens }).map((_, idx) => {
+                      const filled = idx < effectiveTokenBoard.tokensEarned;
                       return (
                         <span
                           key={idx}

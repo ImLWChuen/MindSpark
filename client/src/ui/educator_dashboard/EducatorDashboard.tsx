@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
+import type { RewardSummary } from '@shared/models/reward.model.js';
 import type {
   DashboardAssignmentItem,
   DashboardSummaryResponse,
@@ -105,6 +106,49 @@ export function EducatorDashboard({
   const [selectedDayKey, setSelectedDayKey] = useState<string>(todayKey);
   const [learnerFilterId, setLearnerFilterId] = useState<string>('ALL');
   const [selectedLearnerId, setSelectedLearnerId] = useState<string>('');
+  const [summariesByStudentId, setSummariesByStudentId] = useState<Record<string, RewardSummary>>(
+    {},
+  );
+
+  const studentIdsKey = useMemo(
+    () => (data?.students ?? []).map((s) => s.id).join(','),
+    [data?.students],
+  );
+
+  useEffect(() => {
+    if (!data || data.students.length === 0) return;
+    let active = true;
+    const targetStudents = data.students;
+
+    void Promise.all(
+      targetStudents.map(async (s) => {
+        const fetched = await feedbackService.fetchStudentSummary(s.id);
+        return [s.id, fetched] as const;
+      }),
+    ).then((entries) => {
+      if (!active) return;
+      setSummariesByStudentId((prev) => {
+        const next = { ...prev };
+        for (const [id, summary] of entries) {
+          next[id] = summary;
+        }
+        return next;
+      });
+    });
+
+    const unsubscribe = feedbackService.subscribeSummaryChanges((updated) => {
+      if (!active) return;
+      setSummariesByStudentId((prev) => ({
+        ...prev,
+        [updated.studentId]: updated,
+      }));
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [studentIdsKey, data]);
 
   const effectiveSelectedLearnerId = useMemo(() => {
     if (!data || data.students.length === 0) return '';
@@ -612,7 +656,7 @@ export function EducatorDashboard({
 
             <div style={{ display: 'grid', gap: '8px' }}>
               {students.map((student) => {
-                const summary = feedbackService.getCachedSummary(student.id);
+                const summary = summariesByStudentId[student.id];
                 const tokenBoard = feedbackService.getTokenBoard(student.id);
                 const latestMood = feedbackService.getLatestMood(student.id);
                 const moodInsights = feedbackService.getMoodInsights(student.id);
@@ -686,7 +730,7 @@ export function EducatorDashboard({
                           }}
                         >
                           🎯 {tokenBoard.tokensEarned}/{tokenBoard.targetTokens} · ⭐{' '}
-                          {summary.totalStars}
+                          {summary ? summary.totalStars : '—'}
                         </div>
                       </div>
                     </div>
