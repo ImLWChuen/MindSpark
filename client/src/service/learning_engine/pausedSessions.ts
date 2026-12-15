@@ -59,9 +59,7 @@ function writeAllCheckpoints(map: Record<string, PausedSessionCheckpoint>): void
   }
 }
 
-export function getPausedSessionCheckpoint(
-  key: PausedSessionKey,
-): PausedSessionCheckpoint | null {
+export function getPausedSessionCheckpoint(key: PausedSessionKey): PausedSessionCheckpoint | null {
   const all = readAllCheckpoints();
   return all[buildCheckpointKey(key)] ?? null;
 }
@@ -84,4 +82,3 @@ export function clearPausedSessionCheckpoint(key: PausedSessionKey): void {
 export function clearAllPausedSessionCheckpoints(): void {
   writeAllCheckpoints({});
 }
-

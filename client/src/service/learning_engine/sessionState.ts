@@ -94,10 +94,7 @@ export function resumeLearningSessionState(
   const validQuestionIds = new Set(questions.map((q) => q.id));
   const validResponses = checkpoint.responses.filter((r) => validQuestionIds.has(r.questionId));
 
-  if (
-    checkpoint.currentQuestionIndex < 0 ||
-    checkpoint.currentQuestionIndex >= questions.length
-  ) {
+  if (checkpoint.currentQuestionIndex < 0 || checkpoint.currentQuestionIndex >= questions.length) {
     return createLearningSessionState(params);
   }
 

@@ -415,15 +415,17 @@ export function LearningPlayer({
             {showLatencyBadge ? 'Hide Latency' : 'Latency Info'}
           </button>
 
-          {!checkingSavedProgress && !pendingCheckpoint && sessionState.status === 'IN_PROGRESS' && (
-            <button
-              type="button"
-              className="btn lp-exit-btn"
-              onClick={() => setConfirmingExit((prev) => !prev)}
-            >
-              Pause &amp; Exit
-            </button>
-          )}
+          {!checkingSavedProgress &&
+            !pendingCheckpoint &&
+            sessionState.status === 'IN_PROGRESS' && (
+              <button
+                type="button"
+                className="btn lp-exit-btn"
+                onClick={() => setConfirmingExit((prev) => !prev)}
+              >
+                Pause &amp; Exit
+              </button>
+            )}
         </div>
       </header>
 
@@ -449,7 +451,10 @@ export function LearningPlayer({
           role="progressbar"
           aria-valuenow={
             pendingCheckpoint && totalQuestions > 0
-              ? Math.min(100, Math.round((pendingCheckpoint.responses.length / totalQuestions) * 100))
+              ? Math.min(
+                  100,
+                  Math.round((pendingCheckpoint.responses.length / totalQuestions) * 100),
+                )
               : progressPct
           }
           aria-valuemin={0}
@@ -518,7 +523,10 @@ export function LearningPlayer({
             </p>
           </section>
         ) : pendingCheckpoint ? (
-          <section className="lp-summary-card lp-resume-card" aria-label="Continue or restart session">
+          <section
+            className="lp-summary-card lp-resume-card"
+            aria-label="Continue or restart session"
+          >
             <span className="lp-type-pill">Educator Decision</span>
             <h2>Paused session found for {student.displayName}</h2>
             <p className="lp-resume-subtitle">

@@ -122,11 +122,7 @@ export const learningEngineService = {
         a.difficulty === params.difficulty &&
         (!params.assignmentId || a.assignmentId === params.assignmentId),
     );
-    if (
-      !match ||
-      match.responses.length === 0 ||
-      match.responses.length >= params.totalQuestions
-    ) {
+    if (!match || match.responses.length === 0 || match.responses.length >= params.totalQuestions) {
       return null;
     }
     return {
