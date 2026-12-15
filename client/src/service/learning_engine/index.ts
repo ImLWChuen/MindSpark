@@ -3,7 +3,12 @@
  * Responsibility: Instant (<100ms) local answer evaluation, retry loop management,
  * and attempt payload assembly for online/offline persistence.
  */
-import type { Attempt, Session, SubmitAttemptInput } from '@shared/models/index.js';
+import type {
+  Attempt,
+  DifficultyLevel,
+  Session,
+  SubmitAttemptInput,
+} from '@shared/models/index.js';
 import { apiFetch } from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
@@ -13,12 +18,14 @@ import {
   getOfflineAttemptQueue,
   removeOfflineAttempt,
 } from './offlineQueue.js';
+import type { PausedSessionCheckpoint } from './pausedSessions.js';
 
 export const CLIENT_LEARNING_ENGINE_PACKAGE = 'service.learning_engine';
 
 export * from './evaluator.js';
 export * from './sessionState.js';
 export * from './offlineQueue.js';
+export * from './pausedSessions.js';
 
 export interface StartSessionResponse {
   session: Session;
@@ -96,6 +103,39 @@ export const learningEngineService = {
       method: 'PATCH',
     });
     return res.session;
+  },
+
+  async getLatestIncompleteCheckpoint(params: {
+    studentId: string;
+    activityId: string;
+    difficulty: DifficultyLevel;
+    assignmentId?: string;
+    totalQuestions: number;
+  }): Promise<PausedSessionCheckpoint | null> {
+    const res = await apiFetch<{ attempts: Attempt[] }>(
+      `/attempts/student/${encodeURIComponent(params.studentId)}`,
+    );
+    const match = res.attempts.find(
+      (a) =>
+        a.status === 'INCOMPLETE' &&
+        a.activityId === params.activityId &&
+        a.difficulty === params.difficulty &&
+        (!params.assignmentId || a.assignmentId === params.assignmentId),
+    );
+    if (!match || match.responses.length === 0 || match.responses.length >= params.totalQuestions) {
+      return null;
+    }
+    return {
+      studentId: params.studentId,
+      activityId: params.activityId,
+      difficulty: params.difficulty,
+      assignmentId: params.assignmentId,
+      currentQuestionIndex: match.responses.length,
+      currentRetryCount: 0,
+      responses: match.responses,
+      startedAt: match.startedAt,
+      pausedAt: match.completedAt ?? match.startedAt,
+    };
   },
 
   async submitAttempt(input: SubmitAttemptInput): Promise<SubmitAttemptResponse> {

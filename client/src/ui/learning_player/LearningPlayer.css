@@ -431,7 +431,20 @@
   margin-top: var(--space-2);
 }
 
+.lp-resume-card h2 {
+  margin: 0;
+}
+
+.lp-resume-subtitle {
+  margin: 0;
+  max-width: 560px;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
 @media (max-width: 640px) {
+
   .lp-options-grid,
   .lp-options-count-3 {
     grid-template-columns: 1fr;
