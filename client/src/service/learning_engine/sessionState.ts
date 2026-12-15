@@ -7,6 +7,7 @@ import type {
   SubmitAttemptInput,
 } from '@shared/models/index.js';
 import { evaluateAnswer, type AnswerEvaluation } from './evaluator.js';
+import type { PausedSessionCheckpoint } from './pausedSessions.js';
 
 export interface StartLearningSessionParams {
   activity: Activity;
@@ -76,6 +77,46 @@ export function createLearningSessionState(
     awaitingAdvance: false,
     startedAt: nowIso,
     completedAt: isEmpty ? nowIso : undefined,
+    questionStartedAtMs: performance.now(),
+    lastLatencyMs: null,
+  };
+}
+
+export function resumeLearningSessionState(
+  params: StartLearningSessionParams,
+  checkpoint: PausedSessionCheckpoint,
+): LearningSessionState {
+  const questions = params.activity.questionsByDifficulty[params.difficulty] ?? [];
+  if (questions.length === 0) {
+    return createLearningSessionState(params);
+  }
+
+  const validQuestionIds = new Set(questions.map((q) => q.id));
+  const validResponses = checkpoint.responses.filter((r) => validQuestionIds.has(r.questionId));
+
+  if (
+    checkpoint.currentQuestionIndex < 0 ||
+    checkpoint.currentQuestionIndex >= questions.length
+  ) {
+    return createLearningSessionState(params);
+  }
+
+  return {
+    clientId: params.clientId ?? generateClientId(),
+    sessionId: params.sessionId,
+    assignmentId: params.assignmentId,
+    studentId: params.studentId,
+    activityId: params.activity.id,
+    difficulty: params.difficulty,
+    questions,
+    currentQuestionIndex: checkpoint.currentQuestionIndex,
+    currentRetryCount: Math.max(0, checkpoint.currentRetryCount),
+    status: 'IN_PROGRESS',
+    responses: validResponses,
+    lastEvaluation: null,
+    awaitingAdvance: false,
+    startedAt: checkpoint.startedAt || new Date().toISOString(),
+    completedAt: undefined,
     questionStartedAtMs: performance.now(),
     lastLatencyMs: null,
   };

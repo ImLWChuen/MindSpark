@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, type Activity, type Student } from '@shared/models/index.js';
 import {
+  clearAllPausedSessionCheckpoints,
   clearOfflineAttemptQueue,
   evaluateAnswer,
   getOfflineAttemptQueue,
+  getPausedSessionCheckpoint,
   learningEngineService,
   LOCAL_FEEDBACK_LATENCY_BUDGET_MS,
 } from '@service/learning_engine/index.js';
@@ -67,6 +69,7 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     clearOfflineAttemptQueue();
+    clearAllPausedSessionCheckpoints();
   });
 
   it('evaluates answers locally within the <100 ms budget across all 3 feedback outcomes', () => {
@@ -335,5 +338,160 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
       expect(submitSpy).toHaveBeenCalledTimes(2);
       expect(screen.getByText(/results saved to mindspark/i)).toBeTruthy();
     });
+  });
+
+  it('asks educator to Continue from Question 2 or Restart when reopening after finishing Question 1', async () => {
+    const startSpy = vi
+      .spyOn(learningEngineService, 'startSession')
+      .mockRejectedValue(new Error('offline'));
+    const submitSpy = vi.spyOn(learningEngineService, 'submitAttempt').mockResolvedValue({
+      queuedOffline: false,
+    });
+
+    // 1. Finish Q1 and leave without finishing Q2 (via Pause & Exit)
+    const { unmount } = render(
+      <LearningPlayer
+        student={MOCK_STUDENT}
+        activity={MOCK_LITERACY_ACTIVITY}
+        difficulty="EASY"
+        assignmentId="asgn-continue-1"
+        onExit={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /apple/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pause & exit/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save & exit/i }));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+    });
+    const incompleteClientId = submitSpy.mock.calls[0][0].clientId;
+    unmount();
+
+    startSpy.mockClear();
+
+    // 2. Click Start again -> Educator Decision card appears before session starts
+    render(
+      <LearningPlayer
+        student={MOCK_STUDENT}
+        activity={MOCK_LITERACY_ACTIVITY}
+        difficulty="EASY"
+        assignmentId="asgn-continue-1"
+        onExit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/paused session found for aiman/i)).toBeTruthy();
+    expect(startSpy).not.toHaveBeenCalled();
+
+    // Educator chooses Continue from Question 2
+    fireEvent.click(screen.getByRole('button', { name: /continue from question 2/i }));
+    expect(screen.getByText(/which picture starts with b\?/i)).toBeTruthy();
+    expect(startSpy).toHaveBeenCalledTimes(1);
+
+    // Finish Question 2 -> combines Q1 + Q2 into a COMPLETED attempt
+    fireEvent.click(screen.getByRole('button', { name: /ball/i }));
+    fireEvent.click(screen.getByRole('button', { name: /finish activity/i }));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledTimes(2);
+    });
+
+    const completedPayload = submitSpy.mock.calls[1][0];
+    expect(completedPayload.status).toBe('COMPLETED');
+    expect(completedPayload.clientId).not.toBe(incompleteClientId);
+    expect(completedPayload.responses).toHaveLength(2);
+    expect(completedPayload.responses.map((r) => r.questionId)).toEqual(['q-1', 'q-2']);
+
+    expect(
+      getPausedSessionCheckpoint({
+        studentId: MOCK_STUDENT.id,
+        activityId: MOCK_LITERACY_ACTIVITY.id,
+        difficulty: 'EASY',
+        assignmentId: 'asgn-continue-1',
+      }),
+    ).toBeNull();
+  });
+
+  it('auto-saves checkpoint after Q1 even if leaving abruptly, and supports Restart from Question 1', () => {
+    vi.spyOn(learningEngineService, 'startSession').mockRejectedValue(new Error('offline'));
+
+    // Answer Q1 then leave abruptly (unmount without clicking Pause & Exit)
+    const { unmount } = render(
+      <LearningPlayer
+        student={MOCK_STUDENT}
+        activity={MOCK_LITERACY_ACTIVITY}
+        difficulty="EASY"
+        assignmentId="asgn-restart-1"
+        onExit={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /apple/i }));
+    unmount();
+
+    // Reopen -> Educator chooses Restart from Question 1
+    render(
+      <LearningPlayer
+        student={MOCK_STUDENT}
+        activity={MOCK_LITERACY_ACTIVITY}
+        difficulty="EASY"
+        assignmentId="asgn-restart-1"
+        onExit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /continue from question 2/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /restart from question 1/i }));
+    expect(screen.getByText(/which picture starts with a\?/i)).toBeTruthy();
+    expect(
+      getPausedSessionCheckpoint({
+        studentId: MOCK_STUDENT.id,
+        activityId: MOCK_LITERACY_ACTIVITY.id,
+        difficulty: 'EASY',
+        assignmentId: 'asgn-restart-1',
+      }),
+    ).toBeNull();
+  });
+
+  it('recovers INCOMPLETE assignment progress from backend when local checkpoint is absent', async () => {
+    vi.spyOn(learningEngineService, 'startSession').mockRejectedValue(new Error('offline'));
+    vi.spyOn(learningEngineService, 'getLatestIncompleteCheckpoint').mockResolvedValue({
+      studentId: MOCK_STUDENT.id,
+      activityId: MOCK_LITERACY_ACTIVITY.id,
+      difficulty: 'EASY',
+      assignmentId: 'asgn-db-1',
+      currentQuestionIndex: 1,
+      currentRetryCount: 0,
+      responses: [
+        {
+          questionId: 'q-1',
+          selectedOptionId: 'opt-apple',
+          isCorrect: true,
+          retryCount: 0,
+          responseTimeMs: 1200,
+          answeredAt: new Date().toISOString(),
+        },
+      ],
+      startedAt: new Date().toISOString(),
+      pausedAt: new Date().toISOString(),
+    });
+
+    render(
+      <LearningPlayer
+        student={MOCK_STUDENT}
+        activity={MOCK_LITERACY_ACTIVITY}
+        difficulty="EASY"
+        assignmentId="asgn-db-1"
+        initialAssignmentStatus="INCOMPLETE"
+        onExit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /continue from question 2/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /continue from question 2/i }));
+    expect(screen.getByText(/which picture starts with b\?/i)).toBeTruthy();
   });
 });
