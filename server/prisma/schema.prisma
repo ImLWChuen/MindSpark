@@ -101,6 +101,7 @@ model Student {
   attempts       Attempt[]
   rewards        RewardTransaction[]
   educatorNotes  EducatorNote[]
+  notifications  Notification[]
 
   @@index([isActive, displayName])
 }
@@ -289,17 +290,36 @@ model AuditLog {
 model Notification {
   id         String    @id @default(cuid())
   userId     String
+  studentId  String?
   type       String // "SESSION_COMPLETED" | "REWARD_UNLOCKED" | "OBSERVATION_ADDED" | "ASSIGNMENT_UPDATED" | "WEEKLY_REPORT_READY"
   title      String
   body       String    @db.Text
   href       String?
   entityType String? // "STUDENT" | "ACTIVITY" | "ATTEMPT" | "ASSIGNMENT" | "REPORT" | "NOTE"
   entityId   String?
+  dedupeKey  String?   @unique
   readAt     DateTime? @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  student Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
+  @@index([userId, studentId])
+  @@index([studentId])
+}
+
+model OAuthHandoff {
+  id               String    @id @default(cuid())
+  codeHash         String    @unique
+  browserTokenHash String
+  provider         String // "apple" | "google"
+  outcomeKind      String // "SESSION" | "PENDING" | "CONSENT_REQUIRED" | "LINK_REQUIRED" | "ERROR"
+  payloadJson      String    @db.Text
+  expiresAt        DateTime  @db.Timestamptz(3)
+  consumedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt])
 }

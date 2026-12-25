@@ -11,6 +11,7 @@ const DEV_JWT_REFRESH_SECRET = 'ppdk-dev-refresh-secret-change-in-production';
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  TRUST_PROXY: z.string().optional().default(''),
   DATABASE_URL: z
     .string()
     .min(1)

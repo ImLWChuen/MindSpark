@@ -132,9 +132,11 @@ export class LearningEngineService {
       return { attempt: existing, duplicate: true };
     }
 
+    // Allow completing/syncing attempts for archived activities so in-flight or offline
+    // learner work is never discarded when an activity is removed from the active catalog.
     const activity = await this.activityRepo.findById(input.activityId);
-    if (!activity || !activity.isActive) {
-      throw new NotFoundError('Activity not found or inactive.');
+    if (!activity) {
+      throw new NotFoundError('Activity not found.');
     }
 
     if (!activity.supportedDifficulties.includes(input.difficulty)) {

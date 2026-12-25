@@ -13,7 +13,7 @@ import type {
   StudentProgressReport,
 } from '@shared/types/index.js';
 import { apiFetch, apiFetchBlob, tokenStorage } from '@infra/authentication/index.js';
-import { DEFAULT_REPORT_TIMEZONE, slugifyLearnerName } from '@shared/utils/reportWindow.js';
+import { slugifyLearnerName } from '@shared/utils/reportWindow.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import {
@@ -74,24 +74,41 @@ function newLocalId(): string {
     : `note-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+function isUnrecognizedClientIdError(err: unknown): boolean {
+  if (!(err instanceof ApiClientError) || err.status !== 400) return false;
+  const serialized = `${err.message} ${JSON.stringify(err.details ?? '')}`.toLowerCase();
+  return serialized.includes('clientid') || serialized.includes('unrecognized key');
+}
+
 async function postNote(
   attemptId: string,
   assistanceLevel: AssistanceLevel,
   text: string,
   clientId?: string,
 ): Promise<EducatorNote> {
-  const res = await apiFetch<AddEducatorNoteResponse>(
-    `/progress/attempts/${encodeURIComponent(attemptId)}/notes`,
-    {
+  const endpoint = `/progress/attempts/${encodeURIComponent(attemptId)}/notes`;
+  try {
+    const res = await apiFetch<AddEducatorNoteResponse>(endpoint, {
       method: 'POST',
       body: JSON.stringify({
         ...(clientId ? { clientId } : {}),
         assistanceLevel,
         text,
       }),
-    },
-  );
-  return res.note;
+    });
+    return res.note;
+  } catch (err) {
+    // Mixed-version rollout / rollback safety: if an older strict server rejects `clientId`
+    // with 400, retry once without `clientId` so queued observations are never discarded.
+    if (clientId && isUnrecognizedClientIdError(err)) {
+      const res = await apiFetch<AddEducatorNoteResponse>(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ assistanceLevel, text }),
+      });
+      return res.note;
+    }
+    throw err;
+  }
 }
 
 export const progressService = {
@@ -137,9 +154,10 @@ export const progressService = {
     studentId: string,
     week: string,
     studentName: string,
-    tz: string = DEFAULT_REPORT_TIMEZONE,
+    tz?: string,
   ): Promise<{ filename: string; size: number }> {
-    const params = new URLSearchParams({ week, tz });
+    const params = new URLSearchParams({ week });
+    if (tz) params.set('tz', tz);
     const { blob, contentDisposition } = await apiFetchBlob(
       `/progress/students/${encodeURIComponent(studentId)}/weekly-pdf?${params.toString()}`,
     );
@@ -151,9 +169,10 @@ export const progressService = {
 
   async downloadEducatorWeeklySummaryPdf(
     week: string,
-    tz: string = DEFAULT_REPORT_TIMEZONE,
+    tz?: string,
   ): Promise<{ filename: string; size: number }> {
-    const params = new URLSearchParams({ week, tz });
+    const params = new URLSearchParams({ week });
+    if (tz) params.set('tz', tz);
     const { blob, contentDisposition } = await apiFetchBlob(
       `/progress/weekly-summary-pdf?${params.toString()}`,
     );

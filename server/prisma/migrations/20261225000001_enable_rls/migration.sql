@@ -19,6 +19,7 @@ ALTER TABLE "public"."RewardTransaction" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."EducatorNote" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."AuditLog" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Notification" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."OAuthHandoff" ENABLE ROW LEVEL SECURITY;
 
 -- Defense in depth on Supabase: also enable RLS on Prisma's internal migrations table
 -- if present, and revoke direct table grants from anon/authenticated roles (safe no-op

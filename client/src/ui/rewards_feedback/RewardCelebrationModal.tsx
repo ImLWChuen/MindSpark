@@ -62,7 +62,9 @@ export function RewardCelebrationModal({
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isCalmMode = !animationEnabled || prefersReducedMotion;
+  const isCalmMode = !animationEnabled;
+  const isReducedMotion = isCalmMode || prefersReducedMotion;
+  // OS reduced motion disables animations only; learner celebration sound follows learner preferences.
   const shouldSpeak = rewardsEnabled && celebrationSoundEnabled && !isCalmMode;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -173,7 +175,7 @@ export function RewardCelebrationModal({
   }
 
   function handleStarCardTap() {
-    if (!isCalmMode) {
+    if (!isReducedMotion) {
       setStarBounce(true);
       setTimeout(() => setStarBounce(false), 260);
     }
@@ -287,7 +289,7 @@ export function RewardCelebrationModal({
           border: '3px solid #2563EB',
           padding: '1.5rem 1.75rem',
           textAlign: 'center',
-          boxShadow: isCalmMode ? 'none' : '0 24px 50px rgba(37, 99, 235, 0.22)',
+          boxShadow: isReducedMotion ? 'none' : '0 24px 50px rgba(37, 99, 235, 0.22)',
         }}
       >
         {/* Top Navigation & Step Indicator */}
@@ -343,7 +345,7 @@ export function RewardCelebrationModal({
                 height: '8px',
                 borderRadius: '999px',
                 backgroundColor: step === 1 ? '#2563EB' : '#CBD5E1',
-                transition: isCalmMode ? 'none' : 'all 200ms ease',
+                transition: isReducedMotion ? 'none' : 'all 200ms ease',
               }}
             />
             <span
@@ -352,7 +354,7 @@ export function RewardCelebrationModal({
                 height: '8px',
                 borderRadius: '999px',
                 backgroundColor: step === 2 ? '#2563EB' : '#CBD5E1',
-                transition: isCalmMode ? 'none' : 'all 200ms ease',
+                transition: isReducedMotion ? 'none' : 'all 200ms ease',
               }}
             />
           </div>
@@ -479,7 +481,7 @@ export function RewardCelebrationModal({
                     marginBottom: '0.9rem',
                     cursor: 'pointer',
                     transform: starBounce ? 'scale(1.03)' : 'scale(1)',
-                    transition: isCalmMode ? 'none' : 'transform 180ms ease-out',
+                    transition: isReducedMotion ? 'none' : 'transform 180ms ease-out',
                   }}
                 >
                   <div style={{ fontSize: '2.1rem', letterSpacing: '0.2rem' }} aria-hidden="true">
@@ -696,8 +698,10 @@ export function RewardCelebrationModal({
                           borderRadius: '50%',
                           backgroundColor: '#0284C7',
                           transform:
-                            !isCalmMode && breathPhase === 'INHALE' ? 'scale(1.25)' : 'scale(0.85)',
-                          transition: isCalmMode ? 'none' : 'transform 3.8s ease-in-out',
+                            !isReducedMotion && breathPhase === 'INHALE'
+                              ? 'scale(1.25)'
+                              : 'scale(0.85)',
+                          transition: isReducedMotion ? 'none' : 'transform 3.8s ease-in-out',
                         }}
                       />
                       <span>

@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
+import type { UserRole } from '@shared/models/index.js';
 import type {
   AppNotification,
   NotificationEntityType,
@@ -7,12 +9,14 @@ import type {
 
 export interface CreateNotificationInput {
   userId: string;
+  studentId?: string;
   type: NotificationType;
   title: string;
   body: string;
   href?: string;
   entityType?: NotificationEntityType;
   entityId?: string;
+  dedupeKey?: string;
 }
 
 export interface ListNotificationsOptions {
@@ -20,26 +24,29 @@ export interface ListNotificationsOptions {
   type?: NotificationType;
   limit?: number;
   cursor?: string;
+  actorRole?: UserRole;
 }
 
 export interface INotificationRepository {
   create(input: CreateNotificationInput): Promise<AppNotification>;
+  createIfNotExistsByDedupeKey(
+    input: CreateNotificationInput & { dedupeKey: string },
+  ): Promise<{ created: boolean; notification?: AppNotification }>;
   createMany(inputs: CreateNotificationInput[]): Promise<number>;
   listForUser(
     userId: string,
     options?: ListNotificationsOptions,
   ): Promise<{ notifications: AppNotification[]; total: number; nextCursor?: string }>;
-  countUnread(userId: string): Promise<number>;
-  markRead(userId: string, notificationId: string): Promise<AppNotification | null>;
-  markAllRead(userId: string): Promise<number>;
+  countUnread(userId: string, actorRole?: UserRole): Promise<number>;
+  markRead(
+    userId: string,
+    notificationId: string,
+    actorRole?: UserRole,
+  ): Promise<AppNotification | null>;
+  markAllRead(userId: string, actorRole?: UserRole): Promise<number>;
+  deleteForEducatorStudent(educatorId: string, studentId: string): Promise<number>;
   findAssignedEducatorIdsForStudent(studentId: string): Promise<string[]>;
   findUserEmail(userId: string): Promise<{ email: string; fullName: string } | null>;
-  existsRecentForEntity(
-    userId: string,
-    type: NotificationType,
-    entityId: string,
-    since: Date,
-  ): Promise<boolean>;
 }
 
 function mapNotification(row: {
@@ -69,32 +76,84 @@ function mapNotification(row: {
 }
 
 export class PrismaNotificationRepository implements INotificationRepository {
+  private async buildAccessScopeWhere(
+    userId: string,
+    actorRole?: UserRole,
+  ): Promise<Prisma.NotificationWhereInput> {
+    if (actorRole === 'ADMIN') {
+      return { userId };
+    }
+    const accessRows = await prisma.educatorStudentAccess.findMany({
+      where: { educatorId: userId },
+      select: { studentId: true },
+    });
+    const allowedStudentIds = accessRows.map((r) => r.studentId);
+    return {
+      userId,
+      OR:
+        allowedStudentIds.length > 0
+          ? [{ studentId: null }, { studentId: { in: allowedStudentIds } }]
+          : [{ studentId: null }],
+    };
+  }
+
   async create(input: CreateNotificationInput): Promise<AppNotification> {
     const row = await prisma.notification.create({
       data: {
         userId: input.userId,
+        studentId: input.studentId ?? null,
         type: input.type,
         title: input.title,
         body: input.body,
         href: input.href ?? null,
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
+        dedupeKey: input.dedupeKey ?? null,
       },
     });
     return mapNotification(row);
   }
 
+  async createIfNotExistsByDedupeKey(
+    input: CreateNotificationInput & { dedupeKey: string },
+  ): Promise<{ created: boolean; notification?: AppNotification }> {
+    const res = await prisma.notification.createMany({
+      skipDuplicates: true,
+      data: [
+        {
+          userId: input.userId,
+          studentId: input.studentId ?? null,
+          type: input.type,
+          title: input.title,
+          body: input.body,
+          href: input.href ?? null,
+          entityType: input.entityType ?? null,
+          entityId: input.entityId ?? null,
+          dedupeKey: input.dedupeKey,
+        },
+      ],
+    });
+    if (res.count === 0) {
+      return { created: false };
+    }
+    const row = await prisma.notification.findUnique({ where: { dedupeKey: input.dedupeKey } });
+    return { created: true, notification: row ? mapNotification(row) : undefined };
+  }
+
   async createMany(inputs: CreateNotificationInput[]): Promise<number> {
     if (inputs.length === 0) return 0;
     const res = await prisma.notification.createMany({
+      skipDuplicates: true,
       data: inputs.map((input) => ({
         userId: input.userId,
+        studentId: input.studentId ?? null,
         type: input.type,
         title: input.title,
         body: input.body,
         href: input.href ?? null,
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
+        dedupeKey: input.dedupeKey ?? null,
       })),
     });
     return res.count;
@@ -105,8 +164,9 @@ export class PrismaNotificationRepository implements INotificationRepository {
     options: ListNotificationsOptions = {},
   ): Promise<{ notifications: AppNotification[]; total: number; nextCursor?: string }> {
     const limit = Math.max(1, Math.min(50, options.limit ?? 20));
-    const where = {
-      userId,
+    const scopeWhere = await this.buildAccessScopeWhere(userId, options.actorRole);
+    const where: Prisma.NotificationWhereInput = {
+      ...scopeWhere,
       ...(options.unreadOnly ? { readAt: null } : {}),
       ...(options.type ? { type: options.type } : {}),
     };
@@ -137,15 +197,21 @@ export class PrismaNotificationRepository implements INotificationRepository {
     };
   }
 
-  async countUnread(userId: string): Promise<number> {
+  async countUnread(userId: string, actorRole?: UserRole): Promise<number> {
+    const scopeWhere = await this.buildAccessScopeWhere(userId, actorRole);
     return prisma.notification.count({
-      where: { userId, readAt: null },
+      where: { ...scopeWhere, readAt: null },
     });
   }
 
-  async markRead(userId: string, notificationId: string): Promise<AppNotification | null> {
+  async markRead(
+    userId: string,
+    notificationId: string,
+    actorRole?: UserRole,
+  ): Promise<AppNotification | null> {
+    const scopeWhere = await this.buildAccessScopeWhere(userId, actorRole);
     const existing = await prisma.notification.findFirst({
-      where: { id: notificationId, userId },
+      where: { ...scopeWhere, id: notificationId },
     });
     if (!existing) return null;
     if (existing.readAt) return mapNotification(existing);
@@ -157,10 +223,21 @@ export class PrismaNotificationRepository implements INotificationRepository {
     return mapNotification(updated);
   }
 
-  async markAllRead(userId: string): Promise<number> {
+  async markAllRead(userId: string, actorRole?: UserRole): Promise<number> {
+    const scopeWhere = await this.buildAccessScopeWhere(userId, actorRole);
     const res = await prisma.notification.updateMany({
-      where: { userId, readAt: null },
+      where: { ...scopeWhere, readAt: null },
       data: { readAt: new Date() },
+    });
+    return res.count;
+  }
+
+  async deleteForEducatorStudent(educatorId: string, studentId: string): Promise<number> {
+    const res = await prisma.notification.deleteMany({
+      where: {
+        userId: educatorId,
+        OR: [{ studentId }, { entityType: { in: ['STUDENT', 'REPORT'] }, entityId: studentId }],
+      },
     });
     return res.count;
   }
@@ -181,22 +258,5 @@ export class PrismaNotificationRepository implements INotificationRepository {
       where: { id: userId },
       select: { email: true, fullName: true },
     });
-  }
-
-  async existsRecentForEntity(
-    userId: string,
-    type: NotificationType,
-    entityId: string,
-    since: Date,
-  ): Promise<boolean> {
-    const count = await prisma.notification.count({
-      where: {
-        userId,
-        type,
-        entityId,
-        createdAt: { gte: since },
-      },
-    });
-    return count > 0;
   }
 }

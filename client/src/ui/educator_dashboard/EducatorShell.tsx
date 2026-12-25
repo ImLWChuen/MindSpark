@@ -72,17 +72,30 @@ export function EducatorShell({
     undefined,
   );
   const [selectedReportWeek, setSelectedReportWeek] = useState<string | undefined>(undefined);
+  const [selectedReportAttemptId, setSelectedReportAttemptId] = useState<string | undefined>(
+    undefined,
+  );
+  const [reportNavKey, setReportNavKey] = useState<number>(0);
   const [assignModal, setAssignModal] = useState<{
     open: boolean;
     studentId?: string;
     activityId?: string;
   }>({ open: false });
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const unreadCountGenRef = useRef<number>(0);
+
+  function handleUnreadCountChange(count: number) {
+    unreadCountGenRef.current += 1;
+    setUnreadCount(count);
+  }
 
   async function refreshUnreadCount() {
+    const gen = ++unreadCountGenRef.current;
     try {
       const count = await notificationService.getUnreadCount();
-      setUnreadCount(count);
+      if (gen === unreadCountGenRef.current) {
+        setUnreadCount(count);
+      }
     } catch {
       // Non-blocking: ignore notification count fetch failure when offline or unmocked.
     }
@@ -128,6 +141,8 @@ export function EducatorShell({
     if ((item.kind === 'REPORT' || item.kind === 'NOTE') && item.studentId) {
       setSelectedReportLearnerId(item.studentId);
       setSelectedReportWeek(undefined);
+      setSelectedReportAttemptId(item.kind === 'NOTE' ? item.attemptId : undefined);
+      setReportNavKey((k) => k + 1);
       handleNavClick('reports');
       return;
     }
@@ -141,6 +156,8 @@ export function EducatorShell({
       const week = notification.href.slice('#reports:week:'.length);
       setSelectedReportLearnerId(undefined);
       setSelectedReportWeek(week || undefined);
+      setSelectedReportAttemptId(undefined);
+      setReportNavKey((k) => k + 1);
       handleNavClick('reports');
       return;
     }
@@ -152,6 +169,8 @@ export function EducatorShell({
         setSelectedReportLearnerId(notification.entityId);
         setSelectedReportWeek(undefined);
       }
+      setSelectedReportAttemptId(undefined);
+      setReportNavKey((k) => k + 1);
       handleNavClick('reports');
       return;
     }
@@ -163,6 +182,8 @@ export function EducatorShell({
       handleNavClick('activities');
       return;
     }
+    setSelectedReportAttemptId(undefined);
+    setReportNavKey((k) => k + 1);
     handleNavClick('reports');
   }
 
@@ -196,6 +217,7 @@ export function EducatorShell({
     if (tab !== 'reports') {
       setSelectedReportLearnerId(undefined);
       setSelectedReportWeek(undefined);
+      setSelectedReportAttemptId(undefined);
     }
     onSelectTab(tab);
     setMobileMenuOpen(false);
@@ -565,7 +587,7 @@ export function EducatorShell({
 
             <NotificationBell
               unreadCount={unreadCount}
-              onUnreadCountChange={setUnreadCount}
+              onUnreadCountChange={handleUnreadCountChange}
               onNavigateNotification={handleNotificationNavigate}
             />
 
@@ -732,6 +754,8 @@ export function EducatorShell({
             user={user}
             initialStudentId={selectedReportLearnerId}
             initialWeek={selectedReportWeek}
+            initialAttemptId={selectedReportAttemptId}
+            navigationKey={reportNavKey}
           />
         )}
 

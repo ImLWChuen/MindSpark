@@ -22,6 +22,10 @@ interface ProgressReportsPanelProps {
   initialStudentId?: string;
   /** Preselect an ISO week (YYYY-Www), e.g. from a weekly report notification. */
   initialWeek?: string;
+  /** Highlight a specific attempt (e.g. when opening an educator observation from search). */
+  initialAttemptId?: string;
+  /** Monotonically incremented by parent when re-navigating to the same destination. */
+  navigationKey?: number;
 }
 
 const RANGE_STORAGE_KEY = 'ms_progress_range';
@@ -42,43 +46,55 @@ export function ProgressReportsPanel({
   user,
   initialStudentId,
   initialWeek,
+  initialAttemptId,
+  navigationKey = 0,
 }: ProgressReportsPanelProps) {
-  const [range, setRange] = useState<ReportRange>(readStoredRange);
+  const [range, setRange] = useState<ReportRange>(() =>
+    initialAttemptId ? 'all' : readStoredRange(),
+  );
   const [selectedWeek, setSelectedWeek] = useState<string>(initialWeek ?? '');
   const [selectedId, setSelectedId] = useState<string | undefined>(initialStudentId);
+  const [focusedAttemptId, setFocusedAttemptId] = useState<string | undefined>(initialAttemptId);
   const [overview, setOverview] = useState<ProgressOverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportingSummary, setIsExportingSummary] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [weekRefreshTick, setWeekRefreshTick] = useState<number>(0);
   const [deviceSync, setDeviceSync] = useState<DeviceSyncStatus>(() =>
     progressService.getDeviceSyncStatus(),
   );
   const overviewRequestIdRef = useRef<number>(0);
 
-  const timeZone = DEFAULT_REPORT_TIMEZONE;
-  const recentWeeks = useMemo(() => listRecentIsoWeeks(12, new Date(), timeZone), [timeZone]);
-  const activeExportWeek = selectedWeek || formatIsoWeek(new Date(), timeZone);
+  // Follow the server's configured APP_TIMEZONE once loaded; fall back to default before first load.
+  const resolvedTimeZone = overview?.timeZone ?? DEFAULT_REPORT_TIMEZONE;
+  const currentIsoWeek = formatIsoWeek(new Date(), resolvedTimeZone);
+  const recentWeeks = useMemo(
+    () => listRecentIsoWeeks(12, new Date(), resolvedTimeZone),
+    [resolvedTimeZone, currentIsoWeek, weekRefreshTick],
+  );
+  const activeExportWeek = selectedWeek || currentIsoWeek;
 
   useEffect(() => {
     setSelectedId(initialStudentId);
-  }, [initialStudentId]);
-
-  useEffect(() => {
-    if (initialWeek) {
-      setSelectedWeek(initialWeek);
+    setSelectedWeek(initialWeek ?? '');
+    setFocusedAttemptId(initialAttemptId);
+    if (initialAttemptId) {
+      // Ensure older matched observations from global search are always visible in the report window.
+      setRange('all');
     }
-  }, [initialWeek]);
+  }, [initialStudentId, initialWeek, initialAttemptId, navigationKey]);
 
   const loadOverview = useCallback(async () => {
     const requestId = ++overviewRequestIdRef.current;
     setIsLoading(true);
     setError(null);
+    setWeekRefreshTick((t) => t + 1);
     try {
       const nextOverview = await progressService.getOverview(
         range,
-        selectedWeek ? { week: selectedWeek, tz: timeZone } : undefined,
+        selectedWeek ? { week: selectedWeek } : undefined,
       );
       if (requestId !== overviewRequestIdRef.current) return;
       setOverview(nextOverview);
@@ -92,7 +108,7 @@ export function ProgressReportsPanel({
         setDeviceSync(progressService.getDeviceSyncStatus());
       }
     }
-  }, [range, selectedWeek, timeZone]);
+  }, [range, selectedWeek]);
 
   const syncNow = useCallback(async () => {
     const result = await progressService.syncNow();
@@ -129,7 +145,7 @@ export function ProgressReportsPanel({
     setIsExportingSummary(true);
     setExportError(null);
     try {
-      await progressService.downloadEducatorWeeklySummaryPdf(activeExportWeek, timeZone);
+      await progressService.downloadEducatorWeeklySummaryPdf(activeExportWeek);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Unable to generate weekly summary PDF.');
     } finally {
@@ -188,8 +204,12 @@ export function ProgressReportsPanel({
           studentId={selectedId}
           range={range}
           week={selectedWeek || undefined}
-          timeZone={timeZone}
-          onBack={() => setSelectedId(undefined)}
+          timeZone={overview?.timeZone}
+          focusAttemptId={focusedAttemptId}
+          onBack={() => {
+            setSelectedId(undefined);
+            setFocusedAttemptId(undefined);
+          }}
         />
       ) : (
         <>

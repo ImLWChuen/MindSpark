@@ -39,6 +39,18 @@ function matchedCategories(qLower: string): ActivityType[] {
   ).map((entry) => entry.type);
 }
 
+function matchedAssistanceLevels(qLower: string): string[] {
+  return Object.entries(ASSISTANCE_LABELS)
+    .filter(([code, label]) => {
+      const labelLower = label.toLowerCase();
+      const codeLower = code.toLowerCase().replace(/_/g, ' ');
+      return (
+        labelLower.includes(qLower) || qLower.includes(labelLower) || codeLower.includes(qLower)
+      );
+    })
+    .map(([code]) => code);
+}
+
 export class PrismaSearchRepository implements ISearchRepository {
   async searchAuthorized(
     actorId: string,
@@ -69,6 +81,7 @@ export class PrismaSearchRepository implements ISearchRepository {
 
     const qLower = query.toLowerCase();
     const categoryMatches = matchedCategories(qLower);
+    const assistanceMatches = matchedAssistanceLevels(qLower);
     const isReportIntent =
       qLower.includes('report') ||
       qLower.includes('progress') ||
@@ -129,6 +142,9 @@ export class PrismaSearchRepository implements ISearchRepository {
               OR: [
                 { text: { contains: query, mode: 'insensitive' } },
                 { assistanceLevel: { contains: query, mode: 'insensitive' } },
+                ...(assistanceMatches.length > 0
+                  ? [{ assistanceLevel: { in: assistanceMatches } }]
+                  : []),
                 { student: { displayName: { contains: query, mode: 'insensitive' } } },
                 { attempt: { activity: { title: { contains: query, mode: 'insensitive' } } } },
               ],

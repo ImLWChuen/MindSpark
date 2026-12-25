@@ -512,6 +512,13 @@
   gap: var(--space-2);
 }
 
+.pr-attempt--focused {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-selected);
+  border: 2px solid var(--action);
+}
+
 .pr-attempt:last-child {
   border-bottom: none;
 }

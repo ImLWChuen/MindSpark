@@ -41,6 +41,7 @@ import type {
   ReportAttemptRow,
 } from '@data/repositories/index.js';
 import type { PrismaDashboardRepository } from '@data/repositories/prisma.repositories.js';
+import { config } from '@infra/configuration/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 import { EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
@@ -77,12 +78,21 @@ export class ProgressService {
     const startDay = new Date(endDay);
     startDay.setDate(endDay.getDate() - 6);
 
-    const [activities, assignments, recentAttempts, windowAttempts] = await Promise.all([
-      this.activityRepo.list(),
-      this.dashboardRepo.listAssignmentsForStudents(studentIds),
-      this.dashboardRepo.listAttemptsForStudents(studentIds, { limit: 6 }),
-      this.dashboardRepo.listAttemptsForStudents(studentIds, { since: startDay }),
-    ]);
+    const appTz = config.APP_TIMEZONE || DEFAULT_REPORT_TIMEZONE;
+    const currentIsoWeek = formatIsoWeek(now, appTz);
+    const isoWeekWindow = resolveReportWindow({ week: currentIsoWeek, timeZone: appTz, now });
+
+    const [activities, assignments, recentAttempts, windowAttempts, isoWeekAttempts] =
+      await Promise.all([
+        this.activityRepo.list(),
+        this.dashboardRepo.listAssignmentsForStudents(studentIds),
+        this.dashboardRepo.listAttemptsForStudents(studentIds, { limit: 6 }),
+        this.dashboardRepo.listAttemptsForStudents(studentIds, { since: startDay }),
+        this.dashboardRepo.listAttemptsForStudents(studentIds, {
+          since: isoWeekWindow.start,
+          until: isoWeekWindow.end,
+        }),
+      ]);
 
     const dayBuckets = new Map<string, DashboardDailySession>();
     for (let offset = 0; offset < 7; offset += 1) {
@@ -129,12 +139,17 @@ export class ProgressService {
       occurredAt: attempt.completedAt ?? attempt.startedAt,
     }));
 
-    if (totalCompleted > 0) {
+    // Compute ISO-week notification counts using the exact same Mon-Sun window opened by the notification link
+    const completedIsoWeekAttempts = isoWeekAttempts.filter(
+      (attempt) => attempt.status === 'COMPLETED',
+    );
+    const isoWeekActiveLearners = new Set(completedIsoWeekAttempts.map((a) => a.studentId));
+    if (completedIsoWeekAttempts.length > 0) {
       await notificationService.ensureWeeklyReportReady({
         userId: actorId,
-        week: formatIsoWeek(now, DEFAULT_REPORT_TIMEZONE),
-        completedCount: totalCompleted,
-        activeLearnersCount: activeLearnerIds.size,
+        week: currentIsoWeek,
+        completedCount: completedIsoWeekAttempts.length,
+        activeLearnersCount: isoWeekActiveLearners.size,
       });
     }
 
@@ -420,7 +435,7 @@ export class ProgressReportService {
       window = resolveReportWindow({
         range,
         week: opts.week,
-        timeZone: opts.timeZone,
+        timeZone: opts.timeZone || config.APP_TIMEZONE,
         now,
       });
     } catch (err) {
@@ -475,7 +490,7 @@ export class ProgressReportService {
       window = resolveReportWindow({
         range,
         week: opts.week,
-        timeZone: opts.timeZone,
+        timeZone: opts.timeZone || config.APP_TIMEZONE,
         now,
       });
     } catch (err) {
@@ -557,12 +572,35 @@ export class ProgressReportService {
     if (input.clientId) {
       const existing = await this.progressRepo.findNoteByClientId(input.clientId.trim());
       if (existing) {
-        if (existing.attemptId !== attemptId || existing.studentId !== attempt.studentId) {
-          throw new ForbiddenError('Observation clientId belongs to a different attempt.');
+        if (
+          existing.attemptId !== attemptId ||
+          existing.studentId !== attempt.studentId ||
+          existing.educatorId !== actorId
+        ) {
+          throw new ForbiddenError(
+            'Observation clientId belongs to a different attempt or educator.',
+          );
         }
+        // Idempotent retry: ensure observation notification exists (deduped via obs:${userId}:${note.id})
+        await notificationService.notifyObservationAdded({
+          studentId: student.id,
+          studentName: student.displayName,
+          attemptId,
+          noteId: existing.id,
+          assistanceLevel: existing.assistanceLevel,
+          educatorName: existing.educatorName,
+          actorUserId: actorId,
+        });
         return { note: existing, duplicate: true };
       }
     }
+
+    const auditEntry = {
+      userId: actorId,
+      action: 'ADD_EDUCATOR_NOTE',
+      resource: `attempt:${attemptId}`,
+      details: `Observation (${input.assistanceLevel}) added for ${student.displayName}`,
+    };
 
     const { note, duplicate } = await this.progressRepo.addEducatorNote(
       attempt.studentId,
@@ -573,25 +611,20 @@ export class ProgressReportService {
         assistanceLevel: input.assistanceLevel,
         text,
       },
+      auditEntry,
     );
 
-    if (!duplicate) {
-      await recordAudit({
-        userId: actorId,
-        action: 'ADD_EDUCATOR_NOTE',
-        resource: `attempt:${attemptId}`,
-        details: `Observation (${input.assistanceLevel}) added for ${student.displayName}`,
-      });
-      await notificationService.notifyObservationAdded({
-        studentId: student.id,
-        studentName: student.displayName,
-        attemptId,
-        noteId: note.id,
-        assistanceLevel: input.assistanceLevel,
-        educatorName: note.educatorName,
-        actorUserId: actorId,
-      });
-    }
+    // Ensure persistent in-app notification is delivered on initial insert AND recoverable on retry
+    // (NotificationService uses database-enforced dedupeKey `obs:${userId}:${note.id}` so replays never duplicate).
+    await notificationService.notifyObservationAdded({
+      studentId: student.id,
+      studentName: student.displayName,
+      attemptId,
+      noteId: note.id,
+      assistanceLevel: note.assistanceLevel,
+      educatorName: note.educatorName,
+      actorUserId: actorId,
+    });
 
     return { note, duplicate };
   }

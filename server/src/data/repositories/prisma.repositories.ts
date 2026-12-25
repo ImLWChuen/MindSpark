@@ -21,7 +21,7 @@ import {
   type User,
   type UserRole,
 } from '@shared/models/index.js';
-import { ConflictError } from '@infra/error_handling/index.js';
+import { ConflictError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import type {
   CreateActivityInput,
   IActivityRepository,
@@ -154,18 +154,18 @@ export class PrismaUserRepository implements IUserRepository {
     const exact = await prisma.user.findUnique({ where: { email: norm } });
     if (exact) return exact;
 
-    // Indexed PostgreSQL case-insensitive lookup without full-table scan
-    const matches = await prisma.user.findMany({
-      where: { email: { equals: norm, mode: 'insensitive' } },
-      take: 2,
-    });
-    if (matches.length > 1) {
+    // Exact case-insensitive literal equality (avoids LIKE/ILIKE wildcard collisions on `_` or `%`)
+    const matchedIds = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "User" WHERE LOWER("email") = ${norm} LIMIT 2
+    `;
+    if (matchedIds.length > 1) {
       throw new ConflictError(
         'Multiple accounts match this email. Please contact your centre administrator.',
         'ACCOUNT_COLLISION',
       );
     }
-    return matches[0] ?? null;
+    if (matchedIds.length === 0) return null;
+    return prisma.user.findUnique({ where: { id: matchedIds[0].id } });
   }
 
   async findByUsernameWithPassword(
@@ -688,6 +688,78 @@ export class PrismaActivityRepository implements IActivityRepository {
     return mapActivity(row);
   }
 
+  async updateAtomic(id: string, input: UpdateActivityInput): Promise<Activity> {
+    return prisma.$transaction(async (tx) => {
+      // Lock the activity row so concurrent PATCH requests validate and persist atomically.
+      await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+
+      const existingRow = await tx.activity.findUnique({ where: { id } });
+      if (!existingRow) {
+        throw new NotFoundError('Activity not found.');
+      }
+
+      const existing = mapActivity(existingRow);
+      const nextDifficulties = input.supportedDifficulties ?? existing.supportedDifficulties;
+      const nextQuestions = input.questionsByDifficulty ?? existing.questionsByDifficulty;
+
+      if (nextDifficulties.length === 0) {
+        throw new ValidationError('Select at least one supported difficulty level.');
+      }
+      for (const level of nextDifficulties) {
+        const questions = nextQuestions[level] ?? [];
+        if (questions.length === 0) {
+          throw new ValidationError(`Provide at least one question for ${level} difficulty.`);
+        }
+        for (const q of questions) {
+          if (!q.options.some((opt) => opt.id === q.correctOptionId)) {
+            throw new ValidationError(
+              `Question "${q.id}" has a correctOptionId that does not match any option.`,
+            );
+          }
+        }
+      }
+
+      const removedDifficulty =
+        input.supportedDifficulties !== undefined &&
+        existing.supportedDifficulties.some((d) => !nextDifficulties.includes(d));
+      const modifiedQuestions =
+        input.questionsByDifficulty !== undefined &&
+        JSON.stringify(input.questionsByDifficulty) !== existingRow.questionsJson;
+
+      if (removedDifficulty || modifiedQuestions) {
+        const [attemptsCount, activeAssignmentsCount] = await Promise.all([
+          tx.attempt.count({ where: { activityId: id } }),
+          tx.assignment.count({
+            where: { activityId: id, status: { in: ['PENDING', 'INCOMPLETE'] } },
+          }),
+        ]);
+        if (attemptsCount > 0 || activeAssignmentsCount > 0) {
+          throw new ConflictError(
+            'Cannot modify questions or remove supported difficulties for an activity with existing attempts or active assignments. Update metadata (title, description, estimated time) or create a new activity instead.',
+          );
+        }
+      }
+
+      const updated = await tx.activity.update({
+        where: { id },
+        data: {
+          title: input.title?.trim(),
+          description: input.description?.trim(),
+          type: input.type,
+          supportedDifficulties: input.supportedDifficulties
+            ? JSON.stringify(input.supportedDifficulties)
+            : undefined,
+          estimatedMinutes: input.estimatedMinutes,
+          questionsJson: input.questionsByDifficulty
+            ? JSON.stringify(input.questionsByDifficulty)
+            : undefined,
+          isActive: input.isActive,
+        },
+      });
+      return mapActivity(updated);
+    });
+  }
+
   async archive(id: string): Promise<void> {
     await prisma.activity.update({
       where: { id },
@@ -844,13 +916,20 @@ export class PrismaDashboardRepository {
 
   async listAttemptsForStudents(
     studentIds: string[],
-    options?: { since?: Date; limit?: number },
+    options?: { since?: Date; until?: Date; limit?: number },
   ): Promise<ScopedAttemptRow[]> {
     if (studentIds.length === 0) return [];
+    const startedAtFilter =
+      options?.since || options?.until
+        ? {
+            ...(options.since ? { gte: options.since } : {}),
+            ...(options.until ? { lt: options.until } : {}),
+          }
+        : undefined;
     const rows = await prisma.attempt.findMany({
       where: {
         studentId: { in: studentIds },
-        ...(options?.since ? { startedAt: { gte: options.since } } : {}),
+        ...(startedAtFilter ? { startedAt: startedAtFilter } : {}),
       },
       include: {
         student: { select: { id: true, displayName: true, avatarColor: true } },
@@ -875,5 +954,54 @@ export class PrismaDashboardRepository {
       startedAt: row.startedAt.toISOString(),
       completedAt: row.completedAt?.toISOString(),
     }));
+  }
+}
+
+export interface OAuthHandoffRecord {
+  id: string;
+  provider: 'apple' | 'google';
+  outcomeKind: 'SESSION' | 'PENDING' | 'CONSENT_REQUIRED' | 'LINK_REQUIRED' | 'ERROR';
+  payloadJson: string;
+}
+
+export class PrismaOAuthHandoffRepository {
+  async create(input: {
+    codeHash: string;
+    browserTokenHash: string;
+    provider: 'apple' | 'google';
+    outcomeKind: OAuthHandoffRecord['outcomeKind'];
+    payloadJson: string;
+    expiresAt: Date;
+  }): Promise<void> {
+    await prisma.oAuthHandoff.create({ data: input });
+    // Opportunistically prune expired handoffs without blocking or failing the flow
+    await prisma.oAuthHandoff
+      .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+      .catch(() => {});
+  }
+
+  async consume(codeHash: string, browserTokenHash: string): Promise<OAuthHandoffRecord | null> {
+    return prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const claimed = await tx.oAuthHandoff.updateMany({
+        where: {
+          codeHash,
+          browserTokenHash,
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { consumedAt: now },
+      });
+      if (claimed.count !== 1) return null;
+
+      const row = await tx.oAuthHandoff.findUnique({ where: { codeHash } });
+      if (!row) return null;
+      return {
+        id: row.id,
+        provider: row.provider as 'apple' | 'google',
+        outcomeKind: row.outcomeKind as OAuthHandoffRecord['outcomeKind'],
+        payloadJson: row.payloadJson,
+      };
+    });
   }
 }

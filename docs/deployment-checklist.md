@@ -20,7 +20,7 @@ This runbook covers deploying **MindSpark (PPDK Digital Learning Platform)** to 
 
 ---
 
-## 2. Run Migrations, RLS Verification & Idempotent Seed
+## 2. Run Migrations, Optional SQLite Import, Production Bootstrap & RLS Verification
 
 Run these commands once from your local machine (or CI deploy step) with `DATABASE_URL` and `DIRECT_URL` pointed at Supabase:
 
@@ -30,22 +30,35 @@ npm run db:generate
 
 # 2. Apply PostgreSQL migrations (includes 20261225000001_enable_rls!)
 npm run db:migrate:deploy
-
-# 3. Seed demo & team accounts + predefined activities (strictly idempotent via upsert)
-npm run db:seed
 ```
 
-### Optional: Migrate Existing Local SQLite Data (`server/prisma/dev.db`)
+### Optional: Migrate Existing Local SQLite Data (`server/prisma/dev.db`) — Run BEFORE Bootstrap
 
-If you want to carry over local development records from `server/prisma/dev.db`:
+If you want to carry over existing records from `server/prisma/dev.db`, run this **immediately after `db:migrate:deploy` against the empty, unseeded PostgreSQL database** (before running `db:bootstrap:prod`) so parent user/activity IDs match all copied foreign keys:
 
 ```bash
 # Preview source counts without modifying Supabase:
 npm run db:migrate:sqlite -- --dry-run
 
-# Execute idempotent copy into Supabase:
+# Execute atomic copy into the freshly migrated Supabase database and verify 100% parity:
 npm run db:migrate:sqlite -- --sqlite prisma/dev.db
 ```
+
+### Bootstrap Production (Operator-Supplied Admin Credentials Only)
+
+> **Security Requirement:** Never run `npm run db:seed` against production. `db:seed` is strictly for local development and automated tests (`NODE_ENV=production` is blocked by default) because it creates fixed-password demo accounts (`admin123`, `educator123`, `123456`).
+
+Run the production bootstrap instead — it seeds only the 6 predefined PPDK activities (without modifying existing rows) and creates the initial Centre Administrator from operator-supplied credentials:
+
+```bash
+# Supply a strong, unique password (>= 12 chars) for your production Centre Administrator:
+BOOTSTRAP_ADMIN_EMAIL="admin@your-centre.org" \
+BOOTSTRAP_ADMIN_PASSWORD="<strong-unique-password-min-12-chars>" \
+BOOTSTRAP_ADMIN_NAME="PPDK Centre Administrator" \
+npm run db:bootstrap:prod
+```
+
+*(If you already imported an active `APPROVED` administrator from SQLite, you can omit `BOOTSTRAP_ADMIN_*` and `npm run db:bootstrap:prod` will verify the 6 predefined activities without creating another admin.)*
 
 ### Verify Supabase Row Level Security (RLS)
 
@@ -58,7 +71,7 @@ WHERE schemaname = 'public'
 ORDER BY tablename;
 ```
 
-Every application table (`User`, `AuthIdentity`, `PasswordResetToken`, `Student`, `Preference`, `EducatorStudentAccess`, `Activity`, `Assignment`, `Session`, `Attempt`, `Response`, `RewardTransaction`, `EducatorNote`, `AuditLog`, `Notification`) must report `rowsecurity = true`. Check **Database → Advisors → Security Advisor** to confirm zero exposed public tables without RLS.
+Every application table (`User`, `AuthIdentity`, `PasswordResetToken`, `Student`, `Preference`, `EducatorStudentAccess`, `Activity`, `Assignment`, `Session`, `Attempt`, `Response`, `RewardTransaction`, `EducatorNote`, `AuditLog`, `Notification`, `OAuthHandoff`) must report `rowsecurity = true`. Check **Database → Advisors → Security Advisor** to confirm zero exposed public tables without RLS.
 
 ---
 
@@ -106,6 +119,7 @@ Configure under **Project Settings → Environment Variables** (Production & Pre
 | `APPLE_PRIVATE_KEY` | Apple `.p8` private key with `\n` escaped newlines |
 | `APPLE_REDIRECT_URI` | `https://<your-domain>/api/auth/apple/callback` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Enables password reset emails & weekly report email copies |
+| `TRUST_PROXY` | Proxy trust setting for non-Vercel reverse proxies (`1`, `true`, or proxy subnet; auto-enabled on Vercel when `VERCEL=1`, disabled by default on direct standalone servers) |
 
 > **Fail-Fast Production Guard:** On startup in `NODE_ENV=production`, `server/src/infra/configuration/index.ts` refuses to boot if `DATABASE_URL` is not PostgreSQL or if `JWT_SECRET` / `JWT_REFRESH_SECRET` use dev defaults, are shorter than 32 characters, or match each other.
 
@@ -118,7 +132,7 @@ Configure under **Project Settings → Environment Variables** (Production & Pre
 After deployment completes, verify:
 
 1. **Health check:** `GET https://<your-domain>/api/health` returns `200 OK` with `{ "status": "ok", "database": "connected" }`.
-2. **Auth & Scoping:** Sign in as `amina@ppdk.usm.my` and confirm only Amina's assigned learners appear (`Aiman`, `Mei Ling`, `Danial`).
+2. **Auth & Scoping:** Sign in with your bootstrapped production administrator account (create & approve an educator account, assign learners, and confirm each educator sees only their assigned learners).
 3. **Search & Notifications:** Search `"Aiman"` and `"Literacy"` in the topbar search; verify results open cleanly; assign an activity and confirm a notification appears in the bell dropdown and marks as read.
 4. **Learning Session + Rewards:** Complete a short activity and verify stars/stickers persist across a full page reload.
 5. **Reports, Print & Weekly PDF:** Open `Reports → Aiman`, test **Print Report** preview, select an ISO week, and download both the single-learner PDF (`mindspark-weekly-report-aiman-<YYYY-Www>.pdf`) and consolidated weekly summary PDF.

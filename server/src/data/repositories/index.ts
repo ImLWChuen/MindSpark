@@ -107,6 +107,7 @@ export interface IActivityRepository {
   findById(id: string): Promise<Activity | null>;
   create(input: CreateActivityInput): Promise<Activity>;
   update(id: string, input: UpdateActivityInput): Promise<Activity>;
+  updateAtomic?(id: string, input: UpdateActivityInput): Promise<Activity>;
   archive(id: string): Promise<void>;
 }
 
@@ -200,6 +201,7 @@ export interface IProgressRepository {
     studentId: string,
     educatorId: string,
     input: CreateEducatorNoteInput,
+    auditEntry?: Omit<AuditLog, 'id' | 'createdAt'>,
   ): Promise<{ note: EducatorNote; duplicate: boolean }>;
   listNotesByAttempt(attemptId: string): Promise<EducatorNote[]>;
   findNoteById(noteId: string): Promise<EducatorNote | null>;

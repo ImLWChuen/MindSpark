@@ -30,6 +30,7 @@ interface LearnerReportProps {
   range: ReportRange;
   week?: string;
   timeZone?: string;
+  focusAttemptId?: string;
   onBack: () => void;
 }
 
@@ -38,7 +39,8 @@ export function LearnerReport({
   studentId,
   range,
   week,
-  timeZone = DEFAULT_REPORT_TIMEZONE,
+  timeZone,
+  focusAttemptId,
   onBack,
 }: LearnerReportProps) {
   const [report, setReport] = useState<StudentProgressReport | null>(null);
@@ -60,7 +62,10 @@ export function LearnerReport({
   } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const loadRequestIdRef = useRef(0);
-  const exportWeek = week ?? formatIsoWeek(new Date(), timeZone);
+  const effectiveTimeZone = report?.timeZone ?? timeZone ?? DEFAULT_REPORT_TIMEZONE;
+  const exportWeek = week ?? formatIsoWeek(new Date(), effectiveTimeZone);
+  // Keep fixed-week Print and PDF exports aligned to the currently loaded report period.
+  const isFixedWeekMismatch = Boolean(week && (!report || report.week !== week));
 
   const load = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
@@ -70,7 +75,7 @@ export function LearnerReport({
       const nextReport = await progressService.getStudentReport(
         studentId,
         range,
-        week ? { week, tz: timeZone } : undefined,
+        week ? { week, ...(timeZone ? { tz: timeZone } : {}) } : undefined,
       );
       if (requestId !== loadRequestIdRef.current) return;
       setReport(nextReport);
@@ -137,6 +142,12 @@ export function LearnerReport({
     return map;
   }, [report]);
 
+  useEffect(() => {
+    if (!focusAttemptId || !report) return;
+    const el = document.getElementById(`pr-attempt-${focusAttemptId}`);
+    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [focusAttemptId, report]);
+
   async function handleDeleteNote(noteId: string) {
     if (!window.confirm('Remove this observation? This cannot be undone.')) return;
     setDeletingId(noteId);
@@ -151,7 +162,7 @@ export function LearnerReport({
   }
 
   async function handleDownloadWeeklyPdf() {
-    if (!report || isDownloadingPdf) return;
+    if (!report || isDownloadingPdf || isFixedWeekMismatch) return;
     setIsDownloadingPdf(true);
     setPdfError(null);
     try {
@@ -169,6 +180,7 @@ export function LearnerReport({
   }
 
   function handlePrintReport() {
+    if (isFixedWeekMismatch) return;
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       window.print();
     }
@@ -272,14 +284,19 @@ export function LearnerReport({
             </p>
           </div>
           <div className="pr-refresh pr-no-print">
-            <button type="button" className="btn pr-small-btn" onClick={handlePrintReport}>
+            <button
+              type="button"
+              className="btn pr-small-btn"
+              onClick={handlePrintReport}
+              disabled={isFixedWeekMismatch}
+            >
               Print Report
             </button>
             <button
               type="button"
               className="btn btn-primary pr-small-btn"
               onClick={() => void handleDownloadWeeklyPdf()}
-              disabled={isDownloadingPdf}
+              disabled={isDownloadingPdf || isFixedWeekMismatch}
               aria-busy={isDownloadingPdf}
             >
               {isDownloadingPdf ? 'Generating PDF…' : `Weekly PDF (${exportWeek})`}
@@ -576,8 +593,13 @@ export function LearnerReport({
                       const attempt = attemptsById.get(id);
                       if (!attempt) return null;
                       const pendingForAttempt = pending.filter((p) => p.attemptId === id);
+                      const isFocused = Boolean(focusAttemptId && focusAttemptId === id);
                       return (
-                        <li key={id} className="pr-attempt">
+                        <li
+                          key={id}
+                          id={`pr-attempt-${id}`}
+                          className={`pr-attempt ${isFocused ? 'pr-attempt--focused' : ''}`}
+                        >
                           <div className="pr-attempt-main">
                             <div>
                               <div className="pr-strong">{attempt.activityTitle}</div>

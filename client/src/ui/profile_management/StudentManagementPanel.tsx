@@ -15,14 +15,17 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [hasLoaded, setHasLoaded] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   async function loadStudents() {
     setIsLoading(true);
+    setErrorMsg(null);
     try {
       const list = await profileService.listStudents();
       setStudents(list);
+      setHasLoaded(true);
       if (initialStudentId) {
         const matched = list.find((s) => s.id === initialStudentId) ?? list[0] ?? null;
         setSelectedStudent(matched);
@@ -175,6 +178,20 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
             <p style={{ margin: 0, color: '#475569' }} aria-busy="true">
               Loading assigned learners…
             </p>
+          ) : !hasLoaded && students.length === 0 ? (
+            <div style={{ display: 'grid', gap: '10px' }}>
+              <p style={{ margin: 0, color: '#475569' }}>
+                Unable to load assigned learners right now.
+              </p>
+              <button
+                type="button"
+                className="btn"
+                style={{ justifySelf: 'start' }}
+                onClick={() => void loadStudents()}
+              >
+                Retry
+              </button>
+            </div>
           ) : students.length === 0 ? (
             <p style={{ margin: 0, color: '#475569' }}>
               No learners assigned yet. Create a learner profile on the right to get started.

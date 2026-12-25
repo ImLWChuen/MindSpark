@@ -59,12 +59,14 @@ export type OAuthOutcome =
   | { outcome: 'CONSENT_REQUIRED'; data: OAuthConsentRequiredResponse };
 
 async function postOAuthToken(
-  endpoint: '/auth/google' | '/auth/apple',
+  endpoint: '/auth/google' | '/auth/apple' | '/auth/oauth-handoff',
   body: Record<string, unknown>,
+  options?: { credentials?: RequestCredentials },
 ): Promise<OAuthOutcome> {
   const response = await fetch(`${clientConfig.apiBaseUrl}${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: options?.credentials,
     body: JSON.stringify(body),
   });
 
@@ -196,6 +198,10 @@ export const profileService = {
     consent?: { termsAccepted?: boolean; privacyAccepted?: boolean },
   ): Promise<OAuthOutcome> {
     return postOAuthToken('/auth/apple', { idToken, fullName, ...consent });
+  },
+
+  async redeemOAuthHandoff(code: string): Promise<OAuthOutcome> {
+    return postOAuthToken('/auth/oauth-handoff', { code }, { credentials: 'include' });
   },
 
   async completeOAuthRegistration(consentToken: string): Promise<OAuthPendingResponse> {

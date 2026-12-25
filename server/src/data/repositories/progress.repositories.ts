@@ -9,12 +9,14 @@ import type {
   ActivityType,
   AssistanceLevel,
   AttemptStatus,
+  AuditLog,
   CreateEducatorNoteInput,
   DifficultyLevel,
   EducatorNote,
   RewardSummary,
 } from '@shared/models/index.js';
 import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
+import { ForbiddenError } from '@infra/error_handling/index.js';
 import type {
   IProgressRepository,
   OverviewAttemptRow,
@@ -64,11 +66,25 @@ function buildStartedAtFilter(window?: Date | ReportDateWindow): Prisma.DateTime
   };
 }
 
+function assertReplayOwnership(
+  existing: { attemptId: string; studentId: string; educatorId: string },
+  expected: { attemptId: string; studentId: string; educatorId: string },
+): void {
+  if (
+    existing.attemptId !== expected.attemptId ||
+    existing.studentId !== expected.studentId ||
+    existing.educatorId !== expected.educatorId
+  ) {
+    throw new ForbiddenError('Observation clientId belongs to a different attempt or educator.');
+  }
+}
+
 export class PrismaProgressRepository implements IProgressRepository {
   async addEducatorNote(
     studentId: string,
     educatorId: string,
     input: CreateEducatorNoteInput,
+    auditEntry?: Omit<AuditLog, 'id' | 'createdAt'>,
   ): Promise<{ note: EducatorNote; duplicate: boolean }> {
     const cleanClientId = input.clientId?.trim() || undefined;
     if (cleanClientId) {
@@ -77,21 +93,39 @@ export class PrismaProgressRepository implements IProgressRepository {
         include: noteInclude,
       });
       if (existing) {
+        assertReplayOwnership(existing, {
+          attemptId: input.attemptId,
+          studentId,
+          educatorId,
+        });
         return { note: mapNote(existing), duplicate: true };
       }
     }
 
     try {
-      const row = await prisma.educatorNote.create({
-        data: {
-          clientId: cleanClientId ?? null,
-          attemptId: input.attemptId,
-          studentId,
-          educatorId,
-          assistanceLevel: input.assistanceLevel,
-          text: input.text,
-        },
-        include: noteInclude,
+      const row = await prisma.$transaction(async (tx) => {
+        const created = await tx.educatorNote.create({
+          data: {
+            clientId: cleanClientId ?? null,
+            attemptId: input.attemptId,
+            studentId,
+            educatorId,
+            assistanceLevel: input.assistanceLevel,
+            text: input.text,
+          },
+          include: noteInclude,
+        });
+        if (auditEntry) {
+          await tx.auditLog.create({
+            data: {
+              userId: auditEntry.userId,
+              action: auditEntry.action,
+              resource: auditEntry.resource,
+              details: auditEntry.details,
+            },
+          });
+        }
+        return created;
       });
       return { note: mapNote(row), duplicate: false };
     } catch (err) {
@@ -105,6 +139,11 @@ export class PrismaProgressRepository implements IProgressRepository {
           include: noteInclude,
         });
         if (existing) {
+          assertReplayOwnership(existing, {
+            attemptId: input.attemptId,
+            studentId,
+            educatorId,
+          });
           return { note: mapNote(existing), duplicate: true };
         }
       }
@@ -251,9 +290,12 @@ export class PrismaProgressRepository implements IProgressRepository {
       else if (row.rewardType === 'BADGE' && row.badgeCode) badges.add(row.badgeCode);
     }
 
-    // Align milestone stickers with FeedbackService when stars meet catalog thresholds
-    for (const sticker of getUnlockedStickers(totalStars)) {
-      badges.add(sticker.code);
+    // Derive cumulative milestone stickers from total stars ONLY for all-time summaries.
+    // Bounded period / weekly reports reflect only BADGE transactions actually unlocked in that window.
+    if (!startedAt) {
+      for (const sticker of getUnlockedStickers(totalStars)) {
+        badges.add(sticker.code);
+      }
     }
 
     return {

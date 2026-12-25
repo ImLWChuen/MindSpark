@@ -140,7 +140,19 @@ function getTimeZoneOffsetMs(date: Date, timeZone: string): number {
   return asUtc - flooredMs;
 }
 
-/** Exact UTC instant corresponding to 00:00:00.000 on the given calendar date in `timeZone`. */
+function compareCalendarDates(a: CalendarDateParts, b: CalendarDateParts): number {
+  const aKey = Date.UTC(a.year, a.month - 1, a.day);
+  const bKey = Date.UTC(b.year, b.month - 1, b.day);
+  return aKey - bKey;
+}
+
+/**
+ * Exact UTC instant corresponding to the start of `parts` in `timeZone`.
+ * Gap-aware for DST transitions that occur at local midnight:
+ * - If 00:00:00 does not exist on that date (spring-forward gap at midnight, e.g. America/Sao_Paulo),
+ *   resolves to the first valid instant on `parts` rather than slipping onto the previous local day.
+ * - If 00:00:00 occurs twice (fall-back repeat at midnight), resolves to the earliest instant on `parts`.
+ */
 export function startOfLocalDayUtc(
   parts: CalendarDateParts,
   timeZone: string = DEFAULT_REPORT_TIMEZONE,
@@ -150,7 +162,43 @@ export function startOfLocalDayUtc(
   const offset1 = getTimeZoneOffsetMs(new Date(utcMidnight), tz);
   const guess1 = utcMidnight - offset1;
   const offset2 = getTimeZoneOffsetMs(new Date(guess1), tz);
-  return new Date(utcMidnight - offset2);
+  const initialMs = utcMidnight - offset2;
+
+  const isOnOrAfterTarget = (ms: number): boolean =>
+    compareCalendarDates(getCalendarDateInTimeZone(new Date(ms), tz), parts) >= 0;
+
+  // Fast path: initialMs is on target date and 1ms earlier is on the previous local date.
+  if (isOnOrAfterTarget(initialMs) && !isOnOrAfterTarget(initialMs - 1)) {
+    return new Date(initialMs);
+  }
+
+  // Establish bracket [lo, hi] where lo is strictly before target date and hi is on/after target date.
+  const FOUR_HOURS_MS = 4 * 3_600_000;
+  let lo = initialMs;
+  let hi = initialMs;
+
+  if (isOnOrAfterTarget(initialMs)) {
+    lo = initialMs - FOUR_HOURS_MS;
+    while (isOnOrAfterTarget(lo)) {
+      lo -= FOUR_HOURS_MS;
+    }
+  } else {
+    hi = initialMs + FOUR_HOURS_MS;
+    while (!isOnOrAfterTarget(hi)) {
+      hi += FOUR_HOURS_MS;
+    }
+  }
+
+  // Binary search to the exact first millisecond on `parts` in `tz`.
+  while (lo + 1 < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (isOnOrAfterTarget(mid)) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return new Date(hi);
 }
 
 /** Returns ISO-8601 week identifier (YYYY-Www, Mon–Sun) for a calendar date. */

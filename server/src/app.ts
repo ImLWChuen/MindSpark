@@ -47,10 +47,21 @@ function parseAllowedOrigins(raw: string): Set<string> {
 
 const allowedOrigins = parseAllowedOrigins(config.CORS_ORIGIN);
 
+function resolveTrustProxy(): boolean | number | string {
+  const raw = config.TRUST_PROXY.trim();
+  if (raw) {
+    if (raw === 'true') return true;
+    if (raw === 'false' || raw === '0') return false;
+    if (/^\d+$/.test(raw)) return Number(raw);
+    return raw;
+  }
+  return process.env.VERCEL === '1' ? 1 : false;
+}
+
 export const app = express();
 
-// Trust Vercel / reverse-proxy X-Forwarded-* headers for accurate IP rate limiting and protocol detection.
-app.set('trust proxy', 1);
+// Only trust reverse-proxy X-Forwarded-* headers on verified proxy topologies (e.g. Vercel or explicit TRUST_PROXY).
+app.set('trust proxy', resolveTrustProxy());
 
 app.use(
   helmet({

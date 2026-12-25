@@ -17,6 +17,8 @@ interface LoginScreenProps {
   onLoginSuccess: (user: User) => void;
   onNavigate: (route: PublicAuthRoute) => void;
   permissionNotice?: string | null;
+  initialOAuthCode?: string;
+  onOAuthCodeConsumed?: () => void;
   photoSrc?: string;
 }
 
@@ -24,6 +26,8 @@ export function LoginScreen({
   onLoginSuccess,
   onNavigate,
   permissionNotice,
+  initialOAuthCode,
+  onOAuthCodeConsumed,
   photoSrc,
 }: LoginScreenProps) {
   const [username, setUsername] = useState('');
@@ -44,6 +48,41 @@ export function LoginScreen({
 
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const redeemedCodeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!initialOAuthCode || redeemedCodeRef.current === initialOAuthCode) return;
+    redeemedCodeRef.current = initialOAuthCode;
+    let active = true;
+    setError(null);
+    setPendingNotice(null);
+    setIsSubmitting(true);
+
+    profileService
+      .redeemOAuthHandoff(initialOAuthCode)
+      .then((outcome) => {
+        if (!active) return;
+        applyOAuthOutcome(outcome);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to complete sign-in. Please try signing in again.',
+        );
+      })
+      .finally(() => {
+        if (active) {
+          setIsSubmitting(false);
+          onOAuthCodeConsumed?.();
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [initialOAuthCode]);
 
   useEffect(() => {
     let active = true;

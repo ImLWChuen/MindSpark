@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
+import { config } from '@infra/configuration/index.js';
 import {
   PrismaStudentRepository,
   PrismaUserRepository,
@@ -14,11 +15,7 @@ import {
 } from '@service/progress_service/weeklyPdfGenerator.js';
 import { ASSISTANCE_LEVELS, EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
 import { REPORT_RANGES } from '@shared/types/index.js';
-import {
-  DEFAULT_REPORT_TIMEZONE,
-  formatIsoWeek,
-  slugifyLearnerName,
-} from '@shared/utils/reportWindow.js';
+import { formatIsoWeek, slugifyLearnerName } from '@shared/utils/reportWindow.js';
 
 const userRepo = new PrismaUserRepository();
 const progressReportService = new ProgressReportService(
@@ -72,7 +69,7 @@ progressRouter.get('/overview', async (req, res, next) => {
     const { range, week, tz } = rangeQuerySchema.parse(req.query);
     const overview = await progressReportService.getOverview(req.user!.sub, req.user!.role, range, {
       week,
-      timeZone: tz,
+      timeZone: tz || config.APP_TIMEZONE,
     });
     res.json(overview);
   } catch (err) {
@@ -91,7 +88,7 @@ const weeklyPdfQuerySchema = z.object({
 progressRouter.get('/weekly-summary-pdf', async (req, res, next) => {
   try {
     const { week: rawWeek, tz } = weeklyPdfQuerySchema.parse(req.query);
-    const timeZone = tz || DEFAULT_REPORT_TIMEZONE;
+    const timeZone = tz || config.APP_TIMEZONE;
     const week = rawWeek ?? formatIsoWeek(new Date(), timeZone);
     const [overview, actor] = await Promise.all([
       progressReportService.getOverview(req.user!.sub, req.user!.role, '7d', { week, timeZone }),
@@ -126,7 +123,7 @@ progressRouter.get(
   async (req, res, next) => {
     try {
       const { week: rawWeek, tz } = weeklyPdfQuerySchema.parse(req.query);
-      const timeZone = tz || DEFAULT_REPORT_TIMEZONE;
+      const timeZone = tz || config.APP_TIMEZONE;
       const week = rawWeek ?? formatIsoWeek(new Date(), timeZone);
 
       const [report, actor] = await Promise.all([
@@ -166,7 +163,7 @@ progressRouter.get(
         req.user!.role,
         String(req.params.studentId),
         range,
-        { week, timeZone: tz },
+        { week, timeZone: tz || config.APP_TIMEZONE },
       );
       res.json(report);
     } catch (err) {

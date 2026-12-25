@@ -35,6 +35,7 @@ notificationsRouter.get('/', async (req, res, next) => {
       type: query.type as NotificationType | undefined,
       limit: query.limit,
       cursor: query.cursor,
+      actorRole: req.user!.role,
     });
     res.json(result);
   } catch (err) {
@@ -44,7 +45,7 @@ notificationsRouter.get('/', async (req, res, next) => {
 
 notificationsRouter.get('/unread-count', async (req, res, next) => {
   try {
-    const unreadCount = await notificationService.getUnreadCount(req.user!.sub);
+    const unreadCount = await notificationService.getUnreadCount(req.user!.sub, req.user!.role);
     res.json({ unreadCount });
   } catch (err) {
     next(err);
@@ -56,6 +57,7 @@ notificationsRouter.patch('/:notificationId/read', async (req, res, next) => {
     const result = await notificationService.markRead(
       req.user!.sub,
       String(req.params.notificationId),
+      req.user!.role,
     );
     res.json(result);
   } catch (err) {
@@ -65,7 +67,7 @@ notificationsRouter.patch('/:notificationId/read', async (req, res, next) => {
 
 notificationsRouter.post('/read-all', async (req, res, next) => {
   try {
-    const result = await notificationService.markAllRead(req.user!.sub);
+    const result = await notificationService.markAllRead(req.user!.sub, req.user!.role);
     res.json(result);
   } catch (err) {
     next(err);

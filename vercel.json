@@ -7,7 +7,7 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 30,
-      "includeFiles": "server/prisma/schema.prisma"
+      "includeFiles": "{server/prisma/schema.prisma,node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf,node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf,node_modules/@fontsource/unifont/files/unifont-latin-400-normal.woff}"
     }
   },
   "rewrites": [

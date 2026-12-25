@@ -1,14 +1,22 @@
 /**
  * server/src/service/progress_service/weeklyPdfGenerator.ts
  * Responsibility: Lightweight, Vercel-compatible server-side PDF generation for
- * single-learner weekly reports and consolidated educator weekly summaries using pdf-lib.
+ * single-learner weekly reports and consolidated educator weekly summaries using pdf-lib
+ * with embedded Unicode fonts (DejaVu Sans + lazy GNU Unifont BMP fallback for CJK/Tamil/Arabic).
  */
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { Readable } from 'node:stream';
+import * as fontkit from 'fontkit';
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type {
   ProgressOverviewResponse,
   StudentProgressReport,
 } from '@shared/types/report.types.js';
 import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
+import { config } from '@infra/configuration/index.js';
+
+const require = createRequire(import.meta.url);
 
 const PAGE_WIDTH = 595.28; // A4 portrait width (pt)
 const PAGE_HEIGHT = 841.89; // A4 portrait height (pt)
@@ -39,26 +47,231 @@ const ASSISTANCE_LABEL: Record<string, string> = {
   FULL_ASSISTANCE: 'Hand-over-hand',
 };
 
-/**
- * Normalizes arbitrary Unicode text (including emojis and typographic punctuation) into
- * clean WinAnsi-compatible text so standard PDF fonts never throw encoding errors.
- */
-export function toPdfSafeText(input: string): string {
-  return input
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\u2022|\u00B7/g, ' - ')
-    .replace(/\u2026/g, '...')
-    .replace(/\u2192/g, '->')
-    .replace(/\u2605|\u2B50/g, '*')
-    .replace(/\u2713/g, 'OK')
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+// Bridge fontkit v3 `subset.encode()` to pdf-lib's `subset.encodeStream()` expectation.
+const pdfLibFontkitAdapter = {
+  create(buffer: Uint8Array) {
+    const font = fontkit.create(Buffer.from(buffer));
+    if ('createSubset' in font && typeof font.createSubset === 'function') {
+      const origCreateSubset = font.createSubset.bind(font);
+      (font as unknown as { createSubset: () => unknown }).createSubset = () => {
+        const subset = origCreateSubset() as {
+          encode?: () => Uint8Array;
+          encodeStream?: () => NodeJS.ReadableStream;
+        };
+        if (typeof subset.encodeStream !== 'function' && typeof subset.encode === 'function') {
+          subset.encodeStream = () => Readable.from([Buffer.from(subset.encode!())]);
+        }
+        return subset;
+      };
+    }
+    return font;
+  },
+};
+
+let cachedDejaVuRegular: Uint8Array | null = null;
+let cachedDejaVuBold: Uint8Array | null = null;
+let cachedUnifontFallback: Uint8Array | null = null;
+
+function loadFontBytes(kind: 'regular' | 'bold' | 'fallback'): Uint8Array {
+  if (kind === 'regular') {
+    if (!cachedDejaVuRegular) {
+      cachedDejaVuRegular = fs.readFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
+    }
+    return cachedDejaVuRegular;
+  }
+  if (kind === 'bold') {
+    if (!cachedDejaVuBold) {
+      cachedDejaVuBold = fs.readFileSync(
+        require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),
+      );
+    }
+    return cachedDejaVuBold;
+  }
+  if (!cachedUnifontFallback) {
+    cachedUnifontFallback = fs.readFileSync(
+      require.resolve('@fontsource/unifont/files/unifont-latin-400-normal.woff'),
+    );
+  }
+  return cachedUnifontFallback;
 }
 
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+/**
+ * Cleans control characters and normalizes whitespace while preserving all Unicode scripts
+ * (Latin, Malay, Chinese, Tamil, Arabic/Jawi, diacritics, and standard punctuation).
+ */
+export function toPdfSafeText(input: string): string {
+  let cleaned = '';
+  for (const ch of input) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const isDisallowedControl =
+      (cp >= 0 && cp <= 8) || cp === 11 || cp === 12 || (cp >= 14 && cp <= 31) || cp === 127;
+    if (!isDisallowedControl) {
+      cleaned += ch;
+    }
+  }
+  return cleaned.replace(/\s+/g, ' ').trim();
+}
+
+interface EmbeddedFontBundle {
+  regular: PDFFont;
+  bold: PDFFont;
+  fallback: PDFFont | null;
+  regularChars: Set<number>;
+  boldChars: Set<number>;
+  fallbackChars: Set<number>;
+}
+
+interface TextRun {
+  text: string;
+  font: PDFFont;
+}
+
+async function createEmbeddedFonts(
+  doc: PDFDocument,
+  allTextSamples: string[],
+): Promise<EmbeddedFontBundle> {
+  doc.registerFontkit(
+    pdfLibFontkitAdapter as unknown as Parameters<PDFDocument['registerFontkit']>[0],
+  );
+
+  const regular = await doc.embedFont(loadFontBytes('regular'), { subset: true });
+  const bold = await doc.embedFont(loadFontBytes('bold'), { subset: true });
+  const regularChars = new Set(regular.getCharacterSet());
+  const boldChars = new Set(bold.getCharacterSet());
+
+  // Lazily embed Unifont BMP fallback only when document text contains characters outside DejaVu Sans
+  // (e.g. Chinese / Tamil / Japanese / Korean / Thai / Indic scripts).
+  let needsFallback = false;
+  outer: for (const sample of allTextSamples) {
+    for (const ch of sample) {
+      const cp = ch.codePointAt(0);
+      if (cp !== undefined && cp > 0x20 && !regularChars.has(cp)) {
+        needsFallback = true;
+        break outer;
+      }
+    }
+  }
+
+  let fallback: PDFFont | null = null;
+  let fallbackChars = new Set<number>();
+  if (needsFallback) {
+    fallback = await doc.embedFont(loadFontBytes('fallback'), { subset: true });
+    fallbackChars = new Set(fallback.getCharacterSet());
+  }
+
+  return { regular, bold, fallback, regularChars, boldChars, fallbackChars };
+}
+
+function segmentTextIntoRuns(text: string, fonts: EmbeddedFontBundle, bold: boolean): TextRun[] {
+  const primaryFont = bold ? fonts.bold : fonts.regular;
+  const primaryChars = bold ? fonts.boldChars : fonts.regularChars;
+  const runs: TextRun[] = [];
+
+  let currentFont: PDFFont = primaryFont;
+  let currentText = '';
+
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0x20;
+    let chosenFont: PDFFont | null = null;
+    let renderedChar = ch;
+
+    if (cp <= 0x20 || primaryChars.has(cp)) {
+      chosenFont = primaryFont;
+    } else if (fonts.fallback && fonts.fallbackChars.has(cp)) {
+      chosenFont = fonts.fallback;
+    } else if (fonts.regularChars.has(cp)) {
+      chosenFont = fonts.regular;
+    } else {
+      // Unsupported astral emoji/glyph outside BMP: render safe ASCII placeholder rather than crashing
+      chosenFont = primaryFont;
+      renderedChar = '';
+    }
+
+    if (!renderedChar) continue;
+
+    if (chosenFont !== currentFont) {
+      if (currentText) {
+        runs.push({ text: currentText, font: currentFont });
+      }
+      currentFont = chosenFont;
+      currentText = renderedChar;
+    } else {
+      currentText += renderedChar;
+    }
+  }
+
+  if (currentText) {
+    runs.push({ text: currentText, font: currentFont });
+  }
+  return runs;
+}
+
+function measureTextWidth(
+  text: string,
+  fonts: EmbeddedFontBundle,
+  size: number,
+  bold: boolean,
+): number {
+  const runs = segmentTextIntoRuns(text, fonts, bold);
+  let total = 0;
+  for (const run of runs) {
+    total += run.font.widthOfTextAtSize(run.text, size);
+  }
+  return total;
+}
+
+function drawMultiFontText(
+  page: PDFPage,
+  text: string,
+  options: {
+    x: number;
+    y: number;
+    size: number;
+    bold?: boolean;
+    color: ReturnType<typeof rgb>;
+    fonts: EmbeddedFontBundle;
+  },
+): void {
+  const runs = segmentTextIntoRuns(toPdfSafeText(text), options.fonts, Boolean(options.bold));
+  let cursorX = options.x;
+  for (const run of runs) {
+    page.drawText(run.text, {
+      x: cursorX,
+      y: options.y,
+      size: options.size,
+      font: run.font,
+      color: options.color,
+    });
+    cursorX += run.font.widthOfTextAtSize(run.text, options.size);
+  }
+}
+
+function truncateToWidth(
+  text: string,
+  fonts: EmbeddedFontBundle,
+  size: number,
+  bold: boolean,
+  maxWidth: number,
+): string {
+  const safe = toPdfSafeText(text);
+  if (measureTextWidth(safe, fonts, size, bold) <= maxWidth) return safe;
+  let out = '';
+  for (const ch of safe) {
+    if (measureTextWidth(`${out}${ch}…`, fonts, size, bold) > maxWidth) {
+      break;
+    }
+    out += ch;
+  }
+  return out ? `${out}…` : safe.slice(0, 1);
+}
+
+function wrapText(
+  text: string,
+  fonts: EmbeddedFontBundle,
+  size: number,
+  bold: boolean,
+  maxWidth: number,
+): string[] {
   const safe = toPdfSafeText(text);
   if (!safe) return [];
   const words = safe.split(' ');
@@ -67,15 +280,15 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
 
   for (const word of words) {
     const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+    if (measureTextWidth(candidate, fonts, size, bold) <= maxWidth) {
       current = candidate;
     } else {
       if (current) lines.push(current);
-      // Break extremely long tokens safely
-      if (font.widthOfTextAtSize(word, size) > maxWidth) {
+      // Break long tokens or spaceless CJK phrases cleanly by Unicode codepoint
+      if (measureTextWidth(word, fonts, size, bold) > maxWidth) {
         let chunk = '';
         for (const ch of word) {
-          if (font.widthOfTextAtSize(chunk + ch, size) <= maxWidth) {
+          if (measureTextWidth(chunk + ch, fonts, size, bold) <= maxWidth) {
             chunk += ch;
           } else {
             if (chunk) lines.push(chunk);
@@ -92,7 +305,7 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
   return lines;
 }
 
-function formatDateTimeReadable(iso: string, timeZone = 'Asia/Kuala_Lumpur'): string {
+function formatDateTimeReadable(iso: string, timeZone = config.APP_TIMEZONE): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   try {
@@ -116,8 +329,7 @@ class PdfCursor {
 
   constructor(
     private readonly doc: PDFDocument,
-    public readonly fontRegular: PDFFont,
-    public readonly fontBold: PDFFont,
+    public readonly fonts: EmbeddedFontBundle,
   ) {
     this.page = this.addPage();
     this.y = PAGE_HEIGHT - MARGIN_TOP;
@@ -137,14 +349,39 @@ class PdfCursor {
     }
   }
 
+  drawText(
+    text: string,
+    options: {
+      x: number;
+      y: number;
+      size: number;
+      bold?: boolean;
+      color?: ReturnType<typeof rgb>;
+      page?: PDFPage;
+    },
+  ): void {
+    drawMultiFontText(options.page ?? this.page, text, {
+      x: options.x,
+      y: options.y,
+      size: options.size,
+      bold: options.bold,
+      color: options.color ?? COLOR_INK,
+      fonts: this.fonts,
+    });
+  }
+
+  measureWidth(text: string, size: number, bold = false): number {
+    return measureTextWidth(toPdfSafeText(text), this.fonts, size, bold);
+  }
+
   drawSectionTitle(title: string): void {
     this.ensureSpace(34);
     this.y -= 8;
-    this.page.drawText(toPdfSafeText(title), {
+    this.drawText(title, {
       x: MARGIN_X,
       y: this.y,
       size: 12.5,
-      font: this.fontBold,
+      bold: true,
       color: COLOR_INK,
     });
     this.y -= 6;
@@ -170,21 +407,21 @@ class PdfCursor {
     const x = options.x ?? MARGIN_X;
     const maxWidth = options.maxWidth ?? CONTENT_WIDTH;
     const size = options.size ?? 9.5;
-    const font = options.bold ? this.fontBold : this.fontRegular;
+    const bold = Boolean(options.bold);
     const color = options.color ?? COLOR_INK;
     const lineHeight = size * 1.4;
-    const lines = wrapText(text, font, size, maxWidth);
+    const lines = wrapText(text, this.fonts, size, bold, maxWidth);
 
     for (const line of lines) {
       this.ensureSpace(lineHeight + 2);
-      this.page.drawText(line, { x, y: this.y, size, font, color });
+      this.drawText(line, { x, y: this.y, size, bold, color });
       this.y -= lineHeight;
     }
   }
 
   drawFooters(subtitle: string): void {
     const total = this.pages.length;
-    const safeSub = toPdfSafeText(subtitle);
+    const safeSub = truncateToWidth(subtitle, this.fonts, 8, false, CONTENT_WIDTH - 80);
     this.pages.forEach((p, idx) => {
       p.drawLine({
         start: { x: MARGIN_X, y: 34 },
@@ -192,20 +429,20 @@ class PdfCursor {
         thickness: 0.5,
         color: COLOR_BORDER,
       });
-      p.drawText(safeSub, {
+      this.drawText(safeSub, {
+        page: p,
         x: MARGIN_X,
         y: 20,
         size: 8,
-        font: this.fontRegular,
         color: COLOR_MUTED,
       });
       const pageLabel = `Page ${idx + 1} of ${total}`;
-      const w = this.fontRegular.widthOfTextAtSize(pageLabel, 8);
-      p.drawText(pageLabel, {
+      const w = this.measureWidth(pageLabel, 8, false);
+      this.drawText(pageLabel, {
+        page: p,
         x: PAGE_WIDTH - MARGIN_X - w,
         y: 20,
         size: 8,
-        font: this.fontRegular,
         color: COLOR_MUTED,
       });
     });
@@ -238,37 +475,35 @@ function drawBannerHeader(
     color: COLOR_PRIMARY,
   });
 
-  cursor.page.drawText('MINDSPARK - PPDK USM', {
+  cursor.drawText('MINDSPARK - PPDK USM', {
     x: MARGIN_X + 14,
     y: cursor.y - 22,
     size: 8.5,
-    font: cursor.fontBold,
+    bold: true,
     color: COLOR_PRIMARY,
   });
 
-  cursor.page.drawText(toPdfSafeText(title), {
+  cursor.drawText(truncateToWidth(title, cursor.fonts, 15.5, true, CONTENT_WIDTH - 28), {
     x: MARGIN_X + 14,
     y: cursor.y - 40,
-    size: 16,
-    font: cursor.fontBold,
+    size: 15.5,
+    bold: true,
     color: COLOR_INK,
   });
 
-  cursor.page.drawText(toPdfSafeText(subtitle), {
+  cursor.drawText(truncateToWidth(subtitle, cursor.fonts, 9.5, false, CONTENT_WIDTH - 28), {
     x: MARGIN_X + 14,
     y: cursor.y - 55,
     size: 9.5,
-    font: cursor.fontRegular,
     color: COLOR_MUTED,
   });
 
   let metaY = cursor.y - 72;
   for (const line of metaLines) {
-    cursor.page.drawText(toPdfSafeText(line), {
+    cursor.drawText(truncateToWidth(line, cursor.fonts, 8.5, false, CONTENT_WIDTH - 28), {
       x: MARGIN_X + 14,
       y: metaY,
       size: 8.5,
-      font: cursor.fontRegular,
       color: COLOR_INK,
     });
     metaY -= 13;
@@ -299,27 +534,26 @@ function drawMetricBoxes(
       borderWidth: 0.8,
     });
 
-    cursor.page.drawText(toPdfSafeText(box.label), {
+    cursor.drawText(box.label, {
       x: x + 8,
       y: cursor.y - 15,
       size: 7.5,
-      font: cursor.fontBold,
+      bold: true,
       color: COLOR_MUTED,
     });
-    cursor.page.drawText(toPdfSafeText(box.value), {
+    cursor.drawText(box.value, {
       x: x + 8,
       y: cursor.y - 34,
       size: 15,
-      font: cursor.fontBold,
+      bold: true,
       color: COLOR_INK,
     });
-    const subLines = wrapText(box.sub, cursor.fontRegular, 7.2, boxWidth - 16);
+    const subLines = wrapText(box.sub, cursor.fonts, 7.2, false, boxWidth - 16);
     if (subLines[0]) {
-      cursor.page.drawText(subLines[0], {
+      cursor.drawText(subLines[0], {
         x: x + 8,
         y: cursor.y - 47,
         size: 7.2,
-        font: cursor.fontRegular,
         color: COLOR_MUTED,
       });
     }
@@ -338,11 +572,22 @@ export async function generateStudentWeeklyPdf(
   doc.setSubject(toPdfSafeText(report.periodLabel ?? report.week ?? report.range));
   doc.setCreator('MindSpark PPDK Digital Learning Platform');
 
-  const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const cursor = new PdfCursor(doc, fontRegular, fontBold);
+  const textSamples = [
+    report.student.displayName,
+    report.student.ageGroup ?? '',
+    meta.educatorName,
+    report.periodLabel ?? '',
+    ...report.activities.map((a) => `${a.activityCode} ${a.activityTitle}`),
+    ...report.recentAttempts.flatMap((att) => [
+      att.activityTitle,
+      ...att.educatorNotes.map((n) => `${n.educatorName ?? ''} ${n.text}`),
+    ]),
+  ];
 
-  const tz = report.timeZone ?? 'Asia/Kuala_Lumpur';
+  const fonts = await createEmbeddedFonts(doc, textSamples);
+  const cursor = new PdfCursor(doc, fonts);
+
+  const tz = report.timeZone ?? config.APP_TIMEZONE;
   const periodText = report.periodLabel ?? report.week ?? report.range;
   const completionRate =
     report.summary.totalAttempts > 0
@@ -402,19 +647,18 @@ export async function generateStudentWeeklyPdf(
           ? `${pct}% avg (${cat.totalCorrect}/${cat.totalQuestions} correct, ${cat.completedCount}/${cat.attemptsCount} completed)`
           : `${cat.attemptsCount} attempts (no completed activities)`;
 
-      cursor.page.drawText(toPdfSafeText(label), {
+      cursor.drawText(label, {
         x: MARGIN_X,
         y: cursor.y,
         size: 9.5,
-        font: fontBold,
+        bold: true,
         color: COLOR_INK,
       });
-      const statsWidth = fontRegular.widthOfTextAtSize(toPdfSafeText(statsText), 8.5);
-      cursor.page.drawText(toPdfSafeText(statsText), {
+      const statsWidth = cursor.measureWidth(statsText, 8.5, false);
+      cursor.drawText(statsText, {
         x: PAGE_WIDTH - MARGIN_X - statsWidth,
         y: cursor.y,
         size: 8.5,
-        font: fontRegular,
         color: COLOR_MUTED,
       });
 
@@ -458,11 +702,11 @@ export async function generateStudentWeeklyPdf(
     ];
     const headers = ['Activity', 'Difficulty', 'Completed', 'Latest', 'Best', 'Trend'];
     headers.forEach((h, i) => {
-      cursor.page.drawText(h, {
+      cursor.drawText(h, {
         x: cols[i],
         y: cursor.y,
         size: 8,
-        font: fontBold,
+        bold: true,
         color: COLOR_MUTED,
       });
     });
@@ -470,7 +714,13 @@ export async function generateStudentWeeklyPdf(
 
     for (const act of report.activities) {
       cursor.ensureSpace(24);
-      const actLabel = toPdfSafeText(`${act.activityCode} ${act.activityTitle}`).slice(0, 34);
+      const actLabel = truncateToWidth(
+        `${act.activityCode} ${act.activityTitle}`,
+        cursor.fonts,
+        8.5,
+        true,
+        186,
+      );
       const trendStr =
         act.completedCount >= 2
           ? act.accuracyTrendDelta > 0
@@ -480,46 +730,27 @@ export async function generateStudentWeeklyPdf(
               : '0 pts'
           : '-';
 
-      cursor.page.drawText(actLabel, {
-        x: cols[0],
-        y: cursor.y,
-        size: 8.5,
-        font: fontBold,
-        color: COLOR_INK,
-      });
-      cursor.page.drawText(act.difficulty, {
-        x: cols[1],
-        y: cursor.y,
-        size: 8.5,
-        font: fontRegular,
-        color: COLOR_INK,
-      });
-      cursor.page.drawText(`${act.completedCount}/${act.attemptsCount}`, {
+      cursor.drawText(actLabel, { x: cols[0], y: cursor.y, size: 8.5, bold: true });
+      cursor.drawText(act.difficulty, { x: cols[1], y: cursor.y, size: 8.5 });
+      cursor.drawText(`${act.completedCount}/${act.attemptsCount}`, {
         x: cols[2],
         y: cursor.y,
         size: 8.5,
-        font: fontRegular,
-        color: COLOR_INK,
       });
-      cursor.page.drawText(`${Math.round(act.latestAccuracy)}%`, {
+      cursor.drawText(`${Math.round(act.latestAccuracy)}%`, {
         x: cols[3],
         y: cursor.y,
         size: 8.5,
-        font: fontRegular,
-        color: COLOR_INK,
       });
-      cursor.page.drawText(act.completedCount > 0 ? `${Math.round(act.bestAccuracy)}%` : '-', {
+      cursor.drawText(act.completedCount > 0 ? `${Math.round(act.bestAccuracy)}%` : '-', {
         x: cols[4],
         y: cursor.y,
         size: 8.5,
-        font: fontRegular,
-        color: COLOR_INK,
       });
-      cursor.page.drawText(trendStr, {
+      cursor.drawText(trendStr, {
         x: cols[5],
         y: cursor.y,
         size: 8.5,
-        font: fontRegular,
         color: COLOR_MUTED,
       });
 
@@ -601,11 +832,16 @@ export async function generateEducatorWeeklySummaryPdf(
   doc.setAuthor(toPdfSafeText(meta.educatorName));
   doc.setCreator('MindSpark PPDK Digital Learning Platform');
 
-  const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const cursor = new PdfCursor(doc, fontRegular, fontBold);
+  const textSamples = [
+    meta.educatorName,
+    overview.periodLabel ?? '',
+    ...overview.learners.map((l) => l.displayName),
+  ];
 
-  const tz = overview.timeZone ?? 'Asia/Kuala_Lumpur';
+  const fonts = await createEmbeddedFonts(doc, textSamples);
+  const cursor = new PdfCursor(doc, fonts);
+
+  const tz = overview.timeZone ?? config.APP_TIMEZONE;
   const periodText = overview.periodLabel ?? overview.week ?? overview.range;
   const totalCompleted = overview.learners.reduce((sum, l) => sum + l.completedCount, 0);
   const totalAttempts = overview.learners.reduce((sum, l) => sum + l.attemptsCount, 0);
@@ -665,11 +901,11 @@ export async function generateEducatorWeeklySummaryPdf(
     ];
     const headers = ['Learner', 'Completed', 'Accuracy', 'Stars', 'Notes', 'Unobserved'];
     headers.forEach((h, i) => {
-      cursor.page.drawText(h, {
+      cursor.drawText(h, {
         x: cols[i],
         y: cursor.y,
         size: 8,
-        font: fontBold,
+        bold: true,
         color: COLOR_MUTED,
       });
     });
@@ -683,43 +919,27 @@ export async function generateEducatorWeeklySummaryPdf(
       const stars = rep?.rewards.totalStars ?? 0;
       const notes = rep?.summary.notesCount ?? 0;
 
-      cursor.page.drawText(toPdfSafeText(learner.displayName).slice(0, 28), {
+      cursor.drawText(truncateToWidth(learner.displayName, cursor.fonts, 8.8, true, 155), {
         x: cols[0],
         y: cursor.y,
         size: 8.8,
-        font: fontBold,
-        color: COLOR_INK,
+        bold: true,
       });
-      cursor.page.drawText(`${learner.completedCount}/${learner.attemptsCount}`, {
+      cursor.drawText(`${learner.completedCount}/${learner.attemptsCount}`, {
         x: cols[1],
         y: cursor.y,
         size: 8.5,
-        font: fontRegular,
-        color: COLOR_INK,
       });
-      cursor.page.drawText(
+      cursor.drawText(
         learner.averageAccuracy !== null ? `${Math.round(learner.averageAccuracy)}%` : '-',
-        { x: cols[2], y: cursor.y, size: 8.5, font: fontRegular, color: COLOR_INK },
+        { x: cols[2], y: cursor.y, size: 8.5 },
       );
-      cursor.page.drawText(String(stars), {
-        x: cols[3],
-        y: cursor.y,
-        size: 8.5,
-        font: fontRegular,
-        color: COLOR_INK,
-      });
-      cursor.page.drawText(String(notes), {
-        x: cols[4],
-        y: cursor.y,
-        size: 8.5,
-        font: fontRegular,
-        color: COLOR_INK,
-      });
-      cursor.page.drawText(String(learner.attemptsWithoutNotes), {
+      cursor.drawText(String(stars), { x: cols[3], y: cursor.y, size: 8.5 });
+      cursor.drawText(String(notes), { x: cols[4], y: cursor.y, size: 8.5 });
+      cursor.drawText(String(learner.attemptsWithoutNotes), {
         x: cols[5],
         y: cursor.y,
         size: 8.5,
-        font: fontRegular,
         color: learner.attemptsWithoutNotes > 0 ? COLOR_PRIMARY : COLOR_MUTED,
       });
 

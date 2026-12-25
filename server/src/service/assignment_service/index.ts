@@ -120,11 +120,21 @@ export class AssignmentService {
       throw new ValidationError('Completed assignments cannot be removed.');
     }
 
-    await this.assignmentRepo.remove(assignmentId);
-    const [student, activity] = await Promise.all([
+    // Read display labels BEFORE deleting so lookup failures can never fail a completed deletion or skip audit.
+    const [studentResult, activityResult] = await Promise.allSettled([
       this.studentRepo.findById(existing.studentId),
       this.activityRepo.findById(existing.activityId),
     ]);
+    const studentName =
+      studentResult.status === 'fulfilled' && studentResult.value?.displayName
+        ? studentResult.value.displayName
+        : 'Learner';
+    const activityTitle =
+      activityResult.status === 'fulfilled' && activityResult.value?.title
+        ? activityResult.value.title
+        : 'Activity';
+
+    await this.assignmentRepo.remove(assignmentId);
     await recordAudit({
       userId: actorId,
       action: 'REMOVE_ASSIGNMENT',
@@ -133,8 +143,8 @@ export class AssignmentService {
     });
     await notificationService.notifyAssignmentUpdated({
       studentId: existing.studentId,
-      studentName: student?.displayName ?? 'Learner',
-      activityTitle: activity?.title ?? 'Activity',
+      studentName,
+      activityTitle,
       difficulty: existing.difficulty,
       assignmentId,
       action: 'REMOVED',

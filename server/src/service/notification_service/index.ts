@@ -1,8 +1,10 @@
 /**
  * server/src/service/notification_service
  * Responsibility: Persistent, authorization-scoped educator/admin notifications with
- * extensible optional email delivery (gracefully no-ops when SMTP is unconfigured).
+ * atomic deduplication, revocation cleanup, and Vercel-safe optional email delivery.
  */
+import { waitUntil } from '@vercel/functions';
+import type { UserRole } from '@shared/models/index.js';
 import type {
   AppNotification,
   ListNotificationsResponse,
@@ -28,6 +30,18 @@ export interface NotificationDeliveryOptions {
   sendEmailCopy?: boolean;
 }
 
+function scheduleBackground(task: Promise<void>): void {
+  const safeTask = task.catch(() => {
+    // Already logged inside trySendEmailMirror; never emit unhandledRejection
+  });
+  try {
+    waitUntil(safeTask);
+  } catch {
+    // Outside Vercel runtime, the promise runs cleanly in the current event loop
+    void safeTask;
+  }
+}
+
 export class NotificationService {
   constructor(private readonly repo: INotificationRepository) {}
 
@@ -37,7 +51,7 @@ export class NotificationService {
   ): Promise<ListNotificationsResponse> {
     const [{ notifications, total, nextCursor }, unreadCount] = await Promise.all([
       this.repo.listForUser(userId, options),
-      this.repo.countUnread(userId),
+      this.repo.countUnread(userId, options.actorRole),
     ]);
     return {
       notifications,
@@ -48,22 +62,41 @@ export class NotificationService {
     };
   }
 
-  async getUnreadCount(userId: string): Promise<number> {
-    return this.repo.countUnread(userId);
+  async getUnreadCount(userId: string, actorRole?: UserRole): Promise<number> {
+    return this.repo.countUnread(userId, actorRole);
   }
 
-  async markRead(userId: string, notificationId: string): Promise<MarkNotificationReadResponse> {
-    const notification = await this.repo.markRead(userId, notificationId);
+  async markRead(
+    userId: string,
+    notificationId: string,
+    actorRole?: UserRole,
+  ): Promise<MarkNotificationReadResponse> {
+    const notification = await this.repo.markRead(userId, notificationId, actorRole);
     if (!notification) {
       throw new NotFoundError('Notification not found.');
     }
-    const unreadCount = await this.repo.countUnread(userId);
+    const unreadCount = await this.repo.countUnread(userId, actorRole);
     return { notification, unreadCount };
   }
 
-  async markAllRead(userId: string): Promise<MarkAllNotificationsReadResponse> {
-    const updatedCount = await this.repo.markAllRead(userId);
+  async markAllRead(
+    userId: string,
+    actorRole?: UserRole,
+  ): Promise<MarkAllNotificationsReadResponse> {
+    const updatedCount = await this.repo.markAllRead(userId, actorRole);
     return { updatedCount, unreadCount: 0 };
+  }
+
+  async revokeStudentNotifications(educatorId: string, studentId: string): Promise<void> {
+    try {
+      await this.repo.deleteForEducatorStudent(educatorId, studentId);
+    } catch (err) {
+      logger.warn('notification_revocation_cleanup_failed', {
+        educatorId,
+        studentId,
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+    }
   }
 
   async notifyUser(
@@ -73,7 +106,7 @@ export class NotificationService {
     const created = await this.repo.create(input);
 
     if (options.sendEmailCopy) {
-      void this.trySendEmailMirror(input.userId, input.title, input.body);
+      scheduleBackground(this.trySendEmailMirror(input.userId, input.title, input.body));
     }
 
     return created;
@@ -121,12 +154,14 @@ export class NotificationService {
       await this.repo.createMany(
         recipients.map((userId) => ({
           userId,
+          studentId: params.studentId,
           type: 'SESSION_COMPLETED' as NotificationType,
           title: `${params.studentName} completed ${params.activityTitle}`,
           body: `Score: ${rounded}% accuracy. Open the progress report to review or add an observation.`,
           href: `#reports:${params.studentId}`,
           entityType: 'REPORT',
           entityId: params.studentId,
+          dedupeKey: `session:${userId}:${params.attemptId}`,
         })),
       );
     } catch (err) {
@@ -166,12 +201,14 @@ export class NotificationService {
       await this.repo.createMany(
         recipients.map((userId) => ({
           userId,
+          studentId: params.studentId,
           type: 'REWARD_UNLOCKED' as NotificationType,
           title,
           body,
           href: `#reports:${params.studentId}`,
           entityType: 'REPORT',
           entityId: params.studentId,
+          dedupeKey: `reward:${userId}:${params.attemptId}`,
         })),
       );
     } catch (err) {
@@ -200,12 +237,14 @@ export class NotificationService {
       await this.repo.createMany(
         recipients.map((userId) => ({
           userId,
+          studentId: params.studentId,
           type: 'OBSERVATION_ADDED' as NotificationType,
           title: `New observation for ${params.studentName}`,
           body: `${author} logged an observation (${assistLabel}).`,
           href: `#reports:${params.studentId}`,
           entityType: 'REPORT',
           entityId: params.studentId,
+          dedupeKey: `obs:${userId}:${params.noteId}`,
         })),
       );
     } catch (err) {
@@ -241,12 +280,14 @@ export class NotificationService {
       await this.repo.createMany(
         recipients.map((userId) => ({
           userId,
+          studentId: params.studentId,
           type: 'ASSIGNMENT_UPDATED' as NotificationType,
           title,
           body,
           href: `#students:${params.studentId}`,
           entityType: 'STUDENT',
           entityId: params.studentId,
+          dedupeKey: `assign:${params.action.toLowerCase()}:${userId}:${params.assignmentId}`,
         })),
       );
     } catch (err) {
@@ -265,27 +306,24 @@ export class NotificationService {
   }): Promise<void> {
     try {
       if (params.completedCount <= 0) return;
-      const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
-      const alreadyExists = await this.repo.existsRecentForEntity(
-        params.userId,
-        'WEEKLY_REPORT_READY',
-        params.week,
-        eightDaysAgo,
-      );
-      if (alreadyExists) return;
+      const title = `Weekly report ready (${params.week})`;
+      const body = `${params.completedCount} completed ${params.completedCount === 1 ? 'activity' : 'activities'} across ${params.activeLearnersCount} ${params.activeLearnersCount === 1 ? 'learner' : 'learners'} ready to print or export as PDF.`;
 
-      await this.notifyUser(
-        {
-          userId: params.userId,
-          type: 'WEEKLY_REPORT_READY',
-          title: `Weekly report ready (${params.week})`,
-          body: `${params.completedCount} completed ${params.completedCount === 1 ? 'activity' : 'activities'} across ${params.activeLearnersCount} ${params.activeLearnersCount === 1 ? 'learner' : 'learners'} ready to print or export as PDF.`,
-          href: `#reports:week:${params.week}`,
-          entityType: 'REPORT',
-          entityId: params.week,
-        },
-        { sendEmailCopy: true },
-      );
+      // Database-enforced atomic deduplication so concurrent requests never double-insert or double-email.
+      const { created } = await this.repo.createIfNotExistsByDedupeKey({
+        userId: params.userId,
+        type: 'WEEKLY_REPORT_READY',
+        title,
+        body,
+        href: `#reports:week:${params.week}`,
+        entityType: 'REPORT',
+        entityId: params.week,
+        dedupeKey: `weekly:${params.userId}:${params.week}`,
+      });
+
+      if (created) {
+        scheduleBackground(this.trySendEmailMirror(params.userId, title, body));
+      }
     } catch (err) {
       logger.warn('notification_trigger_failed', {
         event: 'WEEKLY_REPORT_READY',

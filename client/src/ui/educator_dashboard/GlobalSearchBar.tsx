@@ -37,6 +37,7 @@ export function GlobalSearchBar({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const requestIdRef = useRef(0);
 
   function setQuery(next: string) {
@@ -117,7 +118,6 @@ export function GlobalSearchBar({
           if (requestId !== requestIdRef.current) return;
           setResults(res);
           setActiveIndex(res.total > 0 ? 0 : -1);
-          setIsOpen(true);
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted || requestId !== requestIdRef.current) return;
@@ -172,13 +172,32 @@ export function GlobalSearchBar({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((prev) => (prev <= 0 ? flatItems.length - 1 : prev - 1));
-    } else if (e.key === 'Enter' && activeIndex >= 0 && flatItems[activeIndex]) {
+    } else if (
+      e.key === 'Enter' &&
+      !isLoading &&
+      results !== null &&
+      results.query === query.trim() &&
+      activeIndex >= 0 &&
+      flatItems[activeIndex]
+    ) {
       e.preventDefault();
       handleSelect(flatItems[activeIndex]);
     }
   }
 
   const showDropdown = isOpen && query.trim().length > 0;
+  const hasRenderedOptions = showDropdown && !isLoading && !error && flatItems.length > 0;
+  const activeOptionId =
+    hasRenderedOptions && activeIndex >= 0 && activeIndex < flatItems.length
+      ? `ms-search-option-${activeIndex}`
+      : undefined;
+
+  useEffect(() => {
+    if (!hasRenderedOptions || activeIndex < 0) return;
+    optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex, hasRenderedOptions]);
+
+  optionRefs.current = [];
   let runningIdx = 0;
 
   return (
@@ -205,6 +224,7 @@ export function GlobalSearchBar({
           role="combobox"
           aria-expanded={showDropdown}
           aria-controls="ms-global-search-listbox"
+          aria-activedescendant={activeOptionId}
           aria-autocomplete="list"
           aria-label={ariaLabel}
           className="ms-topbar-search-input ms-topbar-search-input--with-clear"
@@ -287,6 +307,10 @@ export function GlobalSearchBar({
                       return (
                         <button
                           key={item.id}
+                          id={`ms-search-option-${idx}`}
+                          ref={(el) => {
+                            optionRefs.current[idx] = el;
+                          }}
                           type="button"
                           role="option"
                           aria-selected={isActive}

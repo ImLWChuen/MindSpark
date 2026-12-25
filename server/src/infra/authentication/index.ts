@@ -58,14 +58,26 @@ export interface VerifiedAppleIdentity {
   isPrivateEmail?: boolean;
 }
 
+function derivePurposeSecret(purpose: 'oauth_state' | 'oauth_consent' | 'oauth_link'): string {
+  return crypto
+    .createHmac('sha256', config.JWT_SECRET)
+    .update(`mindspark:${purpose}`)
+    .digest('hex');
+}
+
 export function signConsentToken(payload: ConsentTokenPayload): string {
-  return jwt.sign({ ...payload, typ: 'oauth_consent' }, config.JWT_SECRET, { expiresIn: '15m' });
+  return jwt.sign({ ...payload, typ: 'oauth_consent' }, derivePurposeSecret('oauth_consent'), {
+    expiresIn: '15m',
+  });
 }
 
 export function verifyConsentToken(token: string): ConsentTokenPayload {
   try {
-    const decoded = jwt.verify(token, config.JWT_SECRET) as ConsentTokenPayload & { typ?: string };
-    if (decoded.typ && decoded.typ !== 'oauth_consent') {
+    const decoded = jwt.verify(
+      token,
+      derivePurposeSecret('oauth_consent'),
+    ) as ConsentTokenPayload & { typ?: string };
+    if (decoded.typ !== 'oauth_consent' || !decoded.sub || !decoded.email || !decoded.provider) {
       throw new Error('Unexpected token type');
     }
     return decoded;
@@ -75,12 +87,16 @@ export function verifyConsentToken(token: string): ConsentTokenPayload {
 }
 
 export function signOAuthStateToken(payload: OAuthStatePayload): string {
-  return jwt.sign({ ...payload, typ: 'oauth_state' }, config.JWT_SECRET, { expiresIn: '10m' });
+  return jwt.sign({ ...payload, typ: 'oauth_state' }, derivePurposeSecret('oauth_state'), {
+    expiresIn: '10m',
+  });
 }
 
 export function verifyOAuthStateToken(token: string): OAuthStatePayload {
   try {
-    const decoded = jwt.verify(token, config.JWT_SECRET) as OAuthStatePayload & { typ?: string };
+    const decoded = jwt.verify(token, derivePurposeSecret('oauth_state')) as OAuthStatePayload & {
+      typ?: string;
+    };
     if (decoded.typ !== 'oauth_state' || !decoded.nonce || !decoded.provider) {
       throw new Error('Invalid state payload');
     }
@@ -118,20 +134,50 @@ export function generateInternalUsername(email: string): string {
 }
 
 export function signAccessToken(payload: Omit<AuthTokenPayload, 'iat' | 'exp'>): string {
-  return jwt.sign(payload, config.JWT_SECRET, {
+  return jwt.sign({ ...payload, typ: 'access' }, config.JWT_SECRET, {
     expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
 
 export function signRefreshToken(payload: Omit<AuthTokenPayload, 'iat' | 'exp'>): string {
-  return jwt.sign(payload, config.JWT_REFRESH_SECRET, {
+  return jwt.sign({ ...payload, typ: 'refresh' }, config.JWT_REFRESH_SECRET, {
     expiresIn: config.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
 
+function assertValidStaffClaims(
+  decoded: unknown,
+  expectedTyp: 'access' | 'refresh',
+): AuthTokenPayload {
+  if (!decoded || typeof decoded !== 'object') {
+    throw new Error('Invalid token payload');
+  }
+  const obj = decoded as Record<string, unknown>;
+  if (obj.typ !== undefined && obj.typ !== expectedTyp) {
+    throw new Error('Token type mismatch');
+  }
+  if (
+    typeof obj.sub !== 'string' ||
+    !obj.sub.trim() ||
+    typeof obj.username !== 'string' ||
+    !obj.username.trim() ||
+    (obj.role !== 'ADMIN' && obj.role !== 'EDUCATOR')
+  ) {
+    throw new Error('Missing required staff auth claims');
+  }
+  return {
+    sub: obj.sub,
+    username: obj.username,
+    role: obj.role,
+    iat: typeof obj.iat === 'number' ? obj.iat : undefined,
+    exp: typeof obj.exp === 'number' ? obj.exp : undefined,
+  };
+}
+
 export function verifyAccessToken(token: string): AuthTokenPayload {
   try {
-    return jwt.verify(token, config.JWT_SECRET) as AuthTokenPayload;
+    const decoded = jwt.verify(token, config.JWT_SECRET);
+    return assertValidStaffClaims(decoded, 'access');
   } catch {
     throw new UnauthorizedError('Invalid or expired access token');
   }
@@ -139,20 +185,25 @@ export function verifyAccessToken(token: string): AuthTokenPayload {
 
 export function verifyRefreshToken(token: string): AuthTokenPayload {
   try {
-    return jwt.verify(token, config.JWT_REFRESH_SECRET) as AuthTokenPayload;
+    const decoded = jwt.verify(token, config.JWT_REFRESH_SECRET);
+    return assertValidStaffClaims(decoded, 'refresh');
   } catch {
     throw new UnauthorizedError('Invalid or expired refresh token');
   }
 }
 
 export function signLinkToken(payload: LinkTokenPayload): string {
-  return jwt.sign({ ...payload, typ: 'oauth_link' }, config.JWT_SECRET, { expiresIn: '10m' });
+  return jwt.sign({ ...payload, typ: 'oauth_link' }, derivePurposeSecret('oauth_link'), {
+    expiresIn: '10m',
+  });
 }
 
 export function verifyLinkToken(token: string): LinkTokenPayload {
   try {
-    const decoded = jwt.verify(token, config.JWT_SECRET) as LinkTokenPayload & { typ?: string };
-    if (decoded.typ && decoded.typ !== 'oauth_link') {
+    const decoded = jwt.verify(token, derivePurposeSecret('oauth_link')) as LinkTokenPayload & {
+      typ?: string;
+    };
+    if (decoded.typ !== 'oauth_link' || !decoded.sub || !decoded.email || !decoded.provider) {
       throw new Error('Unexpected token type');
     }
     return decoded;

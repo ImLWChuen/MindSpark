@@ -41,6 +41,13 @@ export class ActivityCatalogService {
       if (questions.length === 0) {
         throw new ValidationError(`Provide at least one question for ${level} difficulty.`);
       }
+      for (const q of questions) {
+        if (!q.options.some((opt) => opt.id === q.correctOptionId)) {
+          throw new ValidationError(
+            `Question "${q.id}" has a correctOptionId that does not match any option.`,
+          );
+        }
+      }
     }
 
     const created = await this.activityRepo.create(input);
@@ -59,25 +66,31 @@ export class ActivityCatalogService {
     activityId: string,
     input: UpdateActivityInput,
   ): Promise<Activity> {
-    const existing = await this.activityRepo.findById(activityId);
-    if (!existing) {
-      throw new NotFoundError('Activity not found.');
-    }
-
-    const nextDifficulties = input.supportedDifficulties ?? existing.supportedDifficulties;
-    const nextQuestions = input.questionsByDifficulty ?? existing.questionsByDifficulty;
-
-    if (nextDifficulties.length === 0) {
-      throw new ValidationError('Select at least one supported difficulty level.');
-    }
-    for (const level of nextDifficulties) {
-      const questions = nextQuestions[level] ?? [];
-      if (questions.length === 0) {
-        throw new ValidationError(`Provide at least one question for ${level} difficulty.`);
+    let updated: Activity;
+    if (this.activityRepo.updateAtomic) {
+      updated = await this.activityRepo.updateAtomic(activityId, input);
+    } else {
+      const existing = await this.activityRepo.findById(activityId);
+      if (!existing) {
+        throw new NotFoundError('Activity not found.');
       }
+
+      const nextDifficulties = input.supportedDifficulties ?? existing.supportedDifficulties;
+      const nextQuestions = input.questionsByDifficulty ?? existing.questionsByDifficulty;
+
+      if (nextDifficulties.length === 0) {
+        throw new ValidationError('Select at least one supported difficulty level.');
+      }
+      for (const level of nextDifficulties) {
+        const questions = nextQuestions[level] ?? [];
+        if (questions.length === 0) {
+          throw new ValidationError(`Provide at least one question for ${level} difficulty.`);
+        }
+      }
+
+      updated = await this.activityRepo.update(activityId, input);
     }
 
-    const updated = await this.activityRepo.update(activityId, input);
     await recordAudit({
       userId: actorId,
       action: 'UPDATE_ACTIVITY',
