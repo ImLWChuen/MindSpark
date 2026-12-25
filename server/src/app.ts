@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { config } from '@infra/configuration/index.js';
+import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
 import { requireAuth } from '@infra/authentication/index.js';
 import { errorHandler } from '@infra/error_handling/index.js';
 import { registerAuditWriter, requestLogger } from '@infra/logging_audit/index.js';
@@ -82,7 +82,7 @@ app.use(
         callback(null, true);
         return;
       }
-      if (process.env.VERCEL_URL && normalized === `https://${process.env.VERCEL_URL}`) {
+      if (getVercelAllowedOrigins().includes(normalized)) {
         callback(null, true);
         return;
       }

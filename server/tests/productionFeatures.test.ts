@@ -5,7 +5,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../src/server.js';
 import { prisma } from '../src/data/database_adapter/index.js';
 import { PrismaUserRepository } from '../src/data/repositories/prisma.repositories.js';
-import { config, loadConfig } from '../src/infra/configuration/index.js';
+import {
+  config,
+  getVercelAllowedOrigins,
+  loadConfig,
+  normalizeHttpsOrigin,
+} from '../src/infra/configuration/index.js';
 import { hashPassword, resetLoginRateLimiter } from '../src/infra/authentication/index.js';
 import { registerOAuthVerifiers } from '../src/api/auth.routes.js';
 import {
@@ -83,6 +88,41 @@ describe('Report Window & ISO Week Date Math (unit)', () => {
       JWT_REFRESH_SECRET: 'b'.repeat(48),
     });
     expect(validProd.NODE_ENV).toBe('production');
+  });
+
+  it('normalizes Vercel URLs with https:// without double-prefixing or trailing slashes', () => {
+    expect(normalizeHttpsOrigin('mindspark.vercel.app')).toBe('https://mindspark.vercel.app');
+    expect(normalizeHttpsOrigin('https://mindspark.vercel.app/')).toBe(
+      'https://mindspark.vercel.app',
+    );
+    expect(normalizeHttpsOrigin('http://localhost:3000/')).toBe('http://localhost:3000');
+    expect(normalizeHttpsOrigin('   ')).toBeNull();
+
+    const origins = getVercelAllowedOrigins({
+      VERCEL_URL: 'mindspark-123.vercel.app',
+      VERCEL_BRANCH_URL: 'https://mindspark-git-pr.vercel.app/',
+      VERCEL_PROJECT_PRODUCTION_URL: 'https://mindspark.vercel.app///',
+    });
+    expect(origins).toEqual([
+      'https://mindspark-123.vercel.app',
+      'https://mindspark-git-pr.vercel.app',
+      'https://mindspark.vercel.app',
+    ]);
+
+    const prodWithPrefixedHost = loadConfig({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:pass@host:6543/db?pgbouncer=true&sslmode=require',
+      JWT_SECRET: 'a'.repeat(48),
+      JWT_REFRESH_SECRET: 'b'.repeat(48),
+      VERCEL_ENV: 'preview',
+      VERCEL_BRANCH_URL: 'https://mindspark-git-feat.vercel.app/',
+      VERCEL_PROJECT_PRODUCTION_URL: 'mindspark.vercel.app',
+    });
+    expect(prodWithPrefixedHost.CLIENT_ORIGIN).toBe('https://mindspark-git-feat.vercel.app');
+    expect(prodWithPrefixedHost.CORS_ORIGIN).toBe('https://mindspark-git-feat.vercel.app');
+    expect(prodWithPrefixedHost.APPLE_REDIRECT_URI).toBe(
+      'https://mindspark-git-feat.vercel.app/api/auth/apple/callback',
+    );
   });
 });
 
@@ -568,7 +608,8 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
 
     const redirectRes = await request(app)
       .post('/api/auth/apple/callback')
-      .set('Accept', 'text/html')
+      .set('Origin', 'https://appleid.apple.com')
+      .set('Accept', '*/*')
       .type('form')
       .send({
         id_token: 'mock-apple-token',
@@ -576,6 +617,7 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
         user: JSON.stringify({ name: { firstName: 'Nurul', lastName: 'Huda' } }),
       });
     expect(redirectRes.status).toBe(303);
+    expect(redirectRes.headers['access-control-allow-origin']).toBeUndefined();
     const location = String(redirectRes.headers.location ?? '');
     expect(location).toContain('#/oauth-callback?code=');
     expect(location).not.toContain('eyJ'); // Never place JWTs in redirect URLs
@@ -585,6 +627,8 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
     const rawCookie = Array.isArray(setCookieHeader) ? setCookieHeader[0] : String(setCookieHeader);
     expect(rawCookie).toContain('ms_oauth_handoff=');
     expect(rawCookie).toContain('HttpOnly');
+    expect(rawCookie).toContain('SameSite=Lax');
+    expect(rawCookie).toContain('Path=/api/auth/oauth-handoff');
     const cookiePair = rawCookie.split(';')[0];
 
     // Redeeming without browser cookie fails with 401

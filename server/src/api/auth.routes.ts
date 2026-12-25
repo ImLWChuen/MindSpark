@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import { type Request, Router } from 'express';
 import { z } from 'zod';
 import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
 import {
@@ -27,7 +27,7 @@ import {
   verifyPassword,
   verifyRefreshToken,
 } from '@infra/authentication/index.js';
-import { config } from '@infra/configuration/index.js';
+import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
 import { sendEmail } from '@infra/configuration/email.js';
 import {
   AppError,
@@ -563,6 +563,24 @@ authRouter.post('/apple', async (req, res, next) => {
   }
 });
 
+function resolveAppleCallbackClientBase(req: Request): string {
+  const fallback = config.CLIENT_ORIGIN.replace(/\/+$/, '');
+  const host = req.get('host')?.trim();
+  if (!host) return fallback;
+  const proto = req.secure || req.protocol === 'https' ? 'https' : 'http';
+  const candidate = `${proto}://${host}`.replace(/\/+$/, '');
+
+  const trustedOrigins = new Set<string>([
+    fallback,
+    ...config.CORS_ORIGIN.split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter((s) => Boolean(s) && s !== '*'),
+    ...getVercelAllowedOrigins(),
+  ]);
+
+  return trustedOrigins.has(candidate) ? candidate : fallback;
+}
+
 /**
  * Apple Sign In `response_mode=form_post` callback handler.
  * Validates signed CSRF `state` & nonce, extracts first-authorization `user` name JSON,
@@ -571,8 +589,8 @@ authRouter.post('/apple', async (req, res, next) => {
  * Session JWTs are never placed in redirect URLs or persisted in the database.
  */
 authRouter.post('/apple/callback', async (req, res, next) => {
-  const prefersJson = req.accepts(['json', 'html']) === 'json';
-  const clientBase = config.CLIENT_ORIGIN.replace(/\/+$/, '');
+  const prefersJson = req.accepts(['html', 'json']) === 'json';
+  const clientBase = resolveAppleCallbackClientBase(req);
   const isSecureCookie = config.NODE_ENV === 'production' || req.secure;
 
   async function redirectWithHandoff(

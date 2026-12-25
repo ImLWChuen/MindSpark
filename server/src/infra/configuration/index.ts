@@ -22,7 +22,7 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_SECRET: z.string().min(8).default(DEV_JWT_REFRESH_SECRET),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
-  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:3000'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
@@ -43,14 +43,44 @@ const envSchema = z.object({
 
 export type AppConfig = z.infer<typeof envSchema>;
 
+/**
+ * Normalizes a Vercel hostname or full origin URL into a scheme-prefixed origin
+ * without trailing slashes (avoids bare hostnames and double `https://https://`).
+ */
+export function normalizeHttpsOrigin(raw: string | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return withScheme.replace(/\/+$/, '');
+}
+
+/**
+ * Returns normalized `https://` origins derived from Vercel deployment environment variables.
+ */
+export function getVercelAllowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  return [env.VERCEL_URL, env.VERCEL_BRANCH_URL, env.VERCEL_PROJECT_PRODUCTION_URL]
+    .map((host) => normalizeHttpsOrigin(host))
+    .filter((origin): origin is string => Boolean(origin));
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = envSchema.parse(env);
 
   // Derive Vercel origin automatically when deployed without an explicit CLIENT_ORIGIN
-  if (parsed.NODE_ENV === 'production' && !env.CLIENT_ORIGIN && env.VERCEL_PROJECT_PRODUCTION_URL) {
-    parsed.CLIENT_ORIGIN = `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  } else if (parsed.NODE_ENV === 'production' && !env.CLIENT_ORIGIN && env.VERCEL_URL) {
-    parsed.CLIENT_ORIGIN = `https://${env.VERCEL_URL}`;
+  if (parsed.NODE_ENV === 'production' && !env.CLIENT_ORIGIN) {
+    const previewOrigin =
+      env.VERCEL_ENV === 'preview'
+        ? (normalizeHttpsOrigin(env.VERCEL_BRANCH_URL) ?? normalizeHttpsOrigin(env.VERCEL_URL))
+        : null;
+    const derivedOrigin =
+      previewOrigin ??
+      normalizeHttpsOrigin(env.VERCEL_PROJECT_PRODUCTION_URL) ??
+      normalizeHttpsOrigin(env.VERCEL_URL);
+    if (derivedOrigin) {
+      parsed.CLIENT_ORIGIN = derivedOrigin;
+    }
+  } else if (parsed.CLIENT_ORIGIN) {
+    parsed.CLIENT_ORIGIN = normalizeHttpsOrigin(parsed.CLIENT_ORIGIN) ?? parsed.CLIENT_ORIGIN;
   }
 
   if (parsed.NODE_ENV === 'production' && !env.CORS_ORIGIN && parsed.CLIENT_ORIGIN) {

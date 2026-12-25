@@ -58,7 +58,7 @@ BOOTSTRAP_ADMIN_NAME="PPDK Centre Administrator" \
 npm run db:bootstrap:prod
 ```
 
-*(If you already imported an active `APPROVED` administrator from SQLite, you can omit `BOOTSTRAP_ADMIN_*` and `npm run db:bootstrap:prod` will verify the 6 predefined activities without creating another admin.)*
+_(If you already imported an active `APPROVED` administrator from SQLite, you can omit `BOOTSTRAP_ADMIN_*` and `npm run db:bootstrap:prod` will verify the 6 predefined activities without creating another admin.)_
 
 ### Verify Supabase Row Level Security (RLS)
 
@@ -75,20 +75,26 @@ Every application table (`User`, `AuthIdentity`, `PasswordResetToken`, `Student`
 
 ---
 
-## 3. Configure Vercel Project Settings
+## 3. Configure Vercel Project Settings (Vercel Services — Beta)
+
+MindSpark deploys as a multi-service Vercel project (`services` in `vercel.json`): `client` (Vite SPA) and `server` (Express API) are built independently and served under one domain via top-level `rewrites` (`/api/(.*)` → `server`, `/(.*)` → `client`).
+
+> **Important — Root Directory Requirement:** In **Vercel Project Settings → General → Root Directory**, set the Root Directory to **`.` (repository root)**—not `client` or `server`. Vercel must read the root `vercel.json` to discover and orchestrate both services (`services.client` and `services.server`).
+>
+> _Rollback fallback note:_ `api/index.mjs` and the root `"vercel-build"` script remain in place temporarily as a rollback fallback until the Vercel Services Preview deployment passes all post-deploy smoke checks.
 
 Import the GitHub repository into Vercel and verify these project settings (already encoded in `vercel.json`):
 
-| Setting | Value |
-| --- | --- |
-| **Framework Preset** | `Other` (handled by `vercel.json`) |
-| **Root Directory** | `.` (repository root) |
-| **Install Command** | `npm install` (runs `postinstall` → `prisma generate`) |
-| **Build Command** | `npm run vercel-build` (`db:generate` + client Vite build + server `tsc && tsc-alias`) |
-| **Output Directory** | `client/dist` |
-| **Node.js Version** | `22.x` (or `24.x` / `26.x`) |
-| **Fluid Compute** | Enabled (`"fluid": true` in `vercel.json`) |
-| **Preferred Region** | `sin1` (Singapore — closest to `ap-southeast-1` Supabase) |
+| Setting                         | Value                                                                                                                                     |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **Root Directory**              | `.` (repository root containing `vercel.json`)                                                                                            |
+| **Frontend Service (`client`)** | `root: "client"`, `framework: "vite"`, `buildCommand: "npm run build"`, `outputDirectory: "dist"`, SPA catch-all rewrite to `/index.html` |
+| **Backend Service (`server`)**  | `root: "server"`, `framework: "express"`, `entrypoint: "src/app.ts"`, `buildCommand: "npm run db:generate && npm run build"`              |
+| **Public Ingress Rewrites**     | `/api/(.*)` → `server`, `/(.*)` → `client`                                                                                                |
+| **Local Multi-Service Testing** | Run `vercel dev` (or `vercel dev --local`) from the repository root                                                                       |
+| **Node.js Version**             | `22.x` (or `24.x` / `26.x`)                                                                                                               |
+| **Fluid Compute**               | Enabled (`"fluid": true` in `vercel.json`)                                                                                                |
+| **Preferred Region**            | `sin1` (Singapore — closest to `ap-southeast-1` Supabase)                                                                                 |
 
 ---
 
@@ -97,29 +103,31 @@ Import the GitHub repository into Vercel and verify these project settings (alre
 Configure under **Project Settings → Environment Variables** (Production & Preview):
 
 ### Required
-| Variable | Description |
-| --- | --- |
-| `NODE_ENV` | `production` |
-| `DATABASE_URL` | Supabase **pooled** connection string (port `6543`, `?pgbouncer=true&connection_limit=1&sslmode=require`) |
-| `DIRECT_URL` | Supabase **direct/session** connection string (port `5432`, `?sslmode=require`) |
-| `JWT_SECRET` | Random secret ≥ 32 chars (generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`) |
-| `JWT_REFRESH_SECRET` | Distinct random secret ≥ 32 chars (must differ from `JWT_SECRET`) |
-| `CORS_ORIGIN` | Allowed frontend origin(s), comma-separated (e.g. `https://mindspark.vercel.app`) |
-| `CLIENT_ORIGIN` | Canonical frontend URL (e.g. `https://mindspark.vercel.app`) |
-| `APP_TIMEZONE` | `Asia/Kuala_Lumpur` (default for weekly report & dashboard date math) |
-| `VITE_API_BASE_URL` | `/api` (same-origin rewrite handled by `vercel.json`) |
+
+| Variable             | Description                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`           | `production`                                                                                                        |
+| `DATABASE_URL`       | Supabase **pooled** connection string (port `6543`, `?pgbouncer=true&connection_limit=1&sslmode=require`)           |
+| `DIRECT_URL`         | Supabase **direct/session** connection string (port `5432`, `?sslmode=require`)                                     |
+| `JWT_SECRET`         | Random secret ≥ 32 chars (generate with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`) |
+| `JWT_REFRESH_SECRET` | Distinct random secret ≥ 32 chars (must differ from `JWT_SECRET`)                                                   |
+| `CORS_ORIGIN`        | Allowed frontend origin(s), comma-separated (e.g. `https://mindspark.vercel.app`)                                   |
+| `CLIENT_ORIGIN`      | Canonical frontend URL (e.g. `https://mindspark.vercel.app`)                                                        |
+| `APP_TIMEZONE`       | `Asia/Kuala_Lumpur` (default for weekly report & dashboard date math)                                               |
+| `VITE_API_BASE_URL`  | `/api` (same-origin rewrite handled by `vercel.json`)                                                               |
 
 ### Optional (Gracefully Disabled When Unset)
-| Variable | Purpose |
-| --- | --- |
-| `GOOGLE_CLIENT_ID` | Enables **Continue with Google** (see `docs/oauth-setup.md`) |
-| `APPLE_CLIENT_ID` | Enables **Sign in with Apple** Services ID (see `docs/oauth-setup.md`) |
-| `APPLE_TEAM_ID` | Apple Developer Team ID (10 chars) |
-| `APPLE_KEY_ID` | Apple Sign-In Key ID |
-| `APPLE_PRIVATE_KEY` | Apple `.p8` private key with `\n` escaped newlines |
-| `APPLE_REDIRECT_URI` | `https://<your-domain>/api/auth/apple/callback` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Enables password reset emails & weekly report email copies |
-| `TRUST_PROXY` | Proxy trust setting for non-Vercel reverse proxies (`1`, `true`, or proxy subnet; auto-enabled on Vercel when `VERCEL=1`, disabled by default on direct standalone servers) |
+
+| Variable                                                        | Purpose                                                                                                                                                                     |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOOGLE_CLIENT_ID`                                              | Enables **Continue with Google** (see `docs/oauth-setup.md`)                                                                                                                |
+| `APPLE_CLIENT_ID`                                               | Enables **Sign in with Apple** Services ID (see `docs/oauth-setup.md`)                                                                                                      |
+| `APPLE_TEAM_ID`                                                 | Apple Developer Team ID (10 chars)                                                                                                                                          |
+| `APPLE_KEY_ID`                                                  | Apple Sign-In Key ID                                                                                                                                                        |
+| `APPLE_PRIVATE_KEY`                                             | Apple `.p8` private key with `\n` escaped newlines                                                                                                                          |
+| `APPLE_REDIRECT_URI`                                            | `https://<your-domain>/api/auth/apple/callback`                                                                                                                             |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Enables password reset emails & weekly report email copies                                                                                                                  |
+| `TRUST_PROXY`                                                   | Proxy trust setting for non-Vercel reverse proxies (`1`, `true`, or proxy subnet; auto-enabled on Vercel when `VERCEL=1`, disabled by default on direct standalone servers) |
 
 > **Fail-Fast Production Guard:** On startup in `NODE_ENV=production`, `server/src/infra/configuration/index.ts` refuses to boot if `DATABASE_URL` is not PostgreSQL or if `JWT_SECRET` / `JWT_REFRESH_SECRET` use dev defaults, are shorter than 32 characters, or match each other.
 

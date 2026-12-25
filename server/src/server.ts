@@ -6,7 +6,10 @@ import { app } from './app.js';
 export { app };
 export default app;
 
-if (config.NODE_ENV !== 'test' && process.env.VERCEL !== '1') {
+const isDeployedVercelFunction =
+  process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development';
+
+if (config.NODE_ENV !== 'test' && !isDeployedVercelFunction) {
   const startServer = async () => {
     if (config.NODE_ENV === 'development') {
       try {
