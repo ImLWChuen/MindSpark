@@ -18,7 +18,7 @@ describe('LoginScreen (UC-01)', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
     expect(screen.getByText('or')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Continue with Apple/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Sign in with Apple/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create an account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Terms of Service' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();

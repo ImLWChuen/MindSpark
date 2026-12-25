@@ -10,6 +10,7 @@ import type {
 } from '@data/repositories/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
+import { notificationService } from '@service/notification_service/index.js';
 
 export const ASSIGNMENT_SERVICE_PACKAGE = 'service.assignment_service';
 
@@ -74,6 +75,16 @@ export class AssignmentService {
       details: `Assigned ${activity.code} (${input.difficulty}) to ${student?.displayName ?? input.studentId}`,
     });
 
+    await notificationService.notifyAssignmentUpdated({
+      studentId: input.studentId,
+      studentName: student?.displayName ?? 'Learner',
+      activityTitle: activity.title,
+      difficulty: input.difficulty,
+      assignmentId: created.id,
+      action: 'ASSIGNED',
+      actorUserId: actorId,
+    });
+
     return created;
   }
 
@@ -110,11 +121,24 @@ export class AssignmentService {
     }
 
     await this.assignmentRepo.remove(assignmentId);
+    const [student, activity] = await Promise.all([
+      this.studentRepo.findById(existing.studentId),
+      this.activityRepo.findById(existing.activityId),
+    ]);
     await recordAudit({
       userId: actorId,
       action: 'REMOVE_ASSIGNMENT',
       resource: `assignment:${assignmentId}`,
       details: `Removed assignment from learner ${existing.studentId}`,
+    });
+    await notificationService.notifyAssignmentUpdated({
+      studentId: existing.studentId,
+      studentName: student?.displayName ?? 'Learner',
+      activityTitle: activity?.title ?? 'Activity',
+      difficulty: existing.difficulty,
+      assignmentId,
+      action: 'REMOVED',
+      actorUserId: actorId,
     });
   }
 }

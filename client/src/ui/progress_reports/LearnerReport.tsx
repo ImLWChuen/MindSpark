@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DifficultyLevel, SessionComparisonEntry, User } from '@shared/models/index.js';
+import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import type { ReportRange, StudentProgressReport } from '@shared/types/index.js';
+import { DEFAULT_REPORT_TIMEZONE, formatIsoWeek } from '@shared/utils/reportWindow.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
 import { AccuracyChart } from './AccuracyChart.js';
 import { ComparisonDialog } from './ComparisonDialog.js';
@@ -26,13 +28,24 @@ interface LearnerReportProps {
   user: User;
   studentId: string;
   range: ReportRange;
+  week?: string;
+  timeZone?: string;
   onBack: () => void;
 }
 
-export function LearnerReport({ user, studentId, range, onBack }: LearnerReportProps) {
+export function LearnerReport({
+  user,
+  studentId,
+  range,
+  week,
+  timeZone = DEFAULT_REPORT_TIMEZONE,
+  onBack,
+}: LearnerReportProps) {
   const [report, setReport] = useState<StudentProgressReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [deviceSync, setDeviceSync] = useState<DeviceSyncStatus>(() =>
     progressService.getDeviceSyncStatus(studentId),
   );
@@ -47,13 +60,18 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
   } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const loadRequestIdRef = useRef(0);
+  const exportWeek = week ?? formatIsoWeek(new Date(), timeZone);
 
   const load = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      const nextReport = await progressService.getStudentReport(studentId, range);
+      const nextReport = await progressService.getStudentReport(
+        studentId,
+        range,
+        week ? { week, tz: timeZone } : undefined,
+      );
       if (requestId !== loadRequestIdRef.current) return;
       setReport(nextReport);
       setLoadedAt(new Date());
@@ -66,7 +84,7 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
         setDeviceSync(progressService.getDeviceSyncStatus(studentId));
       }
     }
-  }, [studentId, range]);
+  }, [studentId, range, week, timeZone]);
 
   /** Sends anything queued on this device, then refreshes the report if something synced. */
   const syncNow = useCallback(async () => {
@@ -132,6 +150,30 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
     }
   }
 
+  async function handleDownloadWeeklyPdf() {
+    if (!report || isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    setPdfError(null);
+    try {
+      await progressService.downloadStudentWeeklyPdf(
+        studentId,
+        exportWeek,
+        report.student.displayName,
+        timeZone,
+      );
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : 'Unable to generate weekly PDF report.');
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  }
+
+  function handlePrintReport() {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  }
+
   if (isLoading && !report) {
     return (
       <section className="ms-card" aria-busy="true">
@@ -164,6 +206,15 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
   if (!report) return null;
 
   const { student, summary, rewards } = report;
+  const completionRate =
+    summary.totalAttempts > 0
+      ? Math.round((summary.completedAttempts / summary.totalAttempts) * 100)
+      : 0;
+  const periodDisplay = report.periodLabel ?? RANGE_LABELS[range];
+  const unlockedStickerNames = rewards.badges.map((code) => {
+    const found = STICKER_CATALOG.find((s) => s.code === code);
+    return found ? `${found.emoji} ${found.name}` : code;
+  });
   const accuracyCounts =
     summary.totalQuestions > 0
       ? scoreLabel(summary.totalCorrect, summary.totalQuestions)
@@ -171,13 +222,42 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
 
   return (
     <div className="pr-stack pr-report">
+      {/* Structured print-only header (hidden on screen, rendered cleanly on printed pages) */}
+      <header className="pr-print-header" aria-hidden="true">
+        <div className="pr-print-brand-row">
+          <img
+            src="/assets/mindspark-logo-wordmark.svg"
+            alt="MindSpark"
+            className="pr-print-logo"
+          />
+          <span className="pr-print-centre">PPDK USM · Student Progress Report</span>
+        </div>
+        <div className="pr-print-meta-grid">
+          <div>
+            <strong>Learner:</strong> {student.displayName} ({student.id})
+            {student.ageGroup ? ` · Age ${student.ageGroup}` : ''}
+          </div>
+          <div>
+            <strong>Reporting period:</strong> {periodDisplay}
+            {report.timeZone ? ` (${report.timeZone})` : ''}
+          </div>
+          <div>
+            <strong>Prepared by:</strong> {user.fullName}
+          </div>
+          <div>
+            <strong>Generated:</strong> {formatDate(report.generatedAt)},{' '}
+            {formatTime(report.generatedAt)}
+          </div>
+        </div>
+      </header>
+
       <div className="pr-learner-head">
-        <button type="button" className="ms-link-btn pr-back" onClick={onBack}>
+        <button type="button" className="ms-link-btn pr-back pr-no-print" onClick={onBack}>
           <span aria-hidden="true">←</span> All learners
         </button>
         <div className="pr-learner-id">
           <span
-            className="ms-avatar-card"
+            className="ms-avatar-card pr-no-print"
             style={{ background: student.avatarColor }}
             aria-hidden="true"
           >
@@ -187,11 +267,23 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
             <h2 className="pr-learner-name">{student.displayName}</h2>
             <p className="pr-meta">
               {student.ageGroup ? `Age ${student.ageGroup} · ` : ''}
-              {RANGE_LABELS[range]}
+              {periodDisplay}
               {summary.lastSessionAt ? ` · Last activity ${formatDate(summary.lastSessionAt)}` : ''}
             </p>
           </div>
-          <div className="pr-refresh">
+          <div className="pr-refresh pr-no-print">
+            <button type="button" className="btn pr-small-btn" onClick={handlePrintReport}>
+              Print Report
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary pr-small-btn"
+              onClick={() => void handleDownloadWeeklyPdf()}
+              disabled={isDownloadingPdf}
+              aria-busy={isDownloadingPdf}
+            >
+              {isDownloadingPdf ? 'Generating PDF…' : `Weekly PDF (${exportWeek})`}
+            </button>
             <button
               type="button"
               className="btn pr-small-btn"
@@ -209,6 +301,12 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
           </div>
         </div>
       </div>
+
+      {pdfError && (
+        <div role="alert" className="ms-alert-error pr-no-print">
+          {pdfError}
+        </div>
+      )}
 
       <DeviceSyncPanel
         status={deviceSync}
@@ -235,7 +333,8 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
           <span className="pr-tile-label">Activities completed</span>
           <span className="pr-tile-value">{summary.completedAttempts}</span>
           <span className="pr-meta">
-            of {summary.totalAttempts} {summary.totalAttempts === 1 ? 'attempt' : 'attempts'}
+            of {summary.totalAttempts} {summary.totalAttempts === 1 ? 'attempt' : 'attempts'} (
+            {completionRate}%)
             {summary.incompleteAttempts > 0 ? ` · ${summary.incompleteAttempts} stopped early` : ''}
           </span>
         </div>
@@ -288,7 +387,53 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
         </section>
       ) : (
         <>
-          <section className="ms-card" aria-labelledby="pr-trend-title">
+          {report.categories && report.categories.length > 0 && (
+            <section className="ms-card pr-section-card" aria-labelledby="pr-category-title">
+              <div className="ms-card-header">
+                <h3 id="pr-category-title" className="ms-card-title">
+                  Performance by skill category
+                </h3>
+                <span className="ms-card-meta">
+                  Literacy, numeracy &amp; visual matching breakdown
+                </span>
+              </div>
+              <div className="pr-category-list">
+                {report.categories.map((cat) => {
+                  const pct = cat.completedCount > 0 ? Math.round(cat.averageAccuracy) : 0;
+                  return (
+                    <div key={cat.category} className="pr-category-row">
+                      <div className="pr-category-head">
+                        <span className="pr-strong">{CATEGORY_LABELS[cat.category]}</span>
+                        <span className="pr-meta">
+                          {cat.completedCount > 0
+                            ? `${pct}% avg · ${scoreLabel(cat.totalCorrect, cat.totalQuestions)} · ${cat.completedCount}/${cat.attemptsCount} completed`
+                            : `${cat.attemptsCount} ${cat.attemptsCount === 1 ? 'attempt' : 'attempts'} · No completed activities`}
+                        </span>
+                      </div>
+                      <div
+                        className="pr-category-track"
+                        role="progressbar"
+                        aria-label={`${CATEGORY_LABELS[cat.category]} average accuracy`}
+                        aria-valuenow={pct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div className="pr-category-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {unlockedStickerNames.length > 0 && (
+                <p className="pr-meta pr-milestone-note">
+                  <strong>Sticker milestones unlocked in this period:</strong>{' '}
+                  {unlockedStickerNames.join(', ')}
+                </p>
+              )}
+            </section>
+          )}
+
+          <section className="ms-card pr-section-card" aria-labelledby="pr-trend-title">
             <div className="ms-card-header">
               <h3 id="pr-trend-title" className="ms-card-title">
                 Accuracy across sessions
@@ -337,7 +482,7 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
                     <th scope="col">Best</th>
                     <th scope="col">Change</th>
                     <th scope="col">Assistance</th>
-                    <th scope="col">
+                    <th scope="col" className="pr-no-print">
                       <span className="pr-sr-only">Actions</span>
                     </th>
                   </tr>
@@ -378,7 +523,7 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
                             ? ASSISTANCE_INFO[a.latestAssistanceLevel].label
                             : '—'}
                         </td>
-                        <td>
+                        <td className="pr-no-print">
                           <button
                             type="button"
                             className="btn pr-small-btn"
@@ -461,7 +606,7 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
                             </div>
                             <button
                               type="button"
-                              className="btn pr-small-btn"
+                              className="btn pr-small-btn pr-no-print"
                               onClick={() => setNoteTarget(attempt)}
                               aria-label={`Add observation for ${attempt.activityTitle} at ${formatTime(attempt.completedAt)}`}
                             >
@@ -485,7 +630,7 @@ export function LearnerReport({ user, studentId, range, onBack }: LearnerReportP
                                     {(user.role === 'ADMIN' || n.educatorId === user.id) && (
                                       <button
                                         type="button"
-                                        className="ms-link-btn pr-note-remove"
+                                        className="ms-link-btn pr-note-remove pr-no-print"
                                         onClick={() => void handleDeleteNote(n.id)}
                                         disabled={deletingId === n.id}
                                       >

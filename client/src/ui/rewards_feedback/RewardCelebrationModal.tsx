@@ -58,7 +58,11 @@ export function RewardCelebrationModal({
   onClose,
 }: RewardCelebrationModalProps) {
   const { rewardsEnabled, animationEnabled, celebrationSoundEnabled } = student.preferences;
-  const isCalmMode = !animationEnabled;
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isCalmMode = !animationEnabled || prefersReducedMotion;
   const shouldSpeak = rewardsEnabled && celebrationSoundEnabled && !isCalmMode;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);

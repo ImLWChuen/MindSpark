@@ -47,6 +47,27 @@ const createActivitySchema = z
   })
   .strict();
 
+const updateActivitySchema = z
+  .object({
+    title: z.string().min(2).max(100).optional(),
+    description: z.string().min(2).max(300).optional(),
+    type: z.enum(['LITERACY', 'NUMERACY', 'VISUAL_MATCHING']).optional(),
+    supportedDifficulties: z
+      .array(z.enum(['EASY', 'MEDIUM', 'HARD']))
+      .min(1)
+      .optional(),
+    estimatedMinutes: z.number().int().min(1).max(60).optional(),
+    questionsByDifficulty: z
+      .object({
+        EASY: z.array(questionSchema).default([]),
+        MEDIUM: z.array(questionSchema).default([]),
+        HARD: z.array(questionSchema).default([]),
+      })
+      .optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict();
+
 export const activitiesRouter = Router();
 
 activitiesRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
@@ -61,11 +82,43 @@ activitiesRouter.get('/', async (req, res, next) => {
   }
 });
 
+activitiesRouter.get('/:activityId', async (req, res, next) => {
+  try {
+    const activity = await activityService.getActivityById(String(req.params.activityId));
+    res.json({ activity });
+  } catch (err) {
+    next(err);
+  }
+});
+
 activitiesRouter.post('/', async (req, res, next) => {
   try {
     const input = createActivitySchema.parse(req.body);
     const activity = await activityService.createActivity(req.user!.sub, input);
     res.status(201).json({ activity });
+  } catch (err) {
+    next(err);
+  }
+});
+
+activitiesRouter.patch('/:activityId', async (req, res, next) => {
+  try {
+    const input = updateActivitySchema.parse(req.body);
+    const activity = await activityService.updateActivity(
+      req.user!.sub,
+      String(req.params.activityId),
+      input,
+    );
+    res.json({ activity });
+  } catch (err) {
+    next(err);
+  }
+});
+
+activitiesRouter.delete('/:activityId', async (req, res, next) => {
+  try {
+    await activityService.archiveActivity(req.user!.sub, String(req.params.activityId));
+    res.json({ archived: true });
   } catch (err) {
     next(err);
   }

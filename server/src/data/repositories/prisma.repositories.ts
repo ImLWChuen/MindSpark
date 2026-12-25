@@ -29,6 +29,7 @@ import type {
   IAuditLogRepository,
   IStudentRepository,
   IUserRepository,
+  UpdateActivityInput,
 } from './index.js';
 
 export function normalizeEmail(email: string): string {
@@ -153,9 +154,11 @@ export class PrismaUserRepository implements IUserRepository {
     const exact = await prisma.user.findUnique({ where: { email: norm } });
     if (exact) return exact;
 
-    // Fallback for legacy mixed-case emails in SQLite without silently merging collisions
-    const allUsers = await prisma.user.findMany();
-    const matches = allUsers.filter((u) => u.email.trim().toLowerCase() === norm);
+    // Indexed PostgreSQL case-insensitive lookup without full-table scan
+    const matches = await prisma.user.findMany({
+      where: { email: { equals: norm, mode: 'insensitive' } },
+      take: 2,
+    });
     if (matches.length > 1) {
       throw new ConflictError(
         'Multiple accounts match this email. Please contact your centre administrator.',
@@ -198,11 +201,21 @@ export class PrismaUserRepository implements IUserRepository {
   }
 
   async findByGoogleSub(googleSub: string): Promise<User | null> {
+    const identity = await prisma.authIdentity.findUnique({
+      where: { provider_providerAccountId: { provider: 'google', providerAccountId: googleSub } },
+      include: { user: true },
+    });
+    if (identity?.user) return mapUser(identity.user);
     const row = await prisma.user.findUnique({ where: { googleSub } });
     return row ? mapUser(row) : null;
   }
 
   async findByAppleSub(appleSub: string): Promise<User | null> {
+    const identity = await prisma.authIdentity.findUnique({
+      where: { provider_providerAccountId: { provider: 'apple', providerAccountId: appleSub } },
+      include: { user: true },
+    });
+    if (identity?.user) return mapUser(identity.user);
     const row = await prisma.user.findUnique({ where: { appleSub } });
     return row ? mapUser(row) : null;
   }
@@ -242,15 +255,48 @@ export class PrismaUserRepository implements IUserRepository {
     passwordHash?: string;
     googleSub?: string;
     appleSub?: string;
+    emailVerified?: boolean;
+    isPrivateEmail?: boolean;
     termsAcceptedVersion?: string;
     privacyAcceptedVersion?: string;
     legalAcceptedAt?: Date;
   }): Promise<User> {
     try {
+      const normalizedEmail = normalizeEmail(input.email);
+      const identities: Array<{
+        provider: string;
+        providerAccountId: string;
+        email: string;
+        emailVerified: boolean;
+        isPrivateEmail: boolean;
+        displayName: string;
+      }> = [];
+      if (input.googleSub) {
+        identities.push({
+          provider: 'google',
+          providerAccountId: input.googleSub,
+          email: normalizedEmail,
+          emailVerified: input.emailVerified ?? true,
+          isPrivateEmail: false,
+          displayName: input.fullName.trim(),
+        });
+      }
+      if (input.appleSub) {
+        identities.push({
+          provider: 'apple',
+          providerAccountId: input.appleSub,
+          email: normalizedEmail,
+          emailVerified: input.emailVerified ?? true,
+          isPrivateEmail:
+            input.isPrivateEmail ?? normalizedEmail.endsWith('@privaterelay.appleid.com'),
+          displayName: input.fullName.trim(),
+        });
+      }
+
       const row = await prisma.user.create({
         data: {
           username: input.username.trim(),
-          email: normalizeEmail(input.email),
+          email: normalizedEmail,
           fullName: input.fullName.trim(),
           passwordHash: input.passwordHash ?? null,
           googleSub: input.googleSub ?? null,
@@ -261,6 +307,7 @@ export class PrismaUserRepository implements IUserRepository {
           role: 'EDUCATOR',
           approvalStatus: 'PENDING',
           isActive: false,
+          ...(identities.length > 0 ? { authIdentities: { create: identities } } : {}),
         },
       });
       return mapUser(row);
@@ -298,11 +345,55 @@ export class PrismaUserRepository implements IUserRepository {
     }
   }
 
-  async linkProviderSub(id: string, provider: 'google' | 'apple', sub: string): Promise<User> {
+  async linkProviderSub(
+    id: string,
+    provider: 'google' | 'apple',
+    sub: string,
+    meta?: {
+      email?: string;
+      emailVerified?: boolean;
+      isPrivateEmail?: boolean;
+      displayName?: string;
+    },
+  ): Promise<User> {
     try {
-      const row = await prisma.user.update({
-        where: { id },
-        data: provider === 'google' ? { googleSub: sub } : { appleSub: sub },
+      const row = await prisma.$transaction(async (tx) => {
+        const existingIdentity = await tx.authIdentity.findUnique({
+          where: { provider_providerAccountId: { provider, providerAccountId: sub } },
+        });
+        if (existingIdentity && existingIdentity.userId !== id) {
+          throw new ConflictError('This external account is already linked to another user.');
+        }
+
+        const updatedUser = await tx.user.update({
+          where: { id },
+          data: provider === 'google' ? { googleSub: sub } : { appleSub: sub },
+        });
+
+        await tx.authIdentity.upsert({
+          where: { provider_providerAccountId: { provider, providerAccountId: sub } },
+          update: {
+            email: meta?.email ?? updatedUser.email,
+            emailVerified: meta?.emailVerified ?? true,
+            isPrivateEmail:
+              meta?.isPrivateEmail ??
+              updatedUser.email.toLowerCase().endsWith('@privaterelay.appleid.com'),
+            displayName: meta?.displayName ?? updatedUser.fullName,
+          },
+          create: {
+            userId: id,
+            provider,
+            providerAccountId: sub,
+            email: meta?.email ?? updatedUser.email,
+            emailVerified: meta?.emailVerified ?? true,
+            isPrivateEmail:
+              meta?.isPrivateEmail ??
+              updatedUser.email.toLowerCase().endsWith('@privaterelay.appleid.com'),
+            displayName: meta?.displayName ?? updatedUser.fullName,
+          },
+        });
+
+        return updatedUser;
       });
       return mapUser(row);
     } catch (err) {
@@ -575,6 +666,33 @@ export class PrismaActivityRepository implements IActivityRepository {
       }
       throw err;
     }
+  }
+
+  async update(id: string, input: UpdateActivityInput): Promise<Activity> {
+    const row = await prisma.activity.update({
+      where: { id },
+      data: {
+        title: input.title?.trim(),
+        description: input.description?.trim(),
+        type: input.type,
+        supportedDifficulties: input.supportedDifficulties
+          ? JSON.stringify(input.supportedDifficulties)
+          : undefined,
+        estimatedMinutes: input.estimatedMinutes,
+        questionsJson: input.questionsByDifficulty
+          ? JSON.stringify(input.questionsByDifficulty)
+          : undefined,
+        isActive: input.isActive,
+      },
+    });
+    return mapActivity(row);
+  }
+
+  async archive(id: string): Promise<void> {
+    await prisma.activity.update({
+      where: { id },
+      data: { isActive: false },
+    });
   }
 }
 

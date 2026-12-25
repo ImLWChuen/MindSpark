@@ -1,7 +1,9 @@
 /**
  * Prisma implementation of progress reporting persistence: attempt history joined with
- * activities and sessions, educator observation notes, and reward totals.
+ * activities and sessions, educator observation notes (idempotent via clientId),
+ * and reward totals aligned to the exact same attempt date-window semantics.
  */
+import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
 import type {
   ActivityType,
@@ -12,12 +14,19 @@ import type {
   EducatorNote,
   RewardSummary,
 } from '@shared/models/index.js';
-import type { IProgressRepository, OverviewAttemptRow, ReportAttemptRow } from './index.js';
+import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
+import type {
+  IProgressRepository,
+  OverviewAttemptRow,
+  ReportAttemptRow,
+  ReportDateWindow,
+} from './index.js';
 
 const noteInclude = { educator: { select: { fullName: true } } } as const;
 
 function mapNote(row: {
   id: string;
+  clientId?: string | null;
   attemptId: string;
   studentId: string;
   educatorId: string;
@@ -28,6 +37,7 @@ function mapNote(row: {
 }): EducatorNote {
   return {
     id: row.id,
+    clientId: row.clientId ?? undefined,
     attemptId: row.attemptId,
     studentId: row.studentId,
     educatorId: row.educatorId,
@@ -38,23 +48,68 @@ function mapNote(row: {
   };
 }
 
+function normalizeWindow(window?: Date | ReportDateWindow): ReportDateWindow | undefined {
+  if (!window) return undefined;
+  if (window instanceof Date) return { start: window };
+  if (!window.start && !window.end) return undefined;
+  return window;
+}
+
+function buildStartedAtFilter(window?: Date | ReportDateWindow): Prisma.DateTimeFilter | undefined {
+  const w = normalizeWindow(window);
+  if (!w) return undefined;
+  return {
+    ...(w.start ? { gte: w.start } : {}),
+    ...(w.end ? { lt: w.end } : {}),
+  };
+}
+
 export class PrismaProgressRepository implements IProgressRepository {
   async addEducatorNote(
     studentId: string,
     educatorId: string,
     input: CreateEducatorNoteInput,
-  ): Promise<EducatorNote> {
-    const row = await prisma.educatorNote.create({
-      data: {
-        attemptId: input.attemptId,
-        studentId,
-        educatorId,
-        assistanceLevel: input.assistanceLevel,
-        text: input.text,
-      },
-      include: noteInclude,
-    });
-    return mapNote(row);
+  ): Promise<{ note: EducatorNote; duplicate: boolean }> {
+    const cleanClientId = input.clientId?.trim() || undefined;
+    if (cleanClientId) {
+      const existing = await prisma.educatorNote.findUnique({
+        where: { clientId: cleanClientId },
+        include: noteInclude,
+      });
+      if (existing) {
+        return { note: mapNote(existing), duplicate: true };
+      }
+    }
+
+    try {
+      const row = await prisma.educatorNote.create({
+        data: {
+          clientId: cleanClientId ?? null,
+          attemptId: input.attemptId,
+          studentId,
+          educatorId,
+          assistanceLevel: input.assistanceLevel,
+          text: input.text,
+        },
+        include: noteInclude,
+      });
+      return { note: mapNote(row), duplicate: false };
+    } catch (err) {
+      if (
+        cleanClientId &&
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        const existing = await prisma.educatorNote.findUnique({
+          where: { clientId: cleanClientId },
+          include: noteInclude,
+        });
+        if (existing) {
+          return { note: mapNote(existing), duplicate: true };
+        }
+      }
+      throw err;
+    }
   }
 
   async listNotesByAttempt(attemptId: string): Promise<EducatorNote[]> {
@@ -74,6 +129,14 @@ export class PrismaProgressRepository implements IProgressRepository {
     return row ? mapNote(row) : null;
   }
 
+  async findNoteByClientId(clientId: string): Promise<EducatorNote | null> {
+    const row = await prisma.educatorNote.findUnique({
+      where: { clientId },
+      include: noteInclude,
+    });
+    return row ? mapNote(row) : null;
+  }
+
   async deleteNote(noteId: string): Promise<void> {
     await prisma.educatorNote.delete({ where: { id: noteId } });
   }
@@ -85,12 +148,16 @@ export class PrismaProgressRepository implements IProgressRepository {
     });
   }
 
-  async listReportAttempts(studentId: string, since?: Date): Promise<ReportAttemptRow[]> {
+  async listReportAttempts(
+    studentId: string,
+    window?: Date | ReportDateWindow,
+  ): Promise<ReportAttemptRow[]> {
+    const startedAt = buildStartedAtFilter(window);
     const rows = await prisma.attempt.findMany({
       where: {
         studentId,
         status: { in: ['COMPLETED', 'INCOMPLETE'] },
-        ...(since ? { startedAt: { gte: since } } : {}),
+        ...(startedAt ? { startedAt } : {}),
       },
       include: {
         activity: { select: { code: true, title: true, type: true } },
@@ -122,13 +189,17 @@ export class PrismaProgressRepository implements IProgressRepository {
     }));
   }
 
-  async listOverviewAttempts(studentIds: string[], since?: Date): Promise<OverviewAttemptRow[]> {
+  async listOverviewAttempts(
+    studentIds: string[],
+    window?: Date | ReportDateWindow,
+  ): Promise<OverviewAttemptRow[]> {
     if (studentIds.length === 0) return [];
+    const startedAt = buildStartedAtFilter(window);
     const rows = await prisma.attempt.findMany({
       where: {
         studentId: { in: studentIds },
         status: { in: ['COMPLETED', 'INCOMPLETE'] },
-        ...(since ? { startedAt: { gte: since } } : {}),
+        ...(startedAt ? { startedAt } : {}),
       },
       select: {
         id: true,
@@ -152,11 +223,20 @@ export class PrismaProgressRepository implements IProgressRepository {
     }));
   }
 
-  async getRewardSummary(studentId: string, since?: Date): Promise<RewardSummary> {
+  /**
+   * Computes reward totals aligned to the exact same attempt `startedAt` window used
+   * by progress reports, preventing offline-sync timestamp drift from splitting an
+   * attempt and its earned rewards across different periods.
+   */
+  async getRewardSummary(
+    studentId: string,
+    window?: Date | ReportDateWindow,
+  ): Promise<RewardSummary> {
+    const startedAt = buildStartedAtFilter(window);
     const rows = await prisma.rewardTransaction.findMany({
       where: {
         studentId,
-        ...(since ? { createdAt: { gte: since } } : {}),
+        ...(startedAt ? { attempt: { startedAt } } : {}),
       },
       select: { rewardType: true, amount: true, badgeCode: true, status: true },
     });
@@ -170,6 +250,12 @@ export class PrismaProgressRepository implements IProgressRepository {
       else if (row.rewardType === 'POINT') totalPoints += row.amount;
       else if (row.rewardType === 'BADGE' && row.badgeCode) badges.add(row.badgeCode);
     }
+
+    // Align milestone stickers with FeedbackService when stars meet catalog thresholds
+    for (const sticker of getUnlockedStickers(totalStars)) {
+      badges.add(sticker.code);
+    }
+
     return {
       studentId,
       totalStars,

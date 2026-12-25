@@ -49,12 +49,27 @@ export interface SessionProgressSummary {
   attemptIds: string[];
 }
 
+export interface CategoryProgressSummary {
+  category: ActivityType;
+  attemptsCount: number;
+  completedCount: number;
+  averageAccuracy: number;
+  totalCorrect: number;
+  totalQuestions: number;
+}
+
 export interface StudentProgressReport {
   student: Student;
   range: ReportRange;
+  week?: string;
+  timeZone?: string;
+  periodLabel?: string;
+  periodStartDate?: string;
+  periodEndDate?: string;
   generatedAt: string;
   summary: ProgressRecord;
   rewards: RewardSummary;
+  categories?: CategoryProgressSummary[];
   activities: ActivityProgressSummary[];
   sessions: SessionProgressSummary[];
   /** Every attempt in the selected range, newest first, with its observation notes. */
@@ -93,10 +108,16 @@ export interface LearnerProgressOverviewItem {
 
 export interface ProgressOverviewResponse {
   range: ReportRange;
+  week?: string;
+  timeZone?: string;
+  periodLabel?: string;
+  periodStartDate?: string;
+  periodEndDate?: string;
   generatedAt: string;
   learners: LearnerProgressOverviewItem[];
 }
 
 export interface AddEducatorNoteResponse {
   note: EducatorNote;
+  duplicate?: boolean;
 }

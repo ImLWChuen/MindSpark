@@ -14,10 +14,12 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   async function loadStudents() {
+    setIsLoading(true);
     try {
       const list = await profileService.listStudents();
       setStudents(list);
@@ -32,6 +34,8 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to load students');
+    } finally {
+      setIsLoading(false);
     }
   }
 
@@ -167,84 +171,94 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
           <h3 style={{ marginTop: 0, fontSize: '1.25rem' }}>
             Assigned Students ({students.length})
           </h3>
-          <div style={{ display: 'grid', gap: '12px' }}>
-            {students.map((stu) => {
-              const isSelected = selectedStudent?.id === stu.id;
-              return (
-                <div
-                  key={stu.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    padding: '12px',
-                    borderRadius: '12px',
-                    border: isSelected ? '3px solid #1E3A8A' : '2px solid #E2E8F0',
-                    backgroundColor: isSelected ? '#EFF6FF' : '#F8FAFC',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStudent(stu)}
+          {isLoading && students.length === 0 ? (
+            <p style={{ margin: 0, color: '#475569' }} aria-busy="true">
+              Loading assigned learners…
+            </p>
+          ) : students.length === 0 ? (
+            <p style={{ margin: 0, color: '#475569' }}>
+              No learners assigned yet. Create a learner profile on the right to get started.
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '12px' }}>
+              {students.map((stu) => {
+                const isSelected = selectedStudent?.id === stu.id;
+                return (
+                  <div
+                    key={stu.id}
                     style={{
-                      flex: 1,
-                      minHeight: '64px',
-                      textAlign: 'left',
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
+                      justifyContent: 'space-between',
                       gap: '12px',
-                      color: '#0F172A',
-                      fontSize: '1.125rem',
-                      fontWeight: 700,
+                      padding: '12px',
+                      borderRadius: '12px',
+                      border: isSelected ? '3px solid #1E3A8A' : '2px solid #E2E8F0',
+                      backgroundColor: isSelected ? '#EFF6FF' : '#F8FAFC',
                     }}
                   >
-                    <span
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStudent(stu)}
                       style={{
-                        width: '36px',
-                        height: '36px',
-                        borderRadius: '50%',
-                        backgroundColor: stu.avatarColor,
-                        color: '#FFFFFF',
-                        display: 'inline-flex',
+                        flex: 1,
+                        minHeight: '64px',
+                        textAlign: 'left',
+                        background: 'transparent',
+                        border: 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center',
+                        gap: '12px',
+                        color: '#0F172A',
+                        fontSize: '1.125rem',
+                        fontWeight: 700,
                       }}
                     >
-                      {stu.displayName.charAt(0).toUpperCase()}
-                    </span>
-                    <span>
-                      {stu.displayName}
-                      <small style={{ display: 'block', fontWeight: 400, color: '#475569' }}>
-                        {stu.preferences.difficulty} •{' '}
-                        {stu.preferences.audioEnabled ? 'Audio On' : 'Audio Muted'}
-                      </small>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(stu)}
-                    style={{
-                      minHeight: '64px',
-                      minWidth: '84px',
-                      padding: '0 16px',
-                      borderRadius: '10px',
-                      border: '2px solid #1E3A8A',
-                      backgroundColor: '#FFFFFF',
-                      color: '#1E3A8A',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Edit
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                      <span
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          backgroundColor: stu.avatarColor,
+                          color: '#FFFFFF',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {stu.displayName.charAt(0).toUpperCase()}
+                      </span>
+                      <span>
+                        {stu.displayName}
+                        <small style={{ display: 'block', fontWeight: 400, color: '#475569' }}>
+                          {stu.preferences.difficulty} •{' '}
+                          {stu.preferences.audioEnabled ? 'Audio On' : 'Audio Muted'}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(stu)}
+                      style={{
+                        minHeight: '64px',
+                        minWidth: '84px',
+                        padding: '0 16px',
+                        borderRadius: '10px',
+                        border: '2px solid #1E3A8A',
+                        backgroundColor: '#FFFFFF',
+                        color: '#1E3A8A',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Edit
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* Create / Edit Student Profile (NO email/password) */}

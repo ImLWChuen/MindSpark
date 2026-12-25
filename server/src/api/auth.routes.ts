@@ -17,11 +17,13 @@ import {
   signAccessToken,
   signConsentToken,
   signLinkToken,
+  signOAuthStateToken,
   signRefreshToken,
   verifyAppleIdToken,
   verifyConsentToken,
   verifyGoogleIdToken,
   verifyLinkToken,
+  verifyOAuthStateToken,
   verifyPassword,
   verifyRefreshToken,
 } from '@infra/authentication/index.js';
@@ -300,6 +302,21 @@ authRouter.get('/providers', (_req, res) => {
   res.json(payload);
 });
 
+const oauthStateRequestSchema = z.object({
+  provider: z.enum(['google', 'apple']),
+});
+
+authRouter.post('/oauth-state', (req, res, next) => {
+  try {
+    const { provider } = oauthStateRequestSchema.parse(req.body);
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const state = signOAuthStateToken({ provider, nonce });
+    res.json({ state, nonce });
+  } catch (err) {
+    next(err);
+  }
+});
+
 async function handleProviderSignIn(
   provider: 'google' | 'apple',
   sub: string,
@@ -307,6 +324,7 @@ async function handleProviderSignIn(
   fullName: string | undefined,
   termsAccepted?: boolean,
   privacyAccepted?: boolean,
+  meta?: { emailVerified?: boolean; isPrivateEmail?: boolean },
 ) {
   const bySub =
     provider === 'google'
@@ -329,11 +347,24 @@ async function handleProviderSignIn(
     );
   }
 
+  if (meta?.emailVerified === false) {
+    throw new ForbiddenError(
+      `Your ${provider === 'google' ? 'Google' : 'Apple'} email address is not verified. Verify it with your provider before signing in.`,
+    );
+  }
+
   const normalizedEmail = normalizeEmail(email);
   const existingByEmail = await userRepo.findByEmail(normalizedEmail);
   if (existingByEmail) {
-    // Do not link or leak eligibility before password ownership is verified
-    const linkToken = signLinkToken({ provider, sub, email: normalizedEmail });
+    // Never auto-link by email without proving ownership of the existing MindSpark password account.
+    const linkToken = signLinkToken({
+      provider,
+      sub,
+      email: normalizedEmail,
+      emailVerified: meta?.emailVerified ?? true,
+      isPrivateEmail: meta?.isPrivateEmail ?? false,
+      fullName,
+    });
     return {
       kind: 'LINK_REQUIRED' as const,
       data: {
@@ -346,13 +377,16 @@ async function handleProviderSignIn(
     };
   }
 
-  // New user: enforce explicit Terms & Privacy consent on the server before creating account
-  const resolvedName = fullName || normalizedEmail.split('@')[0];
+  // New user: enforce explicit Terms & Privacy consent on the server before creating PENDING EDUCATOR account.
+  // Persist Apple's first-authorization fullName inside the signed consentToken immediately.
+  const resolvedName = fullName?.trim() || normalizedEmail.split('@')[0];
   if (termsAccepted !== true || privacyAccepted !== true) {
     const consentToken = signConsentToken({
       provider,
       sub,
       email: normalizedEmail,
+      emailVerified: meta?.emailVerified ?? true,
+      isPrivateEmail: meta?.isPrivateEmail ?? false,
       fullName: resolvedName,
     });
     return {
@@ -374,6 +408,8 @@ async function handleProviderSignIn(
     fullName: resolvedName,
     googleSub: provider === 'google' ? sub : undefined,
     appleSub: provider === 'apple' ? sub : undefined,
+    emailVerified: meta?.emailVerified ?? true,
+    isPrivateEmail: meta?.isPrivateEmail ?? false,
     termsAcceptedVersion: CURRENT_TERMS_VERSION,
     privacyAcceptedVersion: CURRENT_PRIVACY_VERSION,
     legalAcceptedAt: new Date(),
@@ -412,6 +448,7 @@ authRouter.post('/google', async (req, res, next) => {
       verified.fullName,
       termsAccepted,
       privacyAccepted,
+      { emailVerified: verified.emailVerified },
     );
 
     if (result.kind === 'CONSENT_REQUIRED') {
@@ -450,6 +487,7 @@ authRouter.post('/apple', async (req, res, next) => {
       fullName,
       termsAccepted,
       privacyAccepted,
+      { emailVerified: verified.emailVerified, isPrivateEmail: verified.isPrivateEmail },
     );
 
     if (result.kind === 'CONSENT_REQUIRED') {
@@ -465,6 +503,100 @@ authRouter.post('/apple', async (req, res, next) => {
       return;
     }
     res.json(result.data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Apple Sign In `response_mode=form_post` callback handler.
+ * Validates signed CSRF `state` & nonce, extracts first-authorization `user` name JSON,
+ * and returns JSON when requested (Accept: application/json) or redirects to the client origin.
+ */
+authRouter.post('/apple/callback', async (req, res, next) => {
+  try {
+    if (!config.APPLE_CLIENT_ID) {
+      throw new AppError(
+        503,
+        'PROVIDER_NOT_CONFIGURED',
+        'Apple sign-in is not available right now. Please sign in with your email or username.',
+      );
+    }
+
+    const body = req.body as Record<string, unknown>;
+    if (typeof body.error === 'string' && body.error) {
+      throw new UnauthorizedError(`Apple sign-in was cancelled (${body.error}).`);
+    }
+
+    const idToken = typeof body.id_token === 'string' ? body.id_token : '';
+    const stateRaw = typeof body.state === 'string' ? body.state : '';
+    if (!idToken || !stateRaw) {
+      throw new ValidationError('Missing id_token or state in Apple callback.');
+    }
+
+    const statePayload = verifyOAuthStateToken(stateRaw);
+    if (statePayload.provider !== 'apple') {
+      throw new UnauthorizedError('OAuth state provider mismatch.');
+    }
+
+    // Apple sends `user` JSON (with name) ONLY on the very first authorization
+    let appleFullName: string | undefined;
+    if (typeof body.user === 'string' && body.user.trim()) {
+      try {
+        const parsedUser = JSON.parse(body.user) as {
+          name?: { firstName?: string; lastName?: string };
+        };
+        const composed =
+          `${parsedUser.name?.firstName ?? ''} ${parsedUser.name?.lastName ?? ''}`.trim();
+        if (composed) appleFullName = composed.slice(0, 100);
+      } catch {
+        // Ignore malformed optional user JSON
+      }
+    }
+
+    const verified = await oauthVerifiers.verifyApple(
+      idToken,
+      config.APPLE_CLIENT_ID,
+      statePayload.nonce,
+    );
+    const result = await handleProviderSignIn(
+      'apple',
+      verified.sub,
+      verified.email,
+      appleFullName,
+      false,
+      false,
+      { emailVerified: verified.emailVerified, isPrivateEmail: verified.isPrivateEmail },
+    );
+
+    if (req.accepts(['json', 'html']) === 'json') {
+      if (result.kind === 'CONSENT_REQUIRED') {
+        res.status(428).json(result.data);
+        return;
+      }
+      if (result.kind === 'LINK_REQUIRED') {
+        res.status(409).json(result.data);
+        return;
+      }
+      if (result.kind === 'PENDING') {
+        res.status(202).json(result.data);
+        return;
+      }
+      res.json(result.data);
+      return;
+    }
+
+    // Redirect back to the SPA without exposing tokens in server URLs/logs (fragment-only status)
+    const clientBase = config.CLIENT_ORIGIN.replace(/\/+$/, '');
+    const statusParam =
+      result.kind === 'PENDING'
+        ? 'pending'
+        : result.kind === 'CONSENT_REQUIRED'
+          ? 'consent'
+          : result.kind === 'LINK_REQUIRED'
+            ? 'link'
+            : 'ready';
+    res.redirect(303, `${clientBase}/#/?oauth=apple&status=${statusParam}`);
   } catch (err) {
     next(err);
   }
@@ -508,6 +640,8 @@ authRouter.post('/complete-oauth-registration', async (req, res, next) => {
       fullName: payload.fullName,
       googleSub: payload.provider === 'google' ? payload.sub : undefined,
       appleSub: payload.provider === 'apple' ? payload.sub : undefined,
+      emailVerified: payload.emailVerified ?? true,
+      isPrivateEmail: payload.isPrivateEmail ?? false,
       termsAcceptedVersion: CURRENT_TERMS_VERSION,
       privacyAcceptedVersion: CURRENT_PRIVACY_VERSION,
       legalAcceptedAt: new Date(),
@@ -549,7 +683,12 @@ authRouter.post('/link-provider', async (req, res, next) => {
     // Enforce eligibility BEFORE writing provider association
     assertStaffEligible(safeUser);
 
-    const updated = await userRepo.linkProviderSub(safeUser.id, payload.provider, payload.sub);
+    const updated = await userRepo.linkProviderSub(safeUser.id, payload.provider, payload.sub, {
+      email: payload.email,
+      emailVerified: payload.emailVerified ?? true,
+      isPrivateEmail: payload.isPrivateEmail ?? false,
+      displayName: payload.fullName ?? safeUser.fullName,
+    });
     await recordAudit({
       userId: updated.id,
       action: `LINK_${payload.provider.toUpperCase()}_ACCOUNT`,

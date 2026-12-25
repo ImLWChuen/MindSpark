@@ -15,6 +15,7 @@ import type {
 } from '@shared/models/index.js';
 import type {
   ActivityProgressSummary,
+  CategoryProgressSummary,
   DashboardDailySession,
   DashboardRecentActivityItem,
   DashboardSummaryResponse,
@@ -25,6 +26,13 @@ import type {
   SessionProgressSummary,
   StudentProgressReport,
 } from '@shared/types/index.js';
+import {
+  DEFAULT_REPORT_TIMEZONE,
+  formatIsoWeek,
+  getLocalDateKeyInTimeZone,
+  resolveReportWindow,
+} from '@shared/utils/reportWindow.js';
+import { notificationService } from '@service/notification_service/index.js';
 import type {
   IActivityRepository,
   IProgressRepository,
@@ -120,6 +128,15 @@ export class ProgressService {
       totalQuestions: attempt.totalQuestions,
       occurredAt: attempt.completedAt ?? attempt.startedAt,
     }));
+
+    if (totalCompleted > 0) {
+      await notificationService.ensureWeeklyReportReady({
+        userId: actorId,
+        week: formatIsoWeek(now, DEFAULT_REPORT_TIMEZONE),
+        completedCount: totalCompleted,
+        activeLearnersCount: activeLearnerIds.size,
+      });
+    }
 
     return {
       students: activeStudents,
@@ -238,13 +255,37 @@ export function summariseByActivity(rows: ReportAttemptRow[]): ActivityProgressS
   return summaries.sort((a, b) => b.lastAttemptAt.localeCompare(a.lastAttemptAt));
 }
 
-export function summariseBySession(rows: ReportAttemptRow[]): SessionProgressSummary[] {
+export function summariseByCategory(rows: ReportAttemptRow[]): CategoryProgressSummary[] {
+  const categories: Array<'LITERACY' | 'NUMERACY' | 'VISUAL_MATCHING'> = [
+    'LITERACY',
+    'NUMERACY',
+    'VISUAL_MATCHING',
+  ];
+  return categories.map((category) => {
+    const group = rows.filter((r) => r.activityType === category);
+    const completed = group.filter((r) => r.status === 'COMPLETED');
+    return {
+      category,
+      attemptsCount: group.length,
+      completedCount: completed.length,
+      averageAccuracy: mean(completed.map((a) => a.accuracy)),
+      totalCorrect: completed.reduce((sum, a) => sum + a.correctCount, 0),
+      totalQuestions: completed.reduce((sum, a) => sum + a.totalQuestions, 0),
+    };
+  });
+}
+
+export function summariseBySession(
+  rows: ReportAttemptRow[],
+  timeZone: string = DEFAULT_REPORT_TIMEZONE,
+): SessionProgressSummary[] {
   const groups = new Map<string, SessionProgressSummary>();
   const sorted = [...rows].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const accuracies = new Map<string, number[]>();
 
   for (const row of sorted) {
-    const key = row.sessionId ?? `day:${toLocalDateKey(new Date(row.startedAt))}`;
+    const key =
+      row.sessionId ?? `day:${getLocalDateKeyInTimeZone(new Date(row.startedAt), timeZone)}`;
     let group = groups.get(key);
     if (!group) {
       group = {
@@ -330,8 +371,15 @@ export function summariseLearner(
 }
 
 export interface AddNoteInput {
+  clientId?: string;
   assistanceLevel: AssistanceLevel;
   text: string;
+}
+
+export interface ReportQueryOptions {
+  week?: string;
+  timeZone?: string;
+  now?: Date;
 }
 
 export class ProgressReportService {
@@ -362,8 +410,23 @@ export class ProgressReportService {
     actorId: string,
     actorRole: UserRole,
     range: ReportRange,
-    now: Date = new Date(),
+    nowOrOptions: Date | ReportQueryOptions = new Date(),
   ): Promise<ProgressOverviewResponse> {
+    const opts: ReportQueryOptions =
+      nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
+    const now = opts.now ?? new Date();
+    let window;
+    try {
+      window = resolveReportWindow({
+        range,
+        week: opts.week,
+        timeZone: opts.timeZone,
+        now,
+      });
+    } catch (err) {
+      throw new ValidationError(err instanceof Error ? err.message : 'Invalid reporting period.');
+    }
+
     const students = (
       actorRole === 'ADMIN'
         ? await this.studentRepo.listAll()
@@ -372,7 +435,7 @@ export class ProgressReportService {
 
     const rows = await this.progressRepo.listOverviewAttempts(
       students.map((s) => s.id),
-      rangeStart(range, now),
+      window.start || window.end ? { start: window.start, end: window.end } : undefined,
     );
     const byStudent = new Map<string, OverviewAttemptRow[]>();
     for (const row of rows) {
@@ -385,7 +448,16 @@ export class ProgressReportService {
       .map((s) => summariseLearner(s, byStudent.get(s.id) ?? []))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
-    return { range, generatedAt: now.toISOString(), learners };
+    return {
+      range: window.range,
+      week: window.week,
+      timeZone: window.timeZone,
+      periodLabel: window.label,
+      periodStartDate: window.periodStartDate,
+      periodEndDate: window.periodEndDate,
+      generatedAt: now.toISOString(),
+      learners,
+    };
   }
 
   async getStudentReport(
@@ -393,22 +465,44 @@ export class ProgressReportService {
     actorRole: UserRole,
     studentId: string,
     range: ReportRange,
-    now: Date = new Date(),
+    nowOrOptions: Date | ReportQueryOptions = new Date(),
   ): Promise<StudentProgressReport> {
+    const opts: ReportQueryOptions =
+      nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
+    const now = opts.now ?? new Date();
+    let window;
+    try {
+      window = resolveReportWindow({
+        range,
+        week: opts.week,
+        timeZone: opts.timeZone,
+        now,
+      });
+    } catch (err) {
+      throw new ValidationError(err instanceof Error ? err.message : 'Invalid reporting period.');
+    }
+
     const student = await this.assertStudentAccess(actorId, actorRole, studentId);
-    const since = rangeStart(range, now);
+    const dateWindow =
+      window.start || window.end ? { start: window.start, end: window.end } : undefined;
     const [rows, rewards] = await Promise.all([
-      this.progressRepo.listReportAttempts(studentId, since),
-      this.progressRepo.getRewardSummary(studentId, since),
+      this.progressRepo.listReportAttempts(studentId, dateWindow),
+      this.progressRepo.getRewardSummary(studentId, dateWindow),
     ]);
 
-    const sessions = summariseBySession(rows);
+    const sessions = summariseBySession(rows, window.timeZone);
     return {
       student,
-      range,
+      range: window.range,
+      week: window.week,
+      timeZone: window.timeZone,
+      periodLabel: window.label,
+      periodStartDate: window.periodStartDate,
+      periodEndDate: window.periodEndDate,
       generatedAt: now.toISOString(),
       summary: buildProgressRecord(studentId, rows, sessions.length, rewards),
       rewards,
+      categories: summariseByCategory(rows),
       activities: summariseByActivity(rows),
       sessions,
       recentAttempts: rows.map(toComparisonEntry),
@@ -446,7 +540,7 @@ export class ProgressReportService {
     actorRole: UserRole,
     attemptId: string,
     input: AddNoteInput,
-  ): Promise<EducatorNote> {
+  ): Promise<{ note: EducatorNote; duplicate: boolean }> {
     const attempt = await this.progressRepo.findAttemptOwner(attemptId);
     if (!attempt) {
       throw new NotFoundError('Attempt not found.');
@@ -460,20 +554,46 @@ export class ProgressReportService {
       );
     }
 
-    const note = await this.progressRepo.addEducatorNote(attempt.studentId, actorId, {
-      attemptId,
-      assistanceLevel: input.assistanceLevel,
-      text,
-    });
+    if (input.clientId) {
+      const existing = await this.progressRepo.findNoteByClientId(input.clientId.trim());
+      if (existing) {
+        if (existing.attemptId !== attemptId || existing.studentId !== attempt.studentId) {
+          throw new ForbiddenError('Observation clientId belongs to a different attempt.');
+        }
+        return { note: existing, duplicate: true };
+      }
+    }
 
-    await recordAudit({
-      userId: actorId,
-      action: 'ADD_EDUCATOR_NOTE',
-      resource: `attempt:${attemptId}`,
-      details: `Observation (${input.assistanceLevel}) added for ${student.displayName}`,
-    });
+    const { note, duplicate } = await this.progressRepo.addEducatorNote(
+      attempt.studentId,
+      actorId,
+      {
+        attemptId,
+        clientId: input.clientId,
+        assistanceLevel: input.assistanceLevel,
+        text,
+      },
+    );
 
-    return note;
+    if (!duplicate) {
+      await recordAudit({
+        userId: actorId,
+        action: 'ADD_EDUCATOR_NOTE',
+        resource: `attempt:${attemptId}`,
+        details: `Observation (${input.assistanceLevel}) added for ${student.displayName}`,
+      });
+      await notificationService.notifyObservationAdded({
+        studentId: student.id,
+        studentName: student.displayName,
+        attemptId,
+        noteId: note.id,
+        assistanceLevel: input.assistanceLevel,
+        educatorName: note.educatorName,
+        actorUserId: actorId,
+      });
+    }
+
+    return { note, duplicate };
   }
 
   async deleteNote(actorId: string, actorRole: UserRole, noteId: string): Promise<void> {

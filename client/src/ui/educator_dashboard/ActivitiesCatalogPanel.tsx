@@ -55,6 +55,18 @@ export function ActivitiesCatalogPanel({
 
   // Add Question Set modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!previewActivity && !addModalOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (previewActivity) setPreviewActivity(null);
+        else if (addModalOpen) setAddModalOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewActivity, addModalOpen]);
   const [newCode, setNewCode] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');

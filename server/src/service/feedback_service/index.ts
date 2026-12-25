@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@data/database_adapter/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
+import { notificationService } from '@service/notification_service/index.js';
 import type { RewardSummary, UserRole } from '@shared/models/index.js';
 import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
 
@@ -256,6 +257,15 @@ export class FeedbackService {
         action: 'AWARD_COMPLETION_REWARD',
         resource: `student:${student.id}`,
         details: `Awarded ${starsEarned} star(s) and ${newlyUnlockedStickers.length} sticker(s) for attempt ${attempt.id}`,
+      });
+
+      await notificationService.notifyRewardUnlocked({
+        studentId: student.id,
+        studentName: student.displayName,
+        starsEarned,
+        newlyUnlockedStickers,
+        attemptId: attempt.id,
+        actorUserId: actorId,
       });
 
       const summary = await this.getStudentRewardSummary(actorId, actorRole, input.studentId);

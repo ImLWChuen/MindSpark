@@ -333,7 +333,8 @@ describe('Module 5 — report performance (Table 2: 95% of report requests withi
     expect(p95(timings.report)).toBeLessThan(2000);
 
     // The same latencies are exposed operationally through the monitoring endpoint.
-    const metrics = await request(app).get('/api/metrics');
+    const metrics = await request(app).get('/api/metrics').set('Authorization', `Bearer ${token}`);
+    expect(metrics.status).toBe(200);
     const routes = (metrics.body.routes as Array<{ route: string }>).map((m) => m.route);
     expect(routes.some((r) => r.includes('/api/progress'))).toBe(true);
   });

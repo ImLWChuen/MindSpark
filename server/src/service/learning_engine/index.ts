@@ -20,6 +20,7 @@ import type {
 import type { ILearningSessionRepository } from '@data/repositories/learning.repositories.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
+import { notificationService } from '@service/notification_service/index.js';
 
 export const LEARNING_ENGINE_PACKAGE = 'service.learning_engine';
 
@@ -237,6 +238,17 @@ export class LearningEngineService {
       resource: `attempt:${attempt.id}`,
       details: `${student.displayName} ${attempt.status} ${activity.code} (${attempt.difficulty}) — ${attempt.accuracy}%`,
     });
+
+    if (attempt.status === 'COMPLETED') {
+      await notificationService.notifySessionCompleted({
+        studentId: student.id,
+        studentName: student.displayName,
+        activityTitle: activity.title,
+        accuracy: attempt.accuracy,
+        attemptId: attempt.id,
+        actorUserId: actorId,
+      });
+    }
 
     return { attempt, duplicate: false };
   }

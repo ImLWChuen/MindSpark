@@ -12,7 +12,8 @@ import type {
   SessionComparisonReport,
   StudentProgressReport,
 } from '@shared/types/index.js';
-import { apiFetch, tokenStorage } from '@infra/authentication/index.js';
+import { apiFetch, apiFetchBlob, tokenStorage } from '@infra/authentication/index.js';
+import { DEFAULT_REPORT_TIMEZONE, slugifyLearnerName } from '@shared/utils/reportWindow.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import {
@@ -77,10 +78,18 @@ async function postNote(
   attemptId: string,
   assistanceLevel: AssistanceLevel,
   text: string,
+  clientId?: string,
 ): Promise<EducatorNote> {
   const res = await apiFetch<AddEducatorNoteResponse>(
     `/progress/attempts/${encodeURIComponent(attemptId)}/notes`,
-    { method: 'POST', body: JSON.stringify({ assistanceLevel, text }) },
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(clientId ? { clientId } : {}),
+        assistanceLevel,
+        text,
+      }),
+    },
   );
   return res.note;
 }
@@ -90,13 +99,26 @@ export const progressService = {
     return apiFetch<DashboardSummaryResponse>('/dashboard');
   },
 
-  async getOverview(range: ReportRange): Promise<ProgressOverviewResponse> {
-    return apiFetch<ProgressOverviewResponse>(`/progress/overview?range=${range}`);
+  async getOverview(
+    range: ReportRange,
+    options?: { week?: string; tz?: string },
+  ): Promise<ProgressOverviewResponse> {
+    const params = new URLSearchParams({ range });
+    if (options?.week) params.set('week', options.week);
+    if (options?.tz) params.set('tz', options.tz);
+    return apiFetch<ProgressOverviewResponse>(`/progress/overview?${params.toString()}`);
   },
 
-  async getStudentReport(studentId: string, range: ReportRange): Promise<StudentProgressReport> {
+  async getStudentReport(
+    studentId: string,
+    range: ReportRange,
+    options?: { week?: string; tz?: string },
+  ): Promise<StudentProgressReport> {
+    const params = new URLSearchParams({ range });
+    if (options?.week) params.set('week', options.week);
+    if (options?.tz) params.set('tz', options.tz);
     return apiFetch<StudentProgressReport>(
-      `/progress/students/${encodeURIComponent(studentId)}?range=${range}`,
+      `/progress/students/${encodeURIComponent(studentId)}?${params.toString()}`,
     );
   },
 
@@ -109,6 +131,36 @@ export const progressService = {
     return apiFetch<SessionComparisonReport>(
       `/progress/students/${encodeURIComponent(studentId)}/comparison?${query.toString()}`,
     );
+  },
+
+  async downloadStudentWeeklyPdf(
+    studentId: string,
+    week: string,
+    studentName: string,
+    tz: string = DEFAULT_REPORT_TIMEZONE,
+  ): Promise<{ filename: string; size: number }> {
+    const params = new URLSearchParams({ week, tz });
+    const { blob, contentDisposition } = await apiFetchBlob(
+      `/progress/students/${encodeURIComponent(studentId)}/weekly-pdf?${params.toString()}`,
+    );
+    const fallbackName = `mindspark-weekly-report-${slugifyLearnerName(studentName)}-${week}.pdf`;
+    const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;
+    triggerBrowserDownload(blob, filename);
+    return { filename, size: blob.size };
+  },
+
+  async downloadEducatorWeeklySummaryPdf(
+    week: string,
+    tz: string = DEFAULT_REPORT_TIMEZONE,
+  ): Promise<{ filename: string; size: number }> {
+    const params = new URLSearchParams({ week, tz });
+    const { blob, contentDisposition } = await apiFetchBlob(
+      `/progress/weekly-summary-pdf?${params.toString()}`,
+    );
+    const fallbackName = `mindspark-weekly-summary-${week}.pdf`;
+    const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;
+    triggerBrowserDownload(blob, filename);
+    return { filename, size: blob.size };
   },
 
   /**
@@ -137,7 +189,12 @@ export const progressService = {
     }
 
     try {
-      const note = await postNote(pending.attemptId, pending.assistanceLevel, pending.text);
+      const note = await postNote(
+        pending.attemptId,
+        pending.assistanceLevel,
+        pending.text,
+        pending.localId,
+      );
       return { status: 'synced', note };
     } catch (err) {
       if (isRetryableSyncError(err)) {
@@ -222,7 +279,7 @@ async function flushQueue(): Promise<{ synced: number; rejected: number; remaini
   let rejected = 0;
   for (const note of getPendingNotes(undefined, educatorId)) {
     try {
-      await postNote(note.attemptId, note.assistanceLevel, note.text);
+      await postNote(note.attemptId, note.assistanceLevel, note.text, note.localId);
       removePendingNote(note.localId, educatorId);
       synced += 1;
     } catch (err) {
@@ -234,4 +291,25 @@ async function flushQueue(): Promise<{ synced: number; rejected: number; remaini
     }
   }
   return { synced, rejected, remaining: getPendingNotes(undefined, educatorId).length };
+}
+
+function extractFilenameFromHeader(header: string | null): string | null {
+  if (!header) return null;
+  const match = /filename="?([^";]+)"?/i.exec(header);
+  return match?.[1] ?? null;
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+    return;
+  }
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }

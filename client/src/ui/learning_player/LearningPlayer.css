@@ -445,3 +445,10 @@
     padding: var(--space-4);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-animated .lp-progress-fill,
+  .lp-animated .lp-option-card {
+    transition: none;
+  }
+}
