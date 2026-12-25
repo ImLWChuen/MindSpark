@@ -1,13 +1,14 @@
 /**
  * server/src/infra/authentication
- * Responsibility: JWT issuance/verification, bcrypt password hashing, OAuth token verification,
- * reset token hashing, and login/recovery rate limiting.
+ * Responsibility: JWT issuance/verification, bcrypt password hashing, OIDC/OAuth token verification
+ * (Google & Apple), signed OAuth state/nonce tokens, Apple client-secret JWT generation,
+ * reset token hashing, and bounded login/recovery rate limiting.
  */
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from 'jose';
 import type { NextFunction, Request, Response } from 'express';
 import type { AuthTokenPayload } from '@shared/types/auth.types.js';
 import { config } from '../configuration/index.js';
@@ -23,24 +24,89 @@ export interface LinkTokenPayload {
   provider: 'google' | 'apple';
   sub: string;
   email: string;
+  emailVerified?: boolean;
+  isPrivateEmail?: boolean;
+  fullName?: string;
 }
 
 export interface ConsentTokenPayload {
   provider: 'google' | 'apple';
   sub: string;
   email: string;
+  emailVerified?: boolean;
+  isPrivateEmail?: boolean;
   fullName: string;
 }
 
+export interface OAuthStatePayload {
+  provider: 'google' | 'apple';
+  nonce: string;
+  returnTo?: string;
+}
+
+export interface VerifiedGoogleIdentity {
+  sub: string;
+  email: string;
+  emailVerified?: boolean;
+  fullName: string;
+}
+
+export interface VerifiedAppleIdentity {
+  sub: string;
+  email?: string;
+  emailVerified?: boolean;
+  isPrivateEmail?: boolean;
+}
+
+function derivePurposeSecret(purpose: 'oauth_state' | 'oauth_consent' | 'oauth_link'): string {
+  return crypto
+    .createHmac('sha256', config.JWT_SECRET)
+    .update(`mindspark:${purpose}`)
+    .digest('hex');
+}
+
 export function signConsentToken(payload: ConsentTokenPayload): string {
-  return jwt.sign(payload, config.JWT_SECRET, { expiresIn: '15m' });
+  return jwt.sign({ ...payload, typ: 'oauth_consent' }, derivePurposeSecret('oauth_consent'), {
+    expiresIn: '15m',
+  });
 }
 
 export function verifyConsentToken(token: string): ConsentTokenPayload {
   try {
-    return jwt.verify(token, config.JWT_SECRET) as ConsentTokenPayload;
+    const decoded = jwt.verify(
+      token,
+      derivePurposeSecret('oauth_consent'),
+    ) as ConsentTokenPayload & { typ?: string };
+    if (decoded.typ !== 'oauth_consent' || !decoded.sub || !decoded.email || !decoded.provider) {
+      throw new Error('Unexpected token type');
+    }
+    return decoded;
   } catch {
     throw new UnauthorizedError('Invalid or expired consent token');
+  }
+}
+
+export function signOAuthStateToken(payload: OAuthStatePayload): string {
+  return jwt.sign({ ...payload, typ: 'oauth_state' }, derivePurposeSecret('oauth_state'), {
+    expiresIn: '10m',
+  });
+}
+
+export function verifyOAuthStateToken(token: string): OAuthStatePayload {
+  try {
+    const decoded = jwt.verify(token, derivePurposeSecret('oauth_state')) as OAuthStatePayload & {
+      typ?: string;
+    };
+    if (decoded.typ !== 'oauth_state' || !decoded.nonce || !decoded.provider) {
+      throw new Error('Invalid state payload');
+    }
+    return {
+      provider: decoded.provider,
+      nonce: decoded.nonce,
+      returnTo: decoded.returnTo,
+    };
+  } catch {
+    throw new UnauthorizedError('Invalid or expired OAuth state parameter.');
   }
 }
 
@@ -68,20 +134,50 @@ export function generateInternalUsername(email: string): string {
 }
 
 export function signAccessToken(payload: Omit<AuthTokenPayload, 'iat' | 'exp'>): string {
-  return jwt.sign(payload, config.JWT_SECRET, {
+  return jwt.sign({ ...payload, typ: 'access' }, config.JWT_SECRET, {
     expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
 
 export function signRefreshToken(payload: Omit<AuthTokenPayload, 'iat' | 'exp'>): string {
-  return jwt.sign(payload, config.JWT_REFRESH_SECRET, {
+  return jwt.sign({ ...payload, typ: 'refresh' }, config.JWT_REFRESH_SECRET, {
     expiresIn: config.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
 
+function assertValidStaffClaims(
+  decoded: unknown,
+  expectedTyp: 'access' | 'refresh',
+): AuthTokenPayload {
+  if (!decoded || typeof decoded !== 'object') {
+    throw new Error('Invalid token payload');
+  }
+  const obj = decoded as Record<string, unknown>;
+  if (obj.typ !== undefined && obj.typ !== expectedTyp) {
+    throw new Error('Token type mismatch');
+  }
+  if (
+    typeof obj.sub !== 'string' ||
+    !obj.sub.trim() ||
+    typeof obj.username !== 'string' ||
+    !obj.username.trim() ||
+    (obj.role !== 'ADMIN' && obj.role !== 'EDUCATOR')
+  ) {
+    throw new Error('Missing required staff auth claims');
+  }
+  return {
+    sub: obj.sub,
+    username: obj.username,
+    role: obj.role,
+    iat: typeof obj.iat === 'number' ? obj.iat : undefined,
+    exp: typeof obj.exp === 'number' ? obj.exp : undefined,
+  };
+}
+
 export function verifyAccessToken(token: string): AuthTokenPayload {
   try {
-    return jwt.verify(token, config.JWT_SECRET) as AuthTokenPayload;
+    const decoded = jwt.verify(token, config.JWT_SECRET);
+    return assertValidStaffClaims(decoded, 'access');
   } catch {
     throw new UnauthorizedError('Invalid or expired access token');
   }
@@ -89,19 +185,28 @@ export function verifyAccessToken(token: string): AuthTokenPayload {
 
 export function verifyRefreshToken(token: string): AuthTokenPayload {
   try {
-    return jwt.verify(token, config.JWT_REFRESH_SECRET) as AuthTokenPayload;
+    const decoded = jwt.verify(token, config.JWT_REFRESH_SECRET);
+    return assertValidStaffClaims(decoded, 'refresh');
   } catch {
     throw new UnauthorizedError('Invalid or expired refresh token');
   }
 }
 
 export function signLinkToken(payload: LinkTokenPayload): string {
-  return jwt.sign(payload, config.JWT_SECRET, { expiresIn: '10m' });
+  return jwt.sign({ ...payload, typ: 'oauth_link' }, derivePurposeSecret('oauth_link'), {
+    expiresIn: '10m',
+  });
 }
 
 export function verifyLinkToken(token: string): LinkTokenPayload {
   try {
-    return jwt.verify(token, config.JWT_SECRET) as LinkTokenPayload;
+    const decoded = jwt.verify(token, derivePurposeSecret('oauth_link')) as LinkTokenPayload & {
+      typ?: string;
+    };
+    if (decoded.typ !== 'oauth_link' || !decoded.sub || !decoded.email || !decoded.provider) {
+      throw new Error('Unexpected token type');
+    }
+    return decoded;
   } catch {
     throw new UnauthorizedError('Invalid or expired account linking token');
   }
@@ -110,7 +215,7 @@ export function verifyLinkToken(token: string): LinkTokenPayload {
 export async function verifyGoogleIdToken(
   idToken: string,
   clientId = config.GOOGLE_CLIENT_ID,
-): Promise<{ sub: string; email: string; fullName: string }> {
+): Promise<VerifiedGoogleIdentity> {
   const client = new OAuth2Client(clientId);
   const ticket = await client.verifyIdToken({
     idToken,
@@ -120,19 +225,30 @@ export async function verifyGoogleIdToken(
   if (!payload || !payload.sub || !payload.email) {
     throw new UnauthorizedError('Invalid Google ID token payload');
   }
+  if (payload.email_verified !== true) {
+    throw new UnauthorizedError(
+      'Your Google account email address must be verified before signing in.',
+    );
+  }
   return {
     sub: payload.sub,
     email: payload.email,
+    emailVerified: true,
     fullName: payload.name ?? payload.email.split('@')[0],
   };
 }
 
 const appleJWKS = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
 
+function parseClaimBool(value: unknown): boolean {
+  return value === true || value === 'true';
+}
+
 export async function verifyAppleIdToken(
   idToken: string,
   clientId = config.APPLE_CLIENT_ID,
-): Promise<{ sub: string; email?: string }> {
+  expectedNonce?: string,
+): Promise<VerifiedAppleIdentity> {
   const { payload } = await jwtVerify(idToken, appleJWKS, {
     issuer: 'https://appleid.apple.com',
     audience: clientId,
@@ -140,10 +256,55 @@ export async function verifyAppleIdToken(
   if (!payload.sub) {
     throw new UnauthorizedError('Invalid Apple ID token payload');
   }
+  if (expectedNonce) {
+    const tokenNonce = typeof payload.nonce === 'string' ? payload.nonce : '';
+    const hashedExpected = sha256Token(expectedNonce);
+    if (tokenNonce !== expectedNonce && tokenNonce !== hashedExpected) {
+      throw new UnauthorizedError('Apple sign-in nonce mismatch.');
+    }
+  }
+  const email = typeof payload.email === 'string' ? payload.email : undefined;
+  const emailVerified = email ? parseClaimBool(payload.email_verified) : undefined;
+  const isPrivateEmail =
+    parseClaimBool(payload.is_private_email) ||
+    Boolean(email?.toLowerCase().endsWith('@privaterelay.appleid.com'));
+
   return {
     sub: payload.sub,
-    email: typeof payload.email === 'string' ? payload.email : undefined,
+    email,
+    emailVerified,
+    isPrivateEmail,
   };
+}
+
+/**
+ * Generates an ES256 Sign in with Apple client secret JWT (valid up to 180 days)
+ * when APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_CLIENT_ID, and APPLE_PRIVATE_KEY are set.
+ */
+export async function generateAppleClientSecret(ttlSeconds = 3600): Promise<string> {
+  if (
+    !config.APPLE_CLIENT_ID ||
+    !config.APPLE_TEAM_ID ||
+    !config.APPLE_KEY_ID ||
+    !config.APPLE_PRIVATE_KEY
+  ) {
+    throw new Error(
+      'Apple client secret generation requires APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, and APPLE_PRIVATE_KEY.',
+    );
+  }
+  const pem = config.APPLE_PRIVATE_KEY.replace(/\\n/g, '\n');
+  const privateKey = await importPKCS8(pem, 'ES256');
+  const nowSec = Math.floor(Date.now() / 1000);
+  const clampedTtl = Math.min(ttlSeconds, 180 * 24 * 60 * 60 - 60);
+
+  return new SignJWT({})
+    .setProtectedHeader({ alg: 'ES256', kid: config.APPLE_KEY_ID })
+    .setIssuer(config.APPLE_TEAM_ID)
+    .setIssuedAt(nowSec)
+    .setExpirationTime(nowSec + clampedTtl)
+    .setAudience('https://appleid.apple.com')
+    .setSubject(config.APPLE_CLIENT_ID)
+    .sign(privateKey);
 }
 
 export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
@@ -161,6 +322,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   }
 }
 
+const MAX_RATE_LIMIT_KEYS = 5000;
 const loginAttempts = new Map<string, number[]>();
 const recoveryAttempts = new Map<string, number[]>();
 
@@ -169,20 +331,51 @@ export function resetLoginRateLimiter(): void {
   recoveryAttempts.clear();
 }
 
+function recordWindowAttempt(
+  store: Map<string, number[]>,
+  key: string,
+  windowMs: number,
+  maxRequests: number,
+): boolean {
+  const now = Date.now();
+  const windowStart = now - windowMs;
+
+  // Periodically prune expired keys to keep memory bounded in long-lived instances
+  if (store.size >= MAX_RATE_LIMIT_KEYS) {
+    for (const [k, stamps] of store.entries()) {
+      const valid = stamps.filter((ts) => ts > windowStart);
+      if (valid.length === 0) store.delete(k);
+      else store.set(k, valid);
+    }
+    if (store.size >= MAX_RATE_LIMIT_KEYS) {
+      const oldestKey = store.keys().next().value;
+      if (oldestKey) store.delete(oldestKey);
+    }
+  }
+
+  const recent = (store.get(key) ?? []).filter((ts) => ts > windowStart);
+  if (recent.length >= maxRequests) {
+    store.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  store.set(key, recent);
+  return true;
+}
+
 export function loginRateLimiter(maxRequests = config.LOGIN_RATE_LIMIT_MAX) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const key = req.ip ?? 'unknown';
-    const now = Date.now();
-    const windowStart = now - config.LOGIN_RATE_LIMIT_WINDOW_MS;
-    const recent = (loginAttempts.get(key) ?? []).filter((ts) => ts > windowStart);
-
-    if (recent.length >= maxRequests) {
+    const allowed = recordWindowAttempt(
+      loginAttempts,
+      key,
+      config.LOGIN_RATE_LIMIT_WINDOW_MS,
+      maxRequests,
+    );
+    if (!allowed) {
       next(new TooManyRequestsError('Too many login attempts. Please wait before retrying.'));
       return;
     }
-
-    recent.push(now);
-    loginAttempts.set(key, recent);
     next();
   };
 }
@@ -190,19 +383,18 @@ export function loginRateLimiter(maxRequests = config.LOGIN_RATE_LIMIT_MAX) {
 export function recoveryRateLimiter(maxRequests = config.RECOVERY_RATE_LIMIT_MAX) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const key = req.ip ?? 'unknown';
-    const now = Date.now();
-    const windowStart = now - config.LOGIN_RATE_LIMIT_WINDOW_MS;
-    const recent = (recoveryAttempts.get(key) ?? []).filter((ts) => ts > windowStart);
-
-    if (recent.length >= maxRequests) {
+    const allowed = recordWindowAttempt(
+      recoveryAttempts,
+      key,
+      config.LOGIN_RATE_LIMIT_WINDOW_MS,
+      maxRequests,
+    );
+    if (!allowed) {
       next(
         new TooManyRequestsError('Too many password recovery requests. Please try again later.'),
       );
       return;
     }
-
-    recent.push(now);
-    recoveryAttempts.set(key, recent);
     next();
   };
 }

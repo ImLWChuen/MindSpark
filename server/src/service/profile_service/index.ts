@@ -17,6 +17,7 @@ import { generateInternalUsername, hashPassword } from '@infra/authentication/in
 import { ConflictError, NotFoundError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 import { normalizeEmail } from '@data/repositories/prisma.repositories.js';
+import { notificationService } from '@service/notification_service/index.js';
 
 export class ProfileService {
   constructor(
@@ -148,6 +149,7 @@ export class ProfileService {
     studentId: string,
   ): Promise<void> {
     await this.studentRepo.unassignEducator(studentId, educatorId);
+    await notificationService.revokeStudentNotifications(educatorId, studentId);
     await recordAudit({
       userId: actorUserId,
       action: 'UNASSIGN_STUDENT_ACCESS',

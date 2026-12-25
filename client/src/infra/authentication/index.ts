@@ -146,3 +146,52 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   return (await response.json()) as T;
 }
+
+/**
+ * Fetches a binary response (e.g. application/pdf) with the same Bearer token
+ * and silent refresh behavior as {@link apiFetch}.
+ */
+export async function apiFetchBlob(
+  path: string,
+  init: RequestInit = {},
+): Promise<{ blob: Blob; contentDisposition: string | null }> {
+  const buildHeaders = (tokenOverride?: string | null): Headers => {
+    const headers = new Headers(init.headers);
+    const token = tokenOverride ?? tokenStorage.getAccessToken();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    return headers;
+  };
+
+  let response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
+    ...init,
+    headers: buildHeaders(),
+  });
+
+  if (response.status === 401 && tokenStorage.getRefreshToken()) {
+    const newToken = await tryRefreshAccessToken();
+    if (newToken) {
+      response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
+        ...init,
+        headers: buildHeaders(newToken),
+      });
+    }
+  }
+
+  if (!response.ok) {
+    let body: Partial<ApiErrorBody> = {};
+    try {
+      body = (await response.json()) as Partial<ApiErrorBody>;
+    } catch {
+      // ignore non-JSON error bodies
+    }
+    throw new ApiClientError(response.status, body);
+  }
+
+  const blob = await response.blob();
+  return {
+    blob,
+    contentDisposition: response.headers.get('Content-Disposition'),
+  };
+}

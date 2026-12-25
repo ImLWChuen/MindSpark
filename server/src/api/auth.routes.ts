@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import { type Request, Router } from 'express';
 import { z } from 'zod';
 import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
 import {
@@ -17,15 +17,17 @@ import {
   signAccessToken,
   signConsentToken,
   signLinkToken,
+  signOAuthStateToken,
   signRefreshToken,
   verifyAppleIdToken,
   verifyConsentToken,
   verifyGoogleIdToken,
   verifyLinkToken,
+  verifyOAuthStateToken,
   verifyPassword,
   verifyRefreshToken,
 } from '@infra/authentication/index.js';
-import { config } from '@infra/configuration/index.js';
+import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
 import { sendEmail } from '@infra/configuration/email.js';
 import {
   AppError,
@@ -35,7 +37,11 @@ import {
   ValidationError,
 } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
-import { normalizeEmail, PrismaUserRepository } from '@data/repositories/prisma.repositories.js';
+import {
+  normalizeEmail,
+  PrismaOAuthHandoffRepository,
+  PrismaUserRepository,
+} from '@data/repositories/prisma.repositories.js';
 
 const INVALID_CREDENTIALS_MESSAGE = 'Incorrect email, username, or password.';
 
@@ -111,7 +117,40 @@ export function registerOAuthVerifiers(overrides: Partial<OAuthVerifiers>): void
 }
 
 const userRepo = new PrismaUserRepository();
+const handoffRepo = new PrismaOAuthHandoffRepository();
 export const authRouter = Router();
+
+const OAUTH_HANDOFF_COOKIE = 'ms_oauth_handoff';
+const OAUTH_HANDOFF_TTL_MS = 2 * 60_000;
+
+function parseCookieHeader(header: string | undefined, name: string): string | null {
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+function buildHandoffCookie(value: string, maxAgeSeconds: number, isSecure: boolean): string {
+  const parts = [
+    `${OAUTH_HANDOFF_COOKIE}=${encodeURIComponent(value)}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/api/auth/oauth-handoff',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  if (isSecure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+const oauthHandoffSchema = z.object({
+  code: z.string().trim().min(16).max(256),
+});
 
 /**
  * Single server-side eligibility rule wherever a staff session is issued or renewed.
@@ -300,6 +339,21 @@ authRouter.get('/providers', (_req, res) => {
   res.json(payload);
 });
 
+const oauthStateRequestSchema = z.object({
+  provider: z.enum(['google', 'apple']),
+});
+
+authRouter.post('/oauth-state', (req, res, next) => {
+  try {
+    const { provider } = oauthStateRequestSchema.parse(req.body);
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const state = signOAuthStateToken({ provider, nonce });
+    res.json({ state, nonce });
+  } catch (err) {
+    next(err);
+  }
+});
+
 async function handleProviderSignIn(
   provider: 'google' | 'apple',
   sub: string,
@@ -307,6 +361,7 @@ async function handleProviderSignIn(
   fullName: string | undefined,
   termsAccepted?: boolean,
   privacyAccepted?: boolean,
+  meta?: { emailVerified?: boolean; isPrivateEmail?: boolean },
 ) {
   const bySub =
     provider === 'google'
@@ -329,13 +384,35 @@ async function handleProviderSignIn(
     );
   }
 
+  if (meta?.emailVerified === false) {
+    throw new ForbiddenError(
+      `Your ${provider === 'google' ? 'Google' : 'Apple'} email address is not verified. Verify it with your provider before signing in.`,
+    );
+  }
+
   const normalizedEmail = normalizeEmail(email);
   const existingByEmail = await userRepo.findByEmail(normalizedEmail);
   if (existingByEmail) {
-    // Do not link or leak eligibility before password ownership is verified
-    const linkToken = signLinkToken({ provider, sub, email: normalizedEmail });
+    // Never auto-link by email without proving ownership of the existing MindSpark password account.
+    const linkToken = signLinkToken({
+      provider,
+      sub,
+      email: normalizedEmail,
+      emailVerified: meta?.emailVerified ?? true,
+      isPrivateEmail: meta?.isPrivateEmail ?? false,
+      fullName,
+    });
     return {
       kind: 'LINK_REQUIRED' as const,
+      handoffPayload: {
+        provider,
+        sub,
+        email: normalizedEmail,
+        emailVerified: meta?.emailVerified ?? true,
+        isPrivateEmail: meta?.isPrivateEmail ?? false,
+        fullName,
+        message: `An account with ${normalizedEmail} already exists. Enter your MindSpark password to link it.`,
+      },
       data: {
         code: 'LINK_REQUIRED' as const,
         message: `An account with ${normalizedEmail} already exists. Enter your MindSpark password to link it.`,
@@ -346,17 +423,29 @@ async function handleProviderSignIn(
     };
   }
 
-  // New user: enforce explicit Terms & Privacy consent on the server before creating account
-  const resolvedName = fullName || normalizedEmail.split('@')[0];
+  // New user: enforce explicit Terms & Privacy consent on the server before creating PENDING EDUCATOR account.
+  // Persist Apple's first-authorization fullName inside the signed consentToken immediately.
+  const resolvedName = fullName?.trim() || normalizedEmail.split('@')[0];
   if (termsAccepted !== true || privacyAccepted !== true) {
     const consentToken = signConsentToken({
       provider,
       sub,
       email: normalizedEmail,
+      emailVerified: meta?.emailVerified ?? true,
+      isPrivateEmail: meta?.isPrivateEmail ?? false,
       fullName: resolvedName,
     });
     return {
       kind: 'CONSENT_REQUIRED' as const,
+      handoffPayload: {
+        provider,
+        sub,
+        email: normalizedEmail,
+        emailVerified: meta?.emailVerified ?? true,
+        isPrivateEmail: meta?.isPrivateEmail ?? false,
+        fullName: resolvedName,
+        message: 'Please review and accept the Terms of Service and Privacy Policy to continue.',
+      },
       data: {
         code: 'CONSENT_REQUIRED' as const,
         message: 'Please review and accept the Terms of Service and Privacy Policy to continue.',
@@ -374,6 +463,8 @@ async function handleProviderSignIn(
     fullName: resolvedName,
     googleSub: provider === 'google' ? sub : undefined,
     appleSub: provider === 'apple' ? sub : undefined,
+    emailVerified: meta?.emailVerified ?? true,
+    isPrivateEmail: meta?.isPrivateEmail ?? false,
     termsAcceptedVersion: CURRENT_TERMS_VERSION,
     privacyAcceptedVersion: CURRENT_PRIVACY_VERSION,
     legalAcceptedAt: new Date(),
@@ -412,6 +503,7 @@ authRouter.post('/google', async (req, res, next) => {
       verified.fullName,
       termsAccepted,
       privacyAccepted,
+      { emailVerified: verified.emailVerified },
     );
 
     if (result.kind === 'CONSENT_REQUIRED') {
@@ -450,6 +542,7 @@ authRouter.post('/apple', async (req, res, next) => {
       fullName,
       termsAccepted,
       privacyAccepted,
+      { emailVerified: verified.emailVerified, isPrivateEmail: verified.isPrivateEmail },
     );
 
     if (result.kind === 'CONSENT_REQUIRED') {
@@ -465,6 +558,275 @@ authRouter.post('/apple', async (req, res, next) => {
       return;
     }
     res.json(result.data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+function resolveAppleCallbackClientBase(req: Request): string {
+  const fallback = config.CLIENT_ORIGIN.replace(/\/+$/, '');
+  const host = req.get('host')?.trim();
+  if (!host) return fallback;
+  const proto = req.secure || req.protocol === 'https' ? 'https' : 'http';
+  const candidate = `${proto}://${host}`.replace(/\/+$/, '');
+
+  const trustedOrigins = new Set<string>([
+    fallback,
+    ...config.CORS_ORIGIN.split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter((s) => Boolean(s) && s !== '*'),
+    ...getVercelAllowedOrigins(),
+  ]);
+
+  return trustedOrigins.has(candidate) ? candidate : fallback;
+}
+
+/**
+ * Apple Sign In `response_mode=form_post` callback handler.
+ * Validates signed CSRF `state` & nonce, extracts first-authorization `user` name JSON,
+ * and either returns JSON (when Accept prefers json) or creates a short-lived, single-use,
+ * browser-bound handoff code (paired with an HttpOnly cookie) and redirects to `#/oauth-callback`.
+ * Session JWTs are never placed in redirect URLs or persisted in the database.
+ */
+authRouter.post('/apple/callback', async (req, res, next) => {
+  const prefersJson = req.accepts(['html', 'json']) === 'json';
+  const clientBase = resolveAppleCallbackClientBase(req);
+  const isSecureCookie = config.NODE_ENV === 'production' || req.secure;
+
+  async function redirectWithHandoff(
+    outcomeKind: 'SESSION' | 'PENDING' | 'CONSENT_REQUIRED' | 'LINK_REQUIRED' | 'ERROR',
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    const rawCode = crypto.randomBytes(32).toString('hex');
+    const browserToken = crypto.randomBytes(32).toString('hex');
+    await handoffRepo.create({
+      codeHash: sha256Token(rawCode),
+      browserTokenHash: sha256Token(browserToken),
+      provider: 'apple',
+      outcomeKind,
+      payloadJson: JSON.stringify(payload),
+      expiresAt: new Date(Date.now() + OAUTH_HANDOFF_TTL_MS),
+    });
+    res.setHeader(
+      'Set-Cookie',
+      buildHandoffCookie(browserToken, Math.floor(OAUTH_HANDOFF_TTL_MS / 1000), isSecureCookie),
+    );
+    res.redirect(303, `${clientBase}/#/oauth-callback?code=${encodeURIComponent(rawCode)}`);
+  }
+
+  try {
+    if (!config.APPLE_CLIENT_ID) {
+      throw new AppError(
+        503,
+        'PROVIDER_NOT_CONFIGURED',
+        'Apple sign-in is not available right now. Please sign in with your email or username.',
+      );
+    }
+
+    const body = req.body as Record<string, unknown>;
+    if (typeof body.error === 'string' && body.error) {
+      throw new UnauthorizedError(`Apple sign-in was cancelled (${body.error}).`);
+    }
+
+    const idToken = typeof body.id_token === 'string' ? body.id_token : '';
+    const stateRaw = typeof body.state === 'string' ? body.state : '';
+    if (!idToken || !stateRaw) {
+      throw new ValidationError('Missing id_token or state in Apple callback.');
+    }
+
+    const statePayload = verifyOAuthStateToken(stateRaw);
+    if (statePayload.provider !== 'apple') {
+      throw new UnauthorizedError('OAuth state provider mismatch.');
+    }
+
+    // Apple sends `user` JSON (with name) ONLY on the very first authorization
+    let appleFullName: string | undefined;
+    if (typeof body.user === 'string' && body.user.trim()) {
+      try {
+        const parsedUser = JSON.parse(body.user) as {
+          name?: { firstName?: string; lastName?: string };
+        };
+        const composed =
+          `${parsedUser.name?.firstName ?? ''} ${parsedUser.name?.lastName ?? ''}`.trim();
+        if (composed) appleFullName = composed.slice(0, 100);
+      } catch {
+        // Ignore malformed optional user JSON
+      }
+    }
+
+    const verified = await oauthVerifiers.verifyApple(
+      idToken,
+      config.APPLE_CLIENT_ID,
+      statePayload.nonce,
+    );
+    const result = await handleProviderSignIn(
+      'apple',
+      verified.sub,
+      verified.email,
+      appleFullName,
+      false,
+      false,
+      { emailVerified: verified.emailVerified, isPrivateEmail: verified.isPrivateEmail },
+    );
+
+    if (prefersJson) {
+      if (result.kind === 'CONSENT_REQUIRED') {
+        res.status(428).json(result.data);
+        return;
+      }
+      if (result.kind === 'LINK_REQUIRED') {
+        res.status(409).json(result.data);
+        return;
+      }
+      if (result.kind === 'PENDING') {
+        res.status(202).json(result.data);
+        return;
+      }
+      res.json(result.data);
+      return;
+    }
+
+    if (result.kind === 'SESSION') {
+      await redirectWithHandoff('SESSION', { userId: result.data.user.id });
+      return;
+    }
+    if (result.kind === 'PENDING') {
+      await redirectWithHandoff('PENDING', {
+        status: 'PENDING',
+        message: result.data.message,
+      });
+      return;
+    }
+    if (result.kind === 'CONSENT_REQUIRED') {
+      await redirectWithHandoff('CONSENT_REQUIRED', result.handoffPayload);
+      return;
+    }
+    await redirectWithHandoff('LINK_REQUIRED', result.handoffPayload);
+  } catch (err) {
+    if (prefersJson) {
+      next(err);
+      return;
+    }
+    try {
+      const status = err instanceof AppError ? err.statusCode : 400;
+      const code = err instanceof AppError ? err.code : 'OAUTH_CALLBACK_ERROR';
+      const message =
+        err instanceof AppError
+          ? err.message
+          : 'Unable to complete Apple sign-in. Please try again.';
+      await redirectWithHandoff('ERROR', { status, code, message });
+    } catch (handoffErr) {
+      next(handoffErr);
+    }
+  }
+});
+
+/**
+ * Redeems a single-use, browser-bound OAuth redirect handoff code paired with the
+ * `ms_oauth_handoff` HttpOnly cookie set by `/api/auth/apple/callback`.
+ */
+authRouter.post('/oauth-handoff', async (req, res, next) => {
+  const isSecureCookie = config.NODE_ENV === 'production' || req.secure;
+  try {
+    const { code } = oauthHandoffSchema.parse(req.body);
+    const browserToken = parseCookieHeader(req.headers.cookie, OAUTH_HANDOFF_COOKIE);
+    res.setHeader('Set-Cookie', buildHandoffCookie('', 0, isSecureCookie));
+
+    if (!browserToken) {
+      throw new UnauthorizedError(
+        'Missing browser sign-in verification cookie. Please start sign-in again.',
+      );
+    }
+
+    const record = await handoffRepo.consume(sha256Token(code), sha256Token(browserToken));
+    if (!record) {
+      throw new UnauthorizedError(
+        'This sign-in continuation code is invalid, expired, or has already been used.',
+      );
+    }
+
+    const payload = JSON.parse(record.payloadJson) as Record<string, unknown>;
+
+    if (record.outcomeKind === 'SESSION') {
+      const userId = typeof payload.userId === 'string' ? payload.userId : '';
+      const user = userId ? await userRepo.findById(userId) : null;
+      if (!user) {
+        throw new UnauthorizedError('User account not found.');
+      }
+      res.json(issueSession(user));
+      return;
+    }
+
+    if (record.outcomeKind === 'PENDING') {
+      res.status(202).json({
+        status: 'PENDING',
+        message:
+          typeof payload.message === 'string'
+            ? payload.message
+            : 'Awaiting administrator approval.',
+      });
+      return;
+    }
+
+    if (record.outcomeKind === 'CONSENT_REQUIRED') {
+      const provider = (payload.provider === 'google' ? 'google' : 'apple') as 'google' | 'apple';
+      const sub = String(payload.sub ?? '');
+      const email = String(payload.email ?? '');
+      const fullName = String(payload.fullName ?? '');
+      const consentToken = signConsentToken({
+        provider,
+        sub,
+        email,
+        emailVerified: Boolean(payload.emailVerified ?? true),
+        isPrivateEmail: Boolean(payload.isPrivateEmail ?? false),
+        fullName,
+      });
+      res.status(428).json({
+        code: 'CONSENT_REQUIRED',
+        message:
+          typeof payload.message === 'string'
+            ? payload.message
+            : 'Please review and accept the Terms of Service and Privacy Policy to continue.',
+        provider,
+        email,
+        fullName,
+        consentToken,
+      });
+      return;
+    }
+
+    if (record.outcomeKind === 'LINK_REQUIRED') {
+      const provider = (payload.provider === 'google' ? 'google' : 'apple') as 'google' | 'apple';
+      const sub = String(payload.sub ?? '');
+      const email = String(payload.email ?? '');
+      const linkToken = signLinkToken({
+        provider,
+        sub,
+        email,
+        emailVerified: Boolean(payload.emailVerified ?? true),
+        isPrivateEmail: Boolean(payload.isPrivateEmail ?? false),
+        fullName: typeof payload.fullName === 'string' ? payload.fullName : undefined,
+      });
+      res.status(409).json({
+        code: 'LINK_REQUIRED',
+        message:
+          typeof payload.message === 'string'
+            ? payload.message
+            : `An account with ${email} already exists. Enter your MindSpark password to link it.`,
+        provider,
+        email,
+        linkToken,
+      });
+      return;
+    }
+
+    const errStatus = typeof payload.status === 'number' ? payload.status : 400;
+    const errCode = typeof payload.code === 'string' ? payload.code : 'OAUTH_CALLBACK_ERROR';
+    const errMsg =
+      typeof payload.message === 'string'
+        ? payload.message
+        : 'Unable to complete sign-in. Please try again.';
+    throw new AppError(errStatus, errCode, errMsg);
   } catch (err) {
     next(err);
   }
@@ -508,6 +870,8 @@ authRouter.post('/complete-oauth-registration', async (req, res, next) => {
       fullName: payload.fullName,
       googleSub: payload.provider === 'google' ? payload.sub : undefined,
       appleSub: payload.provider === 'apple' ? payload.sub : undefined,
+      emailVerified: payload.emailVerified ?? true,
+      isPrivateEmail: payload.isPrivateEmail ?? false,
       termsAcceptedVersion: CURRENT_TERMS_VERSION,
       privacyAcceptedVersion: CURRENT_PRIVACY_VERSION,
       legalAcceptedAt: new Date(),
@@ -549,7 +913,12 @@ authRouter.post('/link-provider', async (req, res, next) => {
     // Enforce eligibility BEFORE writing provider association
     assertStaffEligible(safeUser);
 
-    const updated = await userRepo.linkProviderSub(safeUser.id, payload.provider, payload.sub);
+    const updated = await userRepo.linkProviderSub(safeUser.id, payload.provider, payload.sub, {
+      email: payload.email,
+      emailVerified: payload.emailVerified ?? true,
+      isPrivateEmail: payload.isPrivateEmail ?? false,
+      displayName: payload.fullName ?? safeUser.fullName,
+    });
     await recordAudit({
       userId: updated.id,
       action: `LINK_${payload.provider.toUpperCase()}_ACCOUNT`,

@@ -1,13 +1,15 @@
-// Prisma schema for PPDK Digital Learning Platform
-// Local dev uses SQLite ("file:./dev.db"). For production PostgreSQL, change provider to "postgresql" and set DATABASE_URL.
+// Prisma schema for MindSpark (PPDK Digital Learning Platform)
+// Target database: Supabase PostgreSQL (pooled DATABASE_URL + direct DIRECT_URL for migrations).
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -17,11 +19,11 @@ model User {
   fullName               String
   title                  String?
   titlePlacement         String?
-  avatarUrl              String?
+  avatarUrl              String?   @db.Text
   dateOfBirth            String?
-  homeAddress            String?
+  homeAddress            String?   @db.Text
   nationality            String?
-  qualifications         String?
+  qualifications         String?   @db.Text
   gender                 String?
   officePhone            String?
   personalPhone          String?
@@ -33,28 +35,54 @@ model User {
   appleSub               String?   @unique
   termsAcceptedVersion   String?
   privacyAcceptedVersion String?
-  legalAcceptedAt        DateTime?
+  legalAcceptedAt        DateTime? @db.Timestamptz(3)
   isActive               Boolean   @default(true)
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  createdAt              DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
 
+  authIdentities      AuthIdentity[]
   assignedStudents    EducatorStudentAccess[]
   assignments         Assignment[]
   sessions            Session[]
   educatorNotes       EducatorNote[]
   auditLogs           AuditLog[]
   passwordResetTokens PasswordResetToken[]
+  notifications       Notification[]
+
+  @@index([role, approvalStatus])
+}
+
+model AuthIdentity {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String // "google" | "apple"
+  providerAccountId String
+  email             String?
+  emailVerified     Boolean  @default(false)
+  isPrivateEmail    Boolean  @default(false)
+  displayName       String?
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@index([email])
 }
 
 model PasswordResetToken {
   id        String    @id @default(cuid())
   userId    String
   tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Student {
@@ -62,10 +90,10 @@ model Student {
   displayName String
   ageGroup    String?
   avatarColor String   @default("#2563EB")
-  notes       String?
+  notes       String?  @db.Text
   isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
   preferences    Preference?
   educatorAccess EducatorStudentAccess[]
@@ -74,6 +102,9 @@ model Student {
   attempts       Attempt[]
   rewards        RewardTransaction[]
   educatorNotes  EducatorNote[]
+  notifications  Notification[]
+
+  @@index([isActive, displayName])
 }
 
 model Preference {
@@ -85,7 +116,7 @@ model Preference {
   rewardsEnabled          Boolean  @default(true)
   celebrationSoundEnabled Boolean  @default(false)
   visualHighContrast      Boolean  @default(true)
-  updatedAt               DateTime @updatedAt
+  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 }
@@ -94,29 +125,32 @@ model EducatorStudentAccess {
   id         String   @id @default(cuid())
   educatorId String
   studentId  String
-  assignedAt DateTime @default(now())
+  assignedAt DateTime @default(now()) @db.Timestamptz(3)
 
   educator User    @relation(fields: [educatorId], references: [id], onDelete: Cascade)
   student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([educatorId, studentId])
+  @@index([studentId])
 }
 
 model Activity {
   id                    String   @id @default(cuid())
   code                  String   @unique
   title                 String
-  description           String
+  description           String   @db.Text
   type                  String // "LITERACY" | "NUMERACY" | "VISUAL_MATCHING"
-  supportedDifficulties String // JSON array of DifficultyLevel
+  supportedDifficulties String   @db.Text // JSON array of DifficultyLevel
   estimatedMinutes      Int      @default(5)
-  questionsJson         String // JSON Record<DifficultyLevel, ActivityQuestion[]>
+  questionsJson         String   @db.Text // JSON Record<DifficultyLevel, ActivityQuestion[]>
   isActive              Boolean  @default(true)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
 
   assignments Assignment[]
   attempts    Attempt[]
+
+  @@index([isActive, type])
 }
 
 model Assignment {
@@ -127,13 +161,17 @@ model Assignment {
   difficulty           String // "EASY" | "MEDIUM" | "HARD"
   status               String    @default("PENDING") // "PENDING" | "COMPLETED" | "INCOMPLETE"
   queueOrder           Int       @default(0)
-  assignedAt           DateTime  @default(now())
-  completedAt          DateTime?
+  assignedAt           DateTime  @default(now()) @db.Timestamptz(3)
+  completedAt          DateTime? @db.Timestamptz(3)
 
   student    Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
   activity   Activity  @relation(fields: [activityId], references: [id], onDelete: Cascade)
   assignedBy User      @relation(fields: [assignedByEducatorId], references: [id])
   attempts   Attempt[]
+
+  @@index([studentId, queueOrder])
+  @@index([activityId])
+  @@index([assignedByEducatorId])
 }
 
 model Session {
@@ -141,12 +179,15 @@ model Session {
   studentId  String
   educatorId String
   deviceId   String
-  startedAt  DateTime  @default(now())
-  endedAt    DateTime?
+  startedAt  DateTime  @default(now()) @db.Timestamptz(3)
+  endedAt    DateTime? @db.Timestamptz(3)
 
   student  Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
   educator User      @relation(fields: [educatorId], references: [id])
   attempts Attempt[]
+
+  @@index([studentId, startedAt])
+  @@index([educatorId])
 }
 
 model Attempt {
@@ -163,17 +204,22 @@ model Attempt {
   accuracy       Float
   retries        Int
   syncState      String    @default("SYNCED") // "SYNCED" | "PENDING_SYNC" | "FAILED_SYNC"
-  startedAt      DateTime
-  completedAt    DateTime?
-  createdAt      DateTime  @default(now())
+  startedAt      DateTime  @db.Timestamptz(3)
+  completedAt    DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
 
-  session       Session?            @relation(fields: [sessionId], references: [id])
-  assignment    Assignment?         @relation(fields: [assignmentId], references: [id])
+  session       Session?            @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  assignment    Assignment?         @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
   student       Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
   activity      Activity            @relation(fields: [activityId], references: [id])
   responses     Response[]
   rewards       RewardTransaction[]
   educatorNotes EducatorNote[]
+
+  @@index([studentId, startedAt])
+  @@index([studentId, activityId, difficulty])
+  @@index([assignmentId])
+  @@index([sessionId])
 }
 
 model Response {
@@ -184,9 +230,11 @@ model Response {
   isCorrect        Boolean
   retryCount       Int
   responseTimeMs   Int
-  answeredAt       DateTime
+  answeredAt       DateTime @db.Timestamptz(3)
 
   attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, answeredAt])
 }
 
 model RewardTransaction {
@@ -197,25 +245,33 @@ model RewardTransaction {
   amount      Int
   badgeCode   String?
   status      String    @default("CONFIRMED") // "PROVISIONAL" | "CONFIRMED"
-  validatedAt DateTime?
-  createdAt   DateTime  @default(now())
+  validatedAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@index([attemptId])
 }
 
 model EducatorNote {
   id              String   @id @default(cuid())
+  clientId        String?  @unique
   attemptId       String
   studentId       String
   educatorId      String
   assistanceLevel String // "INDEPENDENT" | "VERBAL_PROMPT" | "PHYSICAL_GUIDANCE" | "FULL_ASSISTANCE"
-  text            String
-  createdAt       DateTime @default(now())
+  text            String   @db.Text
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
 
   attempt  Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   educator User    @relation(fields: [educatorId], references: [id])
+
+  @@index([attemptId, createdAt])
+  @@index([studentId, createdAt])
+  @@index([educatorId])
 }
 
 model AuditLog {
@@ -223,8 +279,48 @@ model AuditLog {
   userId    String?
   action    String
   resource  String
-  details   String?
-  createdAt DateTime @default(now())
+  details   String?  @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  user User? @relation(fields: [userId], references: [id])
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  userId     String
+  studentId  String?
+  type       String // "SESSION_COMPLETED" | "REWARD_UNLOCKED" | "OBSERVATION_ADDED" | "ASSIGNMENT_UPDATED" | "WEEKLY_REPORT_READY"
+  title      String
+  body       String    @db.Text
+  href       String?
+  entityType String? // "STUDENT" | "ACTIVITY" | "ATTEMPT" | "ASSIGNMENT" | "REPORT" | "NOTE"
+  entityId   String?
+  dedupeKey  String?   @unique
+  readAt     DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  student Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@index([userId, studentId])
+  @@index([studentId])
+}
+
+model OAuthHandoff {
+  id               String    @id @default(cuid())
+  codeHash         String    @unique
+  browserTokenHash String
+  provider         String // "apple" | "google"
+  outcomeKind      String // "SESSION" | "PENDING" | "CONSENT_REQUIRED" | "LINK_REQUIRED" | "ERROR"
+  payloadJson      String    @db.Text
+  expiresAt        DateTime  @db.Timestamptz(3)
+  consumedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt])
 }

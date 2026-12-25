@@ -32,30 +32,39 @@ function isCreateEducatorRoute(): boolean {
 }
 
 function getInitialPublicRoute(): {
-  route: PublicAuthRoute | 'reset-password';
+  route: PublicAuthRoute | 'reset-password' | 'oauth-callback';
   resetToken: string;
+  oauthCode: string;
 } {
-  if (typeof window === 'undefined') return { route: 'login', resetToken: '' };
+  if (typeof window === 'undefined') return { route: 'login', resetToken: '', oauthCode: '' };
   const hash = window.location.hash;
-  if (hash === '#/register') return { route: 'register', resetToken: '' };
-  if (hash === '#/forgot-password') return { route: 'forgot-password', resetToken: '' };
-  if (hash === '#/terms') return { route: 'terms', resetToken: '' };
-  if (hash === '#/privacy') return { route: 'privacy', resetToken: '' };
+  if (hash === '#/register') return { route: 'register', resetToken: '', oauthCode: '' };
+  if (hash === '#/forgot-password') {
+    return { route: 'forgot-password', resetToken: '', oauthCode: '' };
+  }
+  if (hash === '#/terms') return { route: 'terms', resetToken: '', oauthCode: '' };
+  if (hash === '#/privacy') return { route: 'privacy', resetToken: '', oauthCode: '' };
   if (hash.startsWith('#/reset-password')) {
     const query = hash.split('?')[1] ?? '';
     const params = new URLSearchParams(query);
-    return { route: 'reset-password', resetToken: params.get('token') ?? '' };
+    return { route: 'reset-password', resetToken: params.get('token') ?? '', oauthCode: '' };
   }
-  return { route: 'login', resetToken: '' };
+  if (hash.startsWith('#/oauth-callback')) {
+    const query = hash.split('?')[1] ?? '';
+    const params = new URLSearchParams(query);
+    return { route: 'oauth-callback', resetToken: '', oauthCode: params.get('code') ?? '' };
+  }
+  return { route: 'login', resetToken: '', oauthCode: '' };
 }
 
 export function App() {
   const [user, setUser] = useState<User | null>(() => profileService.getCurrentUser());
   const initialPublic = getInitialPublicRoute();
-  const [publicRoute, setPublicRoute] = useState<PublicAuthRoute | 'reset-password'>(
-    initialPublic.route,
-  );
+  const [publicRoute, setPublicRoute] = useState<
+    PublicAuthRoute | 'reset-password' | 'oauth-callback'
+  >(initialPublic.route);
   const [resetToken, setResetToken] = useState<string>(initialPublic.resetToken);
+  const [oauthCode, setOAuthCode] = useState<string>(initialPublic.oauthCode);
   const [activeTab, setActiveTab] = useState<WorkspaceTab | 'create-educator'>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && current?.role === 'ADMIN') {
@@ -96,6 +105,7 @@ export function App() {
       const next = getInitialPublicRoute();
       setPublicRoute(next.route);
       setResetToken(next.resetToken);
+      setOAuthCode(next.oauthCode);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -200,6 +210,14 @@ export function App() {
     return (
       <LoginScreen
         permissionNotice={permissionNotice}
+        initialOAuthCode={publicRoute === 'oauth-callback' ? oauthCode : undefined}
+        onOAuthCodeConsumed={() => {
+          setOAuthCode('');
+          setPublicRoute('login');
+          if (window.location.hash.startsWith('#/oauth-callback')) {
+            window.location.hash = '';
+          }
+        }}
         onNavigate={navigatePublic}
         onLoginSuccess={handleAuthSuccess}
       />

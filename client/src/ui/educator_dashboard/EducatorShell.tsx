@@ -1,16 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Activity, DifficultyLevel, Student, User } from '@shared/models/index.js';
 import type {
   DashboardAssignmentItem,
   DashboardSummaryResponse,
 } from '@shared/types/dashboard.types.js';
+import type { AppNotification } from '@shared/types/notification.types.js';
+import type { SearchResultItem } from '@shared/types/search.types.js';
 import { progressService } from '@service/progress_service/index.js';
-import { MindSparkWordmark } from '@ui/profile_management/index.js';
+import { notificationService } from '@service/notification_service/index.js';
+import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/index.js';
 import { ProgressReportsPanel } from '@ui/progress_reports/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
 import { ActivitiesCatalogPanel } from './ActivitiesCatalogPanel.js';
 import { EducatorDashboard } from './EducatorDashboard.js';
 import { EducatorSettingsPanel } from './EducatorSettingsPanel.js';
+import { GlobalSearchBar } from './GlobalSearchBar.js';
+import { NotificationBell } from './NotificationBell.js';
 import './EducatorDashboard.css';
 
 export type WorkspaceTab =
@@ -61,11 +66,40 @@ export function EducatorShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState<boolean>(false);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [footerLegalDoc, setFooterLegalDoc] = useState<'terms' | 'privacy' | null>(null);
+  const [selectedReportLearnerId, setSelectedReportLearnerId] = useState<string | undefined>(
+    undefined,
+  );
+  const [selectedReportWeek, setSelectedReportWeek] = useState<string | undefined>(undefined);
+  const [selectedReportAttemptId, setSelectedReportAttemptId] = useState<string | undefined>(
+    undefined,
+  );
+  const [reportNavKey, setReportNavKey] = useState<number>(0);
   const [assignModal, setAssignModal] = useState<{
     open: boolean;
     studentId?: string;
     activityId?: string;
   }>({ open: false });
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const unreadCountGenRef = useRef<number>(0);
+
+  function handleUnreadCountChange(count: number) {
+    unreadCountGenRef.current += 1;
+    setUnreadCount(count);
+  }
+
+  async function refreshUnreadCount() {
+    const gen = ++unreadCountGenRef.current;
+    try {
+      const count = await notificationService.getUnreadCount();
+      if (gen === unreadCountGenRef.current) {
+        setUnreadCount(count);
+      }
+    } catch {
+      // Non-blocking: ignore notification count fetch failure when offline or unmocked.
+    }
+  }
 
   async function loadDashboard() {
     setIsLoading(true);
@@ -73,11 +107,84 @@ export function EducatorShell({
     try {
       const summary = await progressService.getDashboardSummary();
       setDashboardData(summary);
+      void refreshUnreadCount();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard data.');
     } finally {
       setIsLoading(false);
     }
+  }
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setProfileMenuOpen(false);
+    }
+    function handlePointerDown(e: MouseEvent) {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [profileMenuOpen]);
+
+  function handleSearchResultSelect(item: SearchResultItem) {
+    if (item.kind === 'LEARNER' && item.studentId) {
+      onOpenLearner(item.studentId);
+      return;
+    }
+    if ((item.kind === 'REPORT' || item.kind === 'NOTE') && item.studentId) {
+      setSelectedReportLearnerId(item.studentId);
+      setSelectedReportWeek(undefined);
+      setSelectedReportAttemptId(item.kind === 'NOTE' ? item.attemptId : undefined);
+      setReportNavKey((k) => k + 1);
+      handleNavClick('reports');
+      return;
+    }
+    if (item.kind === 'ACTIVITY') {
+      handleNavClick('activities');
+    }
+  }
+
+  function handleNotificationNavigate(notification: AppNotification) {
+    if (notification.href?.startsWith('#reports:week:')) {
+      const week = notification.href.slice('#reports:week:'.length);
+      setSelectedReportLearnerId(undefined);
+      setSelectedReportWeek(week || undefined);
+      setSelectedReportAttemptId(undefined);
+      setReportNavKey((k) => k + 1);
+      handleNavClick('reports');
+      return;
+    }
+    if (notification.entityType === 'REPORT' && notification.entityId) {
+      if (/^\d{4}-W\d{2}$/.test(notification.entityId)) {
+        setSelectedReportLearnerId(undefined);
+        setSelectedReportWeek(notification.entityId);
+      } else {
+        setSelectedReportLearnerId(notification.entityId);
+        setSelectedReportWeek(undefined);
+      }
+      setSelectedReportAttemptId(undefined);
+      setReportNavKey((k) => k + 1);
+      handleNavClick('reports');
+      return;
+    }
+    if (notification.entityType === 'STUDENT' && notification.entityId) {
+      onOpenLearner(notification.entityId);
+      return;
+    }
+    if (notification.entityType === 'ACTIVITY') {
+      handleNavClick('activities');
+      return;
+    }
+    setSelectedReportAttemptId(undefined);
+    setReportNavKey((k) => k + 1);
+    handleNavClick('reports');
   }
 
   function handleStartAssignment(item: DashboardAssignmentItem) {
@@ -107,6 +214,11 @@ export function EducatorShell({
   });
 
   function handleNavClick(tab: WorkspaceTab) {
+    if (tab !== 'reports') {
+      setSelectedReportLearnerId(undefined);
+      setSelectedReportWeek(undefined);
+      setSelectedReportAttemptId(undefined);
+    }
     onSelectTab(tab);
     setMobileMenuOpen(false);
   }
@@ -453,31 +565,13 @@ export function EducatorShell({
               </svg>
             </button>
             {activeTab === 'settings' ? (
-              <div className="ms-topbar-search">
-                <svg
-                  className="ms-topbar-search-icon"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-                <input
-                  type="search"
-                  className="ms-topbar-search-input"
-                  placeholder="Search settings..."
-                  aria-label="Search settings"
-                  value={settingsSearch}
-                  onChange={(e) => setSettingsSearch(e.target.value)}
-                />
-              </div>
+              <GlobalSearchBar
+                placeholder="Search settings..."
+                ariaLabel="Search settings, learners, activities, notes, and reports"
+                value={settingsSearch}
+                onValueChange={setSettingsSearch}
+                onSelectResult={handleSearchResultSelect}
+              />
             ) : (
               <div>
                 <h1 className="ms-welcome-title">Welcome back, {user.fullName}</h1>
@@ -486,59 +580,75 @@ export function EducatorShell({
             )}
           </div>
 
-          <div className="ms-profile-menu-wrap">
-            <button
-              type="button"
-              className="ms-profile-trigger"
-              aria-label={`Account menu for ${user.fullName}`}
-              aria-expanded={profileMenuOpen}
-              aria-haspopup="menu"
-              onClick={() => setProfileMenuOpen((prev) => !prev)}
-            >
-              <span className="ms-avatar-circle" aria-hidden="true" style={{ overflow: 'hidden' }}>
-                {user.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="ms-avatar-img" />
-                ) : (
-                  getInitials(user.fullName)
-                )}
-              </span>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
-
-            {profileMenuOpen && (
-              <div className="ms-profile-dropdown" role="menu">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>{user.fullName}</div>
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                    {user.email}
-                  </div>
-                  <div style={{ marginTop: '6px' }}>
-                    <span className="ms-status-badge ms-status-badge--reward">{user.role}</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="btn"
-                  onClick={() => {
-                    setProfileMenuOpen(false);
-                    onLogout();
-                  }}
-                >
-                  Sign out
-                </button>
-              </div>
+          <div className="ms-topbar-right">
+            {activeTab !== 'settings' && (
+              <GlobalSearchBar onSelectResult={handleSearchResultSelect} />
             )}
+
+            <NotificationBell
+              unreadCount={unreadCount}
+              onUnreadCountChange={handleUnreadCountChange}
+              onNavigateNotification={handleNotificationNavigate}
+            />
+
+            <div className="ms-profile-menu-wrap" ref={profileMenuRef}>
+              <button
+                type="button"
+                className="ms-profile-trigger"
+                aria-label={`Account menu for ${user.fullName}`}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+              >
+                <span
+                  className="ms-avatar-circle"
+                  aria-hidden="true"
+                  style={{ overflow: 'hidden' }}
+                >
+                  {user.avatarUrl ? (
+                    <img src={user.avatarUrl} alt="" className="ms-avatar-img" />
+                  ) : (
+                    getInitials(user.fullName)
+                  )}
+                </span>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="ms-profile-dropdown" role="menu">
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>{user.fullName}</div>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
+                      {user.email}
+                    </div>
+                    <div style={{ marginTop: '6px' }}>
+                      <span className="ms-status-badge ms-status-badge--reward">{user.role}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -639,7 +749,15 @@ export function EducatorShell({
           />
         )}
 
-        {activeTab === 'reports' && <ProgressReportsPanel user={user} />}
+        {activeTab === 'reports' && (
+          <ProgressReportsPanel
+            user={user}
+            initialStudentId={selectedReportLearnerId}
+            initialWeek={selectedReportWeek}
+            initialAttemptId={selectedReportAttemptId}
+            navigationKey={reportNavKey}
+          />
+        )}
 
         {activeTab === 'settings' && (
           <EducatorSettingsPanel
@@ -655,13 +773,27 @@ export function EducatorShell({
         <footer className="ms-workspace-footer" aria-label="Workspace footer">
           <span>Copyright © 2026 MindSpark · PPDK USM. All rights reserved.</span>
           <div className="ms-workspace-footer-links">
-            <a className="ms-workspace-footer-link" href="#/legal/privacy">
+            <a
+              className="ms-workspace-footer-link"
+              href="#/privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                setFooterLegalDoc('privacy');
+              }}
+            >
               Privacy Policy
             </a>
             <span className="ms-workspace-footer-sep" aria-hidden="true">
               |
             </span>
-            <a className="ms-workspace-footer-link" href="#/legal/terms">
+            <a
+              className="ms-workspace-footer-link"
+              href="#/terms"
+              onClick={(e) => {
+                e.preventDefault();
+                setFooterLegalDoc('terms');
+              }}
+            >
               Terms of Service
             </a>
             <span className="ms-workspace-footer-sep" aria-hidden="true">
@@ -686,6 +818,10 @@ export function EducatorShell({
           onAssigned={() => loadDashboard()}
           onGoToLearners={() => handleNavClick('students')}
         />
+      )}
+
+      {footerLegalDoc && (
+        <LegalConsentModal doc={footerLegalDoc} onClose={() => setFooterLegalDoc(null)} />
       )}
     </div>
   );

@@ -10,6 +10,7 @@ import type {
 } from '@data/repositories/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
+import { notificationService } from '@service/notification_service/index.js';
 
 export const ASSIGNMENT_SERVICE_PACKAGE = 'service.assignment_service';
 
@@ -74,6 +75,16 @@ export class AssignmentService {
       details: `Assigned ${activity.code} (${input.difficulty}) to ${student?.displayName ?? input.studentId}`,
     });
 
+    await notificationService.notifyAssignmentUpdated({
+      studentId: input.studentId,
+      studentName: student?.displayName ?? 'Learner',
+      activityTitle: activity.title,
+      difficulty: input.difficulty,
+      assignmentId: created.id,
+      action: 'ASSIGNED',
+      actorUserId: actorId,
+    });
+
     return created;
   }
 
@@ -109,12 +120,35 @@ export class AssignmentService {
       throw new ValidationError('Completed assignments cannot be removed.');
     }
 
+    // Read display labels BEFORE deleting so lookup failures can never fail a completed deletion or skip audit.
+    const [studentResult, activityResult] = await Promise.allSettled([
+      this.studentRepo.findById(existing.studentId),
+      this.activityRepo.findById(existing.activityId),
+    ]);
+    const studentName =
+      studentResult.status === 'fulfilled' && studentResult.value?.displayName
+        ? studentResult.value.displayName
+        : 'Learner';
+    const activityTitle =
+      activityResult.status === 'fulfilled' && activityResult.value?.title
+        ? activityResult.value.title
+        : 'Activity';
+
     await this.assignmentRepo.remove(assignmentId);
     await recordAudit({
       userId: actorId,
       action: 'REMOVE_ASSIGNMENT',
       resource: `assignment:${assignmentId}`,
       details: `Removed assignment from learner ${existing.studentId}`,
+    });
+    await notificationService.notifyAssignmentUpdated({
+      studentId: existing.studentId,
+      studentName,
+      activityTitle,
+      difficulty: existing.difficulty,
+      assignmentId,
+      action: 'REMOVED',
+      actorUserId: actorId,
     });
   }
 }

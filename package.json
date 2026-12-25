@@ -7,15 +7,20 @@
     "server"
   ],
   "scripts": {
+    "postinstall": "npm run db:generate",
     "dev": "concurrently -n client,server -c cyan,green \"npm run dev --workspace=client\" \"npm run dev --workspace=server\"",
     "build": "npm run build --workspaces --if-present",
+    "vercel-build": "npm run db:generate && npm run build",
     "test": "npm run test --workspaces --if-present",
     "lint": "eslint \"client/src/**/*.{ts,tsx}\" \"server/src/**/*.ts\"",
     "format": "prettier --write \"client/src/**/*.{ts,tsx}\" \"server/src/**/*.ts\"",
     "format:check": "prettier --check \"client/src/**/*.{ts,tsx}\" \"server/src/**/*.ts\"",
     "db:generate": "npm run db:generate --workspace=server",
     "db:push": "npm run db:push --workspace=server",
-    "db:seed": "npm run db:seed --workspace=server"
+    "db:migrate:deploy": "npm exec --workspace=server -- prisma migrate deploy",
+    "db:bootstrap:prod": "npm run db:bootstrap:prod --workspace=server",
+    "db:seed": "npm run db:seed --workspace=server",
+    "db:migrate:sqlite": "npm exec --workspace=server -- tsx scripts/migrate-sqlite-to-postgres.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.16.0",

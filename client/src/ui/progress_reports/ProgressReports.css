@@ -512,6 +512,13 @@
   gap: var(--space-2);
 }
 
+.pr-attempt--focused {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-selected);
+  border: 2px solid var(--action);
+}
+
 .pr-attempt:last-child {
   border-bottom: none;
 }
@@ -825,5 +832,248 @@
   .pr-panel * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* Week picker & toolbar controls */
+.pr-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pr-week-picker-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pr-week-select {
+  min-height: var(--target);
+  width: auto;
+  min-width: 220px;
+  padding: 6px 12px;
+  font-size: 0.875rem;
+}
+
+/* Skill category breakdown (screen + print) */
+.pr-category-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pr-category-row {
+  display: grid;
+  gap: 6px;
+}
+
+.pr-category-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.pr-category-track {
+  width: 100%;
+  height: 10px;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  overflow: hidden;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.pr-category-fill {
+  height: 100%;
+  background: var(--action);
+  border-radius: 999px;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.pr-milestone-note {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid #e4e9f0;
+}
+
+/* Print header (screen-hidden, print-visible) */
+.pr-print-header {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 14mm 14mm 16mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    font-size: 11pt;
+  }
+
+  .ms-shell {
+    display: block !important;
+    background: #ffffff !important;
+    min-height: auto !important;
+  }
+
+  .ms-sidebar,
+  .ms-sidebar-backdrop,
+  .ms-topbar,
+  .ms-workspace-footer,
+  .pr-no-print,
+  .pr-device-sync,
+  .pr-sync--done,
+  .pr-chart-tooltip,
+  .pr-chart-note {
+    display: none !important;
+  }
+
+  .ms-workspace {
+    padding: 0 !important;
+    gap: 12pt !important;
+  }
+
+  .pr-panel,
+  .pr-stack,
+  .pr-report {
+    display: block !important;
+  }
+
+  .pr-report > * + * {
+    margin-top: 12pt;
+  }
+
+  .pr-print-header {
+    display: block !important;
+    padding: 12pt 14pt;
+    border: 1px solid #cbd5e1;
+    border-top: 4pt solid #0066cc;
+    border-radius: 8pt;
+    background: #f8fafc !important;
+    margin-bottom: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .pr-print-brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12pt;
+    padding-bottom: 8pt;
+    margin-bottom: 8pt;
+    border-bottom: 1px solid #cbd5e1;
+  }
+
+  .pr-print-logo {
+    height: 24pt;
+    width: auto;
+  }
+
+  .pr-print-centre {
+    font-size: 9.5pt;
+    font-weight: 600;
+    color: #334155;
+  }
+
+  .pr-print-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4pt 14pt;
+    font-size: 9pt;
+    line-height: 1.4;
+    color: #111827;
+  }
+
+  .pr-learner-head {
+    display: none !important;
+  }
+
+  .pr-tiles {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 8pt !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pr-tile {
+    padding: 8pt 10pt !important;
+    background: #ffffff !important;
+    border: 1px solid #94a3b8 !important;
+    border-radius: 6pt !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pr-tile--reward {
+    background: #f5f3ff !important;
+    border-color: #7c3aed !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .pr-tile-value {
+    font-size: 14pt !important;
+    line-height: 1.2 !important;
+  }
+
+  .ms-card {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6pt !important;
+    box-shadow: none !important;
+    padding: 12pt !important;
+  }
+
+  .pr-section-card,
+  .pr-session,
+  .pr-attempt,
+  .pr-note {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  h2,
+  h3,
+  h4,
+  .ms-card-header {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .pr-table-wrap {
+    overflow: visible !important;
+  }
+
+  .pr-table {
+    font-size: 9pt !important;
+  }
+
+  .pr-table th,
+  .pr-table td {
+    padding: 5pt 6pt !important;
+  }
+
+  .pr-chart-svg,
+  .pr-category-track,
+  .pr-category-fill,
+  .ms-status-badge {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .pr-attempt-main {
+    grid-template-columns: minmax(0, 1fr) auto !important;
   }
 }

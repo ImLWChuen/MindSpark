@@ -392,8 +392,16 @@
 }
 
 .ms-oauth-btn:disabled {
-  opacity: 0.88;
+  opacity: 0.58;
   cursor: not-allowed;
+}
+
+.ms-oauth-notice {
+  margin: 10px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  text-align: center;
 }
 
 .ms-login-register-row {
@@ -532,5 +540,13 @@
   .ms-login-heading {
     font-size: 1.75rem;
     line-height: 2.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-login-inline-link,
+  .ms-login-submit,
+  .ms-login-legal-link {
+    transition: none;
   }
 }
