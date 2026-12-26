@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { DifficultyLevel, Preference, Student } from '@shared/models/student.model.js';
 import { profileService, studentFormSchema } from '@service/profile_service/index.js';
 import { StickerBookModal } from '@ui/rewards_feedback/index.js';
+import './ManagementPanels.css';
 
 const AVATAR_COLORS = ['#2563EB', '#0D9488', '#D97706', '#7C3AED', '#DB2777'];
 
@@ -125,70 +126,43 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
   }
 
   return (
-    <div style={{ display: 'grid', gap: '24px', textAlign: 'left', width: '100%' }}>
+    <div className="ms-mgmt-stack">
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            backgroundColor: '#FEF2F2',
-            border: '2px solid #DC2626',
-            color: '#991B1B',
-            padding: '12px 16px',
-            borderRadius: '10px',
-            fontWeight: 600,
-          }}
-        >
+        <div role="alert" className="ms-alert-error">
           {errorMsg}
         </div>
       )}
       {statusMsg && (
-        <div
-          role="status"
-          style={{
-            backgroundColor: '#ECFDF5',
-            border: '2px solid #059669',
-            color: '#065F46',
-            padding: '12px 16px',
-            borderRadius: '10px',
-            fontWeight: 600,
-          }}
-        >
+        <div role="status" className="ms-alert-success">
           {statusMsg}
         </div>
       )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '24px',
-        }}
-      >
+      <div className="ms-mgmt-grid">
         {/* Assigned Student List */}
-        <section
-          aria-label="Assigned Students"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '2px solid #CBD5E1',
-            borderRadius: '16px',
-            padding: '24px',
-          }}
-        >
-          <h3 style={{ marginTop: 0, fontSize: '1.25rem' }}>
-            Assigned Students ({students.length})
-          </h3>
+        <section aria-label="Assigned Students" className="ms-mgmt-card">
+          <div className="ms-mgmt-card-head">
+            <div>
+              <h3 className="ms-mgmt-title">
+                Assigned Students
+                <span className="ms-mgmt-count-pill">{students.length}</span>
+              </h3>
+              <p className="ms-mgmt-subtitle">
+                Select a learner to configure sensory preferences or view their sticker book.
+              </p>
+            </div>
+          </div>
+
           {isLoading && students.length === 0 ? (
-            <p style={{ margin: 0, color: '#475569' }} aria-busy="true">
+            <p className="ms-mgmt-subtitle" aria-busy="true">
               Loading assigned learners…
             </p>
           ) : !hasLoaded && students.length === 0 ? (
             <div style={{ display: 'grid', gap: '10px' }}>
-              <p style={{ margin: 0, color: '#475569' }}>
-                Unable to load assigned learners right now.
-              </p>
+              <p className="ms-mgmt-subtitle">Unable to load assigned learners right now.</p>
               <button
                 type="button"
-                className="btn"
+                className="ms-mgmt-btn ms-mgmt-btn--secondary"
                 style={{ justifySelf: 'start' }}
                 onClick={() => void loadStudents()}
               >
@@ -196,81 +170,44 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
               </button>
             </div>
           ) : students.length === 0 ? (
-            <p style={{ margin: 0, color: '#475569' }}>
+            <p className="ms-mgmt-subtitle">
               No learners assigned yet. Create a learner profile on the right to get started.
             </p>
           ) : (
-            <div style={{ display: 'grid', gap: '12px' }}>
+            <div className="ms-mgmt-list">
               {students.map((stu) => {
                 const isSelected = selectedStudent?.id === stu.id;
                 return (
                   <div
                     key={stu.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      padding: '12px',
-                      borderRadius: '12px',
-                      border: isSelected ? '3px solid #1E3A8A' : '2px solid #E2E8F0',
-                      backgroundColor: isSelected ? '#EFF6FF' : '#F8FAFC',
-                    }}
+                    className={`ms-mgmt-row ${isSelected ? 'ms-mgmt-row--selected' : ''}`}
                   >
                     <button
                       type="button"
                       onClick={() => setSelectedStudent(stu)}
-                      style={{
-                        flex: 1,
-                        minHeight: '64px',
-                        textAlign: 'left',
-                        background: 'transparent',
-                        border: 'none',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                        color: '#0F172A',
-                        fontSize: '1.125rem',
-                        fontWeight: 700,
-                      }}
+                      className="ms-mgmt-person-btn"
                     >
                       <span
-                        style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '50%',
-                          backgroundColor: stu.avatarColor,
-                          color: '#FFFFFF',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
+                        className="ms-mgmt-avatar"
+                        style={{ backgroundColor: stu.avatarColor, color: '#ffffff' }}
+                        aria-hidden="true"
                       >
                         {stu.displayName.charAt(0).toUpperCase()}
                       </span>
-                      <span>
-                        {stu.displayName}
-                        <small style={{ display: 'block', fontWeight: 400, color: '#475569' }}>
-                          {stu.preferences.difficulty} •{' '}
-                          {stu.preferences.audioEnabled ? 'Audio On' : 'Audio Muted'}
-                        </small>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="ms-mgmt-person-name">{stu.displayName}</span>
+                        <span className="ms-mgmt-person-meta">
+                          <span className="ms-mgmt-pill ms-mgmt-pill--muted">
+                            {stu.preferences.difficulty}
+                          </span>
+                          <span>{stu.preferences.audioEnabled ? 'Audio On' : 'Audio Muted'}</span>
+                        </span>
                       </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => startEdit(stu)}
-                      style={{
-                        minHeight: '64px',
-                        minWidth: '84px',
-                        padding: '0 16px',
-                        borderRadius: '10px',
-                        border: '2px solid #1E3A8A',
-                        backgroundColor: '#FFFFFF',
-                        color: '#1E3A8A',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
+                      className="ms-mgmt-btn ms-mgmt-btn--secondary"
                     >
                       Edit
                     </button>
@@ -282,27 +219,21 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
         </section>
 
         {/* Create / Edit Student Profile (NO email/password) */}
-        <section
-          aria-label="Student Profile Form"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '2px solid #CBD5E1',
-            borderRadius: '16px',
-            padding: '24px',
-          }}
-        >
-          <h3 style={{ marginTop: 0, fontSize: '1.25rem' }}>
-            {editingId ? 'Edit Student Profile' : 'Add Student Profile'}
-          </h3>
-          <p style={{ color: '#475569', fontSize: '0.95rem', marginTop: 0 }}>
-            Learner profiles do not use email addresses or passwords.
-          </p>
-          <form onSubmit={handleSaveStudent} style={{ display: 'grid', gap: '14px' }}>
+        <section aria-label="Student Profile Form" className="ms-mgmt-card">
+          <div className="ms-mgmt-card-head">
             <div>
-              <label
-                htmlFor="stu-name"
-                style={{ fontWeight: 700, display: 'block', marginBottom: 6 }}
-              >
+              <h3 className="ms-mgmt-title">
+                {editingId ? 'Edit Student Profile' : 'Add Student Profile'}
+              </h3>
+              <p className="ms-mgmt-subtitle">
+                Learner profiles do not use email addresses or passwords.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveStudent} className="ms-mgmt-form">
+            <div className="ms-mgmt-field">
+              <label htmlFor="stu-name" className="ms-mgmt-label">
                 Display Name
               </label>
               <input
@@ -312,23 +243,12 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="e.g. Aiman"
-                style={{
-                  width: '100%',
-                  minHeight: '52px',
-                  padding: '10px 14px',
-                  fontSize: '1rem',
-                  borderRadius: '10px',
-                  border: '2px solid #64748B',
-                  boxSizing: 'border-box',
-                }}
+                className="ms-mgmt-input"
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="stu-age"
-                style={{ fontWeight: 700, display: 'block', marginBottom: 6 }}
-              >
+            <div className="ms-mgmt-field">
+              <label htmlFor="stu-age" className="ms-mgmt-label">
                 Age Group
               </label>
               <input
@@ -337,47 +257,31 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                 value={ageGroup}
                 onChange={(e) => setAgeGroup(e.target.value)}
                 placeholder="e.g. 7-9"
-                style={{
-                  width: '100%',
-                  minHeight: '52px',
-                  padding: '10px 14px',
-                  fontSize: '1rem',
-                  borderRadius: '10px',
-                  border: '2px solid #64748B',
-                  boxSizing: 'border-box',
-                }}
+                className="ms-mgmt-input"
               />
             </div>
 
-            <div>
-              <span style={{ fontWeight: 700, display: 'block', marginBottom: 6 }}>
-                Avatar Color
-              </span>
-              <div style={{ display: 'flex', gap: '10px' }}>
+            <div className="ms-mgmt-field">
+              <span className="ms-mgmt-label">Avatar Color</span>
+              <div className="ms-color-swatches">
                 {AVATAR_COLORS.map((color) => (
                   <button
                     key={color}
                     type="button"
                     aria-label={`Select color ${color}`}
+                    aria-pressed={avatarColor === color}
                     onClick={() => setAvatarColor(color)}
-                    style={{
-                      width: '48px',
-                      height: '48px',
-                      borderRadius: '50%',
-                      backgroundColor: color,
-                      border: avatarColor === color ? '4px solid #0F172A' : '2px solid #CBD5E1',
-                      cursor: 'pointer',
-                    }}
+                    className={`ms-color-swatch ${
+                      avatarColor === color ? 'ms-color-swatch--selected' : ''
+                    }`}
+                    style={{ backgroundColor: color }}
                   />
                 ))}
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="stu-notes"
-                style={{ fontWeight: 700, display: 'block', marginBottom: 6 }}
-              >
+            <div className="ms-mgmt-field">
+              <label htmlFor="stu-notes" className="ms-mgmt-label">
                 Sensory / Learning Notes
               </label>
               <textarea
@@ -385,32 +289,13 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  fontSize: '1rem',
-                  borderRadius: '10px',
-                  border: '2px solid #64748B',
-                  boxSizing: 'border-box',
-                }}
+                placeholder="Optional sensory cues, pacing notes, or preferred prompts…"
+                className="ms-mgmt-textarea"
               />
             </div>
 
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <button
-                type="submit"
-                style={{
-                  flex: 1,
-                  minHeight: '64px',
-                  backgroundColor: '#1E3A8A',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontWeight: 700,
-                  fontSize: '1.125rem',
-                  cursor: 'pointer',
-                }}
-              >
+            <div className="ms-mgmt-btn-row" style={{ marginTop: '4px' }}>
+              <button type="submit" className="ms-mgmt-btn ms-mgmt-btn--primary ms-mgmt-btn--full">
                 {editingId ? 'Save Changes' : 'Create Student'}
               </button>
               {editingId && (
@@ -421,16 +306,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                     setDisplayName('');
                     setNotes('');
                   }}
-                  style={{
-                    minHeight: '64px',
-                    padding: '0 20px',
-                    backgroundColor: '#E2E8F0',
-                    color: '#0F172A',
-                    border: 'none',
-                    borderRadius: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
+                  className="ms-mgmt-btn ms-mgmt-btn--secondary"
                 >
                   Cancel
                 </button>
@@ -440,57 +316,30 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
         </section>
       </div>
 
-      {/* UC-03: Learning Preferences & Rewards Panel */}
+      {/* Learning & Sensory Preferences Panel */}
       {selectedStudent && (
-        <section
-          aria-label="Learning Preferences"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '2px solid #CBD5E1',
-            borderRadius: '16px',
-            padding: '24px',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
-              marginBottom: '16px',
-            }}
-          >
-            <h3 style={{ margin: 0, fontSize: '1.25rem' }}>
-              Learning &amp; Sensory Preferences — {selectedStudent.displayName}
-            </h3>
+        <section aria-label="Learning Preferences" className="ms-mgmt-card">
+          <div className="ms-mgmt-card-head">
+            <div>
+              <h3 className="ms-mgmt-title">
+                Learning &amp; Sensory Preferences — {selectedStudent.displayName}
+              </h3>
+              <p className="ms-mgmt-subtitle">
+                Changes apply immediately to supervised learning sessions for{' '}
+                {selectedStudent.displayName}.
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setViewingStickerBookFor(selectedStudent)}
-              style={{
-                minHeight: '56px',
-                padding: '0 20px',
-                borderRadius: '12px',
-                border: '3px solid #1E3A8A',
-                backgroundColor: '#EFF6FF',
-                color: '#1E3A8A',
-                fontWeight: 800,
-                fontSize: '1rem',
-                cursor: 'pointer',
-              }}
+              className="ms-sticker-book-btn"
             >
-              📘 View {selectedStudent.displayName}&apos;s Sticker Book
+              <span aria-hidden="true">📘</span>
+              <span>View {selectedStudent.displayName}&apos;s Sticker Book</span>
             </button>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '14px',
-              marginBottom: '20px',
-            }}
-          >
+          <div className="ms-pref-grid">
             {(
               [
                 ['audioEnabled', 'Audio Prompts'],
@@ -507,33 +356,25 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                   type="button"
                   aria-pressed={active}
                   onClick={() => void handleTogglePref(key, active)}
-                  style={{
-                    minHeight: '64px',
-                    padding: '12px 16px',
-                    borderRadius: '12px',
-                    border: active ? '3px solid #047857' : '2px solid #94A3B8',
-                    backgroundColor: active ? '#ECFDF5' : '#F8FAFC',
-                    color: '#0F172A',
-                    fontWeight: 700,
-                    fontSize: '1rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
+                  className={`ms-pref-toggle ${active ? 'ms-pref-toggle--on' : ''}`}
+                  style={{ minHeight: '64px' }}
                 >
                   <span>{label}</span>
-                  <span>{active ? 'ON' : 'OFF'}</span>
+                  <span
+                    className={`ms-pref-state ${
+                      active ? 'ms-pref-state--on' : 'ms-pref-state--off'
+                    }`}
+                  >
+                    {active ? 'ON' : 'OFF'}
+                  </span>
                 </button>
               );
             })}
           </div>
 
-          <div>
-            <span style={{ fontWeight: 700, display: 'block', marginBottom: '10px' }}>
-              Initial Difficulty Level
-            </span>
-            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <div className="ms-mgmt-field">
+            <span className="ms-mgmt-label">Initial Difficulty Level</span>
+            <div className="ms-difficulty-row">
               {(['EASY', 'MEDIUM', 'HARD'] as const).map((level) => {
                 const isSelected = selectedStudent.preferences.difficulty === level;
                 return (
@@ -542,18 +383,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => void handleDifficultyChange(level)}
-                    style={{
-                      minHeight: '64px',
-                      minWidth: '120px',
-                      padding: '0 20px',
-                      borderRadius: '12px',
-                      border: isSelected ? '3px solid #1E3A8A' : '2px solid #94A3B8',
-                      backgroundColor: isSelected ? '#1E3A8A' : '#FFFFFF',
-                      color: isSelected ? '#FFFFFF' : '#0F172A',
-                      fontWeight: 700,
-                      fontSize: '1rem',
-                      cursor: 'pointer',
-                    }}
+                    className={`ms-difficulty-btn ${isSelected ? 'ms-difficulty-btn--active' : ''}`}
                   >
                     {level}
                   </button>
