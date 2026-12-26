@@ -332,8 +332,19 @@ describe('Module 5 — report performance (Table 2: 95% of report requests withi
     expect(p95(timings.overview)).toBeLessThan(2000);
     expect(p95(timings.report)).toBeLessThan(2000);
 
-    // The same latencies are exposed operationally through the monitoring endpoint.
-    const metrics = await request(app).get('/api/metrics').set('Authorization', `Bearer ${token}`);
+    // The same latencies are exposed operationally through the ADMIN-only monitoring endpoint.
+    const educatorMetrics = await request(app)
+      .get('/api/metrics')
+      .set('Authorization', `Bearer ${token}`);
+    expect(educatorMetrics.status).toBe(403);
+
+    const adminLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'admin', password: 'admin123' });
+    const adminToken = adminLogin.body.token as string;
+    const metrics = await request(app)
+      .get('/api/metrics')
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(metrics.status).toBe(200);
     const routes = (metrics.body.routes as Array<{ route: string }>).map((m) => m.route);
     expect(routes.some((r) => r.includes('/api/progress'))).toBe(true);
