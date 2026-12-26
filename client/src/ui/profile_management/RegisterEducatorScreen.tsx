@@ -641,54 +641,39 @@ export function RegisterEducatorScreen({
           {(() => {
             const googleDisabled = providers !== null && !providers.google.configured;
             const appleDisabled = providers !== null && !providers.apple.configured;
-            const unconfiguredProviders = [
-              googleDisabled ? 'Google' : null,
-              appleDisabled ? 'Apple' : null,
-            ].filter(Boolean);
 
             return (
-              <>
-                <div className="ms-oauth-stack">
-                  <button
-                    type="button"
-                    disabled={isSubmitting || googleDisabled}
-                    aria-describedby={googleDisabled ? 'reg-oauth-notice' : undefined}
-                    className="ms-oauth-btn ms-oauth-btn--google"
-                    onClick={() => void handleProviderClick('google')}
-                  >
-                    <img
-                      src="/assets/google-logo.webp"
-                      alt=""
-                      className="ms-oauth-logo"
-                      aria-hidden="true"
-                    />
-                    <span>Continue with Google</span>
-                  </button>
+              <div className="ms-oauth-stack">
+                <button
+                  type="button"
+                  disabled={isSubmitting || googleDisabled}
+                  className="ms-oauth-btn ms-oauth-btn--google"
+                  onClick={() => void handleProviderClick('google')}
+                >
+                  <img
+                    src="/assets/google-logo.webp"
+                    alt=""
+                    className="ms-oauth-logo"
+                    aria-hidden="true"
+                  />
+                  <span>Continue with Google</span>
+                </button>
 
-                  <button
-                    type="button"
-                    disabled={isSubmitting || appleDisabled}
-                    aria-describedby={appleDisabled ? 'reg-oauth-notice' : undefined}
-                    className="ms-oauth-btn ms-oauth-btn--apple"
-                    onClick={() => void handleProviderClick('apple')}
-                  >
-                    <img
-                      src="/assets/apple-logo.png"
-                      alt=""
-                      className="ms-oauth-logo ms-oauth-logo--apple-invert"
-                      aria-hidden="true"
-                    />
-                    <span>Sign in with Apple</span>
-                  </button>
-                </div>
-
-                {unconfiguredProviders.length > 0 && (
-                  <p id="reg-oauth-notice" className="ms-oauth-notice">
-                    {unconfiguredProviders.join(' and ')} sign-in is not configured in this
-                    environment yet. Complete the educator registration form above instead.
-                  </p>
-                )}
-              </>
+                <button
+                  type="button"
+                  disabled={isSubmitting || appleDisabled}
+                  className="ms-oauth-btn ms-oauth-btn--apple"
+                  onClick={() => void handleProviderClick('apple')}
+                >
+                  <img
+                    src="/assets/apple-logo.png"
+                    alt=""
+                    className="ms-oauth-logo ms-oauth-logo--apple-invert"
+                    aria-hidden="true"
+                  />
+                  <span>Sign in with Apple</span>
+                </button>
+              </div>
             );
           })()}
 

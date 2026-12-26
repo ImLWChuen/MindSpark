@@ -301,7 +301,7 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     ).toBe(true);
   });
 
-  it('LoginScreen disables unconfigured Google and Apple buttons gracefully with an inline notice', async () => {
+  it('LoginScreen disables unconfigured Google and Apple buttons cleanly without showing unconfigured notice text', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -326,9 +326,104 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
       expect(appleBtn.disabled).toBe(true);
     });
 
-    expect(
-      screen.getByText(/Google and Apple sign-in is not configured in this environment yet/i),
-    ).toBeTruthy();
+    expect(screen.queryByText(/is not configured in this environment yet/i)).toBeNull();
+  });
+
+  it('LoginScreen lets an existing user link a different-email Google account using their original password and auto-login', async () => {
+    const onLoginSuccess = vi.fn();
+    const linkedUser = {
+      id: 'edu-1',
+      username: 'lohwchuen',
+      email: 'lohwchuen@student.usm.my',
+      fullName: 'Loh Wei Chuen',
+      role: 'EDUCATOR' as const,
+      approvalStatus: 'APPROVED' as const,
+      googleConnected: true,
+      googleEmail: 'alanlwc837@gmail.com',
+      isActive: true,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+
+    window.google = {
+      accounts: {
+        id: {
+          initialize: ({ callback }) => {
+            setTimeout(() => callback({ credential: 'mock-google-token' }), 0);
+          },
+          prompt: () => {},
+        },
+      },
+    };
+    const existingScript = document.createElement('script');
+    existingScript.src = 'https://accounts.google.com/gsi/client';
+    document.head.appendChild(existingScript);
+
+    let linkPayload: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/auth/providers')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              google: { configured: true, clientId: 'test-client-id' },
+              apple: { configured: false },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.includes('/auth/google')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              code: 'CONSENT_REQUIRED',
+              message: 'Please review and accept Terms.',
+              provider: 'google',
+              email: 'alanlwc837@gmail.com',
+              fullName: 'Alan',
+              consentToken: 'signed-consent-token',
+            }),
+            { status: 428, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.includes('/auth/link-provider')) {
+        linkPayload = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              token: 'jwt-123',
+              refreshToken: 'ref-123',
+              user: linkedUser,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    render(<LoginScreen onLoginSuccess={onLoginSuccess} onNavigate={vi.fn()} />);
+
+    const googleBtn = screen.getByRole('button', {
+      name: /Continue with Google/i,
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(googleBtn.disabled).toBe(false));
+    fireEvent.click(googleBtn);
+
+    const existingEmailInput = await screen.findByLabelText('Existing MindSpark email or username');
+    const originalPwInput = screen.getByLabelText('Original MindSpark password');
+    fireEvent.change(existingEmailInput, { target: { value: 'lohwchuen@student.usm.my' } });
+    fireEvent.change(originalPwInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in & link account' }));
+
+    await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith(linkedUser));
+    expect(linkPayload).toEqual({
+      consentToken: 'signed-consent-token',
+      username: 'lohwchuen@student.usm.my',
+      password: '123456',
+    });
   });
 
   it('LearnerReport triggers window.print() and disables fixed-week exports when week changes before reload completes', async () => {

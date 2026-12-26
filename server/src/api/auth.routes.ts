@@ -92,10 +92,17 @@ const completeOAuthConsentSchema = z.object({
   privacyAccepted: z.literal(true),
 });
 
-const linkProviderSchema = z.object({
-  linkToken: z.string().min(1),
-  password: z.string().min(1),
-});
+const linkProviderSchema = z.union([
+  z.object({
+    linkToken: z.string().min(1),
+    password: z.string().min(1),
+  }),
+  z.object({
+    consentToken: z.string().min(1),
+    username: z.string().trim().min(1),
+    password: z.string().min(1),
+  }),
+]);
 
 const refreshSchema = z.object({
   refreshToken: z.string().min(1),
@@ -902,15 +909,41 @@ authRouter.post('/complete-oauth-registration', async (req, res, next) => {
 
 authRouter.post('/link-provider', async (req, res, next) => {
   try {
-    const { linkToken, password } = linkProviderSchema.parse(req.body);
-    const payload = verifyLinkToken(linkToken);
+    const parsed = linkProviderSchema.parse(req.body);
+    let provider: 'google' | 'apple';
+    let sub: string;
+    let providerEmail: string;
+    let emailVerified = true;
+    let isPrivateEmail = false;
+    let fullName: string | undefined;
+    let lookupIdentifier: string;
 
-    const found = await userRepo.findByUsernameWithPassword(payload.email);
+    if ('linkToken' in parsed) {
+      const payload = verifyLinkToken(parsed.linkToken);
+      provider = payload.provider;
+      sub = payload.sub;
+      providerEmail = payload.email;
+      emailVerified = payload.emailVerified ?? true;
+      isPrivateEmail = payload.isPrivateEmail ?? false;
+      fullName = payload.fullName;
+      lookupIdentifier = payload.email;
+    } else {
+      const payload = verifyConsentToken(parsed.consentToken);
+      provider = payload.provider;
+      sub = payload.sub;
+      providerEmail = payload.email;
+      emailVerified = payload.emailVerified ?? true;
+      isPrivateEmail = payload.isPrivateEmail ?? false;
+      fullName = payload.fullName;
+      lookupIdentifier = parsed.username;
+    }
+
+    const found = await userRepo.findByUsernameWithPassword(lookupIdentifier);
     if (!found || !found.passwordHash) {
       throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    const valid = await verifyPassword(password, found.passwordHash);
+    const valid = await verifyPassword(parsed.password, found.passwordHash);
     if (!valid) {
       throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
@@ -921,15 +954,15 @@ authRouter.post('/link-provider', async (req, res, next) => {
     // Enforce eligibility BEFORE writing provider association
     assertStaffEligible(safeUser);
 
-    const updated = await userRepo.linkProviderSub(safeUser.id, payload.provider, payload.sub, {
-      email: payload.email,
-      emailVerified: payload.emailVerified ?? true,
-      isPrivateEmail: payload.isPrivateEmail ?? false,
-      displayName: payload.fullName ?? safeUser.fullName,
+    const updated = await userRepo.linkProviderSub(safeUser.id, provider, sub, {
+      email: providerEmail,
+      emailVerified,
+      isPrivateEmail,
+      displayName: fullName ?? safeUser.fullName,
     });
     await recordAudit({
       userId: updated.id,
-      action: `LINK_${payload.provider.toUpperCase()}_ACCOUNT`,
+      action: `LINK_${provider.toUpperCase()}_ACCOUNT`,
       resource: `USER:${updated.id}`,
     });
 

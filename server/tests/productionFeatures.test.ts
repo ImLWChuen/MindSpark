@@ -939,6 +939,35 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
         .set('Authorization', `Bearer ${unassignedToken}`)
         .send({ idToken: 'valid-mock-google-id-token' });
       expect(duplicateLinkRes.status).toBe(409);
+
+      // 5. Different-email Google account linking via consentToken + existing MindSpark username & original password -> auto-login
+      const altGoogleSub = `google-alt-email-${Date.now()}`;
+      registerOAuthVerifiers({
+        verifyGoogle: async () => ({
+          sub: altGoogleSub,
+          email: 'personal.gmail.alias@gmail.com',
+          emailVerified: true,
+          fullName: 'Unassigned Personal',
+        }),
+      });
+      const consentChallengeRes = await request(app)
+        .post('/api/auth/google')
+        .send({ idToken: 'mock-alt-email-google-token' });
+      expect(consentChallengeRes.status).toBe(428);
+      expect(consentChallengeRes.body.consentToken).toBeTruthy();
+
+      const unassignedUser = await prisma.user.findUniqueOrThrow({
+        where: { id: unassignedUserId },
+      });
+      const linkedAutoLoginRes = await request(app).post('/api/auth/link-provider').send({
+        consentToken: consentChallengeRes.body.consentToken,
+        username: unassignedUser.email,
+        password: 'ProdPass123!',
+      });
+      expect(linkedAutoLoginRes.status).toBe(200);
+      expect(linkedAutoLoginRes.body.token).toBeTruthy();
+      expect(linkedAutoLoginRes.body.user.googleConnected).toBe(true);
+      expect(linkedAutoLoginRes.body.user.googleEmail).toBe('personal.gmail.alias@gmail.com');
     } finally {
       registerEmailSender(null);
     }

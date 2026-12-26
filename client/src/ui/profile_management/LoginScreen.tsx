@@ -43,6 +43,9 @@ export function LoginScreen({
   const [consentChallenge, setConsentChallenge] = useState<OAuthConsentRequiredResponse | null>(
     null,
   );
+  const [consentMode, setConsentMode] = useState<'link' | 'register'>('link');
+  const [consentLinkUsername, setConsentLinkUsername] = useState('');
+  const [consentLinkPassword, setConsentLinkPassword] = useState('');
   const [oauthConsentChecked, setOauthConsentChecked] = useState(false);
   const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
 
@@ -110,6 +113,9 @@ export function LoginScreen({
     }
     if (res.outcome === 'CONSENT_REQUIRED') {
       setOauthConsentChecked(false);
+      setConsentMode('link');
+      setConsentLinkUsername('');
+      setConsentLinkPassword('');
       setConsentChallenge(res.data);
       return;
     }
@@ -202,6 +208,29 @@ export function LoginScreen({
     }
   }
 
+  async function handleLinkExistingFromConsent(e: FormEvent) {
+    e.preventDefault();
+    if (!consentChallenge || isSubmitting) return;
+    if (!consentLinkUsername.trim() || !consentLinkPassword) {
+      setError('Enter your existing MindSpark email or username and original password.');
+      return;
+    }
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      const user = await profileService.linkExistingAccountWithConsent(
+        consentChallenge.consentToken,
+        consentLinkUsername,
+        consentLinkPassword,
+      );
+      onLoginSuccess(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to link account.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   async function handleLinkAccount(e: FormEvent) {
     e.preventDefault();
     if (!linkChallenge || isSubmitting) return;
@@ -235,72 +264,168 @@ export function LoginScreen({
       )}
 
       {consentChallenge ? (
-        <form onSubmit={handleCompleteOAuthConsent}>
-          <div className="ms-alert-success" role="status">
-            {consentChallenge.message}
-          </div>
-          <div className="ms-checkbox-row">
-            <input
-              id="oauth-consent-checkbox"
-              type="checkbox"
-              className="ms-checkbox-input"
-              checked={oauthConsentChecked}
-              onChange={(e) => setOauthConsentChecked(e.target.checked)}
-            />
-            <label htmlFor="oauth-consent-checkbox">
-              I agree to the{' '}
-              <button
-                type="button"
-                className="ms-login-inline-link"
-                onClick={() => setActiveLegalModal('terms')}
-              >
-                Terms of Service
-              </button>{' '}
-              &amp;{' '}
-              <button
-                type="button"
-                className="ms-login-inline-link"
-                onClick={() => setActiveLegalModal('privacy')}
-              >
-                Privacy Policy
-              </button>
-              .
-            </label>
-          </div>
-          {error && (
-            <div role="alert" className="ms-alert-error" style={{ marginTop: '16px' }}>
-              {error}
+        consentMode === 'link' ? (
+          <form onSubmit={handleLinkExistingFromConsent}>
+            <div className="ms-alert-success" role="status">
+              Signed in with {consentChallenge.provider === 'google' ? 'Google' : 'Apple'} (
+              {consentChallenge.email}). Enter your existing MindSpark email or username and
+              original password once to link your account and sign in automatically.
             </div>
-          )}
-          <button
-            type="submit"
-            disabled={isSubmitting || !oauthConsentChecked}
-            className="ms-login-submit"
-          >
-            {isSubmitting ? 'Submitting request…' : 'Complete registration'}
-          </button>
-          <p className="ms-login-register-row">
-            <button
-              type="button"
-              className="ms-login-inline-link"
-              onClick={() => {
-                setConsentChallenge(null);
-                setOauthConsentChecked(false);
-                setError(null);
-              }}
-            >
-              Cancel
+            <div className="ms-login-field-group">
+              <label htmlFor="consent-link-username" className="ms-login-label">
+                Existing MindSpark email or username
+              </label>
+              <div className="ms-login-input-wrap">
+                <input
+                  id="consent-link-username"
+                  type="text"
+                  autoComplete="username"
+                  required
+                  value={consentLinkUsername}
+                  onChange={(e) => setConsentLinkUsername(e.target.value)}
+                  placeholder="e.g. name@student.usm.my"
+                  className="ms-login-input"
+                  style={{ paddingLeft: '14px' }}
+                />
+              </div>
+            </div>
+            <div className="ms-login-field-group">
+              <label htmlFor="consent-link-password" className="ms-login-label">
+                Original MindSpark password
+              </label>
+              <div className="ms-login-input-wrap">
+                <input
+                  id="consent-link-password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={consentLinkPassword}
+                  onChange={(e) => setConsentLinkPassword(e.target.value)}
+                  placeholder="Enter your original password"
+                  className="ms-login-input"
+                  style={{ paddingLeft: '14px' }}
+                />
+              </div>
+            </div>
+            {error && (
+              <div role="alert" className="ms-alert-error">
+                {error}
+              </div>
+            )}
+            <button type="submit" disabled={isSubmitting} className="ms-login-submit">
+              {isSubmitting ? 'Signing in & linking…' : 'Sign in & link account'}
             </button>
-          </p>
-        </form>
+            <p className="ms-login-register-row">
+              New to MindSpark?{' '}
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => {
+                  setError(null);
+                  setConsentMode('register');
+                }}
+              >
+                Request a new educator account
+              </button>
+            </p>
+            <p className="ms-login-register-row" style={{ marginTop: '8px' }}>
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => {
+                  setConsentChallenge(null);
+                  setConsentLinkUsername('');
+                  setConsentLinkPassword('');
+                  setError(null);
+                }}
+              >
+                Cancel
+              </button>
+            </p>
+          </form>
+        ) : (
+          <form onSubmit={handleCompleteOAuthConsent}>
+            <div className="ms-alert-success" role="status">
+              {consentChallenge.message}
+            </div>
+            <div className="ms-checkbox-row">
+              <input
+                id="oauth-consent-checkbox"
+                type="checkbox"
+                className="ms-checkbox-input"
+                checked={oauthConsentChecked}
+                onChange={(e) => setOauthConsentChecked(e.target.checked)}
+              />
+              <label htmlFor="oauth-consent-checkbox">
+                I agree to the{' '}
+                <button
+                  type="button"
+                  className="ms-login-inline-link"
+                  onClick={() => setActiveLegalModal('terms')}
+                >
+                  Terms of Service
+                </button>{' '}
+                &amp;{' '}
+                <button
+                  type="button"
+                  className="ms-login-inline-link"
+                  onClick={() => setActiveLegalModal('privacy')}
+                >
+                  Privacy Policy
+                </button>
+                .
+              </label>
+            </div>
+            {error && (
+              <div role="alert" className="ms-alert-error" style={{ marginTop: '16px' }}>
+                {error}
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={isSubmitting || !oauthConsentChecked}
+              className="ms-login-submit"
+            >
+              {isSubmitting ? 'Submitting request…' : 'Complete registration'}
+            </button>
+            <p className="ms-login-register-row">
+              Already have a MindSpark account?{' '}
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => {
+                  setError(null);
+                  setConsentMode('link');
+                }}
+              >
+                Sign in with your original password
+              </button>
+            </p>
+            <p className="ms-login-register-row" style={{ marginTop: '8px' }}>
+              <button
+                type="button"
+                className="ms-login-inline-link"
+                onClick={() => {
+                  setConsentChallenge(null);
+                  setOauthConsentChecked(false);
+                  setError(null);
+                }}
+              >
+                Cancel
+              </button>
+            </p>
+          </form>
+        )
       ) : linkChallenge ? (
         <form onSubmit={handleLinkAccount}>
           <div className="ms-alert-success" role="status">
-            {linkChallenge.message}
+            We found your MindSpark account ({linkChallenge.email}). Enter your original password
+            once to link {linkChallenge.provider === 'google' ? 'Google' : 'Apple'} and sign in
+            automatically.
           </div>
           <div className="ms-login-field-group">
             <label htmlFor="link-password" className="ms-login-label">
-              MindSpark password for {linkChallenge.email}
+              Original MindSpark password for {linkChallenge.email}
             </label>
             <div className="ms-login-input-wrap">
               <input
@@ -310,7 +435,7 @@ export function LoginScreen({
                 required
                 value={linkPassword}
                 onChange={(e) => setLinkPassword(e.target.value)}
-                placeholder="Enter your existing password"
+                placeholder="Enter your original password"
                 className="ms-login-input"
                 style={{ paddingLeft: '14px' }}
               />
@@ -322,7 +447,7 @@ export function LoginScreen({
             </div>
           )}
           <button type="submit" disabled={isSubmitting} className="ms-login-submit">
-            {isSubmitting ? 'Linking account…' : 'Verify & link account'}
+            {isSubmitting ? 'Signing in & linking…' : 'Sign in & link account'}
           </button>
           <p className="ms-login-register-row">
             <button
@@ -498,54 +623,39 @@ export function LoginScreen({
           {(() => {
             const googleDisabled = providers !== null && !providers.google.configured;
             const appleDisabled = providers !== null && !providers.apple.configured;
-            const unconfiguredProviders = [
-              googleDisabled ? 'Google' : null,
-              appleDisabled ? 'Apple' : null,
-            ].filter(Boolean);
 
             return (
-              <>
-                <div className="ms-oauth-stack">
-                  <button
-                    type="button"
-                    disabled={isSubmitting || googleDisabled}
-                    aria-describedby={googleDisabled ? 'login-oauth-notice' : undefined}
-                    className="ms-oauth-btn ms-oauth-btn--google"
-                    onClick={() => void handleGoogleClick()}
-                  >
-                    <img
-                      src="/assets/google-logo.webp"
-                      alt=""
-                      className="ms-oauth-logo"
-                      aria-hidden="true"
-                    />
-                    <span>Continue with Google</span>
-                  </button>
+              <div className="ms-oauth-stack">
+                <button
+                  type="button"
+                  disabled={isSubmitting || googleDisabled}
+                  className="ms-oauth-btn ms-oauth-btn--google"
+                  onClick={() => void handleGoogleClick()}
+                >
+                  <img
+                    src="/assets/google-logo.webp"
+                    alt=""
+                    className="ms-oauth-logo"
+                    aria-hidden="true"
+                  />
+                  <span>Continue with Google</span>
+                </button>
 
-                  <button
-                    type="button"
-                    disabled={isSubmitting || appleDisabled}
-                    aria-describedby={appleDisabled ? 'login-oauth-notice' : undefined}
-                    className="ms-oauth-btn ms-oauth-btn--apple"
-                    onClick={() => void handleAppleClick()}
-                  >
-                    <img
-                      src="/assets/apple-logo.png"
-                      alt=""
-                      className="ms-oauth-logo ms-oauth-logo--apple-invert"
-                      aria-hidden="true"
-                    />
-                    <span>Sign in with Apple</span>
-                  </button>
-                </div>
-
-                {unconfiguredProviders.length > 0 && (
-                  <p id="login-oauth-notice" className="ms-oauth-notice">
-                    {unconfiguredProviders.join(' and ')} sign-in is not configured in this
-                    environment yet. Use your MindSpark email and password above.
-                  </p>
-                )}
-              </>
+                <button
+                  type="button"
+                  disabled={isSubmitting || appleDisabled}
+                  className="ms-oauth-btn ms-oauth-btn--apple"
+                  onClick={() => void handleAppleClick()}
+                >
+                  <img
+                    src="/assets/apple-logo.png"
+                    alt=""
+                    className="ms-oauth-logo ms-oauth-logo--apple-invert"
+                    aria-hidden="true"
+                  />
+                  <span>Sign in with Apple</span>
+                </button>
+              </div>
             );
           })()}
 

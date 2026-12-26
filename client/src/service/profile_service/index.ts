@@ -226,6 +226,19 @@ export const profileService = {
     return res.user;
   },
 
+  async linkExistingAccountWithConsent(
+    consentToken: string,
+    username: string,
+    password: string,
+  ): Promise<User> {
+    const res = await apiFetch<LoginResponse>('/auth/link-provider', {
+      method: 'POST',
+      body: JSON.stringify({ consentToken, username: username.trim(), password }),
+    });
+    tokenStorage.setSession(res.token, res.refreshToken, res.user);
+    return res.user;
+  },
+
   async linkGoogleAccount(idToken: string): Promise<User> {
     const res = await apiFetch<{ user: User }>('/auth/me/link-google', {
       method: 'POST',
