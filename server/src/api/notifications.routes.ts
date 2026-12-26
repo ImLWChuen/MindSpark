@@ -73,3 +73,16 @@ notificationsRouter.post('/read-all', async (req, res, next) => {
     next(err);
   }
 });
+
+notificationsRouter.get('/email-status', (_req, res) => {
+  res.json(notificationService.getEmailDeliveryStatus());
+});
+
+notificationsRouter.post('/test-email', async (req, res, next) => {
+  try {
+    const result = await notificationService.sendTestEmail(req.user!.sub);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});

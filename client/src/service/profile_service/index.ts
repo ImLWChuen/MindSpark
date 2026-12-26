@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type {
   CreateStudentInput,
   CreateUserInput,
+  EmailNotificationPreferences,
   Preference,
   Student,
   UpdateStudentInput,
@@ -142,6 +143,7 @@ export const profileService = {
           officePhone?: string | null;
           personalPhone?: string | null;
           roomNumber?: string | null;
+          emailNotifications?: Partial<EmailNotificationPreferences>;
         },
   ): Promise<User> {
     const payload = typeof input === 'string' ? { fullName: input } : { ...input };
@@ -221,6 +223,19 @@ export const profileService = {
       body: JSON.stringify({ linkToken, password }),
     });
     tokenStorage.setSession(res.token, res.refreshToken, res.user);
+    return res.user;
+  },
+
+  async linkGoogleAccount(idToken: string): Promise<User> {
+    const res = await apiFetch<{ user: User }>('/auth/me/link-google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+    const accessToken = tokenStorage.getAccessToken() ?? '';
+    const refreshToken = tokenStorage.getRefreshToken() ?? '';
+    if (accessToken || refreshToken) {
+      tokenStorage.setSession(accessToken, refreshToken, res.user);
+    }
     return res.user;
   },
 

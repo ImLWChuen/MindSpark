@@ -273,4 +273,118 @@ describe('Educator Settings Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
+
+  it('shows Google & Apple linked logos and lets educators configure email notifications & send a test email in Profile', async () => {
+    tokenStorage.setSession('tok', 'ref', {
+      ...BASE_USER,
+      googleConnected: true,
+      googleEmail: 'amina.google@gmail.com',
+      appleConnected: false,
+      emailNotifications: {
+        enabled: true,
+        sessionCompleted: true,
+        rewardUnlocked: true,
+        observationAdded: true,
+        assignmentUpdated: true,
+        weeklyReportReady: true,
+      },
+    });
+
+    let lastPatchBody: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(EMPTY_DASHBOARD), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/auth/providers')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              google: { configured: true, clientId: 'test-google-id' },
+              apple: { configured: false },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/auth/me') && init?.method === 'PATCH') {
+        lastPatchBody = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              user: {
+                ...BASE_USER,
+                googleConnected: true,
+                googleEmail: 'amina.google@gmail.com',
+                appleConnected: false,
+                emailNotifications: {
+                  enabled: true,
+                  sessionCompleted: false,
+                  rewardUnlocked: true,
+                  observationAdded: true,
+                  assignmentUpdated: true,
+                  weeklyReportReady: true,
+                },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.endsWith('/notifications/test-email') && init?.method === 'POST') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              delivered: true,
+              recipientEmail: BASE_USER.email,
+              sender: 'MindSpark <mindspark.usm.support@gmail.com>',
+              message: `Test email sent to ${BASE_USER.email}.`,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    // Connected accounts card displays uploaded Google & Apple logos
+    expect(screen.getByRole('heading', { name: 'Connected accounts' })).toBeTruthy();
+    const googleLogo = screen.getByAltText('Google logo') as HTMLImageElement;
+    const appleLogo = screen.getByAltText('Apple logo') as HTMLImageElement;
+    expect(googleLogo.getAttribute('src')).toBe('/assets/google-logo.webp');
+    expect(appleLogo.getAttribute('src')).toBe('/assets/apple-logo.png');
+    expect(screen.getByText('Linked (amina.google@gmail.com)')).toBeTruthy();
+
+    // Email notifications card shows sender mindspark.usm.support@gmail.com & interactive switches
+    expect(screen.getByRole('heading', { name: 'Email notifications' })).toBeTruthy();
+    expect(screen.getByText('mindspark.usm.support@gmail.com')).toBeTruthy();
+
+    const sessionSwitch = screen.getByRole('switch', { name: 'Completed learning sessions' });
+    expect(sessionSwitch.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(sessionSwitch);
+
+    await waitFor(() => {
+      expect(screen.getByText('Email preferences saved')).toBeTruthy();
+    });
+    expect(lastPatchBody).toEqual({ emailNotifications: { sessionCompleted: false } });
+    expect(sessionSwitch.getAttribute('aria-checked')).toBe('false');
+
+    // Send test email button works and shows feedback
+    fireEvent.click(screen.getByRole('button', { name: 'Send test email' }));
+    await waitFor(() => {
+      expect(screen.getByText(`Test email sent to ${BASE_USER.email}.`)).toBeTruthy();
+    });
+  });
 });

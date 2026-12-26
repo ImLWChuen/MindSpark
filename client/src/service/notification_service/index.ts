@@ -46,4 +46,24 @@ export const notificationService = {
       method: 'POST',
     });
   },
+
+  async getEmailStatus(): Promise<{ configured: boolean; sender: string }> {
+    return apiFetch<{ configured: boolean; sender: string }>('/notifications/email-status');
+  },
+
+  async sendTestEmail(): Promise<{
+    delivered: boolean;
+    recipientEmail: string;
+    sender: string;
+    message: string;
+  }> {
+    return apiFetch<{
+      delivered: boolean;
+      recipientEmail: string;
+      sender: string;
+      message: string;
+    }>('/notifications/test-email', {
+      method: 'POST',
+    });
+  },
 };

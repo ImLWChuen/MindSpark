@@ -31,11 +31,17 @@ model User {
   passwordHash           String?
   role                   String // "ADMIN" | "EDUCATOR"
   approvalStatus         String    @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
-  googleSub              String?   @unique
-  appleSub               String?   @unique
-  termsAcceptedVersion   String?
-  privacyAcceptedVersion String?
-  legalAcceptedAt        DateTime? @db.Timestamptz(3)
+  googleSub                 String?   @unique
+  appleSub                  String?   @unique
+  emailNotificationsEnabled Boolean   @default(true)
+  emailSessionCompleted     Boolean   @default(true)
+  emailRewardUnlocked       Boolean   @default(true)
+  emailObservationAdded     Boolean   @default(true)
+  emailAssignmentUpdated    Boolean   @default(true)
+  emailWeeklyReportReady    Boolean   @default(true)
+  termsAcceptedVersion      String?
+  privacyAcceptedVersion    String?
+  legalAcceptedAt           DateTime? @db.Timestamptz(3)
   isActive               Boolean   @default(true)
   createdAt              DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime  @updatedAt @db.Timestamptz(3)

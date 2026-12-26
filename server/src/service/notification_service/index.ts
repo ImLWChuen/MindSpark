@@ -1,7 +1,8 @@
 /**
  * server/src/service/notification_service
  * Responsibility: Persistent, authorization-scoped educator/admin notifications with
- * atomic deduplication, revocation cleanup, and Vercel-safe optional email delivery.
+ * atomic deduplication, revocation cleanup, and preference-aware Gmail/SMTP email delivery
+ * (sent from mindspark.usm.support@gmail.com).
  */
 import { waitUntil } from '@vercel/functions';
 import type { UserRole } from '@shared/models/index.js';
@@ -18,21 +19,28 @@ import {
   type CreateNotificationInput,
   type INotificationRepository,
   type ListNotificationsOptions,
+  type UserEmailSettings,
 } from '@data/repositories/notification.repositories.js';
-import { sendEmail } from '@infra/configuration/email.js';
+import { config } from '@infra/configuration/index.js';
+import {
+  buildMindSparkEmailHtml,
+  getEmailSenderAddress,
+  isEmailDeliveryConfigured,
+  sendEmail,
+} from '@infra/configuration/email.js';
 import { NotFoundError } from '@infra/error_handling/index.js';
 import { logger } from '@infra/logging_audit/index.js';
 
 export const NOTIFICATION_SERVICE_PACKAGE = 'service.notification_service';
 
 export interface NotificationDeliveryOptions {
-  /** Optional email mirror; silently skipped when SMTP_HOST is unset. */
+  /** Optional email mirror; respects user email notification preferences. */
   sendEmailCopy?: boolean;
 }
 
 function scheduleBackground(task: Promise<void>): void {
   const safeTask = task.catch(() => {
-    // Already logged inside trySendEmailMirror; never emit unhandledRejection
+    // Already logged inside delivery helpers; never emit unhandledRejection
   });
   try {
     waitUntil(safeTask);
@@ -40,6 +48,26 @@ function scheduleBackground(task: Promise<void>): void {
     // Outside Vercel runtime, the promise runs cleanly in the current event loop
     void safeTask;
   }
+}
+
+function isEventEmailEnabled(user: UserEmailSettings, type: NotificationType): boolean {
+  if (!user.emailNotificationsEnabled) return false;
+  switch (type) {
+    case 'SESSION_COMPLETED':
+      return user.emailSessionCompleted;
+    case 'REWARD_UNLOCKED':
+      return user.emailRewardUnlocked;
+    case 'OBSERVATION_ADDED':
+      return user.emailObservationAdded;
+    case 'ASSIGNMENT_UPDATED':
+      return user.emailAssignmentUpdated;
+    case 'WEEKLY_REPORT_READY':
+      return user.emailWeeklyReportReady;
+  }
+}
+
+function buildAppLink(): string {
+  return config.CLIENT_ORIGIN.replace(/\/+$/, '');
 }
 
 export class NotificationService {
@@ -99,6 +127,55 @@ export class NotificationService {
     }
   }
 
+  getEmailDeliveryStatus(): { configured: boolean; sender: string } {
+    return {
+      configured: isEmailDeliveryConfigured(),
+      sender: getEmailSenderAddress(),
+    };
+  }
+
+  async sendTestEmail(
+    userId: string,
+  ): Promise<{ delivered: boolean; recipientEmail: string; sender: string; message: string }> {
+    const recipient = await this.repo.findUserEmail(userId);
+    if (!recipient?.email) {
+      throw new NotFoundError('User account not found.');
+    }
+    const sender = getEmailSenderAddress();
+    if (!isEmailDeliveryConfigured()) {
+      return {
+        delivered: false,
+        recipientEmail: recipient.email,
+        sender,
+        message:
+          'Email preferences are saved. Live delivery from mindspark.usm.support@gmail.com will activate once SMTP_PASS (Gmail App Password) is configured on the server.',
+      };
+    }
+
+    const title = 'Test email notification from MindSpark';
+    const body =
+      'This confirms that your MindSpark teacher email notifications are configured and delivering properly from mindspark.usm.support@gmail.com.';
+    await sendEmail({
+      to: recipient.email,
+      subject: `MindSpark — ${title}`,
+      text: `Hi ${recipient.fullName},\n\n${body}\n\nOpen MindSpark: ${buildAppLink()}\n`,
+      html: buildMindSparkEmailHtml({
+        recipientName: recipient.fullName,
+        title,
+        body,
+        ctaLabel: 'Open MindSpark',
+        ctaUrl: buildAppLink(),
+      }),
+    });
+
+    return {
+      delivered: true,
+      recipientEmail: recipient.email,
+      sender,
+      message: `Test email sent to ${recipient.email}.`,
+    };
+  }
+
   async notifyUser(
     input: CreateNotificationInput,
     options: NotificationDeliveryOptions = {},
@@ -106,25 +183,123 @@ export class NotificationService {
     const created = await this.repo.create(input);
 
     if (options.sendEmailCopy) {
-      scheduleBackground(this.trySendEmailMirror(input.userId, input.title, input.body));
+      scheduleBackground(
+        this.dispatchEventEmails([input.userId], input.type, input.title, input.body),
+      );
     }
 
     return created;
   }
 
-  private async trySendEmailMirror(userId: string, title: string, body: string): Promise<void> {
+  private async dispatchEventEmails(
+    userIds: string[],
+    type: NotificationType,
+    title: string,
+    body: string,
+    ctaLabel = 'Open MindSpark',
+  ): Promise<void> {
+    if (userIds.length === 0 || !isEmailDeliveryConfigured()) return;
     try {
-      const recipient = await this.repo.findUserEmail(userId);
-      if (!recipient?.email) return;
-      await sendEmail({
-        to: recipient.email,
-        subject: `MindSpark — ${title}`,
-        text: `${title}\n\n${body}\n`,
-      });
+      const recipients = await this.repo.findUsersEmailSettings(userIds);
+      const appUrl = buildAppLink();
+      for (const recipient of recipients) {
+        if (!recipient.email || !isEventEmailEnabled(recipient, type)) {
+          continue;
+        }
+        try {
+          await sendEmail({
+            to: recipient.email,
+            subject: `MindSpark — ${title}`,
+            text: `Hi ${recipient.fullName},\n\n${title}\n\n${body}\n\nOpen MindSpark: ${appUrl}\n`,
+            html: buildMindSparkEmailHtml({
+              recipientName: recipient.fullName,
+              title,
+              body,
+              ctaLabel,
+              ctaUrl: appUrl,
+            }),
+          });
+        } catch (err) {
+          logger.warn('notification_email_delivery_failed', {
+            userId: recipient.id,
+            type,
+            error: err instanceof Error ? err.message : 'Unknown email error',
+          });
+        }
+      }
     } catch (err) {
-      logger.warn('notification_email_delivery_failed', {
-        userId,
+      logger.warn('notification_email_batch_failed', {
+        type,
         error: err instanceof Error ? err.message : 'Unknown email error',
+      });
+    }
+  }
+
+  async notifyEducatorApproved(params: {
+    userId: string;
+    email: string;
+    fullName: string;
+  }): Promise<void> {
+    if (!isEmailDeliveryConfigured()) return;
+    const title = 'Your MindSpark educator account is approved';
+    const body =
+      'A PPDK USM centre administrator has approved your MindSpark account. You can now sign in with your email, password, or linked Google account to manage assigned learners and launch sessions.';
+    const appUrl = buildAppLink();
+    scheduleBackground(
+      sendEmail({
+        to: params.email,
+        subject: `MindSpark — ${title}`,
+        text: `Hi ${params.fullName},\n\n${body}\n\nSign in to MindSpark: ${appUrl}\n`,
+        html: buildMindSparkEmailHtml({
+          recipientName: params.fullName,
+          title,
+          body,
+          ctaLabel: 'Sign in to MindSpark',
+          ctaUrl: appUrl,
+          footerNote: 'This is an account status notification from PPDK USM MindSpark.',
+        }),
+      })
+        .then(() => undefined)
+        .catch((err) => {
+          logger.warn('educator_approval_email_failed', {
+            userId: params.userId,
+            error: err instanceof Error ? err.message : 'Unknown email error',
+          });
+        }),
+    );
+  }
+
+  async notifyStudentAssigned(params: {
+    educatorId: string;
+    studentId: string;
+    studentName: string;
+  }): Promise<void> {
+    try {
+      const title = `New learner assigned: ${params.studentName}`;
+      const body = `You have been granted educator access to ${params.studentName}. Open Learners to review sensory preferences and assign activities.`;
+      await this.repo.create({
+        userId: params.educatorId,
+        studentId: params.studentId,
+        type: 'ASSIGNMENT_UPDATED',
+        title,
+        body,
+        href: `#students:${params.studentId}`,
+        entityType: 'STUDENT',
+        entityId: params.studentId,
+      });
+      scheduleBackground(
+        this.dispatchEventEmails(
+          [params.educatorId],
+          'ASSIGNMENT_UPDATED',
+          title,
+          body,
+          'View learner profile',
+        ),
+      );
+    } catch (err) {
+      logger.warn('notification_trigger_failed', {
+        event: 'STUDENT_ASSIGNED',
+        error: err instanceof Error ? err.message : 'Unknown error',
       });
     }
   }
@@ -151,18 +326,31 @@ export class NotificationService {
       if (recipients.length === 0) return;
 
       const rounded = Math.round(params.accuracy);
+      const title = `${params.studentName} completed ${params.activityTitle}`;
+      const body = `Score: ${rounded}% accuracy. Open the progress report to review or add an observation.`;
+
       await this.repo.createMany(
         recipients.map((userId) => ({
           userId,
           studentId: params.studentId,
           type: 'SESSION_COMPLETED' as NotificationType,
-          title: `${params.studentName} completed ${params.activityTitle}`,
-          body: `Score: ${rounded}% accuracy. Open the progress report to review or add an observation.`,
+          title,
+          body,
           href: `#reports:${params.studentId}`,
           entityType: 'REPORT',
           entityId: params.studentId,
           dedupeKey: `session:${userId}:${params.attemptId}`,
         })),
+      );
+
+      scheduleBackground(
+        this.dispatchEventEmails(
+          recipients,
+          'SESSION_COMPLETED',
+          title,
+          body,
+          'View progress report',
+        ),
       );
     } catch (err) {
       logger.warn('notification_trigger_failed', {
@@ -211,6 +399,19 @@ export class NotificationService {
           dedupeKey: `reward:${userId}:${params.attemptId}`,
         })),
       );
+
+      // Email teachers on meaningful sticker milestones (avoid noisy per-star emails)
+      if (stickerNames.length > 0) {
+        scheduleBackground(
+          this.dispatchEventEmails(
+            recipients,
+            'REWARD_UNLOCKED',
+            title,
+            body,
+            'View learner progress',
+          ),
+        );
+      }
     } catch (err) {
       logger.warn('notification_trigger_failed', {
         event: 'REWARD_UNLOCKED',
@@ -234,19 +435,36 @@ export class NotificationService {
 
       const author = params.educatorName ?? 'An educator';
       const assistLabel = params.assistanceLevel.toLowerCase().replace(/_/g, ' ');
+      const title = `New observation for ${params.studentName}`;
+      const body = `${author} logged an observation (${assistLabel}).`;
+
       await this.repo.createMany(
         recipients.map((userId) => ({
           userId,
           studentId: params.studentId,
           type: 'OBSERVATION_ADDED' as NotificationType,
-          title: `New observation for ${params.studentName}`,
-          body: `${author} logged an observation (${assistLabel}).`,
+          title,
+          body,
           href: `#reports:${params.studentId}`,
           entityType: 'REPORT',
           entityId: params.studentId,
           dedupeKey: `obs:${userId}:${params.noteId}`,
         })),
       );
+
+      // Email other assigned educators (avoid emailing the educator who just wrote the note)
+      const emailRecipients = recipients.filter((id) => id !== params.actorUserId);
+      if (emailRecipients.length > 0) {
+        scheduleBackground(
+          this.dispatchEventEmails(
+            emailRecipients,
+            'OBSERVATION_ADDED',
+            title,
+            body,
+            'Read observation',
+          ),
+        );
+      }
     } catch (err) {
       logger.warn('notification_trigger_failed', {
         event: 'OBSERVATION_ADDED',
@@ -290,6 +508,20 @@ export class NotificationService {
           dedupeKey: `assign:${params.action.toLowerCase()}:${userId}:${params.assignmentId}`,
         })),
       );
+
+      // Email other assigned educators (e.g. admin or co-teacher updating a learner's queue)
+      const emailRecipients = recipients.filter((id) => id !== params.actorUserId);
+      if (emailRecipients.length > 0) {
+        scheduleBackground(
+          this.dispatchEventEmails(
+            emailRecipients,
+            'ASSIGNMENT_UPDATED',
+            title,
+            body,
+            'Open learner queue',
+          ),
+        );
+      }
     } catch (err) {
       logger.warn('notification_trigger_failed', {
         event: 'ASSIGNMENT_UPDATED',
@@ -322,7 +554,15 @@ export class NotificationService {
       });
 
       if (created) {
-        scheduleBackground(this.trySendEmailMirror(params.userId, title, body));
+        scheduleBackground(
+          this.dispatchEventEmails(
+            [params.userId],
+            'WEEKLY_REPORT_READY',
+            title,
+            body,
+            'Open weekly report',
+          ),
+        );
       }
     } catch (err) {
       logger.warn('notification_trigger_failed', {

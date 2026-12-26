@@ -28,7 +28,7 @@ import {
   verifyRefreshToken,
 } from '@infra/authentication/index.js';
 import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
-import { sendEmail } from '@infra/configuration/email.js';
+import { buildMindSparkEmailHtml, sendEmail } from '@infra/configuration/email.js';
 import {
   AppError,
   ConflictError,
@@ -280,6 +280,14 @@ authRouter.post('/forgot-password', recoveryRateLimiter(), async (req, res, next
         to: user.email,
         subject: 'Reset your MindSpark password',
         text: `Use this link to set a new MindSpark password (valid for ${config.PASSWORD_RESET_TTL_MINUTES} minutes): ${resetUrl}`,
+        html: buildMindSparkEmailHtml({
+          recipientName: user.fullName,
+          title: 'Reset your MindSpark password',
+          body: `We received a request to reset your MindSpark password. This link is valid for ${config.PASSWORD_RESET_TTL_MINUTES} minutes. If you did not request this, you can safely ignore this email.`,
+          ctaLabel: 'Reset password',
+          ctaUrl: resetUrl,
+          footerNote: 'This is a security email sent from PPDK USM MindSpark.',
+        }),
       });
 
       await recordAudit({
@@ -964,6 +972,17 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
 
 const optionalProfileText = (max: number) => z.string().trim().max(max).nullable().optional();
 
+const emailNotificationsPatchSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    sessionCompleted: z.boolean().optional(),
+    rewardUnlocked: z.boolean().optional(),
+    observationAdded: z.boolean().optional(),
+    assignmentUpdated: z.boolean().optional(),
+    weeklyReportReady: z.boolean().optional(),
+  })
+  .strict();
+
 const updateProfileSchema = z
   .object({
     fullName: z
@@ -983,6 +1002,7 @@ const updateProfileSchema = z
     officePhone: optionalProfileText(40),
     personalPhone: optionalProfileText(40),
     roomNumber: optionalProfileText(40),
+    emailNotifications: emailNotificationsPatchSchema.optional(),
   })
   .strict();
 
@@ -1001,7 +1021,54 @@ authRouter.patch('/me', requireAuth, async (req, res, next) => {
       userId: existing.id,
       action: 'UPDATE_PROFILE',
       resource: `user:${existing.id}`,
-      details: 'Updated educator profile details',
+      details: parsed.emailNotifications
+        ? 'Updated educator profile / email notification preferences'
+        : 'Updated educator profile details',
+    });
+
+    res.json({ user: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const linkGoogleAuthenticatedSchema = z.object({
+  idToken: z.string().min(10),
+});
+
+authRouter.post('/me/link-google', requireAuth, async (req, res, next) => {
+  try {
+    if (!config.GOOGLE_CLIENT_ID) {
+      throw new AppError(
+        503,
+        'PROVIDER_NOT_CONFIGURED',
+        'Google sign-in is not configured in this environment.',
+      );
+    }
+    const existing = await userRepo.findById(req.user!.sub);
+    if (!existing) {
+      throw new UnauthorizedError('User not found');
+    }
+    assertStaffEligible(existing);
+
+    const { idToken } = linkGoogleAuthenticatedSchema.parse(req.body);
+    const verified = await oauthVerifiers.verifyGoogle(idToken, config.GOOGLE_CLIENT_ID);
+    if (!verified.emailVerified) {
+      throw new ForbiddenError('Your Google email address must be verified before linking.');
+    }
+
+    const updated = await userRepo.linkProviderSub(existing.id, 'google', verified.sub, {
+      email: verified.email,
+      emailVerified: true,
+      isPrivateEmail: false,
+      displayName: verified.fullName ?? existing.fullName,
+    });
+
+    await recordAudit({
+      userId: existing.id,
+      action: 'LINK_GOOGLE_ACCOUNT',
+      resource: `USER:${existing.id}`,
+      details: `Linked Google account (${verified.email}) from Settings`,
     });
 
     res.json({ user: updated });
