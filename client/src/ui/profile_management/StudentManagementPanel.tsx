@@ -69,6 +69,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
       setDisplayName('');
       setNotes('');
       await loadStudents();
+      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save student');
     }
@@ -98,6 +99,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
         prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
       );
       setStatusMsg(`Saved sensory preference for ${selectedStudent.displayName}.`);
+      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update preferences');
     }
@@ -116,6 +118,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
         prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
       );
       setStatusMsg(`Set initial difficulty to ${difficulty} for ${selectedStudent.displayName}.`);
+      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update difficulty');
     }

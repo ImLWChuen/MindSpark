@@ -239,6 +239,7 @@ export function App() {
           activity={sessionSnapshot.activity}
           difficulty={sessionSnapshot.difficulty}
           assignmentId={sessionSnapshot.assignmentId}
+          initialAssignmentStatus={sessionSnapshot.assignmentStatus}
           onComplete={(payload: LearningCompletionPayload) => {
             // Always persist completion rewards even if the learner navigated back while saving
             window.dispatchEvent(

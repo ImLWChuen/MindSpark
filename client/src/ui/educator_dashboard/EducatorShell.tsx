@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Activity, DifficultyLevel, Student, User } from '@shared/models/index.js';
+import type {
+  Activity,
+  AssignmentStatus,
+  DifficultyLevel,
+  Student,
+  User,
+} from '@shared/models/index.js';
 import type {
   DashboardAssignmentItem,
   DashboardSummaryResponse,
@@ -39,6 +45,7 @@ export interface LaunchLearningSessionPayload {
   activity: Activity;
   difficulty: DifficultyLevel;
   assignmentId: string;
+  assignmentStatus?: AssignmentStatus;
 }
 
 function getInitials(name: string): string {
@@ -101,8 +108,10 @@ export function EducatorShell({
     }
   }
 
-  async function loadDashboard() {
-    setIsLoading(true);
+  async function loadDashboard(options?: { silent?: boolean }) {
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const summary = await progressService.getDashboardSummary();
@@ -111,7 +120,9 @@ export function EducatorShell({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard data.');
     } finally {
-      setIsLoading(false);
+      if (!options?.silent) {
+        setIsLoading(false);
+      }
     }
   }
 
@@ -197,12 +208,35 @@ export function EducatorShell({
       activity,
       difficulty: item.difficulty,
       assignmentId: item.id,
+      assignmentStatus: item.status,
     });
   }
 
   useEffect(() => {
     void loadDashboard();
   }, [user.id]);
+
+  // Keep dashboardData (students, preferences, assignments) fresh after edits in Learners/Admin
+  const prevTabRef = useRef<WorkspaceTab>(activeTab);
+  useEffect(() => {
+    const prevTab = prevTabRef.current;
+    prevTabRef.current = activeTab;
+    if (
+      prevTab !== activeTab &&
+      (prevTab === 'students' || prevTab === 'admin') &&
+      (activeTab === 'dashboard' || activeTab === 'schedule' || activeTab === 'activities')
+    ) {
+      void loadDashboard({ silent: true });
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    function handleStudentsUpdated() {
+      void loadDashboard({ silent: true });
+    }
+    window.addEventListener('ppdk:students-updated', handleStudentsUpdated);
+    return () => window.removeEventListener('ppdk:students-updated', handleStudentsUpdated);
+  }, []);
 
   const [settingsSearch, setSettingsSearch] = useState('');
 
