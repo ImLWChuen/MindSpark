@@ -51,21 +51,77 @@ export class PrismaClassroomCommandRepository {
     return this.mapCommand(row);
   }
 
+  async findCommandById(
+    commandId: string,
+  ): Promise<(ClassroomCommandRecord & { issuerRole?: string }) | null> {
+    const row = await prisma.classroomCommand.findUnique({
+      where: { id: commandId },
+      include: {
+        issuer: { select: { fullName: true, role: true, isActive: true } },
+        acks: { select: { studentId: true } },
+      },
+    });
+    if (!row) return null;
+    return { ...this.mapCommand(row), issuerRole: row.issuer?.role };
+  }
+
+  /**
+   * Expires active GLOBAL_PAUSE commands targeting the given audience when a RESUME is issued (#62).
+   */
+  async expireActivePausesForAudience(input: {
+    issuerId: string;
+    issuerRole: string;
+    targetScope: ClassroomTargetScope;
+    targetStudentId?: string;
+    classroomGroup?: string;
+    now?: Date;
+  }): Promise<void> {
+    const now = input.now ?? new Date();
+    const issuerFilter = input.issuerRole === 'ADMIN' ? {} : { issuerId: input.issuerId };
+    await prisma.classroomCommand.updateMany({
+      where: {
+        commandType: 'GLOBAL_PAUSE',
+        expiresAt: { gt: now },
+        ...issuerFilter,
+        ...(input.targetScope === 'STUDENT' && input.targetStudentId
+          ? { targetStudentId: input.targetStudentId }
+          : input.targetScope === 'CLASSROOM' && input.classroomGroup
+            ? { classroomGroup: input.classroomGroup }
+            : {}),
+      },
+      data: { expiresAt: now },
+    });
+  }
+
+  /**
+   * Retrieves unexpired commands whose issuer STILL holds authority over `studentId`
+   * (either issuer is an active ADMIN or is currently assigned to `studentId`) (#40, #63, Arch #3).
+   */
   async listActiveCommandsForStudent(
     studentId: string,
     classroomGroup?: string,
     educatorIds: string[] = [],
   ): Promise<ClassroomCommandRecord[]> {
     const now = new Date();
+    const issuerAuthorityFilter = {
+      OR: [
+        { issuer: { role: 'ADMIN', isActive: true } },
+        ...(educatorIds.length > 0 ? [{ issuerId: { in: educatorIds } }] : []),
+      ],
+    };
+
     const rows = await prisma.classroomCommand.findMany({
       where: {
         expiresAt: { gt: now },
-        OR: [
-          { targetScope: 'STUDENT', targetStudentId: studentId },
-          ...(classroomGroup ? [{ targetScope: 'CLASSROOM', classroomGroup }] : []),
-          ...(educatorIds.length > 0
-            ? [{ targetScope: 'ALL_ASSIGNED', issuerId: { in: educatorIds } }]
-            : []),
+        AND: [
+          issuerAuthorityFilter,
+          {
+            OR: [
+              { targetScope: 'STUDENT', targetStudentId: studentId },
+              ...(classroomGroup ? [{ targetScope: 'CLASSROOM', classroomGroup }] : []),
+              { targetScope: 'ALL_ASSIGNED' },
+            ],
+          },
         ],
       },
       include: { issuer: { select: { fullName: true } }, acks: { select: { studentId: true } } },
@@ -73,6 +129,38 @@ export class PrismaClassroomCommandRepository {
       take: 20,
     });
     return rows.map((r) => this.mapCommand(r));
+  }
+
+  async listActivePauseCommands(now = new Date()): Promise<
+    Array<{
+      id: string;
+      issuerId: string;
+      issuerRole: string;
+      targetScope: ClassroomTargetScope;
+      targetStudentId: string | null;
+      classroomGroup: string | null;
+      issuedAt: Date;
+    }>
+  > {
+    const rows = await prisma.classroomCommand.findMany({
+      where: {
+        commandType: 'GLOBAL_PAUSE',
+        expiresAt: { gt: now },
+      },
+      include: { issuer: { select: { role: true, isActive: true } } },
+      orderBy: { issuedAt: 'desc' },
+    });
+    return rows
+      .filter((r) => r.issuer.isActive)
+      .map((r) => ({
+        id: r.id,
+        issuerId: r.issuerId,
+        issuerRole: r.issuer.role,
+        targetScope: r.targetScope as ClassroomTargetScope,
+        targetStudentId: r.targetStudentId,
+        classroomGroup: r.classroomGroup,
+        issuedAt: r.issuedAt,
+      }));
   }
 
   async acknowledgeCommand(input: {
@@ -337,10 +425,36 @@ export class PrismaVisualScheduleRepository {
     studentId?: string;
     classroomGroup?: string;
     scheduledDate?: string;
+    allowedStudentIds?: string[];
+    allowedClassroomGroups?: string[];
   }): Promise<VisualScheduleRecord[]> {
+    const scopeFilter =
+      filter.allowedStudentIds !== undefined
+        ? {
+            OR: [
+              ...(filter.allowedStudentIds.length > 0
+                ? [{ studentId: { in: filter.allowedStudentIds } }]
+                : []),
+              ...(filter.allowedClassroomGroups && filter.allowedClassroomGroups.length > 0
+                ? [
+                    {
+                      studentId: null,
+                      classroomGroup: { in: filter.allowedClassroomGroups },
+                    },
+                  ]
+                : []),
+            ],
+          }
+        : undefined;
+
+    if (scopeFilter && scopeFilter.OR.length === 0) {
+      return [];
+    }
+
     const rows = await prisma.visualSchedule.findMany({
       where: {
         isActive: true,
+        ...(scopeFilter ?? {}),
         ...(filter.studentId ? { studentId: filter.studentId } : {}),
         ...(filter.classroomGroup ? { classroomGroup: filter.classroomGroup } : {}),
         ...(filter.scheduledDate ? { scheduledDate: filter.scheduledDate } : {}),
@@ -356,6 +470,29 @@ export class PrismaVisualScheduleRepository {
     return rows.map((r) => this.mapSchedule(r));
   }
 
+  async findScheduleByItemId(itemId: string): Promise<{
+    scheduleId: string;
+    studentId: string | null;
+    classroomGroup: string | null;
+    createdById: string;
+  } | null> {
+    const item = await prisma.visualScheduleItem.findUnique({
+      where: { id: itemId },
+      include: {
+        schedule: {
+          select: { id: true, studentId: true, classroomGroup: true, createdById: true },
+        },
+      },
+    });
+    if (!item) return null;
+    return {
+      scheduleId: item.schedule.id,
+      studentId: item.schedule.studentId,
+      classroomGroup: item.schedule.classroomGroup,
+      createdById: item.schedule.createdById,
+    };
+  }
+
   async createSchedule(input: {
     title: string;
     studentId?: string;
@@ -364,6 +501,8 @@ export class PrismaVisualScheduleRepository {
     createdById: string;
     items: Array<{ activityId: string; difficulty?: string; sortOrder: number }>;
   }): Promise<VisualScheduleRecord> {
+    // Sort items by sortOrder BEFORE assigning initial CURRENT status (#41)
+    const sortedItems = [...input.items].sort((a, b) => a.sortOrder - b.sortOrder);
     const row = await prisma.visualSchedule.create({
       data: {
         title: input.title,
@@ -372,10 +511,10 @@ export class PrismaVisualScheduleRepository {
         scheduledDate: input.scheduledDate,
         createdById: input.createdById,
         items: {
-          create: input.items.map((item, idx) => ({
+          create: sortedItems.map((item, idx) => ({
             activityId: item.activityId,
             difficulty: item.difficulty ?? 'EASY',
-            sortOrder: item.sortOrder ?? idx,
+            sortOrder: idx,
             status: idx === 0 ? 'CURRENT' : 'UPCOMING',
           })),
         },
@@ -503,9 +642,23 @@ export class PrismaLessonAssetRepository {
     activityId?: string;
     studentId?: string;
     assetType?: LessonAssetType;
+    allowedStudentIds?: string[];
   }): Promise<LessonAssetRecord[]> {
+    const visibilityFilter =
+      filter.allowedStudentIds !== undefined
+        ? {
+            OR: [
+              { studentId: null },
+              ...(filter.allowedStudentIds.length > 0
+                ? [{ studentId: { in: filter.allowedStudentIds } }]
+                : []),
+            ],
+          }
+        : undefined;
+
     const rows = await prisma.lessonAsset.findMany({
       where: {
+        ...(visibilityFilter ?? {}),
         ...(filter.activityId ? { activityId: filter.activityId } : {}),
         ...(filter.studentId ? { studentId: filter.studentId } : {}),
         ...(filter.assetType ? { assetType: filter.assetType } : {}),
@@ -753,6 +906,8 @@ export class PrismaCatalogRepository {
     catalogItemId: string,
   ): Promise<StudentRewardGoalRecord> {
     const row = await prisma.$transaction(async (tx) => {
+      // Lock the parent Student row so concurrent target selections never leave two active goals (#67)
+      await tx.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ${studentId} FOR UPDATE`;
       await tx.studentRewardGoal.updateMany({
         where: { studentId, isActive: true },
         data: { isActive: false },

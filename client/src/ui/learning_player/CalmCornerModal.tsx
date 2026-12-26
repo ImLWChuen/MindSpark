@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Heart, RotateCcw, Sparkles, Wind } from 'lucide-react';
 import type { SensoryConfig } from '@shared/models/index.js';
 
@@ -18,8 +18,45 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [breathIndex, setBreathIndex] = useState<number>(0);
   const [poppedBubbles, setPoppedBubbles] = useState<Set<number>>(() => new Set());
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const reduceMotion = sensoryConfig.visual.reduceMotion;
+
+  // Move focus into dialog, trap Tab/Shift+Tab inside modal, and restore prior focus on close
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const container = dialogRef.current;
+    const getFocusable = () =>
+      Array.from(
+        container?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+
+    const focusables = getFocusable();
+    (focusables[0] ?? container)?.focus();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Tab') return;
+      const items = getFocusable();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, []);
 
   useEffect(() => {
     setSecondsLeft(countdownMinutes * 60);
@@ -61,7 +98,7 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
       aria-labelledby="calm-corner-title"
       data-testid="calm-corner-modal"
     >
-      <div className="ms-calm-dialog">
+      <div className="ms-calm-dialog" ref={dialogRef} tabIndex={-1}>
         <div
           style={{
             display: 'flex',

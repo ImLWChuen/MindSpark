@@ -122,6 +122,27 @@ export async function getPendingEventCount(accountId?: string): Promise<number> 
   return db.pendingEvents.where('accountId').equals(accountId).count();
 }
 
+export async function getEarliestPendingEventAttemptAt(accountId: string): Promise<number | null> {
+  const db = getOfflineDb();
+  if (!db) {
+    let earliest: number | null = null;
+    for (const r of memEvents.values()) {
+      if (r.accountId !== accountId) continue;
+      if (earliest === null || r.nextAttemptAt < earliest) {
+        earliest = r.nextAttemptAt;
+      }
+    }
+    return earliest;
+  }
+  const rows = await db.pendingEvents.where('accountId').equals(accountId).toArray();
+  if (rows.length === 0) return null;
+  let earliest = rows[0].nextAttemptAt;
+  for (let i = 1; i < rows.length; i += 1) {
+    if (rows[i].nextAttemptAt < earliest) earliest = rows[i].nextAttemptAt;
+  }
+  return earliest;
+}
+
 export async function removeSyncedEvents(eventIds: string[]): Promise<void> {
   if (eventIds.length === 0) return;
   const db = getOfflineDb();
@@ -187,13 +208,14 @@ export async function quarantineDeadLetterEvents(
     itemId: record.eventId,
     reason,
     httpStatus,
-    // Strictly PII-free diagnostic summary
+    // Strictly PII-free diagnostic summary for logs; full event preserved locally for replay
     payloadSummary: JSON.stringify({
       eventType: record.event.eventType,
       lessonId: record.event.lessonId,
       cardId: record.event.cardId,
       schemaVersion: record.event.schemaVersion ?? 1,
     }),
+    event: record.event,
     quarantinedAt: nowIso,
   }));
 

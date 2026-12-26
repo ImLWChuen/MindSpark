@@ -99,7 +99,8 @@ export const MASTERY_STATUS_META: Record<MasteryStatus, MasteryStatusMeta> = {
     status: 'DEVELOPING',
     label: 'Developing',
     symbol: '◑',
-    ariaLabel: 'Developing — 50 to 79 percent independent',
+    ariaLabel:
+      'Developing — 50 to 79 percent independent, or at least 80 percent in a single session',
   },
   MASTERED: {
     status: 'MASTERED',

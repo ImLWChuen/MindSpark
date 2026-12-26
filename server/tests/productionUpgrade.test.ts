@@ -17,11 +17,9 @@ import {
   type LearningEventRecord,
   type Student,
 } from '@shared/models/index.js';
-import type {
-  CohortTeachingReportData,
-  IndividualTwoPageReportData,
-} from '@shared/types/index.js';
+import type { CohortTeachingReportData, IndividualTwoPageReportData } from '@shared/types/index.js';
 import { computeLiveLearnerStatus } from '@service/classroom_service/index.js';
+import { reduceSessionLiveState } from '@service/telemetry_service/index.js';
 import {
   buildStrengthsBasedInsights,
   computeBehavioralTelemetry,
@@ -236,8 +234,20 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
         startedAt: '2026-12-20T01:30:00.000Z', // 09:30 MYT (Morning)
         completedAt: '2026-12-20T01:35:00.000Z',
         responses: [
-          { questionId: 'card-1', isCorrect: true, retryCount: 0, assistanceType: 'INDEPENDENT', hintUsed: false },
-          { questionId: 'card-2', isCorrect: true, retryCount: 0, assistanceType: 'INDEPENDENT', hintUsed: false },
+          {
+            questionId: 'card-1',
+            isCorrect: true,
+            retryCount: 0,
+            assistanceType: 'INDEPENDENT',
+            hintUsed: false,
+          },
+          {
+            questionId: 'card-2',
+            isCorrect: true,
+            retryCount: 0,
+            assistanceType: 'INDEPENDENT',
+            hintUsed: false,
+          },
         ],
       },
       {
@@ -254,8 +264,20 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
         startedAt: '2026-12-21T01:30:00.000Z',
         completedAt: '2026-12-21T01:34:00.000Z',
         responses: [
-          { questionId: 'card-1', isCorrect: true, retryCount: 0, assistanceType: 'INDEPENDENT', hintUsed: false },
-          { questionId: 'card-2', isCorrect: true, retryCount: 1, assistanceType: 'HINT_ASSISTED', hintUsed: true },
+          {
+            questionId: 'card-1',
+            isCorrect: true,
+            retryCount: 0,
+            assistanceType: 'INDEPENDENT',
+            hintUsed: false,
+          },
+          {
+            questionId: 'card-2',
+            isCorrect: true,
+            retryCount: 1,
+            assistanceType: 'HINT_ASSISTED',
+            hintUsed: true,
+          },
         ],
       },
       {
@@ -272,8 +294,20 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
         startedAt: '2026-12-21T02:00:00.000Z',
         completedAt: '2026-12-21T02:06:00.000Z',
         responses: [
-          { questionId: 'card-1', isCorrect: true, retryCount: 0, assistanceType: 'INDEPENDENT', hintUsed: false },
-          { questionId: 'card-2', isCorrect: false, retryCount: 3, assistanceType: 'GUIDED', hintUsed: true },
+          {
+            questionId: 'card-1',
+            isCorrect: true,
+            retryCount: 0,
+            assistanceType: 'INDEPENDENT',
+            hintUsed: false,
+          },
+          {
+            questionId: 'card-2',
+            isCorrect: false,
+            retryCount: 3,
+            assistanceType: 'GUIDED',
+            hintUsed: true,
+          },
         ],
       },
     ];
@@ -529,9 +563,7 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
       promptDependencyPct: 10 + (idx % 40),
       rapidTapEvents: idx % 4,
       group: (idx % 3 === 0 ? 'GROUP_A' : idx % 3 === 1 ? 'GROUP_B' : 'GROUP_C') as
-        | 'GROUP_A'
-        | 'GROUP_B'
-        | 'GROUP_C',
+        'GROUP_A' | 'GROUP_B' | 'GROUP_C',
       placementReason: 'Deterministic benchmark classification.',
     }));
 
@@ -589,8 +621,195 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
     const cohortBytes = await generateCohortTeachingPdf(cohortData);
     const cohortMs = performance.now() - cohortStart;
     const cohortDoc = await PDFDocument.load(cohortBytes);
-    expect(cohortDoc.getPageCount()).toBe(2);
+    // All 30 learners paginate cleanly across continuation pages without silent truncation
+    expect(cohortDoc.getPageCount()).toBeGreaterThanOrEqual(2);
     expect(cohortMs).toBeLessThan(15000);
+  });
+
+  it('reduces out-of-order telemetry events deterministically without wiping earlier live-state fields', () => {
+    const events = [
+      {
+        eventId: crypto.randomUUID(),
+        studentId: 's1',
+        sessionId: 'sess-1',
+        lessonId: 'act-1',
+        cardId: 'card-2',
+        timestampUtc: '2026-12-26T04:01:00.000Z',
+        clientSeq: 3,
+        eventType: 'calm_corner_exit' as const,
+        activeSensorySnapshot: DEFAULT_SENSORY_CONFIG,
+      },
+      {
+        eventId: crypto.randomUUID(),
+        studentId: 's1',
+        sessionId: 'sess-1',
+        lessonId: 'act-1',
+        cardId: 'card-2',
+        timestampUtc: '2026-12-26T04:00:05.000Z',
+        clientSeq: 1,
+        eventType: 'attempt_wrong' as const,
+        attemptNumber: 3,
+        activeSensorySnapshot: DEFAULT_SENSORY_CONFIG,
+      },
+      {
+        eventId: crypto.randomUUID(),
+        studentId: 's1',
+        sessionId: 'sess-1',
+        lessonId: 'act-1',
+        cardId: 'card-2',
+        timestampUtc: '2026-12-26T04:00:15.000Z',
+        clientSeq: 2,
+        eventType: 'calm_corner_enter' as const,
+        activeSensorySnapshot: DEFAULT_SENSORY_CONFIG,
+      },
+    ];
+
+    const reduced = reduceSessionLiveState(events);
+    expect(reduced).not.toBeNull();
+    expect(reduced!.currentActivityId).toBe('act-1');
+    expect(reduced!.currentCardId).toBe('card-2');
+    // Retry count from attempt_wrong (attemptNumber: 3) is preserved even though calm_corner_exit came last
+    expect(reduced!.currentCardRetries).toBe(3);
+    expect(reduced!.inCalmCorner).toBe(false);
+    expect(reduced!.calmCornerEnteredAt).toBeNull();
+    expect(reduced!.lastHeartbeatAt.toISOString()).toBe('2026-12-26T04:01:00.000Z');
+  });
+
+  it('avoids double-counting saved responses vs telemetry events, parses calm durationSeconds without latencyMs, and avoids ungrounded zero-session insights', () => {
+    const stu = makeSyntheticStudent('s-rec', 'Reconciled Learner', 'PRIMARY');
+    const attempts: AnalyticsAttemptInput[] = [
+      {
+        id: 'att-rec-1',
+        sessionId: 'sess-rec-1',
+        studentId: stu.id,
+        activityId: 'act-1',
+        activityCode: 'LIT-01',
+        activityTitle: 'Phonics Match',
+        activityType: 'LITERACY',
+        status: 'COMPLETED',
+        accuracy: 100,
+        retries: 1,
+        startedAt: '2026-12-21T02:00:00.000Z',
+        completedAt: '2026-12-21T02:05:00.000Z',
+        responses: [
+          {
+            questionId: 'card-1',
+            isCorrect: true,
+            retryCount: 1,
+            assistanceType: 'HINT_ASSISTED',
+            hintUsed: true,
+          },
+        ],
+      },
+    ];
+    const events: LearningEventRecord[] = [
+      // Duplicate telemetry for the already-saved card-1 -> must NOT double-count
+      {
+        id: 'ev-r1',
+        eventId: crypto.randomUUID(),
+        schemaVersion: 1,
+        studentId: stu.id,
+        sessionId: 'sess-rec-1',
+        lessonId: 'act-1',
+        cardId: 'card-1',
+        timestampUtc: '2026-12-21T02:01:00.000Z',
+        receivedAtUtc: '2026-12-21T02:01:01.000Z',
+        eventType: 'attempt_wrong',
+        activeSensorySnapshot: DEFAULT_SENSORY_CONFIG,
+      },
+      {
+        id: 'ev-r2',
+        eventId: crypto.randomUUID(),
+        schemaVersion: 1,
+        studentId: stu.id,
+        sessionId: 'sess-rec-1',
+        lessonId: 'act-1',
+        cardId: 'card-1',
+        timestampUtc: '2026-12-21T02:01:10.000Z',
+        receivedAtUtc: '2026-12-21T02:01:11.000Z',
+        eventType: 'hint_used',
+        activeSensorySnapshot: DEFAULT_SENSORY_CONFIG,
+      },
+      // Unsaved in-progress card-2 in a second session -> SHOULD be counted in behavioral telemetry
+      {
+        id: 'ev-r3',
+        eventId: crypto.randomUUID(),
+        schemaVersion: 1,
+        studentId: stu.id,
+        sessionId: 'sess-rec-2',
+        lessonId: 'act-1',
+        cardId: 'card-2',
+        timestampUtc: '2026-12-21T02:10:00.000Z',
+        receivedAtUtc: '2026-12-21T02:10:01.000Z',
+        eventType: 'attempt_correct',
+        attemptNumber: 1,
+        activeSensorySnapshot: DEFAULT_SENSORY_CONFIG,
+      },
+      // Calm Corner exit with payload.durationSeconds only (no latencyMs)
+      {
+        id: 'ev-r4',
+        eventId: crypto.randomUUID(),
+        schemaVersion: 1,
+        studentId: stu.id,
+        sessionId: 'sess-rec-2',
+        lessonId: 'act-1',
+        cardId: 'card-2',
+        timestampUtc: '2026-12-21T02:12:00.000Z',
+        receivedAtUtc: '2026-12-21T02:12:01.000Z',
+        eventType: 'calm_corner_exit',
+        payload: { durationSeconds: 75 },
+        activeSensorySnapshot: DEFAULT_SENSORY_CONFIG,
+      },
+    ];
+
+    const curr = computeCurriculumAnalytics({
+      students: [stu],
+      standards: [],
+      activityMappings: [],
+      activities: [{ id: 'act-1', code: 'LIT-01', title: 'Phonics Match', type: 'LITERACY' }],
+      attempts,
+      events,
+      plannedAssignmentsCount: 1,
+      completedAssignmentsCount: 1,
+      schoolSetting: {
+        masteredMinPct: 80,
+        developingMinPct: 50,
+        masteredMinSessions: 2,
+        bottleneckThresholdPct: 40,
+      },
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-26',
+      timeZone: 'Asia/Kuala_Lumpur',
+      generatedAt: '2026-12-26T04:00:00.000Z',
+    });
+    expect(curr.thresholds.bottleneckThresholdPct).toBe(40);
+    // card-1 had 1 saved retry and 1 saved hint; duplicate telemetry events must not double them
+    expect(curr.topBottlenecks[0]?.avgRetries).toBe(1);
+    expect(curr.topBottlenecks[0]?.hintUsageCount).toBe(1);
+
+    const beh = computeBehavioralTelemetry({
+      students: [stu],
+      attempts,
+      events,
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-26',
+      timeZone: 'Asia/Kuala_Lumpur',
+      generatedAt: '2026-12-26T04:00:00.000Z',
+    });
+    expect(beh.byLearner[0].hintAssistedCorrect).toBe(1);
+    expect(beh.byLearner[0].independentCorrect).toBe(1); // from unsaved sess-rec-2 card-2
+    expect(beh.byLearner[0].guidedRetries).toBe(0); // duplicate attempt_wrong on saved card-1 ignored
+    expect(beh.byLearner[0].avgCalmCornerSeconds).toBe(75);
+
+    const zeroInsights = buildStrengthsBasedInsights({
+      displayName: 'Zero Sessions Learner',
+      skillMastery: [],
+      scaffolding: { independentCorrect: 0, hintAssistedCorrect: 0, guidedRetries: 0 },
+      calmCornerBreaks: 0,
+      completedSessions: 0,
+    });
+    expect(zeroInsights[2]).toContain('No completed sessions or Calm Corner breaks');
+    expect(zeroInsights[2]).not.toContain('without needing');
   });
 
   it('verifies AES-256-GCM envelope encryption with key rotation, signed asset tokens, and 100% RLS coverage', () => {

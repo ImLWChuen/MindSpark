@@ -1,8 +1,8 @@
 /**
  * server/src/service/classroom_service
  * Responsibility: Persistence-first classroom live controls (Global Pause "Eyes on Teacher",
- * Send Hint, Unlock Next Module, View Current Card), Vercel-compatible Supabase Realtime
- * Broadcast dispatch, command acknowledgements, and Live Classroom Monitor state computation.
+ * Send Hint, Unlock Next Module, View Current Card), HTTPS-enforced minimal Realtime Broadcast
+ * dispatch, command supersession, audience-verified acknowledgements, and Live Monitor state.
  */
 import {
   DEFAULT_SENSORY_CONFIG,
@@ -138,15 +138,37 @@ export function computeLiveLearnerStatus(
 }
 
 /**
- * Publishes a minimal, PII-free notification to Supabase Realtime Broadcast REST API
- * when configured. Never blocks or fails command persistence if Realtime is unavailable.
+ * Validates that SUPABASE_URL uses HTTPS for all remote hosts (only allowing localhost HTTP in dev/test) (#61).
+ */
+export function isSafeSupabaseBroadcastUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:') return true;
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    return parsed.protocol === 'http:' && isLocal && config.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Publishes ONLY the minimal, PII-free notification metadata defined in ADR-0001
+ * (no learner IDs, group names, or caller-supplied payload bodies) over HTTPS (#61, Arch #4).
  */
 async function publishSupabaseRealtimeBroadcast(
   topic: string,
   event: string,
-  payload: Record<string, unknown>,
+  minimalNotification: {
+    commandId: string;
+    commandType: ClassroomCommandType;
+    issuedAt: string;
+    expiresAt: string;
+  },
 ): Promise<boolean> {
   if (!config.SUPABASE_URL || !config.SUPABASE_SERVICE_ROLE_KEY) {
+    return false;
+  }
+  if (!isSafeSupabaseBroadcastUrl(config.SUPABASE_URL)) {
     return false;
   }
   const url = `${config.SUPABASE_URL.replace(/\/+$/, '')}/realtime/v1/api/broadcast`;
@@ -164,7 +186,7 @@ async function publishSupabaseRealtimeBroadcast(
             {
               topic,
               event,
-              payload,
+              payload: minimalNotification,
             },
           ],
         }),
@@ -197,6 +219,8 @@ export class ClassroomService {
     actorRole: UserRole,
     input: IssueClassroomCommandInput,
   ): Promise<{ command: ClassroomCommandRecord; broadcastDispatched: boolean }> {
+    const authorizedStudents = await this.getAuthorizedStudents(actorId, actorRole);
+
     if (input.targetScope === 'STUDENT') {
       if (!input.targetStudentId) {
         throw new ValidationError('targetStudentId is required when targetScope is STUDENT.');
@@ -213,12 +237,37 @@ export class ClassroomService {
       }
     }
 
-    if (input.targetScope === 'CLASSROOM' && !input.classroomGroup?.trim()) {
-      throw new ValidationError('classroomGroup is required when targetScope is CLASSROOM.');
+    if (input.targetScope === 'CLASSROOM') {
+      const group = input.classroomGroup?.trim();
+      if (!group) {
+        throw new ValidationError('classroomGroup is required when targetScope is CLASSROOM.');
+      }
+      // Prevent educators from issuing commands to classroom groups where they have no assigned learners (#40)
+      if (actorRole !== 'ADMIN') {
+        const hasGroupLearners = authorizedStudents.some((s) => s.classroomGroup === group);
+        if (!hasGroupLearners) {
+          throw new ForbiddenError(
+            'You do not have any assigned learners in this classroom group.',
+          );
+        }
+      }
     }
 
     const ttlSeconds = Math.min(Math.max(15, input.ttlSeconds ?? 300), 3600);
-    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+
+    // If issuing RESUME, immediately expire any active GLOBAL_PAUSE for the same audience (#62)
+    if (input.commandType === 'RESUME') {
+      await this.commandRepo.expireActivePausesForAudience({
+        issuerId: actorId,
+        issuerRole: actorRole,
+        targetScope: input.targetScope,
+        targetStudentId: input.targetStudentId,
+        classroomGroup: input.classroomGroup?.trim(),
+        now,
+      });
+    }
 
     // Persist BEFORE broadcast (ADR-0001)
     const command = await this.commandRepo.createCommand({
@@ -233,11 +282,12 @@ export class ClassroomService {
 
     // Update active sessions immediately for GLOBAL_PAUSE / RESUME
     if (input.commandType === 'GLOBAL_PAUSE' || input.commandType === 'RESUME') {
-      const authorizedStudents = await this.getAuthorizedStudents(actorId, actorRole);
       const targetIds = authorizedStudents
         .filter((s) => {
           if (input.targetScope === 'STUDENT') return s.id === input.targetStudentId;
-          if (input.targetScope === 'CLASSROOM') return s.classroomGroup === input.classroomGroup;
+          if (input.targetScope === 'CLASSROOM') {
+            return s.classroomGroup === input.classroomGroup?.trim();
+          }
           return true;
         })
         .map((s) => s.id);
@@ -246,7 +296,7 @@ export class ClassroomService {
         await prisma.session.updateMany({
           where: { studentId: { in: targetIds }, endedAt: null },
           data: {
-            pausedByTeacherAt: input.commandType === 'GLOBAL_PAUSE' ? new Date() : null,
+            pausedByTeacherAt: input.commandType === 'GLOBAL_PAUSE' ? now : null,
           },
         });
       }
@@ -262,19 +312,13 @@ export class ClassroomService {
       details: `Issued ${input.commandType} (commandId=${command.id}, expiresAt=${command.expiresAt})`,
     });
 
-    const topic =
-      input.targetScope === 'STUDENT'
-        ? `classroom:student:${input.targetStudentId}`
-        : `classroom:educator:${actorId}`;
+    // Emit ONLY minimal non-PII notification contract (ADR-0001, Arch #4)
+    const topic = `classroom:command:${actorId}`;
     const broadcastDispatched = await publishSupabaseRealtimeBroadcast(topic, 'classroom_command', {
       commandId: command.id,
       commandType: command.commandType,
-      targetScope: command.targetScope,
-      targetStudentId: command.targetStudentId ?? null,
-      classroomGroup: command.classroomGroup ?? null,
       issuedAt: command.issuedAt,
       expiresAt: command.expiresAt,
-      payload: command.payload,
     });
 
     return { command, broadcastDispatched };
@@ -307,12 +351,36 @@ export class ClassroomService {
     actorRole: UserRole,
     input: { commandId: string; studentId: string; deviceId: string; latencyMs?: number },
   ): Promise<ClassroomCommandAckRecord> {
+    const student = await this.studentRepo.findById(input.studentId);
+    if (!student) {
+      throw new NotFoundError('Learner not found.');
+    }
     if (actorRole !== 'ADMIN') {
       const assigned = await this.studentRepo.isEducatorAssigned(actorId, input.studentId);
       if (!assigned) {
         throw new ForbiddenError('You are not assigned to this learner.');
       }
     }
+
+    // Verify the command exists and actually targets this student (#45)
+    const command = await this.commandRepo.findCommandById(input.commandId);
+    if (!command) {
+      throw new NotFoundError('Classroom command not found.');
+    }
+
+    const issuerAuthorizedForStudent =
+      command.issuerRole === 'ADMIN' || student.assignedEducators.includes(command.issuerId);
+    const studentInScope =
+      (command.targetScope === 'STUDENT' && command.targetStudentId === student.id) ||
+      (command.targetScope === 'CLASSROOM' &&
+        Boolean(command.classroomGroup) &&
+        student.classroomGroup === command.classroomGroup) ||
+      command.targetScope === 'ALL_ASSIGNED';
+
+    if (!issuerAuthorizedForStudent || !studentInScope) {
+      throw new ForbiddenError('This classroom command does not apply to the specified learner.');
+    }
+
     return this.commandRepo.acknowledgeCommand(input);
   }
 
@@ -330,7 +398,7 @@ export class ClassroomService {
     const studentIds = students.map((s) => s.id);
     const nowMs = now.getTime();
 
-    const [activeSessions, assignments, recentCommands] = await Promise.all([
+    const [activeSessions, assignments, recentCommands, activePauses] = await Promise.all([
       studentIds.length > 0
         ? prisma.session.findMany({
             where: { studentId: { in: studentIds }, endedAt: null },
@@ -344,6 +412,7 @@ export class ClassroomService {
           })
         : Promise.resolve([]),
       this.commandRepo.listRecentCommandsForEducator(actorId, 10),
+      this.commandRepo.listActivePauseCommands(now),
     ]);
 
     const activityIds = Array.from(
@@ -373,6 +442,18 @@ export class ClassroomService {
       const hasPendingAssignments = stuAssignments.some((a) => a.status !== 'COMPLETED');
       const hasCompletedRecentAssignment = stuAssignments.some((a) => a.status === 'COMPLETED');
 
+      // Derive pausedByTeacher from active unexpired GLOBAL_PAUSE commands targeting this student (#44)
+      const isPausedByActiveCommand = activePauses.some((cmd) => {
+        const issuerOk =
+          cmd.issuerRole === 'ADMIN' || student.assignedEducators.includes(cmd.issuerId);
+        if (!issuerOk) return false;
+        if (cmd.targetScope === 'STUDENT') return cmd.targetStudentId === student.id;
+        if (cmd.targetScope === 'CLASSROOM') {
+          return Boolean(cmd.classroomGroup) && student.classroomGroup === cmd.classroomGroup;
+        }
+        return cmd.targetScope === 'ALL_ASSIGNED';
+      });
+
       const computed = computeLiveLearnerStatus(
         {
           studentId: student.id,
@@ -385,7 +466,9 @@ export class ClassroomService {
           currentCardRetries: session?.currentCardRetries ?? 0,
           inCalmCorner: session?.inCalmCorner ?? false,
           calmCornerEnteredAt: session?.calmCornerEnteredAt?.toISOString() ?? null,
-          pausedByTeacherAt: session?.pausedByTeacherAt?.toISOString() ?? null,
+          pausedByTeacherAt: isPausedByActiveCommand
+            ? (session?.pausedByTeacherAt?.toISOString() ?? now.toISOString())
+            : null,
           lastHeartbeatAt: (session?.lastHeartbeatAt ?? session?.startedAt)?.toISOString() ?? null,
           hasCompletedRecentAssignment,
           hasPendingAssignments,
@@ -412,7 +495,7 @@ export class ClassroomService {
         idleSeconds: computed.idleSeconds,
         inCalmCorner: session?.inCalmCorner ?? false,
         calmCornerDurationSeconds: computed.calmCornerDurationSeconds,
-        pausedByTeacher: Boolean(session?.pausedByTeacherAt),
+        pausedByTeacher: isPausedByActiveCommand,
         lastEventAt: (session?.lastHeartbeatAt ?? session?.startedAt)?.toISOString(),
         activeSensoryConfig: student.preferences.sensoryConfig ?? DEFAULT_SENSORY_CONFIG,
       };
@@ -420,10 +503,8 @@ export class ClassroomService {
 
     return {
       generatedAt: now.toISOString(),
-      realtimeTransport:
-        config.SUPABASE_URL && config.SUPABASE_SERVICE_ROLE_KEY
-          ? 'supabase_broadcast'
-          : 'polling_fallback',
+      // Accurately report the active client delivery mechanism (Arch #4)
+      realtimeTransport: 'polling_fallback',
       learners,
       recentCommands,
     };

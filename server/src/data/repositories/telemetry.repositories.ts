@@ -1,7 +1,7 @@
 /**
  * server/src/data/repositories/telemetry.repositories.ts
  * Responsibility: Persistence repository for immutable LearningEvent ingestion,
- * idempotent batch deduplication, and analytics/reporting event queries.
+ * idempotent batch deduplication, session-ownership verification, and analytics queries.
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
@@ -15,10 +15,18 @@ import {
 export interface TelemetryDateWindow {
   start?: Date;
   end?: Date;
+  endExclusive?: boolean;
+}
+
+export interface IngestBatchRepoResult {
+  accepted: number;
+  duplicates: number;
+  acceptedEventIds: string[];
 }
 
 export interface ITelemetryRepository {
-  ingestBatch(events: LearningEventInput[]): Promise<{ accepted: number; duplicates: number }>;
+  findSessionOwners(sessionIds: string[]): Promise<Map<string, string>>;
+  ingestBatch(events: LearningEventInput[]): Promise<IngestBatchRepoResult>;
   listEventsForStudents(
     studentIds: string[],
     window?: TelemetryDateWindow,
@@ -29,6 +37,7 @@ export interface ITelemetryRepository {
   ): Promise<LearningEventRecord[]>;
   updateSessionLiveState(
     sessionId: string,
+    studentId: string,
     patch: {
       currentActivityId?: string;
       currentCardId?: string;
@@ -36,7 +45,7 @@ export interface ITelemetryRepository {
       inCalmCorner?: boolean;
       calmCornerEnteredAt?: Date | null;
       pausedByTeacherAt?: Date | null;
-      lastHeartbeatAt?: Date;
+      lastHeartbeatAt: Date;
     },
   ): Promise<void>;
 }
@@ -96,10 +105,17 @@ function mapEventRow(row: {
 }
 
 export class PrismaTelemetryRepository implements ITelemetryRepository {
-  async ingestBatch(
-    events: LearningEventInput[],
-  ): Promise<{ accepted: number; duplicates: number }> {
-    if (events.length === 0) return { accepted: 0, duplicates: 0 };
+  async findSessionOwners(sessionIds: string[]): Promise<Map<string, string>> {
+    if (sessionIds.length === 0) return new Map();
+    const rows = await prisma.session.findMany({
+      where: { id: { in: sessionIds } },
+      select: { id: true, studentId: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.studentId]));
+  }
+
+  async ingestBatch(events: LearningEventInput[]): Promise<IngestBatchRepoResult> {
+    if (events.length === 0) return { accepted: 0, duplicates: 0, acceptedEventIds: [] };
 
     // Deduplicate within the incoming batch first
     const uniqueByEventId = new Map<string, LearningEventInput>();
@@ -113,8 +129,23 @@ export class PrismaTelemetryRepository implements ITelemetryRepository {
     }
 
     const deduped = Array.from(uniqueByEventId.values());
+    const candidateIds = deduped.map((e) => e.eventId);
+
+    // Identify already-persisted eventIds before insert so we know exactly which events are newly accepted (#71)
+    const existingRows = await prisma.learningEvent.findMany({
+      where: { eventId: { in: candidateIds } },
+      select: { eventId: true },
+    });
+    const existingSet = new Set(existingRows.map((r) => r.eventId));
+    const freshEvents = deduped.filter((ev) => !existingSet.has(ev.eventId));
+    duplicates += deduped.length - freshEvents.length;
+
+    if (freshEvents.length === 0) {
+      return { accepted: 0, duplicates, acceptedEventIds: [] };
+    }
+
     const result = await prisma.learningEvent.createMany({
-      data: deduped.map((ev) => ({
+      data: freshEvents.map((ev) => ({
         eventId: ev.eventId,
         idempotencyKey: ev.idempotencyKey ?? ev.eventId,
         schemaVersion: ev.schemaVersion ?? 1,
@@ -135,8 +166,12 @@ export class PrismaTelemetryRepository implements ITelemetryRepository {
     });
 
     const accepted = result.count;
-    duplicates += deduped.length - accepted;
-    return { accepted, duplicates };
+    duplicates += freshEvents.length - accepted;
+    return {
+      accepted,
+      duplicates,
+      acceptedEventIds: freshEvents.map((e) => e.eventId),
+    };
   }
 
   async listEventsForStudents(
@@ -150,7 +185,11 @@ export class PrismaTelemetryRepository implements ITelemetryRepository {
         ? {
             occurredAt: {
               ...(window.start ? { gte: window.start } : {}),
-              ...(window.end ? { lte: window.end } : {}),
+              ...(window.end
+                ? window.endExclusive
+                  ? { lt: window.end }
+                  : { lte: window.end }
+                : {}),
             },
           }
         : {}),
@@ -171,6 +210,7 @@ export class PrismaTelemetryRepository implements ITelemetryRepository {
 
   async updateSessionLiveState(
     sessionId: string,
+    studentId: string,
     patch: {
       currentActivityId?: string;
       currentCardId?: string;
@@ -178,11 +218,16 @@ export class PrismaTelemetryRepository implements ITelemetryRepository {
       inCalmCorner?: boolean;
       calmCornerEnteredAt?: Date | null;
       pausedByTeacherAt?: Date | null;
-      lastHeartbeatAt?: Date;
+      lastHeartbeatAt: Date;
     },
   ): Promise<void> {
+    // Enforce both studentId ownership (#74) and monotonic heartbeat ordering (#71) atomically
     await prisma.session.updateMany({
-      where: { id: sessionId },
+      where: {
+        id: sessionId,
+        studentId,
+        OR: [{ lastHeartbeatAt: null }, { lastHeartbeatAt: { lte: patch.lastHeartbeatAt } }],
+      },
       data: {
         ...(patch.currentActivityId !== undefined
           ? { currentActivityId: patch.currentActivityId }
@@ -198,7 +243,7 @@ export class PrismaTelemetryRepository implements ITelemetryRepository {
         ...(patch.pausedByTeacherAt !== undefined
           ? { pausedByTeacherAt: patch.pausedByTeacherAt }
           : {}),
-        lastHeartbeatAt: patch.lastHeartbeatAt ?? new Date(),
+        lastHeartbeatAt: patch.lastHeartbeatAt,
       },
     });
   }

@@ -71,15 +71,33 @@ export async function cacheStudentPreference(
   preference: Preference,
 ): Promise<void> {
   const key = `${accountId}::${studentId}`;
+  const now = new Date().toISOString();
   memPreferences.set(key, preference);
+  const existingMemProfiles = memProfiles.get(accountId);
+  if (existingMemProfiles) {
+    memProfiles.set(
+      accountId,
+      existingMemProfiles.map((s) => (s.id === studentId ? { ...s, preferences: preference } : s)),
+    );
+  }
   const db = getOfflineDb();
   if (!db) return;
-  await db.cachedPreferences.put({
-    key,
-    accountId,
-    studentId,
-    preference,
-    updatedAt: new Date().toISOString(),
+  await db.transaction('rw', db.cachedPreferences, db.cachedProfiles, async () => {
+    await db.cachedPreferences.put({
+      key,
+      accountId,
+      studentId,
+      preference,
+      updatedAt: now,
+    });
+    const cachedProfile = await db.cachedProfiles.get(key);
+    if (cachedProfile) {
+      await db.cachedProfiles.put({
+        ...cachedProfile,
+        student: { ...cachedProfile.student, preferences: preference },
+        updatedAt: now,
+      });
+    }
   });
 }
 
@@ -144,20 +162,26 @@ export async function getCachedStudentAssignments(
 }
 
 export async function cacheActivities(activities: Activity[]): Promise<void> {
+  memActivities.clear();
   for (const act of activities) {
     memActivities.set(act.id, act);
   }
   const db = getOfflineDb();
   if (!db) return;
   const now = new Date().toISOString();
-  await db.cachedActivities.bulkPut(
-    activities.map((activity) => ({
-      id: activity.id,
-      code: activity.code,
-      activity,
-      updatedAt: now,
-    })),
-  );
+  await db.transaction('rw', db.cachedActivities, async () => {
+    await db.cachedActivities.clear();
+    if (activities.length > 0) {
+      await db.cachedActivities.bulkPut(
+        activities.map((activity) => ({
+          id: activity.id,
+          code: activity.code,
+          activity,
+          updatedAt: now,
+        })),
+      );
+    }
+  });
 }
 
 export async function getCachedActivities(): Promise<Activity[]> {

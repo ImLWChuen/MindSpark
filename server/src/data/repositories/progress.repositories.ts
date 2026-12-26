@@ -17,6 +17,7 @@ import type {
 } from '@shared/models/index.js';
 import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
 import { ForbiddenError } from '@infra/error_handling/index.js';
+import { fieldEncryption } from '@infra/security/encryption.js';
 import type {
   IProgressRepository,
   OverviewAttemptRow,
@@ -45,7 +46,7 @@ function mapNote(row: {
     educatorId: row.educatorId,
     educatorName: row.educator?.fullName,
     assistanceLevel: row.assistanceLevel as AssistanceLevel,
-    text: row.text,
+    text: fieldEncryption.decrypt(row.text),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -111,7 +112,7 @@ export class PrismaProgressRepository implements IProgressRepository {
             studentId,
             educatorId,
             assistanceLevel: input.assistanceLevel,
-            text: input.text,
+            text: fieldEncryption.encrypt(input.text),
           },
           include: noteInclude,
         });

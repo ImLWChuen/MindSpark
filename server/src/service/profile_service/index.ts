@@ -5,13 +5,11 @@
  */
 import crypto from 'node:crypto';
 import {
-  DEFAULT_SENSORY_CONFIG,
   validateStrictSensoryConfig,
   type CreateStudentInput,
   type CreateUserInput,
   type DevelopmentalTier,
   type Preference,
-  type SensoryConfig,
   type SensoryProfileAuditEntry,
   type Student,
   type StudentTierAuditEntry,
@@ -233,16 +231,11 @@ export class ProfileService {
     if (!existing) {
       throw new NotFoundError('Student not found');
     }
-    const updated = await this.studentRepo.update(studentId, input);
-    if (input.developmentalTier && input.developmentalTier !== existing.developmentalTier) {
-      await this.profileAuditRepo.recordTierChange({
-        studentId,
-        previousTier: existing.developmentalTier ?? null,
-        newTier: input.developmentalTier,
-        changedById: actorUserId,
-        reason: input.tierOverrideReason,
-      });
-    }
+    const updated = await this.studentRepo.update(studentId, input, {
+      actorId: actorUserId,
+      previousTier: existing.developmentalTier ?? null,
+      reason: input.tierOverrideReason,
+    });
     await recordAudit({
       userId: actorUserId,
       action: 'UPDATE_STUDENT',
@@ -290,31 +283,29 @@ export class ProfileService {
       prefs = { ...prefs, sensoryConfig: validation.config };
     }
 
-    const previousSnapshot: SensoryConfig =
-      student.preferences.sensoryConfig ?? DEFAULT_SENSORY_CONFIG;
-    const updated = await this.studentRepo.updatePreferences(studentId, {
-      ...prefs,
-      ...(prefs.sensoryLocked !== undefined
-        ? { sensoryLockedById: prefs.sensoryLocked ? actorUserId : null }
-        : {}),
-    });
+    const auditAction: SensoryProfileAuditEntry['action'] | undefined =
+      prefs.sensoryLocked === true
+        ? 'LOCK_SENSORY'
+        : prefs.sensoryLocked === false
+          ? 'UNLOCK_SENSORY'
+          : options?.educatorOverride
+            ? 'EDUCATOR_OVERRIDE'
+            : undefined;
 
-    if (prefs.sensoryConfig !== undefined || prefs.sensoryLocked !== undefined) {
-      let action: SensoryProfileAuditEntry['action'] = 'UPDATE_SENSORY';
-      if (prefs.sensoryLocked === true) action = 'LOCK_SENSORY';
-      else if (prefs.sensoryLocked === false) action = 'UNLOCK_SENSORY';
-      else if (options?.educatorOverride) action = 'EDUCATOR_OVERRIDE';
-
-      await this.profileAuditRepo.recordSensoryAudit({
-        studentId,
+    const updated = await this.studentRepo.updatePreferences(
+      studentId,
+      {
+        ...prefs,
+        ...(prefs.sensoryLocked !== undefined
+          ? { sensoryLockedById: prefs.sensoryLocked ? actorUserId : null }
+          : {}),
+      },
+      {
         actorId: actorUserId,
-        action,
-        previousSnapshot,
-        nextSnapshot: updated.sensoryConfig ?? previousSnapshot,
-        locked: Boolean(updated.sensoryLocked),
+        action: auditAction,
         reason: options?.reason,
-      });
-    }
+      },
+    );
 
     await recordAudit({
       userId: actorUserId,
@@ -327,6 +318,9 @@ export class ProfileService {
       resource: `STUDENT:${studentId}`,
       details: JSON.stringify({
         difficulty: updated.difficulty,
+        audioEnabled: updated.audioEnabled,
+        animationEnabled: updated.animationEnabled,
+        visualHighContrast: updated.visualHighContrast,
         sensoryLocked: updated.sensoryLocked,
         theme: updated.sensoryConfig?.visual.theme,
       }),
@@ -352,20 +346,39 @@ export class ProfileService {
     const student = await this.studentRepo.findById(studentId);
     if (!student) throw new NotFoundError('Student not found');
 
+    const VALID_EMOJI_CODES = new Set(['SUN', 'STAR', 'APPLE', 'CAT', 'FLOWER', 'CAR']);
     const updateData: Record<string, unknown> = {};
     if (input.quickPin !== undefined) {
       const trimmedPin = input.quickPin.trim();
-      if (trimmedPin.length < 2 || trimmedPin.length > 32) {
-        throw new ValidationError('Quick PIN must be between 2 and 32 characters.');
-      }
-      updateData.quickPinHash = await hashPassword(trimmedPin);
-      updateData.quickPinType =
+      const resolvedPinType =
         input.quickPinType ??
         (student.developmentalTier === 'KINDERGARTEN'
           ? 'EMOJI_PIN'
           : student.developmentalTier === 'TEEN'
             ? 'USERNAME_PIN'
             : 'NUMERIC_PIN');
+
+      if (resolvedPinType === 'NUMERIC_PIN') {
+        if (!/^\d{4}$/.test(trimmedPin)) {
+          throw new ValidationError('Primary numeric PIN must be exactly 4 digits (e.g. 1234).');
+        }
+      } else if (resolvedPinType === 'EMOJI_PIN') {
+        const parts = trimmedPin.split('-').filter(Boolean);
+        if (
+          parts.length < 2 ||
+          parts.length > 3 ||
+          !parts.every((code) => VALID_EMOJI_CODES.has(code))
+        ) {
+          throw new ValidationError(
+            'Kindergarten picture PIN must be 2 or 3 supported picture codes joined with "-" (SUN, STAR, APPLE, CAT, FLOWER, CAR).',
+          );
+        }
+      } else if (trimmedPin.length < 4 || trimmedPin.length > 32) {
+        throw new ValidationError('Teen PIN must be between 4 and 32 characters.');
+      }
+
+      updateData.quickPinHash = await hashPassword(trimmedPin);
+      updateData.quickPinType = resolvedPinType;
     }
     if (input.learnerUsername !== undefined) {
       updateData.learnerUsername = input.learnerUsername.trim().toLowerCase() || null;
@@ -396,41 +409,54 @@ export class ProfileService {
     };
   }
 
-  async verifyLearnerQuickEntry(input: {
-    studentId?: string;
-    learnerUsername?: string;
-    quickPin?: string;
-    qrToken?: string;
-  }): Promise<Student> {
+  async verifyLearnerQuickEntry(
+    actorId: string,
+    actorRole: 'ADMIN' | 'EDUCATOR',
+    input: {
+      studentId?: string;
+      learnerUsername?: string;
+      quickPin?: string;
+      qrToken?: string;
+    },
+  ): Promise<Student> {
+    let resolvedStudentId: string | null = null;
+
     if (input.qrToken) {
       const hash = sha256Token(input.qrToken.trim());
       const row = await prisma.student.findUnique({ where: { qrLoginTokenHash: hash } });
       if (!row || !row.isActive) {
         throw new UnauthorizedError('Teacher QR code is invalid or learner is inactive.');
       }
-      const student = await this.studentRepo.findById(row.id);
-      if (!student) throw new UnauthorizedError('Learner not found.');
-      return student;
+      resolvedStudentId = row.id;
+    } else {
+      const row = input.studentId
+        ? await prisma.student.findUnique({ where: { id: input.studentId } })
+        : input.learnerUsername
+          ? await prisma.student.findUnique({
+              where: { learnerUsername: input.learnerUsername.trim().toLowerCase() },
+            })
+          : null;
+
+      if (!row || !row.isActive || !row.quickPinHash || !input.quickPin) {
+        throw new UnauthorizedError('Incorrect learner PIN or credentials.');
+      }
+
+      const valid = await verifyPassword(input.quickPin.trim(), row.quickPinHash);
+      if (!valid) {
+        throw new UnauthorizedError('Incorrect learner PIN or credentials.');
+      }
+      resolvedStudentId = row.id;
     }
 
-    const row = input.studentId
-      ? await prisma.student.findUnique({ where: { id: input.studentId } })
-      : input.learnerUsername
-        ? await prisma.student.findUnique({
-            where: { learnerUsername: input.learnerUsername.trim().toLowerCase() },
-          })
-        : null;
-
-    if (!row || !row.isActive || !row.quickPinHash || !input.quickPin) {
-      throw new UnauthorizedError('Incorrect learner PIN or credentials.');
+    // Enforce assigned-student authorization before returning any learner profile (#39, Arch #1)
+    if (actorRole !== 'ADMIN') {
+      const assigned = await this.studentRepo.isEducatorAssigned(actorId, resolvedStudentId);
+      if (!assigned) {
+        throw new ForbiddenError('You are not assigned to this learner.');
+      }
     }
 
-    const valid = await verifyPassword(input.quickPin.trim(), row.quickPinHash);
-    if (!valid) {
-      throw new UnauthorizedError('Incorrect learner PIN or credentials.');
-    }
-
-    const student = await this.studentRepo.findById(row.id);
+    const student = await this.studentRepo.findById(resolvedStudentId);
     if (!student) throw new UnauthorizedError('Learner not found.');
     return student;
   }

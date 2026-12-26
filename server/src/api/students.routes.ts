@@ -139,7 +139,11 @@ studentsRouter.post('/', async (req, res, next) => {
 studentsRouter.post('/quick-entry/verify', async (req, res, next) => {
   try {
     const input = quickEntryVerifySchema.parse(req.body);
-    const student = await profileService.verifyLearnerQuickEntry(input);
+    const student = await profileService.verifyLearnerQuickEntry(
+      req.user!.sub,
+      req.user!.role,
+      input,
+    );
     res.json({ student });
   } catch (err) {
     next(err);

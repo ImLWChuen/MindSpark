@@ -163,7 +163,6 @@ app.use('/api/search', searchRouter);
 app.use('/api/telemetry', telemetryRouter);
 app.use('/api/classroom', classroomRouter);
 app.use('/api/curriculum', curriculumRouter);
-app.use('/api/assets', curriculumRouter);
 app.use('/api/analytics', analyticsRouter);
 
 app.use(errorHandler);

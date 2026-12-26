@@ -12,13 +12,18 @@ import {
   clearOutboxMemoryFallback,
   getDeadLetterCount,
   getPendingEventCount,
+  listDeadLetterItems,
 } from '@data/sync_queue/index.js';
 import {
+  cacheActivities,
+  cacheStudentPreference,
   cacheStudentProfiles,
+  getCachedActivities,
   getCachedStudentProfiles,
 } from '@data/local_cache/index.js';
 import { OfflineSyncManager } from '@service/sync_manager/index.js';
 import {
+  advanceQuestion,
   clearAllPausedSessionCheckpoints,
   clearOfflineAttemptQueue,
   createLearningSessionState,
@@ -26,6 +31,8 @@ import {
   learningEngineService,
   MAX_REQUEUES_PER_CARD,
   requeueCurrentCardToEnd,
+  resumeLearningSessionState,
+  submitAnswer,
 } from '@service/learning_engine/index.js';
 import { classroomService } from '@service/classroom_service/index.js';
 import { analyticsService } from '@service/analytics_service/index.js';
@@ -199,7 +206,11 @@ describe('Production Upgrade — Offline Outbox, Fault Injection, Learner UX, Ca
 
     // 429 Too Many Requests with Retry-After -> backs off without dropping
     syncMgr.setBatchSenderForTests(async () => {
-      throw new ApiClientError(429, { code: 'RATE_LIMITED', message: 'Slow down' }, { retryAfterSeconds: 5 });
+      throw new ApiClientError(
+        429,
+        { code: 'RATE_LIMITED', message: 'Slow down' },
+        { retryAfterSeconds: 5 },
+      );
     });
     const rateRes = await syncMgr.flushPendingEvents(accountA, { ignoreBackoff: true });
     expect(rateRes.remaining).toBe(1);
@@ -243,7 +254,14 @@ describe('Production Upgrade — Offline Outbox, Fault Injection, Learner UX, Ca
     }
     // Re-queueing card-a past MAX_REQUEUES_PER_CARD triggers safe educator intervention state
     state = createLearningSessionState({
-      activity: { ...TEST_ACTIVITY, questionsByDifficulty: { EASY: [TEST_ACTIVITY.questionsByDifficulty.EASY[0]], MEDIUM: [], HARD: [] } },
+      activity: {
+        ...TEST_ACTIVITY,
+        questionsByDifficulty: {
+          EASY: [TEST_ACTIVITY.questionsByDifficulty.EASY[0]],
+          MEDIUM: [],
+          HARD: [],
+        },
+      },
       difficulty: 'EASY',
       studentId: KINDER_STUDENT.id,
     });
@@ -362,6 +380,12 @@ describe('Production Upgrade — Offline Outbox, Fault Injection, Learner UX, Ca
       periodEnd: '2026-12-26',
       timeZone: 'Asia/Kuala_Lumpur',
       generatedAt: '2026-12-26T04:00:00.000Z',
+      thresholds: {
+        masteredMinPct: 80,
+        developingMinPct: 50,
+        masteredMinSessions: 2,
+        bottleneckThresholdPct: 40,
+      },
       columns: [{ standardId: 'std-1', code: 'LIT-01', domain: 'Literacy', skill: 'Phonics' }],
       heatmap: [
         {
@@ -456,5 +480,115 @@ describe('Production Upgrade — Offline Outbox, Fault Injection, Learner UX, Ca
       expect(screen.getByText(/not a clinical diagnosis/i)).toBeTruthy();
       expect(screen.getByText(/soft_cream \/ Atkinson/i)).toBeTruthy();
     });
+  });
+
+  it('bisects 400-rejected batches so only invalid events are quarantined with full payload retained, and isolates in-flight account switches', async () => {
+    const syncMgr = new OfflineSyncManager();
+    const accountId = 'edu-bisect';
+
+    const good1 = makeEvent(1);
+    const bad = makeEvent(2);
+    const good2 = makeEvent(3);
+    await syncMgr.recordEventsBulk([good1, bad, good2], accountId);
+
+    syncMgr.setBatchSenderForTests(async (batch) => {
+      if (batch.some((e) => e.eventId === bad.eventId)) {
+        throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'Bad event payload' });
+      }
+      return { accepted: batch.length, duplicates: 0, rejected: [] };
+    });
+
+    const res = await syncMgr.flushPendingEvents(accountId);
+    expect(res.accepted).toBe(2);
+    expect(res.quarantined).toBe(1);
+    expect(await getPendingEventCount(accountId)).toBe(0);
+    const dlq = await listDeadLetterItems(accountId);
+    expect(dlq).toHaveLength(1);
+    expect(dlq[0].itemId).toBe(bad.eventId);
+    expect(dlq[0].event?.eventId).toBe(bad.eventId);
+
+    // Account switch while a flush is in-flight must not bleed old account counts into new account
+    await clearOutboxMemoryFallback();
+    await syncMgr.recordEvent(makeEvent(10), 'edu-old');
+    let releaseFlush!: () => void;
+    let markStarted!: () => void;
+    const senderStarted = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    syncMgr.setBatchSenderForTests(
+      () =>
+        new Promise((resolve) => {
+          markStarted();
+          releaseFlush = () => resolve({ accepted: 1, duplicates: 0, rejected: [] });
+        }),
+    );
+    const inflight = syncMgr.flushPendingEvents('edu-old');
+    await senderStarted;
+    await syncMgr.handleAccountSwitch('edu-new');
+    releaseFlush();
+    await inflight;
+    expect(syncMgr.getSnapshot().pendingEventCount).toBe(0);
+    expect(syncMgr.getSnapshot().status).toBe('idle');
+  });
+
+  it('preserves deferred card attempt history across requeue and checkpoint resume, and keeps local caches coherent', async () => {
+    // 1. Requeue preserves prior wrong attempt & disabled option when returning to card-a
+    let state = createLearningSessionState({
+      activity: TEST_ACTIVITY,
+      difficulty: 'EASY',
+      studentId: KINDER_STUDENT.id,
+    });
+    state = submitAnswer(state, 'opt-car'); // 1 wrong try on card-a
+    expect(state.currentRetryCount).toBe(1);
+    expect(state.disabledOptionIds).toEqual(['opt-car']);
+
+    state = requeueCurrentCardToEnd(state); // card-b is now active, card-a moved to end
+    expect(state.questions.map((q) => q.id)).toEqual(['card-b', 'card-a']);
+    expect(state.currentRetryCount).toBe(0);
+    expect(state.disabledOptionIds).toEqual([]);
+
+    // Answer card-b correctly and advance back to card-a
+    state = submitAnswer(state, 'opt-ball');
+    state = advanceQuestion(state);
+    expect(state.questions[state.currentQuestionIndex].id).toBe('card-a');
+    expect(state.currentRetryCount).toBe(1);
+    expect(state.disabledOptionIds).toEqual(['opt-car']);
+
+    // 2. Resume from checkpoint preserves reordered deck and per-card history
+    const resumed = resumeLearningSessionState(
+      { activity: TEST_ACTIVITY, difficulty: 'EASY', studentId: KINDER_STUDENT.id },
+      {
+        studentId: KINDER_STUDENT.id,
+        activityId: TEST_ACTIVITY.id,
+        difficulty: 'EASY',
+        currentQuestionIndex: 1,
+        currentRetryCount: state.currentRetryCount,
+        disabledOptionIds: state.disabledOptionIds,
+        hintUsedForCurrentCard: state.hintUsedForCurrentCard,
+        questionOrderIds: state.questions.map((q) => q.id),
+        requeueCounts: state.requeueCounts,
+        cardHistoryByQuestionId: state.cardHistoryByQuestionId,
+        responses: state.responses,
+        startedAt: state.startedAt,
+        pausedAt: new Date().toISOString(),
+      },
+    );
+    expect(resumed.questions.map((q) => q.id)).toEqual(['card-b', 'card-a']);
+    expect(resumed.currentRetryCount).toBe(1);
+    expect(resumed.disabledOptionIds).toEqual(['opt-car']);
+
+    // 3. Local cache coherence: preference updates sync cached profile & activity refresh purges removed activities
+    await cacheStudentProfiles('edu-cache', [KINDER_STUDENT]);
+    await cacheStudentPreference('edu-cache', KINDER_STUDENT.id, {
+      ...KINDER_STUDENT.preferences,
+      audioEnabled: false,
+    });
+    const profiles = await getCachedStudentProfiles('edu-cache');
+    expect(profiles[0].preferences.audioEnabled).toBe(false);
+
+    await cacheActivities([TEST_ACTIVITY]);
+    expect(await getCachedActivities()).toHaveLength(1);
+    await cacheActivities([]);
+    expect(await getCachedActivities()).toHaveLength(0);
   });
 });

@@ -49,6 +49,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<MorphState>('idle');
+  const [sensorySaving, setSensorySaving] = useState<boolean>(false);
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushToast } = useToast();
 
@@ -103,7 +104,10 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     setSaveState('loading');
     try {
       if (editingId) {
-        const updated = await profileService.updateStudent(editingId, parsed.data);
+        const updated = await profileService.updateStudent(editingId, {
+          ...parsed.data,
+          classroomGroup: classroomGroup.trim() ? classroomGroup.trim() : null,
+        });
         setStatusMsg(`Updated student "${updated.displayName}".`);
       } else {
         const created = await profileService.createStudent(parsed.data);
@@ -166,81 +170,107 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     nextValue: boolean,
   ) {
     if (!selectedStudent) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
     setErrorMsg(null);
     setStatusMsg(null);
-    const updatedPrefs = await profileService.updateStudentPreferences(selectedStudent.id, {
+    const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
       [key]: nextValue,
     });
-    setSelectedStudent({ ...selectedStudent, preferences: updatedPrefs });
-    setStudents((prev) =>
-      prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
+    setSelectedStudent((prev) =>
+      prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
     );
-    setStatusMsg(`Saved sensory preference for ${selectedStudent.displayName}.`);
+    setStudents((prev) =>
+      prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
+    );
+    setStatusMsg(`Saved sensory preference for ${targetStudentName}.`);
     window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
   }
 
   async function handleUpdateSensoryConfig(nextConfig: SensoryConfig) {
-    if (!selectedStudent) return;
+    if (!selectedStudent || sensorySaving) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
+    const wasLocked = Boolean(selectedStudent.preferences.sensoryLocked);
+    setSensorySaving(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const updatedPrefs = await profileService.updateStudentPreferences(selectedStudent.id, {
+      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
         sensoryConfig: nextConfig,
-        educatorOverride: Boolean(selectedStudent.preferences.sensoryLocked),
+        educatorOverride: wasLocked,
       });
-      setSelectedStudent({ ...selectedStudent, preferences: updatedPrefs });
-      setStudents((prev) =>
-        prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
+      setSelectedStudent((prev) =>
+        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
       );
-      setStatusMsg(`Updated sensory profile for ${selectedStudent.displayName}.`);
+      setStudents((prev) =>
+        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
+      );
+      setStatusMsg(`Updated sensory profile for ${targetStudentName}.`);
       window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update sensory profile');
+    } finally {
+      setSensorySaving(false);
     }
   }
 
   async function handleToggleSensoryLock() {
-    if (!selectedStudent) return;
+    if (!selectedStudent || sensorySaving) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
     const nextLocked = !selectedStudent.preferences.sensoryLocked;
+    setSensorySaving(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const updatedPrefs = await profileService.updateStudentPreferences(selectedStudent.id, {
+      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
         sensoryLocked: nextLocked,
         reason: nextLocked
           ? 'Educator locked sensory settings for consistent accommodation'
           : 'Educator unlocked sensory settings',
       });
-      setSelectedStudent({ ...selectedStudent, preferences: updatedPrefs });
+      setSelectedStudent((prev) =>
+        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
+      );
       setStudents((prev) =>
-        prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
+        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
       );
       setStatusMsg(
         nextLocked
-          ? `Locked sensory settings for ${selectedStudent.displayName}.`
-          : `Unlocked sensory settings for ${selectedStudent.displayName}.`,
+          ? `Locked sensory settings for ${targetStudentName}.`
+          : `Unlocked sensory settings for ${targetStudentName}.`,
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle sensory lock');
+    } finally {
+      setSensorySaving(false);
     }
   }
 
   async function handleDifficultyChange(difficulty: DifficultyLevel) {
-    if (!selectedStudent) return;
+    if (!selectedStudent || sensorySaving) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
+    setSensorySaving(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const updatedPrefs = await profileService.updateStudentPreferences(selectedStudent.id, {
+      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
         difficulty,
       });
-      setSelectedStudent({ ...selectedStudent, preferences: updatedPrefs });
-      setStudents((prev) =>
-        prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
+      setSelectedStudent((prev) =>
+        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
       );
-      setStatusMsg(`Set initial difficulty to ${difficulty} for ${selectedStudent.displayName}.`);
+      setStudents((prev) =>
+        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
+      );
+      setStatusMsg(`Set initial difficulty to ${difficulty} for ${targetStudentName}.`);
       window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update difficulty');
+    } finally {
+      setSensorySaving(false);
     }
   }
 
@@ -664,6 +694,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                       type="button"
                       className="ms-mgmt-btn ms-mgmt-btn--secondary"
                       aria-pressed={locked}
+                      disabled={sensorySaving}
                       onClick={() => void handleToggleSensoryLock()}
                     >
                       {locked ? (
@@ -692,6 +723,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                       <select
                         aria-label="Visual Theme"
                         className="ms-mgmt-input"
+                        disabled={sensorySaving}
                         value={sc.visual.theme}
                         onChange={(e) =>
                           void handleUpdateSensoryConfig({
@@ -716,6 +748,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                       <select
                         aria-label="Typography"
                         className="ms-mgmt-input"
+                        disabled={sensorySaving}
                         value={sc.visual.fontFamily}
                         onChange={(e) =>
                           void handleUpdateSensoryConfig({
@@ -743,6 +776,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                         min={1.0}
                         max={2.0}
                         step={0.1}
+                        disabled={sensorySaving}
                         value={sc.visual.fontScale}
                         onChange={(e) =>
                           void handleUpdateSensoryConfig({
@@ -758,6 +792,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                       <select
                         aria-label="Audio Tone Profile"
                         className="ms-mgmt-input"
+                        disabled={sensorySaving}
                         value={sc.audio.toneProfile}
                         onChange={(e) =>
                           void handleUpdateSensoryConfig({
@@ -782,6 +817,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                       <select
                         aria-label="Motor Input Mode"
                         className="ms-mgmt-input"
+                        disabled={sensorySaving}
                         value={sc.motor.inputMode}
                         onChange={(e) =>
                           void handleUpdateSensoryConfig({
@@ -811,6 +847,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                         min={300}
                         max={800}
                         step={50}
+                        disabled={sensorySaving}
                         value={sc.motor.tapDebounceMs}
                         onChange={(e) =>
                           void handleUpdateSensoryConfig({

@@ -44,11 +44,14 @@ export function ConnectivityBanner() {
     };
   }, []);
 
+  const isMemoryFallback = syncState.storageMode === 'memory_fallback';
+
   if (
     isOnline &&
     !showReconnected &&
     syncState.pendingEventCount === 0 &&
-    syncState.status !== 'auth_paused'
+    syncState.status !== 'auth_paused' &&
+    !isMemoryFallback
   ) {
     return null;
   }
@@ -73,12 +76,30 @@ export function ConnectivityBanner() {
           ●
         </span>
         <span>
-          You are currently offline. Completed sessions and educator notes are saved safely on this
-          device and will sync automatically when you reconnect
-          {syncState.pendingEventCount > 0
-            ? ` (${syncState.pendingEventCount} learning events queued in IndexedDB).`
-            : '.'}
+          {isMemoryFallback
+            ? `You are offline and persistent IndexedDB storage is unavailable on this browser. ${syncState.pendingEventCount} learning event(s) are held in temporary memory only — keep this tab open until reconnected.`
+            : `You are currently offline. Completed sessions and educator notes are saved safely on this device and will sync automatically when you reconnect${syncState.pendingEventCount > 0 ? ` (${syncState.pendingEventCount} learning events queued in IndexedDB).` : '.'}`}
         </span>
+      </div>
+    );
+  }
+
+  if (isMemoryFallback && syncState.pendingEventCount === 0 && !showReconnected) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="ms-alert-error pr-no-print"
+        style={{
+          backgroundColor: '#FFFBEB',
+          borderColor: '#FDE68A',
+          color: '#92400E',
+          marginBottom: '12px',
+        }}
+      >
+        Persistent offline storage (IndexedDB) is unavailable in this browser mode. Learning events
+        sync normally while online, but temporary memory fallback does not survive page reloads if
+        offline.
       </div>
     );
   }

@@ -7,6 +7,7 @@ import {
   ChevronUp,
   FileText,
   FolderCog,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Menu,
@@ -20,6 +21,7 @@ import {
 import type {
   Activity,
   AssignmentStatus,
+  DevelopmentalTier,
   DifficultyLevel,
   Student,
   User,
@@ -70,6 +72,11 @@ const BehavioralTelemetryView = lazy(() =>
 const EducatorOperationsPanel = lazy(() =>
   import('./EducatorOperationsPanel.js').then((m) => ({
     default: m.EducatorOperationsPanel,
+  })),
+);
+const LearnerQuickEntryModal = lazy(() =>
+  import('@ui/learning_player/LearnerQuickEntryModal.js').then((m) => ({
+    default: m.LearnerQuickEntryModal,
   })),
 );
 
@@ -159,6 +166,8 @@ export function EducatorShell({
     studentId?: string;
     activityId?: string;
   }>({ open: false });
+  const [quickEntryOpen, setQuickEntryOpen] = useState<boolean>(false);
+  const [quickEntryTier, setQuickEntryTier] = useState<DevelopmentalTier>('PRIMARY');
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const unreadCountGenRef = useRef<number>(0);
 
@@ -267,6 +276,49 @@ export function EducatorShell({
     setSelectedReportAttemptId(undefined);
     setReportNavKey((k) => k + 1);
     handleNavClick('reports');
+  }
+
+  function handleOpenQuickEntry() {
+    const activeStudents = (dashboardData?.students ?? []).filter((s) => s.isActive);
+    const firstTier = activeStudents[0]?.developmentalTier ?? 'PRIMARY';
+    setQuickEntryTier(firstTier);
+    setQuickEntryOpen(true);
+  }
+
+  function handleQuickEntryVerified(verifiedStudent: Student) {
+    setQuickEntryOpen(false);
+    if (!dashboardData || !onLaunchLearningSession) {
+      onOpenLearner(verifiedStudent.id);
+      return;
+    }
+    const nextAssignment = dashboardData.assignments.find(
+      (a) =>
+        a.studentId === verifiedStudent.id && (a.status === 'INCOMPLETE' || a.status === 'PENDING'),
+    );
+    if (nextAssignment) {
+      const activity = dashboardData.activities.find((a) => a.id === nextAssignment.activityId);
+      if (activity) {
+        onLaunchLearningSession({
+          student: verifiedStudent,
+          activity,
+          difficulty: nextAssignment.difficulty,
+          assignmentId: nextAssignment.id,
+          assignmentStatus: nextAssignment.status,
+        });
+        return;
+      }
+    }
+    const fallbackActivity = dashboardData.activities[0];
+    if (fallbackActivity) {
+      onLaunchLearningSession({
+        student: verifiedStudent,
+        activity: fallbackActivity,
+        difficulty: verifiedStudent.preferences.difficulty,
+        assignmentId: '',
+      });
+      return;
+    }
+    onOpenLearner(verifiedStudent.id);
   }
 
   function handleStartAssignment(item: DashboardAssignmentItem) {
@@ -627,7 +679,21 @@ export function EducatorShell({
             )}
           </div>
 
-          <div className="ms-topbar-right">
+          <div
+            className="ms-topbar-right"
+            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+          >
+            {onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive) && (
+              <button
+                type="button"
+                className="btn ms-icon-inline"
+                style={{ minHeight: '44px' }}
+                onClick={handleOpenQuickEntry}
+              >
+                <KeyRound size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Learner Quick Sign-In</span>
+              </button>
+            )}
             <NotificationBell
               unreadCount={unreadCount}
               onUnreadCountChange={handleUnreadCountChange}
@@ -848,6 +914,17 @@ export function EducatorShell({
 
       {footerLegalDoc && (
         <LegalConsentModal doc={footerLegalDoc} onClose={() => setFooterLegalDoc(null)} />
+      )}
+
+      {quickEntryOpen && (
+        <Suspense fallback={null}>
+          <LearnerQuickEntryModal
+            tier={quickEntryTier}
+            students={(dashboardData?.students ?? []).filter((s) => s.isActive)}
+            onVerified={handleQuickEntryVerified}
+            onClose={() => setQuickEntryOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

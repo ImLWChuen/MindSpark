@@ -143,6 +143,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (parsed.JWT_SECRET === parsed.JWT_REFRESH_SECRET) {
       errors.push('JWT_SECRET and JWT_REFRESH_SECRET must be distinct values in production.');
     }
+    if (parsed.SUPABASE_URL) {
+      let validSupabaseUrl = false;
+      try {
+        const parsedUrl = new URL(parsed.SUPABASE_URL);
+        validSupabaseUrl = parsedUrl.protocol === 'https:';
+      } catch {
+        validSupabaseUrl = false;
+      }
+      if (!validSupabaseUrl) {
+        errors.push('SUPABASE_URL must be a valid https:// URL in production.');
+      }
+    }
 
     if (errors.length > 0) {
       throw new Error(`Invalid production environment configuration:\n- ${errors.join('\n- ')}`);

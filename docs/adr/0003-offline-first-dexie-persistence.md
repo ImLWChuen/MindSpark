@@ -10,22 +10,22 @@
 ## Decision
 
 1. **Real Versioned Dexie v4 Database (`MindSparkOfflineDb` in `client/src/data/database_adapter/`):**
-   - Stores: `cachedProfiles`, `cachedPreferences`, `cachedAssignments`, `cachedActivities`, `cachedMedia`, `sessionCheckpoints`, `pendingEvents`, `pendingAttempts`, `pendingNotes`, `deadLetterQueue`, and `syncMeta`.
-   - Partitioned by `accountScopeId` (authenticated educator/admin user ID) and `studentId` so switching accounts never leaks cached learner data while preserving unsynced items safely scoped to their owning account.
-   - Provides a clean in-memory fallback adapter solely for non-IndexedDB environments (e.g., restricted private browsing or JSDOM without `indexedDB`) while using real IndexedDB in all standard browsers and `fake-indexeddb`/IndexedDB tests.
+   - Stores: `cachedProfiles`, `cachedPreferences`, `cachedAssignments`, `cachedActivities`, `cachedMedia`, `sessionCheckpoints`, `pendingEvents`, `pendingAttempts`, `pendingNotes`, and `deadLetterQueue`.
+   - Partitioned by `accountId` (authenticated educator/admin user ID) and `studentId` so switching accounts never leaks cached learner data while preserving unsynced items safely scoped to their owning account.
+   - Provides a temporary in-memory fallback adapter solely when `indexedDB` is unavailable (e.g., restricted private browsing or JSDOM test environments). When running in memory fallback mode, `OfflineSyncManager` exposes `storageMode: 'memory_fallback'` and `ConnectivityBanner` warns the user that unsynced events do not survive page reloads until reconnected.
 2. **Local-First Write Path (`local_cache` + `sync_queue`):**
    - Every learning event is persisted locally in `pendingEvents` **before** any network call.
-   - Active lessons, assignments, sensory preferences, and media metadata are cached locally so learners continue seamlessly through full offline outages.
+   - Active lessons, assignments, sensory preferences, and cached media records (`cachedMedia`) are stored locally; full prefetching of binary media blobs (`dataUrl`) before offline sessions is scoped by educator/asset cache hydration and gracefully falls back to bundled icons/symbols when uncached offline.
 3. **Batch Sync Manager (`client/src/service/sync_manager/`):**
-   - Flushes `pendingEvents` in batches of **up to 100 events** or after **5 seconds**, whichever comes first, plus immediate flush on `online` / `visibilitychange` / manual trigger.
-   - Uses capped exponential backoff with full jitter, bounded concurrency (1 active flush per queue), and strict HTTP error classification:
+   - Flushes `pendingEvents` in batches of **up to 100 events** or after **5 seconds**, whichever comes first, plus continuation scheduling when draining large backlogs (> 50 batches), retry scheduling for the earliest `nextAttemptAt`, and account-session versioning to prevent cross-account bleed during account switches.
+   - Uses capped exponential backoff with full jitter, bounded concurrency (1 active flush per account session), and strict HTTP error classification:
      - Network/408/429/5xx → retry with backoff (respecting `Retry-After`).
      - 401 → pause sync cleanly and await re-authentication without discarding events.
-     - 400/422 permanent schema rejection → move only the offending item(s) to `deadLetterQueue` with safe non-PII error metadata; never silently drop data or block valid events.
+     - 400/422 permanent schema rejection → bisect batch down to single offending event(s) and move only invalid item(s) to `deadLetterQueue` (preserving the original event locally for inspection/replay plus a separate PII-free `payloadSummary` for logs); never silently drop or quarantine valid siblings.
    - Idempotent UUID `eventId` / `clientId` guarantees zero duplicates across retries and reconnects.
 
 ## Consequences
 
-- Exceeds 10,000-event / 72-hour offline capacity without main-thread blocking.
-- Zero event loss and zero duplicate persisted rows across page reloads, browser restarts, and 1,000-event reconnect storms.
+- Exceeds 10,000-event / 72-hour offline capacity without main-thread blocking in IndexedDB-capable browsers.
+- Zero event loss and zero duplicate persisted rows across page reloads, browser restarts (when IndexedDB is available), and 1,000-event reconnect storms.
 - Preserves existing `ui → service → data` architectural boundaries cleanly.

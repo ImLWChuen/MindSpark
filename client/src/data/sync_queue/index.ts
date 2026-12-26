@@ -22,6 +22,7 @@ export {
   enqueuePendingAttemptDexie,
   getDeadLetterCount,
   getDuePendingEvents,
+  getEarliestPendingEventAttemptAt,
   getPendingAttemptsDexie,
   getPendingEventCount,
   listDeadLetterItems,

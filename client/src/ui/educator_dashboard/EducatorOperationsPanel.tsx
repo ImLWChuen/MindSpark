@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BookMarked, CalendarClock, ImagePlus, Trash2 } from 'lucide-react';
 import type {
   Activity,
@@ -38,6 +38,7 @@ export function EducatorOperationsPanel() {
   const [assetFileData, setAssetFileData] = useState<{ mimeType: string; base64: string } | null>(
     null,
   );
+  const fileReadGenRef = useRef<number>(0);
 
   async function loadAll() {
     try {
@@ -48,12 +49,15 @@ export function EducatorOperationsPanel() {
         classroomService.listVisualSchedules().catch(() => []),
         classroomService.listAssets().catch(() => []),
       ]);
-      setStudents(stuList.filter((s) => s.isActive));
+      const activeStudents = stuList.filter((s) => s.isActive);
+      setStudents(activeStudents);
       setActivities(actList);
       setStandards(stdList);
       setSchedules(schedList);
       setAssets(assetList);
-      if (stuList[0] && !scheduleStudentId) setScheduleStudentId(stuList[0].id);
+      if (activeStudents[0] && !activeStudents.some((s) => s.id === scheduleStudentId)) {
+        setScheduleStudentId(activeStudents[0].id);
+      }
       if (actList[0] && !mapActivityId) setMapActivityId(actList[0].id);
       if (stdList[0] && !mapStandardId) setMapStandardId(stdList[0].id);
     } catch (err) {
@@ -82,7 +86,12 @@ export function EducatorOperationsPanel() {
       return;
     }
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kuala_Lumpur',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
       await classroomService.createVisualSchedule({
         title: scheduleTitle.trim() || 'Daily Visual Schedule',
         studentId: scheduleStudentId,
@@ -359,13 +368,21 @@ export function EducatorOperationsPanel() {
               type="file"
               accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/mp4,audio/wav,audio/webm"
               onChange={(e) => {
+                const readGen = ++fileReadGenRef.current;
+                setAssetFileData(null);
                 const file = e.target.files?.[0];
                 if (!file) return;
                 const reader = new FileReader();
                 reader.onload = () => {
+                  if (readGen !== fileReadGenRef.current) return;
                   const dataUrl = String(reader.result ?? '');
                   const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
                   setAssetFileData({ mimeType: file.type, base64 });
+                };
+                reader.onerror = () => {
+                  if (readGen !== fileReadGenRef.current) return;
+                  setAssetFileData(null);
+                  setErrorMsg('Unable to read the selected file. Please choose another file.');
                 };
                 reader.readAsDataURL(file);
               }}

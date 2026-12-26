@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Eye } from 'lucide-react';
 import type { ClassroomCommandRecord } from '@shared/models/index.js';
 
@@ -7,10 +8,50 @@ export interface GlobalPauseOverlayProps {
 }
 
 export function GlobalPauseOverlay({ command, onEducatorResume }: GlobalPauseOverlayProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const customMessage =
     typeof command.payload?.message === 'string' && command.payload.message.trim()
       ? command.payload.message.trim()
       : 'Eyes on Teacher — your lesson progress is safely paused.';
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const container = dialogRef.current;
+    const getFocusable = () =>
+      Array.from(
+        container?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+
+    const items = getFocusable();
+    (items[0] ?? container)?.focus();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Tab') return;
+      const focusables = getFocusable();
+      if (focusables.length === 0) {
+        e.preventDefault();
+        container?.focus();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, []);
 
   return (
     <div
@@ -20,7 +61,12 @@ export function GlobalPauseOverlay({ command, onEducatorResume }: GlobalPauseOve
       aria-labelledby="global-pause-title"
       data-testid="global-pause-overlay"
     >
-      <div className="ms-pause-dialog" style={{ textAlign: 'center' }}>
+      <div
+        className="ms-pause-dialog"
+        ref={dialogRef}
+        tabIndex={-1}
+        style={{ textAlign: 'center' }}
+      >
         <div
           style={{
             width: '68px',

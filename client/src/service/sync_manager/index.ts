@@ -15,11 +15,13 @@ import {
   enqueueLearningEventsBulk,
   getDeadLetterCount,
   getDuePendingEvents,
+  getEarliestPendingEventAttemptAt,
   getPendingEventCount,
   markEventsRetryableFailure,
   quarantineDeadLetterEvents,
   removeSyncedEvents,
 } from '@data/sync_queue/index.js';
+import { isIndexedDbAvailable, type PendingEventRecord } from '@data/database_adapter/index.js';
 import { purgeCachedViewsForAccountSwitch } from '@data/local_cache/index.js';
 
 export const CLIENT_SYNC_MANAGER_PACKAGE = 'service.sync_manager';
@@ -28,9 +30,11 @@ export const SYNC_BATCH_MAX_EVENTS = 100;
 export const SYNC_FLUSH_INTERVAL_MS = 5_000;
 
 export type SyncLifecycleStatus = 'idle' | 'syncing' | 'offline' | 'auth_paused' | 'error';
+export type OfflineStorageMode = 'indexeddb' | 'memory_fallback';
 
 export interface SyncStatusSnapshot {
   status: SyncLifecycleStatus;
+  storageMode: OfflineStorageMode;
   pendingEventCount: number;
   deadLetterCount: number;
   lastSyncedAt: string | null;
@@ -68,13 +72,23 @@ function isBrowserOnline(): boolean {
   return typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 }
 
+function detectStorageMode(): OfflineStorageMode {
+  return isIndexedDbAvailable() ? 'indexeddb' : 'memory_fallback';
+}
+
 export class OfflineSyncManager {
   private readonly listeners = new Set<SyncListener>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private continuationTimer: ReturnType<typeof setTimeout> | null = null;
   private inFlightFlush: Promise<FlushEventsResult> | null = null;
+  private activeFlushAccountId: string | null = null;
+  private activeFlushVersion = -1;
+  private accountSessionVersion = 0;
   private sender: TelemetryBatchSender;
   private state: SyncStatusSnapshot = {
     status: isBrowserOnline() ? 'idle' : 'offline',
+    storageMode: detectStorageMode(),
     pendingEventCount: 0,
     deadLetterCount: 0,
     lastSyncedAt: null,
@@ -91,7 +105,7 @@ export class OfflineSyncManager {
   }
 
   getSnapshot(): SyncStatusSnapshot {
-    return { ...this.state };
+    return { ...this.state, storageMode: detectStorageMode() };
   }
 
   subscribe(listener: SyncListener): () => void {
@@ -103,7 +117,7 @@ export class OfflineSyncManager {
   }
 
   private emit(patch: Partial<SyncStatusSnapshot>): void {
-    this.state = { ...this.state, ...patch };
+    this.state = { ...this.state, storageMode: detectStorageMode(), ...patch };
     const snap = this.getSnapshot();
     for (const listener of this.listeners) {
       listener(snap);
@@ -111,10 +125,14 @@ export class OfflineSyncManager {
   }
 
   async refreshCounts(accountId = getActiveAccountId()): Promise<SyncStatusSnapshot> {
+    const version = this.accountSessionVersion;
     const [pendingEventCount, deadLetterCount] = await Promise.all([
       getPendingEventCount(accountId),
       getDeadLetterCount(accountId),
     ]);
+    if (version !== this.accountSessionVersion) {
+      return this.getSnapshot();
+    }
     this.emit({
       pendingEventCount,
       deadLetterCount,
@@ -133,8 +151,11 @@ export class OfflineSyncManager {
    * Schedules a 5-second flush timer, or triggers an immediate flush when >= 100 events accumulate.
    */
   async recordEvent(event: LearningEventInput, accountId = getActiveAccountId()): Promise<void> {
+    const version = this.accountSessionVersion;
     await enqueueLearningEvent(accountId, event);
     const pendingEventCount = await getPendingEventCount(accountId);
+    if (version !== this.accountSessionVersion) return;
+
     this.emit({ pendingEventCount, isOnline: isBrowserOnline() });
 
     if (!isBrowserOnline()) {
@@ -146,7 +167,7 @@ export class OfflineSyncManager {
       this.clearFlushTimer();
       void this.flushPendingEvents(accountId);
     } else {
-      this.scheduleFlush(accountId);
+      this.scheduleFlush(accountId, version);
     }
   }
 
@@ -154,17 +175,42 @@ export class OfflineSyncManager {
     events: LearningEventInput[],
     accountId = getActiveAccountId(),
   ): Promise<void> {
+    const version = this.accountSessionVersion;
     await enqueueLearningEventsBulk(accountId, events);
     const pendingEventCount = await getPendingEventCount(accountId);
+    if (version !== this.accountSessionVersion) return;
     this.emit({ pendingEventCount, isOnline: isBrowserOnline() });
   }
 
-  private scheduleFlush(accountId: string): void {
+  private scheduleFlush(accountId: string, version: number): void {
     if (this.flushTimer !== null) return;
     this.flushTimer = globalThis.setTimeout(() => {
       this.flushTimer = null;
+      if (version !== this.accountSessionVersion) return;
       void this.flushPendingEvents(accountId);
     }, SYNC_FLUSH_INTERVAL_MS);
+  }
+
+  private scheduleContinuationFlush(accountId: string, version: number, delayMs = 250): void {
+    if (this.continuationTimer !== null) return;
+    this.continuationTimer = globalThis.setTimeout(() => {
+      this.continuationTimer = null;
+      if (version !== this.accountSessionVersion || !isBrowserOnline()) return;
+      void this.flushPendingEvents(accountId);
+    }, delayMs);
+  }
+
+  private scheduleRetryFlush(accountId: string, version: number, delayMs: number): void {
+    if (this.retryTimer !== null) {
+      globalThis.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    const clampedDelay = Math.max(250, Math.min(delayMs, 60_000));
+    this.retryTimer = globalThis.setTimeout(() => {
+      this.retryTimer = null;
+      if (version !== this.accountSessionVersion || !isBrowserOnline()) return;
+      void this.flushPendingEvents(accountId);
+    }, clampedDelay);
   }
 
   clearFlushTimer(): void {
@@ -174,31 +220,152 @@ export class OfflineSyncManager {
     }
   }
 
+  private clearAllTimers(): void {
+    this.clearFlushTimer();
+    if (this.retryTimer !== null) {
+      globalThis.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    if (this.continuationTimer !== null) {
+      globalThis.clearTimeout(this.continuationTimer);
+      this.continuationTimer = null;
+    }
+  }
+
   /**
    * Drains due queued learning events in batches of at most 100 per request.
-   * Bounded concurrency: overlapping calls share the active in-flight promise.
+   * Bounded concurrency scoped per account & session version so account switches
+   * can never join or bleed state from a previous account's in-flight flush.
    */
   flushPendingEvents(
     accountId = getActiveAccountId(),
     options?: { maxBatches?: number; ignoreBackoff?: boolean },
   ): Promise<FlushEventsResult> {
-    if (this.inFlightFlush) {
+    const version = this.accountSessionVersion;
+    if (
+      this.inFlightFlush &&
+      this.activeFlushAccountId === accountId &&
+      this.activeFlushVersion === version
+    ) {
       return this.inFlightFlush;
     }
-    this.inFlightFlush = this.runFlushLoop(accountId, options).finally(() => {
-      this.inFlightFlush = null;
+
+    const run = this.runFlushLoop(accountId, version, options).finally(() => {
+      if (this.inFlightFlush === run) {
+        this.inFlightFlush = null;
+        this.activeFlushAccountId = null;
+        this.activeFlushVersion = -1;
+      }
     });
-    return this.inFlightFlush;
+    this.inFlightFlush = run;
+    this.activeFlushAccountId = accountId;
+    this.activeFlushVersion = version;
+    return run;
+  }
+
+  private async sendBatchWithBisection(
+    due: PendingEventRecord[],
+    sessionVersion: number,
+  ): Promise<{ sentBatches: number; accepted: number; duplicates: number; quarantined: number }> {
+    if (due.length === 0 || sessionVersion !== this.accountSessionVersion) {
+      return { sentBatches: 0, accepted: 0, duplicates: 0, quarantined: 0 };
+    }
+
+    try {
+      const response = await this.sender(due.map((r) => r.event));
+      if (sessionVersion !== this.accountSessionVersion) {
+        return {
+          sentBatches: 1,
+          accepted: response.accepted,
+          duplicates: response.duplicates,
+          quarantined: 0,
+        };
+      }
+
+      const rejectedByEventId = new Map<string, string>();
+      for (const rej of response.rejected ?? []) {
+        const target = rej.eventId ?? due[rej.index]?.eventId;
+        if (target) rejectedByEventId.set(target, rej.reason);
+      }
+
+      const toQuarantine = due
+        .filter((r) => rejectedByEventId.has(r.eventId))
+        .map((record) => ({
+          record,
+          reason: rejectedByEventId.get(record.eventId) ?? 'Rejected by server validation',
+          httpStatus: 400,
+        }));
+      const toRemove = due.filter((r) => !rejectedByEventId.has(r.eventId)).map((r) => r.eventId);
+
+      if (toRemove.length > 0) {
+        await removeSyncedEvents(toRemove);
+      }
+      if (toQuarantine.length > 0) {
+        await quarantineDeadLetterEvents(toQuarantine);
+      }
+
+      return {
+        sentBatches: 1,
+        accepted: response.accepted,
+        duplicates: response.duplicates,
+        quarantined: toQuarantine.length,
+      };
+    } catch (err) {
+      const status = err instanceof ApiClientError ? err.status : 0;
+      const message = err instanceof Error ? err.message : 'Telemetry sync failed';
+
+      // On 400/422 batch-level rejection, bisect down to single events so valid siblings are never quarantined
+      if (status === 400 || status === 422) {
+        if (sessionVersion !== this.accountSessionVersion) {
+          return { sentBatches: 0, accepted: 0, duplicates: 0, quarantined: 0 };
+        }
+        if (due.length === 1) {
+          await quarantineDeadLetterEvents([
+            { record: due[0], reason: message, httpStatus: status },
+          ]);
+          clientLogger.warn('sync_manager.event_quarantined', {
+            count: 1,
+            status,
+          });
+          return { sentBatches: 1, accepted: 0, duplicates: 0, quarantined: 1 };
+        }
+        const mid = Math.floor(due.length / 2);
+        const left = await this.sendBatchWithBisection(due.slice(0, mid), sessionVersion);
+        const right = await this.sendBatchWithBisection(due.slice(mid), sessionVersion);
+        return {
+          sentBatches: left.sentBatches + right.sentBatches,
+          accepted: left.accepted + right.accepted,
+          duplicates: left.duplicates + right.duplicates,
+          quarantined: left.quarantined + right.quarantined,
+        };
+      }
+
+      throw err;
+    }
   }
 
   private async runFlushLoop(
     accountId: string,
+    sessionVersion: number,
     options?: { maxBatches?: number; ignoreBackoff?: boolean },
   ): Promise<FlushEventsResult> {
     this.clearFlushTimer();
+    if (sessionVersion !== this.accountSessionVersion) {
+      return {
+        sentBatches: 0,
+        accepted: 0,
+        duplicates: 0,
+        quarantined: 0,
+        remaining: 0,
+        pausedForAuth: false,
+      };
+    }
+
     if (!isBrowserOnline()) {
       const remaining = await getPendingEventCount(accountId);
-      this.emit({ status: 'offline', isOnline: false, pendingEventCount: remaining });
+      if (sessionVersion === this.accountSessionVersion) {
+        this.emit({ status: 'offline', isOnline: false, pendingEventCount: remaining });
+      }
       return {
         sentBatches: 0,
         accepted: 0,
@@ -216,42 +383,23 @@ export class OfflineSyncManager {
     let duplicates = 0;
     let quarantined = 0;
     let pausedForAuth = false;
+    let hadRetryableFailure = false;
     const maxBatches = options?.maxBatches ?? 50;
 
     while (sentBatches < maxBatches) {
+      if (sessionVersion !== this.accountSessionVersion) break;
       const nowMs = options?.ignoreBackoff ? Number.MAX_SAFE_INTEGER : Date.now();
       const due = await getDuePendingEvents(accountId, SYNC_BATCH_MAX_EVENTS, nowMs);
-      if (due.length === 0) break;
+      if (due.length === 0 || sessionVersion !== this.accountSessionVersion) break;
 
       try {
-        const response = await this.sender(due.map((r) => r.event));
-        sentBatches += 1;
-        accepted += response.accepted;
-        duplicates += response.duplicates;
-
-        const rejectedByEventId = new Map<string, string>();
-        for (const rej of response.rejected ?? []) {
-          const target = rej.eventId ?? due[rej.index]?.eventId;
-          if (target) rejectedByEventId.set(target, rej.reason);
-        }
-
-        const toQuarantine = due
-          .filter((r) => rejectedByEventId.has(r.eventId))
-          .map((record) => ({
-            record,
-            reason: rejectedByEventId.get(record.eventId) ?? 'Rejected by server validation',
-            httpStatus: 400,
-          }));
-        const toRemove = due.filter((r) => !rejectedByEventId.has(r.eventId)).map((r) => r.eventId);
-
-        if (toRemove.length > 0) {
-          await removeSyncedEvents(toRemove);
-        }
-        if (toQuarantine.length > 0) {
-          await quarantineDeadLetterEvents(toQuarantine);
-          quarantined += toQuarantine.length;
-        }
+        const outcome = await this.sendBatchWithBisection(due, sessionVersion);
+        sentBatches += outcome.sentBatches;
+        accepted += outcome.accepted;
+        duplicates += outcome.duplicates;
+        quarantined += outcome.quarantined;
       } catch (err) {
+        if (sessionVersion !== this.accountSessionVersion) break;
         const status = err instanceof ApiClientError ? err.status : 0;
         const message = err instanceof Error ? err.message : 'Telemetry sync failed';
 
@@ -265,20 +413,8 @@ export class OfflineSyncManager {
           break;
         }
 
-        // 400/422 Permanent payload schema failure: quarantine batch without silent loss
-        if (status === 400 || status === 422) {
-          await quarantineDeadLetterEvents(
-            due.map((record) => ({ record, reason: message, httpStatus: status })),
-          );
-          quarantined += due.length;
-          clientLogger.warn('sync_manager.batch_quarantined', {
-            count: due.length,
-            status,
-          });
-          continue;
-        }
-
-        // Transient / 429 / 5xx / Network error: mark backoff with jitter and stop current flush
+        // Transient / 429 / 5xx / Network error: mark backoff with jitter and schedule wake-up retry
+        hadRetryableFailure = true;
         const retryAfterSeconds = err instanceof ApiClientError ? err.retryAfterSeconds : undefined;
         await markEventsRetryableFailure(
           due.map((r) => r.eventId),
@@ -298,15 +434,28 @@ export class OfflineSyncManager {
       getDeadLetterCount(accountId),
     ]);
 
-    if (!pausedForAuth && this.state.status === 'syncing') {
-      this.emit({
-        status: 'idle',
-        pendingEventCount: remaining,
-        deadLetterCount,
-        lastSyncedAt: sentBatches > 0 ? new Date().toISOString() : this.state.lastSyncedAt,
-      });
-    } else {
-      this.emit({ pendingEventCount: remaining, deadLetterCount });
+    if (sessionVersion === this.accountSessionVersion) {
+      if (!pausedForAuth && this.state.status === 'syncing') {
+        this.emit({
+          status: 'idle',
+          pendingEventCount: remaining,
+          deadLetterCount,
+          lastSyncedAt: sentBatches > 0 ? new Date().toISOString() : this.state.lastSyncedAt,
+        });
+      } else {
+        this.emit({ pendingEventCount: remaining, deadLetterCount });
+      }
+
+      if (remaining > 0 && !pausedForAuth && isBrowserOnline()) {
+        if (hadRetryableFailure) {
+          const earliestAttemptAt = await getEarliestPendingEventAttemptAt(accountId);
+          if (earliestAttemptAt !== null && sessionVersion === this.accountSessionVersion) {
+            this.scheduleRetryFlush(accountId, sessionVersion, earliestAttemptAt - Date.now());
+          }
+        } else if (sentBatches >= maxBatches) {
+          this.scheduleContinuationFlush(accountId, sessionVersion);
+        }
+      }
     }
 
     return {
@@ -320,16 +469,24 @@ export class OfflineSyncManager {
   }
 
   /**
-   * Called on logout or account switch: clears cached learner data of previous accounts
-   * without touching unsynced outbox items.
+   * Called on logout or account switch: invalidates in-flight session version, clears pending
+   * timers and cached learner views of previous accounts without discarding unsynced outbox items.
    */
   async handleAccountSwitch(nextAccountId: string | null): Promise<void> {
-    this.clearFlushTimer();
+    this.accountSessionVersion += 1;
+    this.clearAllTimers();
+    this.inFlightFlush = null;
+    this.activeFlushAccountId = null;
+    this.activeFlushVersion = -1;
+    this.emit({
+      status: isBrowserOnline() ? 'idle' : 'offline',
+      pendingEventCount: 0,
+      deadLetterCount: 0,
+      lastError: null,
+    });
     await purgeCachedViewsForAccountSwitch(nextAccountId);
     if (nextAccountId) {
       await this.refreshCounts(nextAccountId);
-    } else {
-      this.emit({ status: 'idle', pendingEventCount: 0, deadLetterCount: 0, lastError: null });
     }
   }
 }

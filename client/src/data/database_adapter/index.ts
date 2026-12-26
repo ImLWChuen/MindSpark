@@ -117,7 +117,8 @@ export interface DeadLetterRecord {
   itemId: string;
   reason: string;
   httpStatus?: number;
-  payloadSummary: string; // Non-PII structural summary
+  payloadSummary: string; // Non-PII structural summary for logs
+  event?: LearningEventInput; // Full original event retained locally for inspection/replay
   quarantinedAt: string;
 }
 

@@ -5,6 +5,7 @@
  * Never claims encryption is active when no key is configured.
  */
 import crypto from 'node:crypto';
+import { config } from '@infra/configuration/index.js';
 
 const PREFIX = 'enc:v1:';
 const IV_LENGTH = 12;
@@ -76,4 +77,21 @@ export class FieldEncryptionService {
     }
     throw new Error('Unable to decrypt field payload with configured encryption keys.');
   }
+
+  encryptNullable(value: string | null | undefined): string | null | undefined {
+    if (value === undefined || value === null) return value;
+    return this.encrypt(value);
+  }
+
+  decryptNullable(value: string | null | undefined): string | null | undefined {
+    if (value === undefined || value === null) return value;
+    return this.decrypt(value);
+  }
 }
+
+export const fieldEncryption = new FieldEncryptionService({
+  primaryKeyBase64: config.FIELD_ENCRYPTION_KEY,
+  previousKeysBase64: config.FIELD_ENCRYPTION_PREVIOUS_KEYS
+    ? config.FIELD_ENCRYPTION_PREVIOUS_KEYS.split(',')
+    : [],
+});

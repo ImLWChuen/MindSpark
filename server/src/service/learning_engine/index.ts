@@ -195,13 +195,20 @@ export class LearningEngineService {
       }
       const safeRetry = Math.max(0, Math.floor(r.retryCount));
       const hintUsed = Boolean(r.hintUsed);
+      const derivedAssistance = deriveAssistanceClassification(safeRetry + 1, hintUsed);
+      const assistanceRank = { INDEPENDENT: 0, HINT_ASSISTED: 1, GUIDED: 2 } as const;
+      // Never allow client-supplied INDEPENDENT to contradict recorded retries or hints (#47)
+      const effectiveAssistance =
+        r.assistanceType && assistanceRank[r.assistanceType] >= assistanceRank[derivedAssistance]
+          ? r.assistanceType
+          : derivedAssistance;
       return {
         questionId: r.questionId,
         selectedOptionId: r.selectedOptionId,
         isCorrect: r.selectedOptionId === question.correctOptionId,
         retryCount: safeRetry,
         responseTimeMs: Math.max(0, Math.floor(r.responseTimeMs)),
-        assistanceType: r.assistanceType ?? deriveAssistanceClassification(safeRetry + 1, hintUsed),
+        assistanceType: effectiveAssistance,
         hintUsed,
         answeredAt: r.answeredAt,
       };

@@ -54,12 +54,24 @@ import {
 import { prisma } from '@data/database_adapter/index.js';
 import { config } from '@infra/configuration/index.js';
 import { ForbiddenError, NotFoundError } from '@infra/error_handling/index.js';
+import { fieldEncryption } from '@infra/security/encryption.js';
 
 export const TELEMETRY_OBSERVATION_NOTICE =
   'System interaction observations only — these measurements reflect device responses and scaffolding usage, not a clinical diagnosis.';
 
 function round1(val: number): number {
   return Number(val.toFixed(1));
+}
+
+function extractCalmDurationSeconds(ev: LearningEventRecord): number {
+  const sec = ev.payload?.durationSeconds;
+  if (typeof sec === 'number' && Number.isFinite(sec) && sec > 0) {
+    return sec;
+  }
+  if (typeof ev.latencyMs === 'number' && Number.isFinite(ev.latencyMs) && ev.latencyMs > 0) {
+    return ev.latencyMs / 1000;
+  }
+  return 0;
 }
 
 function getLocalHourInTimeZone(date: Date, timeZone: string): number {
@@ -267,7 +279,8 @@ export function computeCurriculumAnalytics(
     };
   });
 
-  // Card-level bottleneck aggregation combining attempts + telemetry events
+  // Card-level bottleneck aggregation reconciling saved responses and telemetry events
+  // without double-counting retries/hints already recorded in persisted responses.
   const cardStats = new Map<
     string,
     {
@@ -280,7 +293,12 @@ export function computeCurriculumAnalytics(
     }
   >();
 
+  const savedCardCoverage = new Map<string, { retries: number; hintCount: number }>();
+  const savedCardCoverageNoSession = new Map<string, { retries: number; hintCount: number }>();
+
   for (const att of input.attempts) {
+    const scopeId =
+      att.sessionId ?? `day:${getLocalDateKeyInTimeZone(new Date(att.startedAt), input.timeZone)}`;
     for (const resp of att.responses) {
       const key = `${att.activityId}::${resp.questionId}`;
       let entry = cardStats.get(key);
@@ -301,8 +319,34 @@ export function computeCurriculumAnalytics(
       if (resp.retryCount > 0 || resp.hintUsed || !resp.isCorrect) {
         entry.learnersNeedingHelp.add(att.studentId);
       }
+
+      const covKey = `${att.studentId}::${scopeId}::${att.activityId}::${resp.questionId}`;
+      const prevCov = savedCardCoverage.get(covKey) ?? { retries: 0, hintCount: 0 };
+      savedCardCoverage.set(covKey, {
+        retries: prevCov.retries + resp.retryCount,
+        hintCount: prevCov.hintCount + (resp.hintUsed ? 1 : 0),
+      });
+
+      const looseKey = `${att.studentId}::${att.activityId}::${resp.questionId}`;
+      const prevLoose = savedCardCoverageNoSession.get(looseKey) ?? { retries: 0, hintCount: 0 };
+      savedCardCoverageNoSession.set(looseKey, {
+        retries: prevLoose.retries + resp.retryCount,
+        hintCount: prevLoose.hintCount + (resp.hintUsed ? 1 : 0),
+      });
     }
   }
+
+  const eventCardAgg = new Map<
+    string,
+    {
+      studentId: string;
+      activityId: string;
+      cardId: string;
+      hasSession: boolean;
+      wrongCount: number;
+      hintCount: number;
+    }
+  >();
 
   for (const ev of input.events) {
     if (
@@ -311,28 +355,53 @@ export function computeCurriculumAnalytics(
       ev.eventType === 'attempt_wrong' ||
       ev.eventType === 'attempt_correct'
     ) {
-      const key = `${ev.lessonId}::${ev.cardId}`;
-      let entry = cardStats.get(key);
-      if (!entry) {
-        entry = {
+      const scopeId =
+        ev.sessionId ??
+        `day:${getLocalDateKeyInTimeZone(new Date(ev.timestampUtc), input.timeZone)}`;
+      const aggKey = `${ev.studentId}::${scopeId}::${ev.lessonId}::${ev.cardId}`;
+      let agg = eventCardAgg.get(aggKey);
+      if (!agg) {
+        agg = {
+          studentId: ev.studentId,
           activityId: ev.lessonId,
           cardId: ev.cardId,
-          learnersAttempted: new Set(),
-          learnersNeedingHelp: new Set(),
-          totalRetries: 0,
-          hintUsageCount: 0,
+          hasSession: Boolean(ev.sessionId),
+          wrongCount: 0,
+          hintCount: 0,
         };
-        cardStats.set(key, entry);
+        eventCardAgg.set(aggKey, agg);
       }
-      entry.learnersAttempted.add(ev.studentId);
-      if (ev.eventType === 'hint_used') {
-        entry.hintUsageCount += 1;
-        entry.learnersNeedingHelp.add(ev.studentId);
-      }
-      if (ev.eventType === 'attempt_wrong') {
-        entry.totalRetries += 1;
-        entry.learnersNeedingHelp.add(ev.studentId);
-      }
+      if (ev.eventType === 'hint_used') agg.hintCount += 1;
+      if (ev.eventType === 'attempt_wrong') agg.wrongCount += 1;
+    }
+  }
+
+  for (const [aggKey, agg] of eventCardAgg.entries()) {
+    const key = `${agg.activityId}::${agg.cardId}`;
+    let entry = cardStats.get(key);
+    if (!entry) {
+      entry = {
+        activityId: agg.activityId,
+        cardId: agg.cardId,
+        learnersAttempted: new Set(),
+        learnersNeedingHelp: new Set(),
+        totalRetries: 0,
+        hintUsageCount: 0,
+      };
+      cardStats.set(key, entry);
+    }
+    entry.learnersAttempted.add(agg.studentId);
+    const saved =
+      savedCardCoverage.get(aggKey) ??
+      (!agg.hasSession
+        ? savedCardCoverageNoSession.get(`${agg.studentId}::${agg.activityId}::${agg.cardId}`)
+        : undefined);
+    const extraRetries = Math.max(0, agg.wrongCount - (saved?.retries ?? 0));
+    const extraHints = Math.max(0, agg.hintCount - (saved?.hintCount ?? 0));
+    entry.totalRetries += extraRetries;
+    entry.hintUsageCount += extraHints;
+    if (agg.wrongCount > 0 || agg.hintCount > 0) {
+      entry.learnersNeedingHelp.add(agg.studentId);
     }
   }
 
@@ -375,6 +444,12 @@ export function computeCurriculumAnalytics(
     periodEnd: input.periodEnd,
     timeZone: input.timeZone,
     generatedAt: input.generatedAt,
+    thresholds: {
+      masteredMinPct: input.schoolSetting.masteredMinPct,
+      developingMinPct: input.schoolSetting.developingMinPct,
+      masteredMinSessions: input.schoolSetting.masteredMinSessions,
+      bottleneckThresholdPct: bottleneckThreshold,
+    },
     columns,
     heatmap,
     pacing: {
@@ -408,28 +483,44 @@ export function computeBehavioralTelemetry(input: {
     let hintAssistedCorrect = 0;
     let guidedRetries = 0;
 
-    // Count from authoritative responses when present; supplement with telemetry events if no attempt responses exist
-    const responses = stuAttempts.flatMap((a) => a.responses);
-    if (responses.length > 0) {
-      for (const r of responses) {
+    // Count from authoritative persisted responses and supplement with telemetry events
+    // for any (session/day, lesson, card) not already covered by a saved response.
+    const coveredCardKeys = new Set<string>();
+    const coveredLooseKeys = new Set<string>();
+    for (const att of stuAttempts) {
+      const scopeId =
+        att.sessionId ??
+        `day:${getLocalDateKeyInTimeZone(new Date(att.startedAt), input.timeZone)}`;
+      for (const r of att.responses) {
+        coveredCardKeys.add(`${scopeId}::${att.activityId}::${r.questionId}`);
+        coveredLooseKeys.add(`${att.activityId}::${r.questionId}`);
         const cls =
           r.assistanceType ?? deriveAssistanceClassification(r.retryCount + 1, Boolean(r.hintUsed));
         if (r.isCorrect && cls === 'INDEPENDENT') independentCorrect += 1;
         else if (r.isCorrect && cls === 'HINT_ASSISTED') hintAssistedCorrect += 1;
         else guidedRetries += 1;
       }
-    } else {
-      for (const ev of stuEvents) {
-        if (ev.eventType === 'attempt_correct') {
-          const attemptNum = ev.attemptNumber ?? 1;
-          const hintUsed = Boolean(ev.payload?.hintUsed);
-          const cls = deriveAssistanceClassification(attemptNum, hintUsed);
-          if (cls === 'INDEPENDENT') independentCorrect += 1;
-          else if (cls === 'HINT_ASSISTED') hintAssistedCorrect += 1;
-          else guidedRetries += 1;
-        } else if (ev.eventType === 'attempt_wrong') {
-          guidedRetries += 1;
-        }
+    }
+
+    for (const ev of stuEvents) {
+      if (ev.eventType !== 'attempt_correct' && ev.eventType !== 'attempt_wrong') continue;
+      const scopeId =
+        ev.sessionId ??
+        `day:${getLocalDateKeyInTimeZone(new Date(ev.timestampUtc), input.timeZone)}`;
+      const exactKey = `${scopeId}::${ev.lessonId}::${ev.cardId}`;
+      const looseKey = `${ev.lessonId}::${ev.cardId}`;
+      if (coveredCardKeys.has(exactKey) || (!ev.sessionId && coveredLooseKeys.has(looseKey))) {
+        continue;
+      }
+      if (ev.eventType === 'attempt_correct') {
+        const attemptNum = ev.attemptNumber ?? 1;
+        const hintUsed = Boolean(ev.payload?.hintUsed);
+        const cls = deriveAssistanceClassification(attemptNum, hintUsed);
+        if (cls === 'INDEPENDENT') independentCorrect += 1;
+        else if (cls === 'HINT_ASSISTED') hintAssistedCorrect += 1;
+        else guidedRetries += 1;
+      } else {
+        guidedRetries += 1;
       }
     }
 
@@ -442,11 +533,7 @@ export function computeBehavioralTelemetry(input: {
 
     const calmEnters = stuEvents.filter((e) => e.eventType === 'calm_corner_enter');
     const calmExits = stuEvents.filter((e) => e.eventType === 'calm_corner_exit');
-    const calmDurations = calmExits
-      .map((e) =>
-        Number((e.payload?.durationSeconds ?? e.latencyMs) ? Number(e.latencyMs) / 1000 : 0),
-      )
-      .filter((d) => Number.isFinite(d) && d > 0);
+    const calmDurations = calmExits.map(extractCalmDurationSeconds).filter((d) => d > 0);
     const avgCalmCornerSeconds =
       calmDurations.length > 0
         ? Math.round(calmDurations.reduce((s, d) => s + d, 0) / calmDurations.length)
@@ -476,13 +563,7 @@ export function computeBehavioralTelemetry(input: {
   const totalCalmBreaks = byLearner.reduce((s, l) => s + l.calmCornerBreaks, 0);
   const calmExitDurations = input.events
     .filter((e) => e.eventType === 'calm_corner_exit')
-    .map((e) => {
-      const sec = e.payload?.durationSeconds;
-      if (typeof sec === 'number' && Number.isFinite(sec)) return sec;
-      if (typeof e.latencyMs === 'number' && Number.isFinite(e.latencyMs))
-        return e.latencyMs / 1000;
-      return 0;
-    })
+    .map(extractCalmDurationSeconds)
     .filter((v) => v > 0);
 
   // Time-of-day buckets in Asia/Kuala_Lumpur
@@ -671,7 +752,9 @@ export function buildStrengthsBasedInsights(params: {
   const insight3 =
     calmCornerBreaks > 0
       ? `${displayName} used self-regulation tools proactively with ${calmCornerBreaks} Calm Corner break(s), demonstrating healthy self-advocacy during practice.`
-      : `Steady session engagement was observed across ${completedSessions} session(s) without needing mid-session regulation breaks.`;
+      : completedSessions > 0
+        ? `No Calm Corner breaks were recorded across ${completedSessions} completed session(s) in this period.`
+        : `No completed sessions or Calm Corner breaks were recorded in this period; regulation observations will populate as sessions are completed.`;
 
   return [insight1, insight2, insight3];
 }
@@ -698,6 +781,7 @@ export class AnalyticsService {
     studentIds: string[],
     start?: Date,
     end?: Date,
+    endExclusive = true,
   ): Promise<AnalyticsAttemptInput[]> {
     if (studentIds.length === 0) return [];
     const rows = await prisma.attempt.findMany({
@@ -707,7 +791,7 @@ export class AnalyticsService {
           ? {
               startedAt: {
                 ...(start ? { gte: start } : {}),
-                ...(end ? { lte: end } : {}),
+                ...(end ? (endExclusive ? { lt: end } : { lte: end }) : {}),
               },
             }
           : {}),
@@ -764,10 +848,11 @@ export class AnalyticsService {
 
     const studentIds = students.map((s) => s.id);
     const [attempts, events, assignments] = await Promise.all([
-      this.fetchAttemptsWithResponses(studentIds, window.start, window.end),
+      this.fetchAttemptsWithResponses(studentIds, window.start, window.end, true),
       this.telemetryRepo.listEventsForStudents(studentIds, {
         start: window.start,
         end: window.end,
+        endExclusive: true,
       }),
       studentIds.length > 0
         ? prisma.assignment.findMany({
@@ -809,10 +894,11 @@ export class AnalyticsService {
     const students = await this.getScopedStudents(actorId, actorRole);
     const studentIds = students.map((s) => s.id);
     const [attempts, events] = await Promise.all([
-      this.fetchAttemptsWithResponses(studentIds, window.start, window.end),
+      this.fetchAttemptsWithResponses(studentIds, window.start, window.end, true),
       this.telemetryRepo.listEventsForStudents(studentIds, {
         start: window.start,
         end: window.end,
+        endExclusive: true,
       }),
     ]);
 
@@ -848,13 +934,13 @@ export class AnalyticsService {
       timeZone,
     });
 
-    // Previous comparison window of equal duration
+    // Previous comparison window of equal duration [prevStart, prevEnd)
     let prevStart: Date | undefined;
     let prevEnd: Date | undefined;
     if (window.start && window.end) {
       const durationMs = window.end.getTime() - window.start.getTime();
-      prevEnd = new Date(window.start.getTime() - 1);
-      prevStart = new Date(prevEnd.getTime() - durationMs);
+      prevEnd = new Date(window.start.getTime());
+      prevStart = new Date(window.start.getTime() - durationMs);
     }
 
     const [
@@ -873,13 +959,21 @@ export class AnalyticsService {
       this.curriculumRepo.listStandards(),
       this.curriculumRepo.listActivityMappings(),
       this.activityRepo.list(),
-      this.fetchAttemptsWithResponses([studentId], window.start, window.end),
-      this.telemetryRepo.listEventsByStudent(studentId, { start: window.start, end: window.end }),
+      this.fetchAttemptsWithResponses([studentId], window.start, window.end, true),
+      this.telemetryRepo.listEventsByStudent(studentId, {
+        start: window.start,
+        end: window.end,
+        endExclusive: true,
+      }),
       prevStart && prevEnd
-        ? this.telemetryRepo.listEventsByStudent(studentId, { start: prevStart, end: prevEnd })
+        ? this.telemetryRepo.listEventsByStudent(studentId, {
+            start: prevStart,
+            end: prevEnd,
+            endExclusive: true,
+          })
         : Promise.resolve([]),
       prevStart && prevEnd
-        ? this.fetchAttemptsWithResponses([studentId], prevStart, prevEnd)
+        ? this.fetchAttemptsWithResponses([studentId], prevStart, prevEnd, true)
         : Promise.resolve([]),
       prisma.educatorNote.findMany({
         where: {
@@ -888,7 +982,7 @@ export class AnalyticsService {
             ? {
                 createdAt: {
                   ...(window.start ? { gte: window.start } : {}),
-                  ...(window.end ? { lte: window.end } : {}),
+                  ...(window.end ? { lt: window.end } : {}),
                 },
               }
             : {}),
@@ -955,7 +1049,7 @@ export class AnalyticsService {
     }> = notesRows.map((n) => ({
       createdAt: n.createdAt.toISOString(),
       assistanceLevel: n.assistanceLevel,
-      text: n.text,
+      text: fieldEncryption.decrypt(n.text),
       educatorName: n.educator?.fullName,
     }));
 
@@ -977,6 +1071,7 @@ export class AnalyticsService {
       generatedByEducator: educatorName,
       generatedAt: new Date().toISOString(),
       activeSensoryAccommodations: student.preferences.sensoryConfig ?? DEFAULT_SENSORY_CONFIG,
+      thresholds: curriculum.thresholds,
       strengthsInsights,
       skillMasteryTable,
       scaffoldingBreakdown: {
@@ -1044,10 +1139,11 @@ export class AnalyticsService {
 
     const studentIds = students.map((s) => s.id);
     const [attempts, events, sessions, assignments, recentNotes] = await Promise.all([
-      this.fetchAttemptsWithResponses(studentIds, window.start, window.end),
+      this.fetchAttemptsWithResponses(studentIds, window.start, window.end, true),
       this.telemetryRepo.listEventsForStudents(studentIds, {
         start: window.start,
         end: window.end,
+        endExclusive: true,
       }),
       studentIds.length > 0
         ? prisma.session.findMany({
@@ -1057,7 +1153,7 @@ export class AnalyticsService {
                 ? {
                     startedAt: {
                       ...(window.start ? { gte: window.start } : {}),
-                      ...(window.end ? { lte: window.end } : {}),
+                      ...(window.end ? { lt: window.end } : {}),
                     },
                   }
                 : {}),
@@ -1198,7 +1294,7 @@ export class AnalyticsService {
     const reflectionNotes =
       options.reflectionNotes && options.reflectionNotes.length > 0
         ? options.reflectionNotes
-        : recentNotes.map((n) => n.text).filter(Boolean);
+        : recentNotes.map((n) => fieldEncryption.decrypt(n.text)).filter(Boolean);
 
     return {
       schoolName: schoolSetting.schoolName,
@@ -1230,6 +1326,7 @@ export class AnalyticsService {
       completionPct:
         attempts.length > 0 ? round1((completedAttempts.length / attempts.length) * 100) : 0,
       interventionThresholds: thresholds,
+      thresholds: curriculum.thresholds,
       interventionGroups,
       topBottlenecks: curriculum.topBottlenecks,
       educatorReflectionNotes: reflectionNotes,

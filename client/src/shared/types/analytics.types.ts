@@ -47,11 +47,19 @@ export interface LearningBottleneckItem {
   hintUsageCount: number;
 }
 
+export interface AnalyticsThresholdsSummary {
+  masteredMinPct: number;
+  developingMinPct: number;
+  masteredMinSessions: number;
+  bottleneckThresholdPct: number;
+}
+
 export interface CurriculumAnalyticsResponse {
   periodStart: string;
   periodEnd: string;
   timeZone: string;
   generatedAt: string;
+  thresholds: AnalyticsThresholdsSummary;
   columns: Array<{ standardId: string; code: string; domain: string; skill: string }>;
   heatmap: MasteryHeatmapRow[];
   pacing: CurriculumPacingSummary;
@@ -127,6 +135,7 @@ export interface IndividualTwoPageReportData {
   generatedByEducator: string;
   generatedAt: string;
   activeSensoryAccommodations: SensoryConfig;
+  thresholds?: AnalyticsThresholdsSummary;
   strengthsInsights: [string, string, string];
   skillMasteryTable: SkillMasteryCell[];
   scaffoldingBreakdown: {
@@ -192,6 +201,7 @@ export interface CohortTeachingReportData {
   independenceRatePct: number;
   completionPct: number;
   interventionThresholds: InterventionThresholds;
+  thresholds?: AnalyticsThresholdsSummary;
   interventionGroups: {
     GROUP_A: CohortInterventionLearner[];
     GROUP_B: CohortInterventionLearner[];

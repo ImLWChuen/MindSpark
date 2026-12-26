@@ -46,8 +46,14 @@ async function main() {
       if (!stu.tierOverridden && stu.developmentalTier !== suggested) {
         studentsNeedingTierBackfill += 1;
         if (!dryRun) {
-          await prisma.student.update({
-            where: { id: stu.id },
+          // Conditional write protects against concurrent educator tier overrides (#19)
+          await prisma.student.updateMany({
+            where: {
+              id: stu.id,
+              tierOverridden: false,
+              ageGroup: stu.ageGroup,
+              developmentalTier: stu.developmentalTier,
+            },
             data: { developmentalTier: suggested },
           });
         }
@@ -62,8 +68,16 @@ async function main() {
           visualHighContrast: stu.preferences.visualHighContrast,
         });
         if (!dryRun) {
-          await prisma.preference.update({
-            where: { id: stu.preferences.id },
+          // Conditional write ensures we never overwrite a concurrently saved sensoryConfig (#19)
+          await prisma.preference.updateMany({
+            where: {
+              id: stu.preferences.id,
+              sensoryConfigJson: null,
+              audioEnabled: stu.preferences.audioEnabled,
+              animationEnabled: stu.preferences.animationEnabled,
+              celebrationSoundEnabled: stu.preferences.celebrationSoundEnabled,
+              visualHighContrast: stu.preferences.visualHighContrast,
+            },
             data: {
               sensoryConfigJson: JSON.stringify(sensoryConfig),
               sensorySchemaVersion: 1,

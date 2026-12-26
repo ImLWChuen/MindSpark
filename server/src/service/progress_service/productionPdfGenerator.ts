@@ -118,6 +118,76 @@ async function embedFonts(doc: PDFDocument, samples: string[]): Promise<FontBund
   return { regular, bold, fallback, regularChars, boldChars, fallbackChars };
 }
 
+interface TextRun {
+  text: string;
+  font: PDFFont;
+  rtl: boolean;
+}
+
+function isRtlCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x0590 && cp <= 0x05ff) || // Hebrew
+    (cp >= 0x0600 && cp <= 0x06ff) || // Arabic
+    (cp >= 0x0750 && cp <= 0x077f) || // Arabic Supplement
+    (cp >= 0x08a0 && cp <= 0x08ff) || // Arabic Extended-A
+    (cp >= 0xfb50 && cp <= 0xfdff) || // Arabic Presentation Forms-A
+    (cp >= 0xfe70 && cp <= 0xfeff) // Arabic Presentation Forms-B
+  );
+}
+
+function segmentTextIntoRuns(text: string, fonts: FontBundle, bold: boolean): TextRun[] {
+  const primary = bold ? fonts.bold : fonts.regular;
+  const primaryChars = bold ? fonts.boldChars : fonts.regularChars;
+  const runs: TextRun[] = [];
+  let currentFont: PDFFont = primary;
+  let currentRtl = false;
+  let currentText = '';
+
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0x20;
+    let chosenFont: PDFFont | null = null;
+    if (cp <= 0x20 || primaryChars.has(cp)) {
+      chosenFont = primary;
+    } else if (fonts.fallback && fonts.fallbackChars.has(cp)) {
+      chosenFont = fonts.fallback;
+    } else if (fonts.regularChars.has(cp)) {
+      chosenFont = fonts.regular;
+    }
+    if (!chosenFont) continue;
+
+    const charRtl: boolean = cp <= 0x20 ? currentRtl : isRtlCodePoint(cp);
+    if (currentText && (chosenFont !== currentFont || charRtl !== currentRtl)) {
+      runs.push({
+        text: currentRtl ? Array.from(currentText).reverse().join('') : currentText,
+        font: currentFont,
+        rtl: currentRtl,
+      });
+      currentText = ch;
+      currentFont = chosenFont;
+      currentRtl = charRtl;
+    } else {
+      if (!currentText) {
+        currentFont = chosenFont;
+        currentRtl = charRtl;
+      }
+      currentText += ch;
+    }
+  }
+
+  if (currentText) {
+    runs.push({
+      text: currentRtl ? Array.from(currentText).reverse().join('') : currentText,
+      font: currentFont,
+      rtl: currentRtl,
+    });
+  }
+  return runs;
+}
+
+function measureRunsWidth(runs: TextRun[], size: number): number {
+  return runs.reduce((sum, run) => sum + run.font.widthOfTextAtSize(run.text, size), 0);
+}
+
 function drawSafeText(
   page: PDFPage,
   rawText: string,
@@ -132,50 +202,39 @@ function drawSafeText(
   },
 ): void {
   const safe = toPdfSafeText(rawText);
-  const primary = opts.bold ? opts.fonts.bold : opts.fonts.regular;
-  const primaryChars = opts.bold ? opts.fonts.boldChars : opts.fonts.regularChars;
+  const bold = Boolean(opts.bold);
   const color = opts.color ?? C_INK;
 
   let text = safe;
   if (opts.maxWidth !== undefined) {
-    let fitted = '';
-    let w = 0;
-    for (const ch of safe) {
-      const cp = ch.codePointAt(0) ?? 0x20;
-      const font =
-        cp <= 0x20 || primaryChars.has(cp)
-          ? primary
-          : opts.fonts.fallback && opts.fonts.fallbackChars.has(cp)
-            ? opts.fonts.fallback
-            : opts.fonts.regularChars.has(cp)
-              ? opts.fonts.regular
-              : null;
-      if (!font) continue;
-      const cw = font.widthOfTextAtSize(ch, opts.size);
-      if (w + cw > opts.maxWidth - 6) {
-        fitted += '…';
-        break;
+    const fullRuns = segmentTextIntoRuns(safe, opts.fonts, bold);
+    if (measureRunsWidth(fullRuns, opts.size) > opts.maxWidth) {
+      let fitted = '';
+      for (const ch of safe) {
+        const candidate = `${fitted}${ch}…`;
+        if (
+          measureRunsWidth(segmentTextIntoRuns(candidate, opts.fonts, bold), opts.size) >
+          opts.maxWidth
+        ) {
+          break;
+        }
+        fitted += ch;
       }
-      fitted += ch;
-      w += cw;
+      text = fitted ? `${fitted}…` : '…';
     }
-    text = fitted;
   }
 
+  const runs = segmentTextIntoRuns(text, opts.fonts, bold);
   let cursorX = opts.x;
-  for (const ch of text) {
-    const cp = ch.codePointAt(0) ?? 0x20;
-    const font =
-      cp <= 0x20 || primaryChars.has(cp)
-        ? primary
-        : opts.fonts.fallback && opts.fonts.fallbackChars.has(cp)
-          ? opts.fonts.fallback
-          : opts.fonts.regularChars.has(cp)
-            ? opts.fonts.regular
-            : null;
-    if (!font) continue;
-    page.drawText(ch, { x: cursorX, y: opts.y, size: opts.size, font, color });
-    cursorX += font.widthOfTextAtSize(ch, opts.size);
+  for (const run of runs) {
+    page.drawText(run.text, {
+      x: cursorX,
+      y: opts.y,
+      size: opts.size,
+      font: run.font,
+      color,
+    });
+    cursorX += run.font.widthOfTextAtSize(run.text, opts.size);
   }
 }
 
@@ -290,20 +349,20 @@ export async function generateIndividualTwoPagePdf(
     { x: MARGIN_X, y: PAGE_H - 68, size: 8.5, color: C_WHITE, fonts },
   );
 
-  // Learner Metadata Card
-  let y = PAGE_H - 110;
+  // Learner Metadata Card (two-line accommodations layout so no setting is truncated)
+  let y = PAGE_H - 108;
   p1.drawRectangle({
     x: MARGIN_X,
-    y: y - 76,
+    y: y - 90,
     width: CONTENT_W,
-    height: 76,
+    height: 90,
     color: C_SURFACE,
     borderColor: C_BORDER,
     borderWidth: 1,
   });
   drawSafeText(p1, `Learner: ${data.displayName}`, {
     x: MARGIN_X + 12,
-    y: y - 20,
+    y: y - 18,
     size: 11,
     bold: true,
     fonts,
@@ -311,7 +370,7 @@ export async function generateIndividualTwoPagePdf(
   });
   drawSafeText(p1, `Learner ID: ${data.studentId}`, {
     x: MARGIN_X + 280,
-    y: y - 20,
+    y: y - 18,
     size: 9,
     color: C_MUTED,
     fonts,
@@ -319,13 +378,13 @@ export async function generateIndividualTwoPagePdf(
   });
   drawSafeText(p1, `Developmental Tier: ${data.developmentalTier}`, {
     x: MARGIN_X + 12,
-    y: y - 40,
+    y: y - 36,
     size: 9,
     fonts,
   });
   drawSafeText(p1, `Generated By: ${data.generatedByEducator}`, {
     x: MARGIN_X + 280,
-    y: y - 40,
+    y: y - 36,
     size: 9,
     fonts,
     maxWidth: 225,
@@ -333,10 +392,22 @@ export async function generateIndividualTwoPagePdf(
   const acc = data.activeSensoryAccommodations;
   drawSafeText(
     p1,
-    `Active Sensory Accommodations: Theme=${acc.visual.theme} | Font=${acc.visual.fontFamily} (${acc.visual.fontScale}x) | ReduceMotion=${acc.visual.reduceMotion ? 'On' : 'Off'} | Focus=${acc.visual.focusMode ? 'On' : 'Off'} | Audio=${acc.audio.toneProfile} (Narration ${acc.audio.narrationVol}%) | Motor=${acc.motor.inputMode} (${acc.motor.tapDebounceMs}ms)`,
+    `Visual Accommodations: Theme=${acc.visual.theme} | Font=${acc.visual.fontFamily} (${acc.visual.fontScale}x) | ReduceMotion=${acc.visual.reduceMotion ? 'On' : 'Off'} | Focus=${acc.visual.focusMode ? 'On' : 'Off'}`,
     {
       x: MARGIN_X + 12,
-      y: y - 62,
+      y: y - 56,
+      size: 7.8,
+      color: C_BLUE,
+      fonts,
+      maxWidth: CONTENT_W - 24,
+    },
+  );
+  drawSafeText(
+    p1,
+    `Audio & Motor Accommodations: Tone=${acc.audio.toneProfile} | Narration=${acc.audio.narrationVol}% | SFX=${acc.audio.sfxVol}% | Music=${acc.audio.bgmVol}% | Input=${acc.motor.inputMode} (${acc.motor.tapDebounceMs}ms)`,
+    {
+      x: MARGIN_X + 12,
+      y: y - 72,
       size: 7.8,
       color: C_BLUE,
       fonts,
@@ -345,7 +416,7 @@ export async function generateIndividualTwoPagePdf(
   );
 
   // 3 Strengths-Based Insights
-  y -= 98;
+  y -= 108;
   drawSafeText(p1, 'Evidence-Based Strengths & Learning Highlights', {
     x: MARGIN_X,
     y,
@@ -399,10 +470,13 @@ export async function generateIndividualTwoPagePdf(
     color: C_PURPLE,
     fonts,
   });
+  const mMin = data.thresholds?.masteredMinPct ?? 80;
+  const dMin = data.thresholds?.developingMinPct ?? 50;
+  const mSess = data.thresholds?.masteredMinSessions ?? 2;
   drawSafeText(
     p1,
-    'Mastered: >=80% independent across >=2 sessions | Developing: 50-79% | Emerging: <50%',
-    { x: MARGIN_X, y: y - 13, size: 7.5, color: C_MUTED, fonts },
+    `Mastered: >=${mMin}% independent across >=${mSess} sessions | Developing: ${dMin}-${mMin - 1}% (or >=${mMin}% in <${mSess} sessions) | Emerging: <${dMin}%`,
+    { x: MARGIN_X, y: y - 13, size: 7.5, color: C_MUTED, fonts, maxWidth: CONTENT_W },
   );
   y -= 26;
 
@@ -981,8 +1055,9 @@ export async function generateCohortTeachingPdf(
   }
 
   // Top Teaching Bottlenecks
+  const bottleneckPct = data.thresholds?.bottleneckThresholdPct ?? 40;
   y -= 22;
-  drawSafeText(p1, 'Top Teaching Bottlenecks (>40% Class Hints or Retries)', {
+  drawSafeText(p1, `Top Teaching Bottlenecks (>${bottleneckPct}% Class Hints or Retries)`, {
     x: MARGIN_X,
     y,
     size: 10.5,
@@ -994,7 +1069,7 @@ export async function generateCohortTeachingPdf(
   if (data.topBottlenecks.length === 0) {
     drawSafeText(
       p1,
-      'No cards exceeded the 40% class hint/retry bottleneck threshold in this period.',
+      `No cards exceeded the ${bottleneckPct}% class hint/retry bottleneck threshold in this period.`,
       {
         x: MARGIN_X,
         y,
@@ -1014,24 +1089,46 @@ export async function generateCohortTeachingPdf(
     }
   }
 
-  // Page 2: Intervention Grouping (A/B/C) + Educator Reflection Notes
-  const p2 = doc.addPage([PAGE_W, PAGE_H]);
-  p2.drawRectangle({ x: 0, y: PAGE_H - 52, width: PAGE_W, height: 52, color: C_PURPLE });
-  drawSafeText(p2, 'Actionable Intervention Grouping & Educator Reflections', {
-    x: MARGIN_X,
-    y: PAGE_H - 28,
-    size: 11.5,
-    bold: true,
-    color: C_WHITE,
-    fonts,
-  });
-  drawSafeText(
-    p2,
-    `Thresholds: Group A >=${data.interventionThresholds.groupAMinIndependentPct}% | Group B ${data.interventionThresholds.groupBMinIndependentPct}-${data.interventionThresholds.groupAMinIndependentPct - 1}% | Group C <${data.interventionThresholds.groupBMinIndependentPct}% or high prompt/rapid-tap indicators`,
-    { x: MARGIN_X, y: PAGE_H - 43, size: 7.5, color: C_INFO, fonts, maxWidth: CONTENT_W },
-  );
+  // Page 2+: Intervention Grouping (A/B/C) + Educator Reflection Notes with full pagination
+  const pages: PDFPage[] = [p1];
 
-  let y2 = PAGE_H - 74;
+  const startInterventionPage = (isContinuation: boolean): { page: PDFPage; cursorY: number } => {
+    const pg = doc.addPage([PAGE_W, PAGE_H]);
+    pages.push(pg);
+    pg.drawRectangle({ x: 0, y: PAGE_H - 52, width: PAGE_W, height: 52, color: C_PURPLE });
+    drawSafeText(
+      pg,
+      isContinuation
+        ? 'Actionable Intervention Grouping & Educator Reflections (Continued)'
+        : 'Actionable Intervention Grouping & Educator Reflections',
+      {
+        x: MARGIN_X,
+        y: PAGE_H - 28,
+        size: 11.5,
+        bold: true,
+        color: C_WHITE,
+        fonts,
+        maxWidth: CONTENT_W,
+      },
+    );
+    drawSafeText(
+      pg,
+      `Thresholds: Group A >=${data.interventionThresholds.groupAMinIndependentPct}% | Group B ${data.interventionThresholds.groupBMinIndependentPct}-${data.interventionThresholds.groupAMinIndependentPct - 1}% | Group C <${data.interventionThresholds.groupBMinIndependentPct}% or high prompt/rapid-tap indicators`,
+      { x: MARGIN_X, y: PAGE_H - 43, size: 7.5, color: C_INFO, fonts, maxWidth: CONTENT_W },
+    );
+    return { page: pg, cursorY: PAGE_H - 74 };
+  };
+
+  let { page: currentPage, cursorY: y2 } = startInterventionPage(false);
+
+  const ensureSpace = (neededPt: number) => {
+    if (y2 - neededPt < 56) {
+      const next = startInterventionPage(true);
+      currentPage = next.page;
+      y2 = next.cursorY;
+    }
+  };
+
   const groups: Array<{
     title: string;
     color: ReturnType<typeof rgb>;
@@ -1055,7 +1152,8 @@ export async function generateCohortTeachingPdf(
   ];
 
   for (const grp of groups) {
-    drawSafeText(p2, grp.title, {
+    ensureSpace(34);
+    drawSafeText(currentPage, grp.title, {
       x: MARGIN_X,
       y: y2,
       size: 10,
@@ -1065,7 +1163,7 @@ export async function generateCohortTeachingPdf(
     });
     y2 -= 14;
     if (grp.items.length === 0) {
-      drawSafeText(p2, 'No learners placed in this group for the selected period.', {
+      drawSafeText(currentPage, 'No learners placed in this group for the selected period.', {
         x: MARGIN_X + 8,
         y: y2,
         size: 8,
@@ -1074,22 +1172,23 @@ export async function generateCohortTeachingPdf(
       });
       y2 -= 18;
     } else {
-      for (const learner of grp.items.slice(0, 10)) {
+      for (const learner of grp.items) {
+        ensureSpace(16);
         drawSafeText(
-          p2,
+          currentPage,
           `• ${learner.displayName} (${learner.developmentalTier}) — ${learner.placementReason}`,
           { x: MARGIN_X + 8, y: y2, size: 7.8, fonts, maxWidth: CONTENT_W - 12 },
         );
         y2 -= 13;
-        if (y2 < 170) break;
       }
       y2 -= 8;
     }
   }
 
-  // Educator Reflection Notes
-  y2 = Math.min(y2 - 8, 185);
-  drawSafeText(p2, 'Educator Reflection Notes', {
+  // Educator Reflection Notes (paginated cleanly without truncating learners)
+  ensureSpace(40);
+  y2 -= 6;
+  drawSafeText(currentPage, 'Educator Reflection Notes', {
     x: MARGIN_X,
     y: y2,
     size: 10,
@@ -1099,7 +1198,7 @@ export async function generateCohortTeachingPdf(
   });
   y2 -= 14;
   if (data.educatorReflectionNotes.length === 0) {
-    drawSafeText(p2, 'No cohort reflection notes entered yet.', {
+    drawSafeText(currentPage, 'No cohort reflection notes entered yet.', {
       x: MARGIN_X,
       y: y2,
       size: 8.2,
@@ -1107,14 +1206,22 @@ export async function generateCohortTeachingPdf(
       fonts,
     });
   } else {
-    for (const note of data.educatorReflectionNotes.slice(0, 4)) {
-      drawSafeText(p2, `• ${note}`, { x: MARGIN_X, y: y2, size: 8, fonts, maxWidth: CONTENT_W });
+    for (const note of data.educatorReflectionNotes) {
+      ensureSpace(16);
+      drawSafeText(currentPage, `• ${note}`, {
+        x: MARGIN_X,
+        y: y2,
+        size: 8,
+        fonts,
+        maxWidth: CONTENT_W,
+      });
       y2 -= 14;
     }
   }
 
-  drawFooter(p1, fonts, 1, 2, data.timeZone);
-  drawFooter(p2, fonts, 2, 2, data.timeZone);
+  pages.forEach((pg, index) => {
+    drawFooter(pg, fonts, index + 1, pages.length, data.timeZone);
+  });
 
   return doc.save();
 }

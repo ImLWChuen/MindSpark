@@ -12,6 +12,7 @@ export function BehavioralTelemetryView() {
     let active = true;
     setIsLoading(true);
     setError(null);
+    setData(null);
     analyticsService
       .getBehavioralTelemetry(range)
       .then((res) => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QrCode } from 'lucide-react';
 import {
   TIER_EXPERIENCE_CONFIG,
@@ -38,6 +38,46 @@ export function LearnerQuickEntryModal({
   const [useQrMode, setUseQrMode] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const container = dialogRef.current;
+    const getFocusable = () =>
+      Array.from(
+        container?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+
+    (getFocusable()[0] ?? container)?.focus();
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = getFocusable();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, [onClose]);
 
   function appendEmoji(code: string) {
     if (emojiSequence.length >= 3) return;
@@ -104,7 +144,7 @@ export function LearnerQuickEntryModal({
       aria-labelledby="learner-quick-entry-title"
       data-dev-tier={tier}
     >
-      <div className="ms-calm-dialog">
+      <div className="ms-calm-dialog" ref={dialogRef} tabIndex={-1}>
         <div
           style={{
             display: 'flex',

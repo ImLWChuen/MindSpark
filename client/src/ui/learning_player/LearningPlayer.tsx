@@ -121,6 +121,7 @@ export function LearningPlayer({
   const [calmCornerOpen, setCalmCornerOpen] = useState<boolean>(false);
   const [activePauseCommand, setActivePauseCommand] = useState<ClassroomCommandRecord | null>(null);
   const [liveTeacherHint, setLiveTeacherHint] = useState<string | null>(null);
+  const [unlockedModuleNotice, setUnlockedModuleNotice] = useState<string | null>(null);
   const [zeroTextMode, setZeroTextMode] = useState<boolean>(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>('idle');
   const [persistError, setPersistError] = useState<string | null>(null);
@@ -149,6 +150,44 @@ export function LearningPlayer({
   const tapTimestampsRef = useRef<number[]>([]);
   const lastSameOptionTapRef = useRef<{ optionId: string; atMs: number } | null>(null);
   const acknowledgedCommandIdsRef = useRef<Set<string>>(new Set());
+  const calmCornerStartedAtMsRef = useRef<number | null>(null);
+  const currentQuestionRef = useRef<ReturnType<typeof getCurrentQuestion>>(null);
+
+  function buildCheckpointPayload(
+    state: LearningSessionState,
+    resumeIndex: number,
+  ): PausedSessionCheckpoint {
+    const isSameCard = !state.awaitingAdvance && resumeIndex === state.currentQuestionIndex;
+    return {
+      studentId: student.id,
+      activityId: activity.id,
+      difficulty,
+      assignmentId,
+      currentQuestionIndex: resumeIndex,
+      currentRetryCount: isSameCard ? state.currentRetryCount : 0,
+      disabledOptionIds: isSameCard ? [...state.disabledOptionIds] : [],
+      hintUsedForCurrentCard: isSameCard ? state.hintUsedForCurrentCard : false,
+      questionOrderIds: state.questions.map((q) => q.id),
+      requeueCounts: { ...state.requeueCounts },
+      cardHistoryByQuestionId: { ...state.cardHistoryByQuestionId },
+      responses: state.responses,
+      startedAt: state.startedAt,
+      pausedAt: new Date().toISOString(),
+    };
+  }
+
+  function generateFallbackUuid(seq: number): string {
+    const timeHex = Date.now().toString(16).padStart(12, '0').slice(-12);
+    const seqHex = (seq & 0xffff).toString(16).padStart(4, '0');
+    const randA = Math.floor(Math.random() * 0xffffffff)
+      .toString(16)
+      .padStart(8, '0');
+    const randB = Math.floor(Math.random() * 0x0fff)
+      .toString(16)
+      .padStart(3, '0');
+    const randC = (0x8000 | Math.floor(Math.random() * 0x3fff)).toString(16).padStart(4, '0');
+    return `${randA}-${seqHex}-4${randB}-${randC}-${timeHex}`;
+  }
 
   function emitTelemetry(
     eventType: LearningEventType,
@@ -159,7 +198,7 @@ export function LearningPlayer({
     const eventId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
-        : `00000000-0000-4000-8000-${String(Date.now()).padStart(12, '0').slice(-12)}`;
+        : generateFallbackUuid(clientSeqRef.current);
     void offlineSyncManager
       .recordEvent({
         eventId,
@@ -308,6 +347,7 @@ export function LearningPlayer({
   }
 
   function handleSelectOption(optionId: string, hasOptionAudio = false) {
+    if (calmCornerOpen || activePauseCommand) return;
     const nowMs = Date.now();
     // Motor debounce protection against accidental double-taps on the SAME option
     const lastSame = lastSameOptionTapRef.current;
@@ -361,17 +401,7 @@ export function LearningPlayer({
       nextResumeIndex > 0 &&
       nextResumeIndex < nextState.questions.length
     ) {
-      savePausedSessionCheckpoint({
-        studentId: student.id,
-        activityId: activity.id,
-        difficulty,
-        assignmentId,
-        currentQuestionIndex: nextResumeIndex,
-        currentRetryCount: nextState.awaitingAdvance ? 0 : nextState.currentRetryCount,
-        responses: nextState.responses,
-        startedAt: nextState.startedAt,
-        pausedAt: new Date().toISOString(),
-      });
+      savePausedSessionCheckpoint(buildCheckpointPayload(nextState, nextResumeIndex));
     }
 
     if (audioEnabled && nextState.lastEvaluation) {
@@ -381,23 +411,14 @@ export function LearningPlayer({
 
   function handleOpenCalmCorner() {
     stopSpeech();
+    calmCornerStartedAtMsRef.current = performance.now();
     const cardId = getCurrentQuestion(sessionState)?.id ?? 'session';
+    const resumeIndex = sessionState.awaitingAdvance
+      ? sessionState.currentQuestionIndex + 1
+      : sessionState.currentQuestionIndex;
     // Checkpoint current progress so Calm Corner pauses timer without losing state
-    if (
-      sessionState.responses.length > 0 &&
-      sessionState.currentQuestionIndex < sessionState.questions.length
-    ) {
-      savePausedSessionCheckpoint({
-        studentId: student.id,
-        activityId: activity.id,
-        difficulty,
-        assignmentId,
-        currentQuestionIndex: sessionState.currentQuestionIndex,
-        currentRetryCount: sessionState.currentRetryCount,
-        responses: sessionState.responses,
-        startedAt: sessionState.startedAt,
-        pausedAt: new Date().toISOString(),
-      });
+    if (sessionState.responses.length > 0 && resumeIndex < sessionState.questions.length) {
+      savePausedSessionCheckpoint(buildCheckpointPayload(sessionState, resumeIndex));
     }
     emitTelemetry('calm_corner_enter', cardId, { payload: { initiatedBy: 'learner' } });
     setCalmCornerOpen(true);
@@ -409,18 +430,32 @@ export function LearningPlayer({
       latencyMs: durationSeconds * 1000,
       payload: { durationSeconds, initiatedBy: 'learner' },
     });
+    const breakStartedAt = calmCornerStartedAtMsRef.current;
+    const breakElapsedMs =
+      breakStartedAt !== null
+        ? Math.max(0, performance.now() - breakStartedAt)
+        : durationSeconds * 1000;
+    calmCornerStartedAtMsRef.current = null;
     setCalmCornerOpen(false);
-    // Reset question timer after returning from Calm Corner so pause duration isn't counted as card latency
+    // Shift question start timestamp by the break duration so prior thinking time is preserved
+    // while the Calm Corner break itself is excluded from card latency
     setSessionState((prev) => ({
       ...prev,
-      questionStartedAtMs: performance.now(),
+      questionStartedAtMs: prev.questionStartedAtMs + breakElapsedMs,
     }));
   }
 
   function handleRequeueCard() {
+    if (calmCornerOpen || activePauseCommand) return;
     stopSpeech();
     setLiveTeacherHint(null);
-    setSessionState((prev) => requeueCurrentCardToEnd(prev));
+    setSessionState((prev) => {
+      const next = requeueCurrentCardToEnd(prev);
+      if (next.responses.length > 0 && next.currentQuestionIndex < next.questions.length) {
+        savePausedSessionCheckpoint(buildCheckpointPayload(next, next.currentQuestionIndex));
+      }
+      return next;
+    });
   }
 
   function handleContinuePausedSession() {
@@ -458,6 +493,7 @@ export function LearningPlayer({
   }
 
   function handleAdvance() {
+    if (calmCornerOpen || activePauseCommand) return;
     stopSpeech();
     const nextState = advanceQuestion(sessionState);
     setSessionState(nextState);
@@ -491,14 +527,7 @@ export function LearningPlayer({
       resumeIndex > 0 &&
       resumeIndex < sessionState.questions.length
     ) {
-      savePausedSessionCheckpoint({
-        ...checkpointKey,
-        currentQuestionIndex: resumeIndex,
-        currentRetryCount: sessionState.awaitingAdvance ? 0 : sessionState.currentRetryCount,
-        responses: sessionState.responses,
-        startedAt: sessionState.startedAt,
-        pausedAt: new Date().toISOString(),
-      });
+      savePausedSessionCheckpoint(buildCheckpointPayload(sessionState, resumeIndex));
       setSavedResumeQuestionNumber(resumeIndex + 1);
     } else {
       clearPausedSessionCheckpoint(checkpointKey);
@@ -511,6 +540,37 @@ export function LearningPlayer({
   }
 
   const currentQuestion = getCurrentQuestion(sessionState);
+  currentQuestionRef.current = currentQuestion;
+
+  // Auto-expire global pause locally even if device goes offline after receiving command
+  useEffect(() => {
+    if (!activePauseCommand?.expiresAt) return;
+    const remainingMs = Date.parse(activePauseCommand.expiresAt) - Date.now();
+    if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+      setActivePauseCommand(null);
+      return;
+    }
+    const expiryTimer = window.setTimeout(() => {
+      setActivePauseCommand((prev) => (prev?.id === activePauseCommand.id ? null : prev));
+    }, remainingMs);
+    return () => window.clearTimeout(expiryTimer);
+  }, [activePauseCommand?.id, activePauseCommand?.expiresAt]);
+
+  async function handleEducatorResumePause() {
+    const cmd = activePauseCommand;
+    setActivePauseCommand(null);
+    if (!cmd) return;
+    try {
+      await classroomService.issueCommand({
+        commandType: 'RESUME',
+        targetScope: cmd.targetScope,
+        targetStudentId: cmd.targetStudentId,
+        classroomGroup: cmd.classroomGroup,
+      });
+    } catch {
+      // Best-effort: if offline or non-educator session, overlay still closes cleanly
+    }
+  }
 
   // Emit card_shown telemetry whenever a new card is displayed
   useEffect(() => {
@@ -527,7 +587,7 @@ export function LearningPlayer({
     }
   }, [currentQuestion?.id, sessionState.status, pendingCheckpoint, checkingSavedProgress]);
 
-  // Poll active classroom live commands (Global Pause "Eyes on Teacher" & Send Hint)
+  // Poll active classroom live commands (Global Pause "Eyes on Teacher", Send Hint, Unlock Module)
   useEffect(() => {
     if (sessionState.status !== 'IN_PROGRESS' || pendingCheckpoint || checkingSavedProgress) return;
     let active = true;
@@ -536,6 +596,7 @@ export function LearningPlayer({
       try {
         const commands = await classroomService.getActiveCommandsForStudent(student.id);
         if (!active || !Array.isArray(commands)) return;
+        const activeCard = currentQuestionRef.current;
         const pauseCmd = commands.find((c) => c.commandType === 'GLOBAL_PAUSE');
         const resumeCmd = commands.find((c) => c.commandType === 'RESUME');
         if (pauseCmd && (!resumeCmd || pauseCmd.issuedAt > resumeCmd.issuedAt)) {
@@ -543,7 +604,7 @@ export function LearningPlayer({
           if (!acknowledgedCommandIdsRef.current.has(pauseCmd.id)) {
             acknowledgedCommandIdsRef.current.add(pauseCmd.id);
             const latencyMs = Math.max(0, Date.now() - Date.parse(pauseCmd.issuedAt));
-            emitTelemetry('session_paused_by_teacher', currentQuestion?.id ?? 'session', {
+            emitTelemetry('session_paused_by_teacher', activeCard?.id ?? 'session', {
               latencyMs,
               payload: { commandId: pauseCmd.id },
             });
@@ -563,13 +624,29 @@ export function LearningPlayer({
           const hintMsg =
             typeof hintCmd.payload?.hintText === 'string'
               ? hintCmd.payload.hintText
-              : (currentQuestion?.hintText ?? 'Try looking closely at the picture clue.');
+              : (activeCard?.hintText ?? 'Try looking closely at the picture clue.');
           setLiveTeacherHint(hintMsg);
-          emitTelemetry('hint_used', currentQuestion?.id ?? 'session', {
+          setSessionState((prev) => ({ ...prev, hintUsedForCurrentCard: true }));
+          emitTelemetry('hint_used', activeCard?.id ?? 'session', {
             payload: { source: 'teacher_live_command', commandId: hintCmd.id },
           });
           void classroomService
             .acknowledgeCommand(hintCmd.id, { studentId: student.id })
+            .catch(() => {});
+        }
+
+        const unlockCmd = commands.find(
+          (c) => c.commandType === 'UNLOCK_MODULE' && !acknowledgedCommandIdsRef.current.has(c.id),
+        );
+        if (unlockCmd) {
+          acknowledgedCommandIdsRef.current.add(unlockCmd.id);
+          const msg =
+            typeof unlockCmd.payload?.message === 'string' && unlockCmd.payload.message.trim()
+              ? unlockCmd.payload.message.trim()
+              : 'Your teacher unlocked the next module for you when you finish this one!';
+          setUnlockedModuleNotice(msg);
+          void classroomService
+            .acknowledgeCommand(unlockCmd.id, { studentId: student.id })
             .catch(() => {});
         }
       } catch {
@@ -577,6 +654,7 @@ export function LearningPlayer({
       }
     }
 
+    void checkCommands();
     const timer = window.setInterval(() => {
       void checkCommands();
     }, 3000);
@@ -584,13 +662,7 @@ export function LearningPlayer({
       active = false;
       window.clearInterval(timer);
     };
-  }, [
-    student.id,
-    sessionState.status,
-    pendingCheckpoint,
-    checkingSavedProgress,
-    currentQuestion?.id,
-  ]);
+  }, [student.id, sessionState.status, pendingCheckpoint, checkingSavedProgress]);
 
   const summary = computeAttemptSummary(sessionState);
   const totalQuestions = sessionState.questions.length;
@@ -833,11 +905,27 @@ export function LearningPlayer({
           </section>
         ) : sessionState.status === 'IN_PROGRESS' && currentQuestion ? (
           <>
+            {unlockedModuleNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="lp-confirm-bar"
+                data-testid="unlocked-module-banner"
+              >
+                <span>{unlockedModuleNotice}</span>
+                <button type="button" className="btn" onClick={() => setUnlockedModuleNotice(null)}>
+                  Got it
+                </button>
+              </div>
+            )}
+
             <ActivityQuestionView
               activityType={activity.type}
               question={currentQuestion}
               audioEnabled={audioEnabled}
-              disabled={sessionState.awaitingAdvance}
+              disabled={
+                sessionState.awaitingAdvance || calmCornerOpen || Boolean(activePauseCommand)
+              }
               lastEvaluation={sessionState.lastEvaluation}
               disabledOptionIds={sessionState.disabledOptionIds}
               developmentalTier={developmentalTier}
@@ -989,7 +1077,7 @@ export function LearningPlayer({
       {activePauseCommand && (
         <GlobalPauseOverlay
           command={activePauseCommand}
-          onEducatorResume={() => setActivePauseCommand(null)}
+          onEducatorResume={() => void handleEducatorResumePause()}
         />
       )}
     </div>

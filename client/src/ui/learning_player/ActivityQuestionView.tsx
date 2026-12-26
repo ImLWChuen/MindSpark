@@ -219,6 +219,7 @@ export function ActivityQuestionView({
                   ? { borderColor: option.colorHex }
                   : {}),
               }}
+              aria-label={zeroTextMode && option.visualSymbol ? option.label : undefined}
               aria-pressed={isSelected}
               aria-disabled={disabled || isNeutralDisabled}
             >

@@ -11,7 +11,9 @@ import {
   SENSORY_INPUT_MODES,
   SENSORY_TONE_PROFILES,
   SENSORY_VISUAL_THEMES,
+  type LearningEventInput,
 } from '@shared/models/index.js';
+import type { TelemetryBatchIngestResponse } from '@shared/types/index.js';
 
 const telemetryService = new TelemetryService(
   new PrismaTelemetryRepository(),
@@ -48,7 +50,7 @@ const learningEventSchema = z
     cardId: z.string().min(1).max(120),
     timestampUtc: z.string().datetime({ offset: true }),
     eventType: z.enum(LEARNING_EVENT_TYPES as unknown as [string, ...string[]]),
-    latencyMs: z.number().int().min(0).max(3_600_000).optional(),
+    latencyMs: z.number().int().min(0).max(86_400_000).optional(),
     attemptNumber: z.number().int().min(0).max(100).optional(),
     activeSensorySnapshot: sensorySnapshotSchema,
     schemaVersion: z.number().int().min(1).max(10).optional().default(1),
@@ -59,9 +61,9 @@ const learningEventSchema = z
   })
   .strict();
 
-const batchSchema = z
+const batchEnvelopeSchema = z
   .object({
-    events: z.array(learningEventSchema).min(1).max(MAX_TELEMETRY_BATCH_SIZE),
+    events: z.array(z.unknown()).min(1).max(MAX_TELEMETRY_BATCH_SIZE),
   })
   .strict();
 
@@ -69,15 +71,60 @@ export const telemetryRouter = Router();
 
 telemetryRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
 
+// Per-event validation isolates offending items without rejecting valid sibling events (#26, Arch #6)
 telemetryRouter.post('/events/batch', telemetryRateLimiter(), async (req, res, next) => {
   try {
-    const { events } = batchSchema.parse(req.body);
-    const result = await telemetryService.ingestBatch(
+    const { events: rawEvents } = batchEnvelopeSchema.parse(req.body);
+    const parsedValid: Array<{ originalIndex: number; event: LearningEventInput }> = [];
+    const schemaRejected: TelemetryBatchIngestResponse['rejected'] = [];
+
+    rawEvents.forEach((raw, index) => {
+      const result = learningEventSchema.safeParse(raw);
+      if (result.success) {
+        parsedValid.push({
+          originalIndex: index,
+          event: result.data as unknown as LearningEventInput,
+        });
+      } else {
+        const eventId =
+          raw &&
+          typeof raw === 'object' &&
+          typeof (raw as { eventId?: unknown }).eventId === 'string'
+            ? (raw as { eventId: string }).eventId
+            : undefined;
+        schemaRejected.push({
+          eventId,
+          index,
+          reason: result.error.issues[0]?.message ?? 'Invalid learning event payload',
+        });
+      }
+    });
+
+    if (parsedValid.length === 0) {
+      res.status(200).json({
+        accepted: 0,
+        duplicates: 0,
+        rejected: schemaRejected,
+      } satisfies TelemetryBatchIngestResponse);
+      return;
+    }
+
+    const ingestResult = await telemetryService.ingestBatch(
       req.user!.sub,
       req.user!.role,
-      events as Parameters<TelemetryService['ingestBatch']>[2],
+      parsedValid.map((item) => item.event),
     );
-    res.status(200).json(result);
+
+    const mappedServiceRejected = ingestResult.rejected.map((rej) => ({
+      ...rej,
+      index: parsedValid[rej.index]?.originalIndex ?? rej.index,
+    }));
+
+    res.status(200).json({
+      accepted: ingestResult.accepted,
+      duplicates: ingestResult.duplicates,
+      rejected: [...schemaRejected, ...mappedServiceRejected].sort((a, b) => a.index - b.index),
+    } satisfies TelemetryBatchIngestResponse);
   } catch (err) {
     next(err);
   }

@@ -22,6 +22,7 @@ export function CurriculumAnalyticsView() {
     let active = true;
     setIsLoading(true);
     setError(null);
+    setData(null);
     analyticsService
       .getCurriculumAnalytics(range)
       .then((res) => {
@@ -68,8 +69,10 @@ export function CurriculumAnalyticsView() {
               View B — Curriculum &amp; Progress Analytics
             </h2>
             <p style={{ margin: '4px 0 0', color: 'var(--ink-muted)', fontSize: '0.88rem' }}>
-              Mastered requires ≥80% independent accuracy across ≥2 separate sessions. Bottlenecks
-              flag cards where &gt;40% of attempted learners required hints or retries.
+              Mastered requires ≥{data?.thresholds?.masteredMinPct ?? 80}% independent accuracy
+              across ≥{data?.thresholds?.masteredMinSessions ?? 2} separate sessions. Bottlenecks
+              flag cards where &gt;{data?.thresholds?.bottleneckThresholdPct ?? 40}% of attempted
+              learners required hints or retries.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -161,7 +164,7 @@ export function CurriculumAnalyticsView() {
                   {data.topBottlenecks.length}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                  &gt;40% class hints/retries threshold
+                  &gt;{data.thresholds?.bottleneckThresholdPct ?? 40}% class hints/retries threshold
                 </div>
               </div>
             </div>
@@ -297,8 +300,8 @@ export function CurriculumAnalyticsView() {
               </h3>
               {data.topBottlenecks.length === 0 ? (
                 <p style={{ color: 'var(--ink-muted)', margin: 0 }}>
-                  No lesson cards exceeded the 40% class hint/retry bottleneck threshold in this
-                  period.
+                  No lesson cards exceeded the {data.thresholds?.bottleneckThresholdPct ?? 40}%
+                  class hint/retry bottleneck threshold in this period.
                 </p>
               ) : (
                 <div style={{ display: 'grid', gap: '8px' }}>

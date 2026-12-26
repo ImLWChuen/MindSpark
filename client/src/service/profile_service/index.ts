@@ -107,6 +107,7 @@ async function postOAuthToken(
 
   const session = payload as LoginResponse;
   tokenStorage.setSession(session.token, session.refreshToken, session.user);
+  void offlineSyncManager.handleAccountSwitch(session.user.id).catch(() => {});
   return { outcome: 'SESSION', user: session.user };
 }
 
@@ -281,13 +282,18 @@ export const profileService = {
 
   // UC-02: Assigned Student Profiles (with Dexie offline cache fallback)
   async listStudents(): Promise<Student[]> {
-    const accountId = tokenStorage.getUser()?.id ?? 'anonymous';
+    const requestAccountId = tokenStorage.getUser()?.id ?? 'anonymous';
     try {
       const res = await apiFetch<{ students: Student[] }>('/students');
-      void cacheStudentProfiles(accountId, res.students).catch(() => {});
+      if ((tokenStorage.getUser()?.id ?? 'anonymous') === requestAccountId) {
+        void cacheStudentProfiles(requestAccountId, res.students).catch(() => {});
+      }
       return res.students;
     } catch (err) {
-      const cached = await getCachedStudentProfiles(accountId);
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        throw err;
+      }
+      const cached = await getCachedStudentProfiles(requestAccountId);
       if (cached.length > 0) return cached;
       throw err;
     }
@@ -354,13 +360,18 @@ export const profileService = {
 
   // UC-03: Preference Lookup & Update (with Sensory Config & Lock)
   async getStudentPreferences(studentId: string): Promise<Preference> {
-    const accountId = tokenStorage.getUser()?.id ?? 'anonymous';
+    const requestAccountId = tokenStorage.getUser()?.id ?? 'anonymous';
     try {
       const res = await apiFetch<{ preferences: Preference }>(`/students/${studentId}/preferences`);
-      void cacheStudentPreference(accountId, studentId, res.preferences).catch(() => {});
+      if ((tokenStorage.getUser()?.id ?? 'anonymous') === requestAccountId) {
+        void cacheStudentPreference(requestAccountId, studentId, res.preferences).catch(() => {});
+      }
       return res.preferences;
     } catch (err) {
-      const cached = await getCachedStudentPreference(accountId, studentId);
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        throw err;
+      }
+      const cached = await getCachedStudentPreference(requestAccountId, studentId);
       if (cached) return cached;
       throw err;
     }
@@ -374,12 +385,14 @@ export const profileService = {
       reason?: string;
     },
   ): Promise<Preference> {
+    const requestAccountId = tokenStorage.getUser()?.id ?? 'anonymous';
     const res = await apiFetch<{ preferences: Preference }>(`/students/${studentId}/preferences`, {
       method: 'PUT',
       body: JSON.stringify(prefs),
     });
-    const accountId = tokenStorage.getUser()?.id ?? 'anonymous';
-    void cacheStudentPreference(accountId, studentId, res.preferences).catch(() => {});
+    if ((tokenStorage.getUser()?.id ?? 'anonymous') === requestAccountId) {
+      void cacheStudentPreference(requestAccountId, studentId, res.preferences).catch(() => {});
+    }
     return res.preferences;
   },
 

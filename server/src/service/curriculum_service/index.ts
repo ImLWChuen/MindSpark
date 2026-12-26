@@ -172,6 +172,30 @@ export class CurriculumOperationsService {
     });
   }
 
+  private async getEducatorScope(
+    actorId: string,
+  ): Promise<{ allowedStudentIds: string[]; allowedClassroomGroups: string[] }> {
+    const assigned = await this.studentRepo.listByEducator(actorId);
+    const active = assigned.filter((s) => s.isActive);
+    const allowedStudentIds = active.map((s) => s.id);
+    const allowedClassroomGroups = Array.from(
+      new Set(active.map((s) => s.classroomGroup?.trim()).filter((g): g is string => Boolean(g))),
+    );
+    return { allowedStudentIds, allowedClassroomGroups };
+  }
+
+  private async assertClassroomGroupAccess(
+    actorId: string,
+    actorRole: UserRole,
+    classroomGroup: string,
+  ): Promise<void> {
+    if (actorRole === 'ADMIN') return;
+    const { allowedClassroomGroups } = await this.getEducatorScope(actorId);
+    if (!allowedClassroomGroups.includes(classroomGroup.trim())) {
+      throw new ForbiddenError('You are not assigned to any learner in this classroom group.');
+    }
+  }
+
   // --- Visual Schedules (1–4 ordered modules) ---
   async listVisualSchedules(
     actorId: string,
@@ -181,7 +205,18 @@ export class CurriculumOperationsService {
     if (filter.studentId) {
       await this.assertStudentAccess(actorId, actorRole, filter.studentId);
     }
-    return this.scheduleRepo.listSchedules(filter);
+    if (filter.classroomGroup) {
+      await this.assertClassroomGroupAccess(actorId, actorRole, filter.classroomGroup);
+    }
+    if (actorRole === 'ADMIN') {
+      return this.scheduleRepo.listSchedules(filter);
+    }
+    const { allowedStudentIds, allowedClassroomGroups } = await this.getEducatorScope(actorId);
+    return this.scheduleRepo.listSchedules({
+      ...filter,
+      allowedStudentIds,
+      allowedClassroomGroups,
+    });
   }
 
   async createVisualSchedule(
@@ -204,6 +239,9 @@ export class CurriculumOperationsService {
     if (input.studentId) {
       await this.assertStudentAccess(actorId, actorRole, input.studentId);
     }
+    if (input.classroomGroup) {
+      await this.assertClassroomGroupAccess(actorId, actorRole, input.classroomGroup);
+    }
 
     const schedule = await this.scheduleRepo.createSchedule({
       ...input,
@@ -222,9 +260,20 @@ export class CurriculumOperationsService {
 
   async updateScheduleItemStatus(
     actorId: string,
+    actorRole: UserRole,
     itemId: string,
     status: 'UPCOMING' | 'CURRENT' | 'COMPLETED',
   ): Promise<VisualScheduleRecord> {
+    const existing = await this.scheduleRepo.findScheduleByItemId(itemId);
+    if (!existing) throw new NotFoundError('Visual schedule item not found.');
+    if (existing.studentId) {
+      await this.assertStudentAccess(actorId, actorRole, existing.studentId);
+    } else if (existing.classroomGroup) {
+      await this.assertClassroomGroupAccess(actorId, actorRole, existing.classroomGroup);
+    } else if (actorRole !== 'ADMIN' && existing.createdById !== actorId) {
+      throw new ForbiddenError('You are not authorized to update this visual schedule.');
+    }
+
     const updated = await this.scheduleRepo.updateItemStatus(itemId, status);
     if (!updated) throw new NotFoundError('Visual schedule item not found.');
     await recordAudit({
@@ -312,7 +361,7 @@ export class CurriculumOperationsService {
     });
     return {
       ...asset,
-      signedUrl: `/api/assets/${asset.id}/content?token=${encodeURIComponent(signed.token)}`,
+      signedUrl: `/api/curriculum/assets/${asset.id}/content?token=${encodeURIComponent(signed.token)}`,
       signedUrlExpiresAt: signed.expiresAt,
     };
   }
@@ -325,7 +374,13 @@ export class CurriculumOperationsService {
     if (filter.studentId) {
       await this.assertStudentAccess(actorId, actorRole, filter.studentId);
     }
-    const assets = await this.assetRepo.list(filter);
+    const assets =
+      actorRole === 'ADMIN'
+        ? await this.assetRepo.list(filter)
+        : await this.assetRepo.list({
+            ...filter,
+            allowedStudentIds: (await this.getEducatorScope(actorId)).allowedStudentIds,
+          });
     return assets.map((asset) => {
       const signed = signAssetUrlToken({
         assetId: asset.id,
@@ -334,7 +389,7 @@ export class CurriculumOperationsService {
       });
       return {
         ...asset,
-        signedUrl: `/api/assets/${asset.id}/content?token=${encodeURIComponent(signed.token)}`,
+        signedUrl: `/api/curriculum/assets/${asset.id}/content?token=${encodeURIComponent(signed.token)}`,
         signedUrlExpiresAt: signed.expiresAt,
       };
     });

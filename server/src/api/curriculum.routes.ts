@@ -5,6 +5,7 @@ import { requireAssignedStudent, requireRole } from '@infra/authorization/index.
 import { PrismaStudentRepository } from '@data/repositories/prisma.repositories.js';
 import { PrismaCatalogRepository } from '@data/repositories/classroom.repositories.js';
 import { CurriculumOperationsService } from '@service/curriculum_service/index.js';
+import { ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 
 const opsService = new CurriculumOperationsService(new PrismaStudentRepository());
@@ -261,6 +262,7 @@ curriculumRouter.patch('/schedules/items/:itemId', async (req, res, next) => {
     const { status } = updateScheduleItemSchema.parse(req.body);
     const schedule = await opsService.updateScheduleItemStatus(
       req.user!.sub,
+      req.user!.role,
       String(req.params.itemId),
       status,
     );
@@ -324,6 +326,23 @@ curriculumRouter.get('/school-settings', async (_req, res, next) => {
 curriculumRouter.patch('/school-settings', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const patch = schoolSettingSchema.parse(req.body);
+    const current = await catalogRepo.getSchoolSetting();
+    const mergedGroupA = patch.groupAMinIndependentPct ?? current.groupAMinIndependentPct;
+    const mergedGroupB = patch.groupBMinIndependentPct ?? current.groupBMinIndependentPct;
+    const mergedMastered = patch.masteredMinPct ?? current.masteredMinPct;
+    const mergedDeveloping = patch.developingMinPct ?? current.developingMinPct;
+
+    if (mergedGroupB >= mergedGroupA) {
+      throw new ValidationError(
+        `groupBMinIndependentPct (${mergedGroupB}) must be strictly less than groupAMinIndependentPct (${mergedGroupA}).`,
+      );
+    }
+    if (mergedDeveloping >= mergedMastered) {
+      throw new ValidationError(
+        `developingMinPct (${mergedDeveloping}) must be strictly less than masteredMinPct (${mergedMastered}).`,
+      );
+    }
+
     const settings = await catalogRepo.updateSchoolSetting(patch);
     await recordAudit({
       userId: req.user!.sub,

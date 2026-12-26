@@ -55,7 +55,9 @@ export function LiveClassroomMonitor() {
   const [error, setError] = useState<string | null>(null);
   const [commandFeedback, setCommandFeedback] = useState<string | null>(null);
   const [busyCommand, setBusyCommand] = useState<string | null>(null);
-  const [inspectedLearner, setInspectedLearner] = useState<LiveLearnerMonitorItem | null>(null);
+  const [inspectedLearnerId, setInspectedLearnerId] = useState<string | null>(null);
+  const inspectedLearner =
+    monitor?.learners.find((l) => l.studentId === inspectedLearnerId) ?? null;
 
   const loadMonitor = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -328,7 +330,7 @@ export function LiveClassroomMonitor() {
                       type="button"
                       className="btn"
                       style={{ minHeight: '44px', fontSize: '0.82rem' }}
-                      onClick={() => setInspectedLearner(learner)}
+                      onClick={() => setInspectedLearnerId(learner.studentId)}
                     >
                       <HelpCircle size={14} aria-hidden="true" />
                       <span>View Card</span>
@@ -348,7 +350,7 @@ export function LiveClassroomMonitor() {
               <CheckCircle2 size={16} aria-hidden="true" /> Current Card —{' '}
               {inspectedLearner.displayName}
             </h3>
-            <button type="button" className="btn" onClick={() => setInspectedLearner(null)}>
+            <button type="button" className="btn" onClick={() => setInspectedLearnerId(null)}>
               Close
             </button>
           </div>
