@@ -15,6 +15,7 @@ import bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
 import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION } from '../src/shared/models/user.model.js';
 import { PREDEFINED_ACTIVITIES } from '../prisma/predefinedActivities.js';
+import { ensurePlatformCatalogs } from '../prisma/catalogDefaults.js';
 
 const DISALLOWED_PASSWORDS = new Set([
   'admin123',
@@ -62,6 +63,9 @@ async function main() {
         insertedActivities += 1;
       }
     }
+
+    // 1b. Idempotently ensure DB-backed non-demo catalogs exist
+    await ensurePlatformCatalogs(prisma);
 
     // 2. Ensure at least one active APPROVED ADMIN exists using operator-supplied credentials
     const existingAdminCount = await prisma.user.count({

@@ -1,0 +1,242 @@
+/**
+ * client/src/service/classroom_service
+ * Responsibility: Client service for Classroom Live Controls (Global Pause, Send Hint,
+ * Unlock Module, Live Classroom Monitor), Visual Schedules, Curriculum/IEP Mappings,
+ * and Private AAC/Media Asset uploads.
+ */
+import type {
+  ActivityCurriculumMapRecord,
+  ClassroomCommandAckRecord,
+  ClassroomCommandRecord,
+  ClassroomCommandType,
+  ClassroomTargetScope,
+  CurriculumFramework,
+  CurriculumStandard,
+  IepGoal,
+  LessonAssetRecord,
+  LessonAssetType,
+  LiveLearnerMonitorItem,
+  SchoolSettingRecord,
+  VisualScheduleRecord,
+} from '@shared/models/index.js';
+import { apiFetch } from '@infra/authentication/index.js';
+
+export interface LiveMonitorResponse {
+  generatedAt: string;
+  realtimeTransport: 'supabase_broadcast' | 'polling_fallback';
+  learners: LiveLearnerMonitorItem[];
+  recentCommands: ClassroomCommandRecord[];
+}
+
+export const classroomService = {
+  async getLiveMonitor(): Promise<LiveMonitorResponse> {
+    return apiFetch<LiveMonitorResponse>('/classroom/monitor');
+  },
+
+  async issueCommand(input: {
+    commandType: ClassroomCommandType;
+    targetScope: ClassroomTargetScope;
+    targetStudentId?: string;
+    classroomGroup?: string;
+    payload?: Record<string, unknown>;
+    ttlSeconds?: number;
+  }): Promise<{ command: ClassroomCommandRecord; broadcastDispatched: boolean }> {
+    return apiFetch('/classroom/commands', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async getActiveCommandsForStudent(studentId: string): Promise<ClassroomCommandRecord[]> {
+    const res = await apiFetch<{ commands: ClassroomCommandRecord[] }>(
+      `/classroom/students/${encodeURIComponent(studentId)}/commands`,
+    );
+    return res.commands;
+  },
+
+  async acknowledgeCommand(
+    commandId: string,
+    input: { studentId: string; deviceId?: string; latencyMs?: number },
+  ): Promise<ClassroomCommandAckRecord> {
+    const res = await apiFetch<{ ack: ClassroomCommandAckRecord }>(
+      `/classroom/commands/${encodeURIComponent(commandId)}/ack`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.ack;
+  },
+
+  // --- Curriculum & IEP/RPI ---
+  async listFrameworks(): Promise<CurriculumFramework[]> {
+    const res = await apiFetch<{ frameworks: CurriculumFramework[] }>('/curriculum/frameworks');
+    return res.frameworks;
+  },
+
+  async listStandards(frameworkId?: string): Promise<CurriculumStandard[]> {
+    const qs = frameworkId ? `?frameworkId=${encodeURIComponent(frameworkId)}` : '';
+    const res = await apiFetch<{ standards: CurriculumStandard[] }>(`/curriculum/standards${qs}`);
+    return res.standards;
+  },
+
+  async createStandard(input: {
+    frameworkId: string;
+    code: string;
+    domain: string;
+    skill: string;
+    description: string;
+    recommendedTier?: 'KINDERGARTEN' | 'PRIMARY' | 'TEEN';
+  }): Promise<CurriculumStandard> {
+    const res = await apiFetch<{ standard: CurriculumStandard }>('/curriculum/standards', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.standard;
+  },
+
+  async listIepGoals(studentId: string): Promise<IepGoal[]> {
+    const res = await apiFetch<{ goals: IepGoal[] }>(
+      `/curriculum/students/${encodeURIComponent(studentId)}/iep-goals`,
+    );
+    return res.goals;
+  },
+
+  async createIepGoal(
+    studentId: string,
+    input: {
+      standardId?: string;
+      title: string;
+      description: string;
+      targetMasteryPct?: number;
+      targetDate?: string;
+    },
+  ): Promise<IepGoal> {
+    const res = await apiFetch<{ goal: IepGoal }>(
+      `/curriculum/students/${encodeURIComponent(studentId)}/iep-goals`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.goal;
+  },
+
+  async listActivityMappings(activityId?: string): Promise<ActivityCurriculumMapRecord[]> {
+    const qs = activityId ? `?activityId=${encodeURIComponent(activityId)}` : '';
+    const res = await apiFetch<{ mappings: ActivityCurriculumMapRecord[] }>(
+      `/curriculum/activity-mappings${qs}`,
+    );
+    return res.mappings;
+  },
+
+  async mapActivityStandard(input: {
+    activityId: string;
+    standardId: string;
+    iepGoalId?: string;
+  }): Promise<ActivityCurriculumMapRecord> {
+    const res = await apiFetch<{ mapping: ActivityCurriculumMapRecord }>(
+      '/curriculum/activity-mappings',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.mapping;
+  },
+
+  // --- Visual Schedules (1-4 ordered modules) ---
+  async listVisualSchedules(filter?: {
+    studentId?: string;
+    classroomGroup?: string;
+    scheduledDate?: string;
+  }): Promise<VisualScheduleRecord[]> {
+    const params = new URLSearchParams();
+    if (filter?.studentId) params.set('studentId', filter.studentId);
+    if (filter?.classroomGroup) params.set('classroomGroup', filter.classroomGroup);
+    if (filter?.scheduledDate) params.set('scheduledDate', filter.scheduledDate);
+    const qs = params.toString();
+    const res = await apiFetch<{ schedules: VisualScheduleRecord[] }>(
+      `/curriculum/schedules${qs ? `?${qs}` : ''}`,
+    );
+    return res.schedules;
+  },
+
+  async createVisualSchedule(input: {
+    title: string;
+    studentId?: string;
+    classroomGroup?: string;
+    scheduledDate: string;
+    items: Array<{
+      activityId: string;
+      difficulty?: 'EASY' | 'MEDIUM' | 'HARD';
+      sortOrder: number;
+    }>;
+  }): Promise<VisualScheduleRecord> {
+    const res = await apiFetch<{ schedule: VisualScheduleRecord }>('/curriculum/schedules', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.schedule;
+  },
+
+  async updateScheduleItemStatus(
+    itemId: string,
+    status: 'UPCOMING' | 'CURRENT' | 'COMPLETED',
+  ): Promise<VisualScheduleRecord> {
+    const res = await apiFetch<{ schedule: VisualScheduleRecord }>(
+      `/curriculum/schedules/items/${encodeURIComponent(itemId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      },
+    );
+    return res.schedule;
+  },
+
+  // --- Private AAC / Photo / Voiceover Assets ---
+  async listAssets(filter?: {
+    activityId?: string;
+    studentId?: string;
+    assetType?: LessonAssetType;
+  }): Promise<LessonAssetRecord[]> {
+    const params = new URLSearchParams();
+    if (filter?.activityId) params.set('activityId', filter.activityId);
+    if (filter?.studentId) params.set('studentId', filter.studentId);
+    if (filter?.assetType) params.set('assetType', filter.assetType);
+    const qs = params.toString();
+    const res = await apiFetch<{ assets: LessonAssetRecord[] }>(
+      `/curriculum/assets${qs ? `?${qs}` : ''}`,
+    );
+    return res.assets;
+  },
+
+  async uploadAsset(input: {
+    activityId?: string;
+    studentId?: string;
+    assetType: LessonAssetType;
+    title: string;
+    altText: string;
+    aacSymbolCode?: string;
+    language?: string;
+    mimeType: string;
+    contentBase64: string;
+  }): Promise<LessonAssetRecord> {
+    const res = await apiFetch<{ asset: LessonAssetRecord }>('/curriculum/assets', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.asset;
+  },
+
+  async deleteAsset(assetId: string): Promise<void> {
+    await apiFetch(`/curriculum/assets/${encodeURIComponent(assetId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getSchoolSettings(): Promise<SchoolSettingRecord> {
+    const res = await apiFetch<{ settings: SchoolSettingRecord }>('/curriculum/school-settings');
+    return res.settings;
+  },
+};

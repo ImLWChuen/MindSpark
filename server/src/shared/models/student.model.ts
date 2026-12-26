@@ -1,3 +1,5 @@
+import type { DevelopmentalTier, SensoryConfig } from './sensory.model.js';
+
 export type DifficultyLevel = 'EASY' | 'MEDIUM' | 'HARD';
 
 export interface Preference {
@@ -7,6 +9,10 @@ export interface Preference {
   rewardsEnabled: boolean;
   celebrationSoundEnabled: boolean;
   visualHighContrast: boolean;
+  sensoryConfig?: SensoryConfig;
+  sensoryLocked?: boolean;
+  sensoryLockedById?: string | null;
+  sensoryLockedAt?: string | null;
 }
 
 export const DEFAULT_PREFERENCES: Preference = {
@@ -26,6 +32,10 @@ export interface Student {
   id: string;
   displayName: string;
   ageGroup?: string;
+  developmentalTier?: DevelopmentalTier;
+  tierOverridden?: boolean;
+  classroomGroup?: string;
+  avatarEmoji?: string;
   avatarColor: string;
   notes?: string;
   isActive: boolean;
@@ -38,6 +48,9 @@ export interface Student {
 export interface CreateStudentInput {
   displayName: string;
   ageGroup?: string;
+  developmentalTier?: DevelopmentalTier;
+  classroomGroup?: string;
+  avatarEmoji?: string;
   avatarColor?: string;
   notes?: string;
   preferences?: Partial<Preference>;
@@ -46,6 +59,10 @@ export interface CreateStudentInput {
 export interface UpdateStudentInput {
   displayName?: string;
   ageGroup?: string;
+  developmentalTier?: DevelopmentalTier;
+  tierOverrideReason?: string;
+  classroomGroup?: string | null;
+  avatarEmoji?: string | null;
   avatarColor?: string;
   notes?: string;
   isActive?: boolean;

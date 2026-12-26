@@ -1,0 +1,250 @@
+/*
+ * MindSpark Sensory Profile Engine — Visual Themes, Typography, Focus Mode & Tier Targets
+ * Preserves the MindSpark design palette while adding WCAG AA compliant sensory modes.
+ */
+
+/* Font family tokens */
+[data-sensory-font='Atkinson'] {
+  --ms-sensory-font: 'Atkinson Hyperlegible', 'Montserrat', system-ui, -apple-system, sans-serif;
+}
+
+[data-sensory-font='OpenDyslexic'] {
+  --ms-sensory-font: 'OpenDyslexic', 'Comic Sans MS', 'Montserrat', system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  word-spacing: 0.14em;
+}
+
+[data-sensory-font='System'] {
+  --ms-sensory-font: 'Montserrat', system-ui, -apple-system, sans-serif;
+}
+
+/* Tier-specific minimum touch targets */
+[data-dev-tier='KINDERGARTEN'] {
+  --ms-tier-target: 64px;
+}
+
+[data-dev-tier='PRIMARY'] {
+  --ms-tier-target: 48px;
+}
+
+[data-dev-tier='TEEN'] {
+  --ms-tier-target: 44px;
+}
+
+.ms-sensory-root {
+  font-family: var(--ms-sensory-font, var(--font-ui));
+  font-size: calc(1rem * var(--ms-font-scale, 1));
+}
+
+.ms-sensory-root button,
+.ms-sensory-root .lp-option-card {
+  min-height: var(--ms-tier-target, 48px);
+  min-width: var(--ms-tier-target, 48px);
+}
+
+/* Theme 1: Soft Cream (low stimulation default for Kindergarten & sensory comfort) */
+[data-sensory-theme='soft_cream'] {
+  --lp-bg: #fdf8ef;
+  --lp-surface: #fffdf9;
+  --lp-ink: #172033;
+  --lp-muted: #485569;
+  --lp-border: #d8cfc0;
+  --lp-accent: #0066cc;
+  --lp-accent-soft: #e8f9ff;
+}
+
+/* Theme 2: Dark Slate (modern, calm option for Teens & light sensitivity) */
+[data-sensory-theme='dark_slate'] {
+  --lp-bg: #0f172a;
+  --lp-surface: #1e293b;
+  --lp-ink: #f8fafc;
+  --lp-muted: #cbd5e1;
+  --lp-border: #475569;
+  --lp-accent: #60a5fa;
+  --lp-accent-soft: #1e3a5f;
+}
+
+/* Theme 3: High Contrast (WCAG AAA-oriented ink/border clarity) */
+[data-sensory-theme='high_contrast'] {
+  --lp-bg: #ffffff;
+  --lp-surface: #ffffff;
+  --lp-ink: #000000;
+  --lp-muted: #1e293b;
+  --lp-border: #000000;
+  --lp-accent: #004499;
+  --lp-accent-soft: #e8f4ff;
+}
+
+/* Theme 4: Protanopia (red-weak safe blue/amber contrast palette) */
+[data-sensory-theme='protanopia'] {
+  --lp-bg: #fafaf7;
+  --lp-surface: #ffffff;
+  --lp-ink: #14213d;
+  --lp-muted: #3d4b63;
+  --lp-border: #5c7091;
+  --lp-accent: #0057b8;
+  --lp-accent-soft: #e6f0ff;
+}
+
+/* Theme 5: Deuteranopia (green-weak safe blue/gold contrast palette) */
+[data-sensory-theme='deuteranopia'] {
+  --lp-bg: #f9fafc;
+  --lp-surface: #ffffff;
+  --lp-ink: #172033;
+  --lp-muted: #475569;
+  --lp-border: #64748b;
+  --lp-accent: #1d4ed8;
+  --lp-accent-soft: #eff6ff;
+}
+
+/* Theme 6: Tritanopia (blue-yellow safe teal/magenta-slate contrast palette) */
+[data-sensory-theme='tritanopia'] {
+  --lp-bg: #fbfbfd;
+  --lp-surface: #ffffff;
+  --lp-ink: #1c1917;
+  --lp-muted: #44403c;
+  --lp-border: #57534e;
+  --lp-accent: #0f766e;
+  --lp-accent-soft: #ecfdf5;
+}
+
+.ms-sensory-root[data-sensory-theme] {
+  background-color: var(--lp-bg);
+  color: var(--lp-ink);
+}
+
+.ms-sensory-root[data-sensory-theme] .lp-question-stage,
+.ms-sensory-root[data-sensory-theme] .lp-summary-card,
+.ms-sensory-root[data-sensory-theme] .lp-topbar {
+  background-color: var(--lp-surface);
+  color: var(--lp-ink);
+  border-color: var(--lp-border);
+}
+
+.ms-sensory-root[data-sensory-theme='dark_slate'] .lp-option-card {
+  background-color: #1e293b;
+  color: #f8fafc;
+  border-color: #475569;
+}
+
+.ms-sensory-root[data-sensory-theme='dark_slate'] .lp-activity-title,
+.ms-sensory-root[data-sensory-theme='dark_slate'] .lp-progress-header {
+  color: #cbd5e1;
+}
+
+/* Reduced motion override */
+[data-reduce-motion='true'] *,
+[data-reduce-motion='true'] *::before,
+[data-reduce-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Focus mode hides secondary chrome */
+[data-focus-mode='true'] .lp-secondary-chrome {
+  display: none !important;
+}
+
+/* Non-punitive disabled wrong choice: neutral styling, 0.4 opacity, no red/shake */
+.lp-option-card.lp-option-neutral-disabled {
+  opacity: 0.4;
+  background-color: #f1f5f9;
+  border-style: dashed;
+  border-color: #94a3b8;
+  color: #475569;
+  cursor: not-allowed;
+  transform: none !important;
+  animation: none !important;
+}
+
+.lp-option-neutral-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+  margin-top: 4px;
+}
+
+/* Synchronized word highlighting for Primary tier */
+.lp-word-highlight {
+  background: #c4d9ff;
+  color: #172033;
+  border-radius: 6px;
+  padding: 0 4px;
+}
+
+/* Calm Corner & Global Pause Overlays */
+.ms-calm-overlay,
+.ms-pause-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.ms-calm-dialog,
+.ms-pause-dialog {
+  width: 100%;
+  max-width: 620px;
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-ink, #172033);
+  border: 2px solid var(--lp-border, #cbd5e1);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.28);
+}
+
+.ms-breathing-circle {
+  width: 132px;
+  height: 132px;
+  margin: 16px auto;
+  border-radius: 50%;
+  background: #e8f9ff;
+  border: 3px solid #0066cc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #172033;
+  transition: transform 3.8s ease-in-out;
+}
+
+.ms-breathing-circle--inhale {
+  transform: scale(1.16);
+}
+
+.ms-breathing-circle--exhale {
+  transform: scale(0.92);
+}
+
+.ms-bubble-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(56px, 1fr));
+  gap: 12px;
+  margin: 16px auto;
+  max-width: 340px;
+}
+
+.ms-bubble-btn {
+  min-height: 60px;
+  min-width: 60px;
+  border-radius: 50%;
+  border: 2px solid #0066cc;
+  background: #e8f9ff;
+  color: #172033;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ms-bubble-btn--popped {
+  background: #c5baff;
+  border-style: dashed;
+  opacity: 0.55;
+}

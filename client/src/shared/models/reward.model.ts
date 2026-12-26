@@ -15,10 +15,24 @@ export interface Reward {
 
 export type RewardTransaction = Reward;
 
+export interface ActiveRewardTargetProgress {
+  goalId: string;
+  catalogItemId: string;
+  code: string;
+  name: string;
+  iconKey: string;
+  starsRequired: number;
+  currentStars: number;
+  progressPct: number;
+  achieved: boolean;
+}
+
 export interface RewardSummary {
   studentId: string;
   totalStars: number;
   totalPoints: number;
   badges: string[];
   hasProvisionalRewards: boolean;
+  cumulativePracticeDays?: number;
+  activeTarget?: ActiveRewardTargetProgress | null;
 }

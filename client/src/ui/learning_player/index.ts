@@ -1,8 +1,3 @@
-/**
- * client/src/ui/learning_player
- * Responsibility: Distraction-free, high-contrast touch learning player (>=64px targets,
- * no flashing, mutable audio/animation) for completing assigned activities (UC-10).
- */
 export const UI_LEARNING_PLAYER_PACKAGE = 'ui.learning_player';
 
 export {
@@ -11,3 +6,10 @@ export {
   type LearningPlayerProps,
 } from './LearningPlayer.js';
 export { ActivityQuestionView, type ActivityQuestionViewProps } from './ActivityQuestionView.js';
+export { CalmCornerModal, type CalmCornerModalProps } from './CalmCornerModal.js';
+export { GlobalPauseOverlay, type GlobalPauseOverlayProps } from './GlobalPauseOverlay.js';
+export {
+  LearnerQuickEntryModal,
+  type LearnerQuickEntryModalProps,
+} from './LearnerQuickEntryModal.js';
+export { speakPrompt, stopSpeech } from './audioPrompt.js';

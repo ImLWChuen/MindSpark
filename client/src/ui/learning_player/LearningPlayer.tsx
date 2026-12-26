@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
-import type {
-  Activity,
-  AssignmentStatus,
-  Attempt,
-  DifficultyLevel,
-  Student,
-  SubmitAttemptInput,
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Heart, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import {
+  buildDefaultSensoryConfigFromLegacy,
+  deriveSuggestedTier,
+  detectRapidTap,
+  normalizeSensoryConfig,
+  type Activity,
+  type AssignmentStatus,
+  type Attempt,
+  type ClassroomCommandRecord,
+  type DifficultyLevel,
+  type LearningEventType,
+  type SensoryConfig,
+  type Student,
+  type SubmitAttemptInput,
 } from '@shared/models/index.js';
 import {
   advanceQuestion,
@@ -19,6 +26,7 @@ import {
   getPausedSessionCheckpoint,
   learningEngineService,
   LOCAL_FEEDBACK_LATENCY_BUDGET_MS,
+  requeueCurrentCardToEnd,
   resumeLearningSessionState,
   savePausedSessionCheckpoint,
   type AttemptSummary,
@@ -26,7 +34,11 @@ import {
   type LearningSessionState,
   type PausedSessionCheckpoint,
 } from '@service/learning_engine/index.js';
+import { offlineSyncManager } from '@service/sync_manager/index.js';
+import { classroomService } from '@service/classroom_service/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
+import { CalmCornerModal } from './CalmCornerModal.js';
+import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
 import { speakPrompt, stopSpeech } from './audioPrompt.js';
 import './LearningPlayer.css';
 
@@ -106,8 +118,26 @@ export function LearningPlayer({
   const [audioEnabled, setAudioEnabled] = useState<boolean>(student.preferences.audioEnabled);
   const [showLatencyBadge, setShowLatencyBadge] = useState<boolean>(defaultShowLatencyBadge);
   const [confirmingExit, setConfirmingExit] = useState<boolean>(false);
+  const [calmCornerOpen, setCalmCornerOpen] = useState<boolean>(false);
+  const [activePauseCommand, setActivePauseCommand] = useState<ClassroomCommandRecord | null>(null);
+  const [liveTeacherHint, setLiveTeacherHint] = useState<string | null>(null);
+  const [zeroTextMode, setZeroTextMode] = useState<boolean>(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>('idle');
   const [persistError, setPersistError] = useState<string | null>(null);
+
+  const developmentalTier = student.developmentalTier ?? deriveSuggestedTier(student.ageGroup);
+
+  const activeSensoryConfig: SensoryConfig = useMemo(() => {
+    if (student.preferences.sensoryConfig) {
+      return normalizeSensoryConfig(student.preferences.sensoryConfig);
+    }
+    return buildDefaultSensoryConfigFromLegacy({
+      audioEnabled: student.preferences.audioEnabled,
+      animationEnabled: student.preferences.animationEnabled,
+      celebrationSoundEnabled: student.preferences.celebrationSoundEnabled,
+      visualHighContrast: student.preferences.visualHighContrast,
+    });
+  }, [student.preferences]);
 
   const hasQuestions = sessionState.questions.length > 0;
   const sessionIdRef = useRef<string | undefined>(undefined);
@@ -115,6 +145,40 @@ export function LearningPlayer({
   const hasPersistedRef = useRef<boolean>(false);
   const gameplayEndedRef = useRef<boolean>(false);
   const sessionClosedRef = useRef<boolean>(false);
+  const clientSeqRef = useRef<number>(0);
+  const tapTimestampsRef = useRef<number[]>([]);
+  const lastSameOptionTapRef = useRef<{ optionId: string; atMs: number } | null>(null);
+  const acknowledgedCommandIdsRef = useRef<Set<string>>(new Set());
+
+  function emitTelemetry(
+    eventType: LearningEventType,
+    cardId: string,
+    extra?: { latencyMs?: number; attemptNumber?: number; payload?: Record<string, unknown> },
+  ) {
+    clientSeqRef.current += 1;
+    const eventId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `00000000-0000-4000-8000-${String(Date.now()).padStart(12, '0').slice(-12)}`;
+    void offlineSyncManager
+      .recordEvent({
+        eventId,
+        studentId: student.id,
+        sessionId: sessionIdRef.current,
+        lessonId: activity.id,
+        cardId,
+        timestampUtc: new Date().toISOString(),
+        eventType,
+        latencyMs: extra?.latencyMs,
+        attemptNumber: extra?.attemptNumber,
+        clientSeq: clientSeqRef.current,
+        activeSensorySnapshot: activeSensoryConfig,
+        payload: extra?.payload,
+      })
+      .catch(() => {
+        // Non-blocking: local Dexie/memory queue handles offline durability
+      });
+  }
 
   // Sync audio setting if the student's preferences prop updates
   useEffect(() => {
@@ -244,9 +308,49 @@ export function LearningPlayer({
   }
 
   function handleSelectOption(optionId: string, hasOptionAudio = false) {
+    const nowMs = Date.now();
+    // Motor debounce protection against accidental double-taps on the SAME option
+    const lastSame = lastSameOptionTapRef.current;
+    if (
+      lastSame &&
+      lastSame.optionId === optionId &&
+      nowMs - lastSame.atMs < activeSensoryConfig.motor.tapDebounceMs
+    ) {
+      return;
+    }
+    lastSameOptionTapRef.current = { optionId, atMs: nowMs };
+
+    // Rapid-tap observation (> 4 taps within 2 seconds) — neutral telemetry only, never punitive
+    const rapidCheck = detectRapidTap(tapTimestampsRef.current, nowMs);
+    tapTimestampsRef.current = rapidCheck.recentTaps;
+    const activeCardId = getCurrentQuestion(sessionState)?.id ?? 'unknown-card';
+    if (rapidCheck.triggered) {
+      emitTelemetry('rapid_tap_detected', activeCardId, {
+        payload: { tapsInWindow: rapidCheck.recentTaps.length },
+      });
+    }
+
     const nextState = learningEngineService.submitAnswerWithMetrics(sessionState, optionId);
     setSessionState(nextState);
     setConfirmingExit(false);
+
+    if (nextState.lastEvaluation) {
+      const ev = nextState.lastEvaluation;
+      emitTelemetry(ev.isCorrect ? 'attempt_correct' : 'attempt_wrong', ev.questionId, {
+        latencyMs: Math.round(ev.evaluationLatencyMs),
+        attemptNumber: ev.retryCount + 1,
+        payload: {
+          assistanceType: ev.assistanceType,
+          hintUsed: nextState.hintUsedForCurrentCard,
+        },
+      });
+      if (ev.showScaffoldedHint) {
+        emitTelemetry('hint_used', ev.questionId, {
+          attemptNumber: ev.nextRetryCount,
+          payload: { source: 'auto_after_two_wrong' },
+        });
+      }
+    }
 
     // Auto-save checkpoint once a question is answered so leaving or refreshing still prompts Continue vs Restart
     const nextResumeIndex = nextState.awaitingAdvance
@@ -273,6 +377,50 @@ export function LearningPlayer({
     if (audioEnabled && nextState.lastEvaluation) {
       speakPrompt(nextState.lastEvaluation.feedbackMessage, true, !hasOptionAudio);
     }
+  }
+
+  function handleOpenCalmCorner() {
+    stopSpeech();
+    const cardId = getCurrentQuestion(sessionState)?.id ?? 'session';
+    // Checkpoint current progress so Calm Corner pauses timer without losing state
+    if (
+      sessionState.responses.length > 0 &&
+      sessionState.currentQuestionIndex < sessionState.questions.length
+    ) {
+      savePausedSessionCheckpoint({
+        studentId: student.id,
+        activityId: activity.id,
+        difficulty,
+        assignmentId,
+        currentQuestionIndex: sessionState.currentQuestionIndex,
+        currentRetryCount: sessionState.currentRetryCount,
+        responses: sessionState.responses,
+        startedAt: sessionState.startedAt,
+        pausedAt: new Date().toISOString(),
+      });
+    }
+    emitTelemetry('calm_corner_enter', cardId, { payload: { initiatedBy: 'learner' } });
+    setCalmCornerOpen(true);
+  }
+
+  function handleResumeFromCalmCorner(durationSeconds: number) {
+    const cardId = getCurrentQuestion(sessionState)?.id ?? 'session';
+    emitTelemetry('calm_corner_exit', cardId, {
+      latencyMs: durationSeconds * 1000,
+      payload: { durationSeconds, initiatedBy: 'learner' },
+    });
+    setCalmCornerOpen(false);
+    // Reset question timer after returning from Calm Corner so pause duration isn't counted as card latency
+    setSessionState((prev) => ({
+      ...prev,
+      questionStartedAtMs: performance.now(),
+    }));
+  }
+
+  function handleRequeueCard() {
+    stopSpeech();
+    setLiveTeacherHint(null);
+    setSessionState((prev) => requeueCurrentCardToEnd(prev));
   }
 
   function handleContinuePausedSession() {
@@ -363,6 +511,87 @@ export function LearningPlayer({
   }
 
   const currentQuestion = getCurrentQuestion(sessionState);
+
+  // Emit card_shown telemetry whenever a new card is displayed
+  useEffect(() => {
+    if (
+      sessionState.status === 'IN_PROGRESS' &&
+      !pendingCheckpoint &&
+      !checkingSavedProgress &&
+      currentQuestion
+    ) {
+      setLiveTeacherHint(null);
+      emitTelemetry('card_shown', currentQuestion.id, {
+        attemptNumber: sessionState.currentRetryCount + 1,
+      });
+    }
+  }, [currentQuestion?.id, sessionState.status, pendingCheckpoint, checkingSavedProgress]);
+
+  // Poll active classroom live commands (Global Pause "Eyes on Teacher" & Send Hint)
+  useEffect(() => {
+    if (sessionState.status !== 'IN_PROGRESS' || pendingCheckpoint || checkingSavedProgress) return;
+    let active = true;
+
+    async function checkCommands() {
+      try {
+        const commands = await classroomService.getActiveCommandsForStudent(student.id);
+        if (!active || !Array.isArray(commands)) return;
+        const pauseCmd = commands.find((c) => c.commandType === 'GLOBAL_PAUSE');
+        const resumeCmd = commands.find((c) => c.commandType === 'RESUME');
+        if (pauseCmd && (!resumeCmd || pauseCmd.issuedAt > resumeCmd.issuedAt)) {
+          setActivePauseCommand(pauseCmd);
+          if (!acknowledgedCommandIdsRef.current.has(pauseCmd.id)) {
+            acknowledgedCommandIdsRef.current.add(pauseCmd.id);
+            const latencyMs = Math.max(0, Date.now() - Date.parse(pauseCmd.issuedAt));
+            emitTelemetry('session_paused_by_teacher', currentQuestion?.id ?? 'session', {
+              latencyMs,
+              payload: { commandId: pauseCmd.id },
+            });
+            void classroomService
+              .acknowledgeCommand(pauseCmd.id, { studentId: student.id, latencyMs })
+              .catch(() => {});
+          }
+        } else {
+          setActivePauseCommand(null);
+        }
+
+        const hintCmd = commands.find(
+          (c) => c.commandType === 'SEND_HINT' && !acknowledgedCommandIdsRef.current.has(c.id),
+        );
+        if (hintCmd) {
+          acknowledgedCommandIdsRef.current.add(hintCmd.id);
+          const hintMsg =
+            typeof hintCmd.payload?.hintText === 'string'
+              ? hintCmd.payload.hintText
+              : (currentQuestion?.hintText ?? 'Try looking closely at the picture clue.');
+          setLiveTeacherHint(hintMsg);
+          emitTelemetry('hint_used', currentQuestion?.id ?? 'session', {
+            payload: { source: 'teacher_live_command', commandId: hintCmd.id },
+          });
+          void classroomService
+            .acknowledgeCommand(hintCmd.id, { studentId: student.id })
+            .catch(() => {});
+        }
+      } catch {
+        // Offline or unreachable: stay on last confirmed state without disrupting learner
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      void checkCommands();
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [
+    student.id,
+    sessionState.status,
+    pendingCheckpoint,
+    checkingSavedProgress,
+    currentQuestion?.id,
+  ]);
+
   const summary = computeAttemptSummary(sessionState);
   const totalQuestions = sessionState.questions.length;
   const completedCount = sessionState.responses.length;
@@ -372,6 +601,7 @@ export function LearningPlayer({
 
   const shellClasses = [
     'lp-shell',
+    'ms-sensory-root',
     student.preferences.visualHighContrast ? 'lp-high-contrast' : '',
     student.preferences.animationEnabled ? 'lp-animated' : '',
   ]
@@ -379,7 +609,18 @@ export function LearningPlayer({
     .join(' ');
 
   return (
-    <div className={shellClasses} data-testid="learning-player">
+    <div
+      className={shellClasses}
+      data-testid="learning-player"
+      data-sensory-theme={activeSensoryConfig.visual.theme}
+      data-sensory-font={activeSensoryConfig.visual.fontFamily}
+      data-reduce-motion={String(activeSensoryConfig.visual.reduceMotion)}
+      data-focus-mode={String(activeSensoryConfig.visual.focusMode)}
+      data-dev-tier={developmentalTier}
+      style={
+        { '--ms-font-scale': String(activeSensoryConfig.visual.fontScale) } as React.CSSProperties
+      }
+    >
       <header className="lp-topbar">
         <div className="lp-learner-chip">
           <span
@@ -398,6 +639,31 @@ export function LearningPlayer({
         </div>
 
         <div className="lp-topbar-actions">
+          {!checkingSavedProgress &&
+            !pendingCheckpoint &&
+            sessionState.status === 'IN_PROGRESS' && (
+              <button
+                type="button"
+                className="btn ms-icon-inline"
+                onClick={handleOpenCalmCorner}
+                aria-label="Open Calm Corner"
+              >
+                <Heart size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Calm Corner</span>
+              </button>
+            )}
+
+          {developmentalTier === 'KINDERGARTEN' && (
+            <button
+              type="button"
+              className="btn lp-dev-toggle"
+              aria-pressed={zeroTextMode}
+              onClick={() => setZeroTextMode((prev) => !prev)}
+            >
+              {zeroTextMode ? 'Picture Mode: On' : 'Picture Mode'}
+            </button>
+          )}
+
           <button
             type="button"
             className="btn lp-dev-toggle ms-icon-inline"
@@ -573,8 +839,24 @@ export function LearningPlayer({
               audioEnabled={audioEnabled}
               disabled={sessionState.awaitingAdvance}
               lastEvaluation={sessionState.lastEvaluation}
+              disabledOptionIds={sessionState.disabledOptionIds}
+              developmentalTier={developmentalTier}
+              zeroTextMode={zeroTextMode}
+              liveTeacherHint={liveTeacherHint}
               onSelectOption={handleSelectOption}
             />
+
+            {sessionState.needsEducatorIntervention && (
+              <div className="lp-confirm-bar" role="status">
+                <span>
+                  This card has been practiced several times. Ask your educator to guide the next
+                  step or take a Calm Corner breather.
+                </span>
+                <button type="button" className="btn" onClick={handleOpenCalmCorner}>
+                  Open Calm Corner
+                </button>
+              </div>
+            )}
 
             {sessionState.lastEvaluation && (
               <div
@@ -592,6 +874,19 @@ export function LearningPlayer({
                     </p>
                   )}
                 </div>
+
+                {!sessionState.awaitingAdvance &&
+                  sessionState.lastEvaluation.outcome === 'CORRECTIVE_RETRY' &&
+                  sessionState.questions.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn ms-icon-inline"
+                      onClick={handleRequeueCard}
+                    >
+                      <RotateCw size={15} aria-hidden="true" />
+                      <span>Try Later</span>
+                    </button>
+                  )}
 
                 {sessionState.awaitingAdvance && (
                   <button
@@ -682,6 +977,21 @@ export function LearningPlayer({
           </section>
         )}
       </main>
+
+      {calmCornerOpen && (
+        <CalmCornerModal
+          studentName={student.displayName}
+          sensoryConfig={activeSensoryConfig}
+          onResume={handleResumeFromCalmCorner}
+        />
+      )}
+
+      {activePauseCommand && (
+        <GlobalPauseOverlay
+          command={activePauseCommand}
+          onEducatorResume={() => setActivePauseCommand(null)}
+        />
+      )}
     </div>
   );
 }

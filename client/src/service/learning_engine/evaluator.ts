@@ -1,6 +1,7 @@
-import type { ActivityQuestion } from '@shared/models/index.js';
+import type { ActivityQuestion, AssistanceClassification } from '@shared/models/index.js';
+import { deriveAssistanceClassification } from '@shared/models/index.js';
 
-export const LOCAL_FEEDBACK_LATENCY_BUDGET_MS = 100;
+export const LOCAL_FEEDBACK_LATENCY_BUDGET_MS = 50;
 
 export type FeedbackOutcome = 'POSITIVE' | 'CORRECTIVE_RETRY' | 'SUPPORTIVE_ADVANCE';
 
@@ -14,7 +15,11 @@ export interface AnswerEvaluation {
   retryCount: number;
   nextRetryCount: number;
   retriesRemaining: number;
-  /** Click-to-feedback local evaluation time in ms (target: < 100 ms) */
+  /** True when scaffolded visual/audio hint should be prominently displayed (after 2 wrong attempts). */
+  showScaffoldedHint: boolean;
+  /** Non-punitive classification separating independent vs hint-assisted vs guided responses. */
+  assistanceType: AssistanceClassification;
+  /** Click-to-feedback local evaluation time in ms (target: p95 < 50 ms) */
   evaluationLatencyMs: number;
   withinLatencyBudget: boolean;
 }
@@ -23,6 +28,7 @@ export function evaluateAnswer(
   question: ActivityQuestion,
   selectedOptionId: string,
   currentRetryCount = 0,
+  hintUsed = false,
 ): AnswerEvaluation {
   const startedAt = performance.now();
 
@@ -43,11 +49,11 @@ export function evaluateAnswer(
     nextRetryCount = safeRetryCount;
   } else if (retriesRemaining > 0) {
     outcome = 'CORRECTIVE_RETRY';
+    nextRetryCount = safeRetryCount + 1;
     feedbackMessage = question.hintText
       ? `Almost there! Hint: ${question.hintText}`
       : 'Good try! Lets try one more time. ';
     shouldAdvance = false;
-    nextRetryCount = safeRetryCount + 1;
   } else {
     const correctOption = question.options.find((opt) => opt.id === question.correctOptionId);
     outcome = 'SUPPORTIVE_ADVANCE';
@@ -58,6 +64,11 @@ export function evaluateAnswer(
     nextRetryCount = safeRetryCount;
   }
 
+  const showScaffoldedHint = !isCorrect && nextRetryCount >= 2;
+  const assistanceType = deriveAssistanceClassification(
+    safeRetryCount + 1,
+    hintUsed || showScaffoldedHint,
+  );
   const evaluationLatencyMs = Number((performance.now() - startedAt).toFixed(3));
 
   return {
@@ -70,6 +81,8 @@ export function evaluateAnswer(
     retryCount: safeRetryCount,
     nextRetryCount,
     retriesRemaining: isCorrect ? retriesRemaining : Math.max(0, retriesRemaining),
+    showScaffoldedHint,
+    assistanceType,
     evaluationLatencyMs,
     withinLatencyBudget: evaluationLatencyMs < LOCAL_FEEDBACK_LATENCY_BUDGET_MS,
   };

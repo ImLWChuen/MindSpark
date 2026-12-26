@@ -1,18 +1,35 @@
 -- Standalone idempotent Supabase RLS verification & hardening script.
 -- Safe to run in the Supabase SQL Editor after migrations (also applied automatically
--- by Prisma migration 20261225000001_enable_rls).
+-- by Prisma migrations 20261225000001_enable_rls and 20261227000001_production_rls).
 
 ALTER TABLE "public"."User" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."RefreshToken" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."AuthIdentity" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."PasswordResetToken" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Student" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."StudentTierAudit" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Preference" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."SensoryProfileAudit" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."EducatorStudentAccess" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Activity" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Assignment" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Session" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Attempt" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."Response" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."LearningEvent" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."CurriculumFramework" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."CurriculumStandard" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."IepGoal" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ActivityCurriculumMap" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."LessonAsset" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."VisualSchedule" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."VisualScheduleItem" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ClassroomCommand" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ClassroomCommandAck" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."RewardCatalogItem" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."StudentRewardGoal" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."HomePracticeActivity" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."SchoolSetting" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."RewardTransaction" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."EducatorNote" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."AuditLog" ENABLE ROW LEVEL SECURITY;

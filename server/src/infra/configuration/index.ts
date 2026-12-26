@@ -29,6 +29,8 @@ const envSchema = z.object({
   RECOVERY_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   SEARCH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
   PDF_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  TELEMETRY_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(180),
+  UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
   RATE_LIMIT_MAX_KEYS: z.coerce.number().int().min(100).max(100_000).default(5000),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   OAUTH_HANDOFF_TTL_MS: z.coerce.number().int().min(30_000).max(600_000).default(120_000),
@@ -49,6 +51,13 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM: z.string().optional().default('MindSpark <mindspark.usm.support@gmail.com>'),
+  SUPABASE_URL: z.string().optional().default(''),
+  SUPABASE_ANON_KEY: z.string().optional().default(''),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
+  SUPABASE_STORAGE_BUCKET: z.string().optional().default('mindspark-lesson-assets'),
+  ASSET_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(300),
+  FIELD_ENCRYPTION_KEY: z.string().optional().default(''),
+  FIELD_ENCRYPTION_PREVIOUS_KEYS: z.string().optional().default(''),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

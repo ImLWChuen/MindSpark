@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
 import type {
   AssignmentStatus,
+  AssistanceClassification,
   Attempt,
   AttemptStatus,
   DifficultyLevel,
@@ -13,6 +14,7 @@ import type {
   SubmitAttemptInput,
   SyncState,
 } from '@shared/models/index.js';
+import { deriveAssistanceClassification } from '@shared/models/index.js';
 import type { IAttemptRepository, ISessionRepository } from './index.js';
 
 export interface ILearningSessionRepository extends ISessionRepository {
@@ -60,6 +62,8 @@ function mapAttempt(row: {
     isCorrect: boolean;
     retryCount: number;
     responseTimeMs: number;
+    assistanceType?: string;
+    hintUsed?: boolean;
     answeredAt: Date;
   }>;
 }): Attempt {
@@ -70,6 +74,10 @@ function mapAttempt(row: {
     isCorrect: r.isCorrect,
     retryCount: r.retryCount,
     responseTimeMs: r.responseTimeMs,
+    assistanceType:
+      (r.assistanceType as AssistanceClassification | undefined) ??
+      deriveAssistanceClassification(r.retryCount + 1, Boolean(r.hintUsed)),
+    hintUsed: Boolean(r.hintUsed),
     answeredAt: r.answeredAt.toISOString(),
   }));
 
@@ -206,6 +214,10 @@ export class PrismaAttemptRepository implements IAttemptRepository {
                 isCorrect: r.isCorrect,
                 retryCount: r.retryCount,
                 responseTimeMs: r.responseTimeMs,
+                assistanceType:
+                  r.assistanceType ??
+                  deriveAssistanceClassification(r.retryCount + 1, Boolean(r.hintUsed)),
+                hintUsed: Boolean(r.hintUsed),
                 answeredAt: new Date(r.answeredAt),
               })),
             },

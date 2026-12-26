@@ -1,4 +1,5 @@
 import type { DifficultyLevel } from './student.model.js';
+import type { AssistanceClassification } from './telemetry.model.js';
 
 export type AttemptStatus = 'IN_PROGRESS' | 'COMPLETED' | 'INCOMPLETE';
 export type SyncState = 'SYNCED' | 'PENDING_SYNC' | 'FAILED_SYNC';
@@ -20,6 +21,8 @@ export interface Response {
   retryCount: number;
   responseTimeMs: number;
   answeredAt: string;
+  assistanceType?: AssistanceClassification;
+  hintUsed?: boolean;
 }
 
 export interface Attempt {

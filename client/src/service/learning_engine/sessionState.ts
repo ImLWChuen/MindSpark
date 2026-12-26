@@ -28,6 +28,14 @@ export interface LearningSessionState {
   questions: ActivityQuestion[];
   currentQuestionIndex: number;
   currentRetryCount: number;
+  /** Non-punitive: wrong options disabled for the current card (0.4 opacity + neutral symbol). */
+  disabledOptionIds: string[];
+  /** True if a hint was surfaced (either after 2 wrong attempts or educator-sent live hint). */
+  hintUsedForCurrentCard: boolean;
+  /** Safe loop guard count of how many times each questionId has been re-queued to end of deck. */
+  requeueCounts: Record<string, number>;
+  /** Set when a card hits the safe re-queue guard and needs supportive educator handling. */
+  needsEducatorIntervention: boolean;
   status: AttemptStatus;
   responses: Response[];
   lastEvaluation: AnswerEvaluation | null;
@@ -37,6 +45,8 @@ export interface LearningSessionState {
   questionStartedAtMs: number;
   lastLatencyMs: number | null;
 }
+
+export const MAX_REQUEUES_PER_CARD = 2;
 
 export interface AttemptSummary {
   totalQuestions: number;
@@ -71,6 +81,10 @@ export function createLearningSessionState(
     questions,
     currentQuestionIndex: 0,
     currentRetryCount: 0,
+    disabledOptionIds: [],
+    hintUsedForCurrentCard: false,
+    requeueCounts: {},
+    needsEducatorIntervention: false,
     status: isEmpty ? 'COMPLETED' : 'IN_PROGRESS',
     responses: [],
     lastEvaluation: null,
@@ -108,6 +122,10 @@ export function resumeLearningSessionState(
     questions,
     currentQuestionIndex: checkpoint.currentQuestionIndex,
     currentRetryCount: Math.max(0, checkpoint.currentRetryCount),
+    disabledOptionIds: [],
+    hintUsedForCurrentCard: false,
+    requeueCounts: {},
+    needsEducatorIntervention: false,
     status: 'IN_PROGRESS',
     responses: validResponses,
     lastEvaluation: null,
@@ -139,12 +157,25 @@ export function submitAnswer(
     return state;
   }
 
-  const evaluation = evaluateAnswer(question, selectedOptionId, state.currentRetryCount);
+  // Ignore clicks on already-disabled wrong choices for the current card
+  if (state.disabledOptionIds.includes(selectedOptionId)) {
+    return state;
+  }
+
+  const evaluation = evaluateAnswer(
+    question,
+    selectedOptionId,
+    state.currentRetryCount,
+    state.hintUsedForCurrentCard,
+  );
+  const nextHintUsed = state.hintUsedForCurrentCard || evaluation.showScaffoldedHint;
 
   if (!evaluation.shouldAdvance) {
     return {
       ...state,
       currentRetryCount: evaluation.nextRetryCount,
+      disabledOptionIds: [...state.disabledOptionIds, selectedOptionId],
+      hintUsedForCurrentCard: nextHintUsed,
       lastEvaluation: evaluation,
       lastLatencyMs: evaluation.evaluationLatencyMs,
     };
@@ -156,15 +187,65 @@ export function submitAnswer(
     isCorrect: evaluation.isCorrect,
     retryCount: evaluation.retryCount,
     responseTimeMs: Math.max(0, Math.round(performance.now() - state.questionStartedAtMs)),
+    assistanceType: evaluation.assistanceType,
+    hintUsed: nextHintUsed,
     answeredAt: new Date().toISOString(),
   };
 
+  // Replace prior response if this card was re-queued earlier so server receives unique questionIds
+  const dedupedResponses = [
+    ...state.responses.filter((r) => r.questionId !== question.id),
+    response,
+  ];
+
   return {
     ...state,
-    responses: [...state.responses, response],
+    disabledOptionIds: evaluation.isCorrect
+      ? state.disabledOptionIds
+      : [...state.disabledOptionIds, selectedOptionId],
+    hintUsedForCurrentCard: nextHintUsed,
+    responses: dedupedResponses,
     lastEvaluation: evaluation,
     awaitingAdvance: true,
     lastLatencyMs: evaluation.evaluationLatencyMs,
+  };
+}
+
+/**
+ * Non-punitive deck re-queue: moves the current unanswered card to the end of the active
+ * micro-lesson deck so the learner can succeed on other cards first and revisit it calmly.
+ * Enforces MAX_REQUEUES_PER_CARD to prevent infinite retry loops while preserving data.
+ */
+export function requeueCurrentCardToEnd(state: LearningSessionState): LearningSessionState {
+  if (state.status !== 'IN_PROGRESS') return state;
+  const current = getCurrentQuestion(state);
+  if (!current) return state;
+
+  const priorCount = state.requeueCounts[current.id] ?? 0;
+  if (priorCount >= MAX_REQUEUES_PER_CARD) {
+    return {
+      ...state,
+      needsEducatorIntervention: true,
+    };
+  }
+
+  const remaining = [
+    ...state.questions.slice(0, state.currentQuestionIndex),
+    ...state.questions.slice(state.currentQuestionIndex + 1),
+    current,
+  ];
+
+  return {
+    ...state,
+    questions: remaining,
+    currentRetryCount: 0,
+    disabledOptionIds: [],
+    hintUsedForCurrentCard: false,
+    requeueCounts: { ...state.requeueCounts, [current.id]: priorCount + 1 },
+    needsEducatorIntervention: false,
+    lastEvaluation: null,
+    awaitingAdvance: false,
+    questionStartedAtMs: performance.now(),
   };
 }
 
@@ -187,6 +268,9 @@ export function advanceQuestion(state: LearningSessionState): LearningSessionSta
     ...state,
     currentQuestionIndex: nextIndex,
     currentRetryCount: 0,
+    disabledOptionIds: [],
+    hintUsedForCurrentCard: false,
+    needsEducatorIntervention: false,
     lastEvaluation: null,
     awaitingAdvance: false,
     questionStartedAtMs: performance.now(),

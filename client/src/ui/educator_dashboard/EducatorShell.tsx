@@ -1,9 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Activity as ActivityIcon,
+  BarChart3,
   BookOpen,
   Calendar,
   ChevronUp,
   FileText,
+  FolderCog,
   LayoutGrid,
   LogOut,
   Menu,
@@ -49,6 +52,26 @@ const ProgressReportsPanel = lazy(() =>
     default: m.ProgressReportsPanel,
   })),
 );
+const LiveClassroomMonitor = lazy(() =>
+  import('./LiveClassroomMonitor.js').then((m) => ({
+    default: m.LiveClassroomMonitor,
+  })),
+);
+const CurriculumAnalyticsView = lazy(() =>
+  import('./CurriculumAnalyticsView.js').then((m) => ({
+    default: m.CurriculumAnalyticsView,
+  })),
+);
+const BehavioralTelemetryView = lazy(() =>
+  import('./BehavioralTelemetryView.js').then((m) => ({
+    default: m.BehavioralTelemetryView,
+  })),
+);
+const EducatorOperationsPanel = lazy(() =>
+  import('./EducatorOperationsPanel.js').then((m) => ({
+    default: m.EducatorOperationsPanel,
+  })),
+);
 
 function SectionLoadingFallback({ label }: { label: string }) {
   return (
@@ -64,7 +87,16 @@ function SectionLoadingFallback({ label }: { label: string }) {
 }
 
 export type WorkspaceTab =
-  'dashboard' | 'schedule' | 'students' | 'activities' | 'reports' | 'settings' | 'admin';
+  | 'dashboard'
+  | 'monitor'
+  | 'analytics'
+  | 'operations'
+  | 'schedule'
+  | 'students'
+  | 'activities'
+  | 'reports'
+  | 'settings'
+  | 'admin';
 
 interface EducatorShellProps {
   user: User;
@@ -345,6 +377,53 @@ export function EducatorShell({
               <li>
                 <button
                   type="button"
+                  title="Live Monitor"
+                  aria-label="Live Monitor"
+                  className={`ms-nav-btn ${activeTab === 'monitor' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'monitor' ? 'page' : undefined}
+                  onClick={() => handleNavClick('monitor')}
+                >
+                  <ActivityIcon
+                    className="ms-nav-icon"
+                    size={20}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  {!sidebarCollapsed && <span>Live Monitor</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  title="Analytics & Telemetry"
+                  aria-label="Analytics & Telemetry"
+                  className={`ms-nav-btn ${activeTab === 'analytics' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'analytics' ? 'page' : undefined}
+                  onClick={() => handleNavClick('analytics')}
+                >
+                  <BarChart3 className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
+                  {!sidebarCollapsed && <span>Analytics</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  title="Classroom Ops"
+                  aria-label="Classroom Ops"
+                  className={`ms-nav-btn ${activeTab === 'operations' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'operations' ? 'page' : undefined}
+                  onClick={() => handleNavClick('operations')}
+                >
+                  <FolderCog className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
+                  {!sidebarCollapsed && <span>Classroom Ops</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
                   title="Schedule"
                   aria-label="Schedule"
                   className={`ms-nav-btn ${activeTab === 'schedule' ? 'ms-nav-btn--active' : ''}`}
@@ -581,6 +660,33 @@ export function EducatorShell({
             onGoToLearners={() => handleNavClick('students')}
             onStartSession={onLaunchLearningSession ? handleStartAssignment : undefined}
           />
+        )}
+
+        {activeTab === 'monitor' && (
+          <SectionErrorBoundary sectionName="Live Classroom Monitor" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="live classroom monitor" />}>
+              <LiveClassroomMonitor />
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
+
+        {activeTab === 'analytics' && (
+          <SectionErrorBoundary sectionName="Analytics and Telemetry" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="curriculum analytics" />}>
+              <div className="ms-mgmt-stack">
+                <CurriculumAnalyticsView />
+                <BehavioralTelemetryView />
+              </div>
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
+
+        {activeTab === 'operations' && (
+          <SectionErrorBoundary sectionName="Classroom Operations" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="classroom operations" />}>
+              <EducatorOperationsPanel />
+            </Suspense>
+          </SectionErrorBoundary>
         )}
 
         {activeTab === 'schedule' && (
