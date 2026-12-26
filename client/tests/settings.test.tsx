@@ -98,12 +98,11 @@ describe('Educator Settings Page', () => {
     const view = render(<App />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' }),
-      ).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
     });
+    expect(screen.queryByRole('heading', { name: /Welcome back,/ })).toBeNull();
 
-    // Open Settings from sidebar
+    // Open Settings from combined sidebar profile & settings dock
     const settingsBtn = screen.getByRole('button', { name: 'Settings' });
     fireEvent.click(settingsBtn);
     expect(settingsBtn.getAttribute('aria-current')).toBe('page');
@@ -206,14 +205,13 @@ describe('Educator Settings Page', () => {
     expect(screen.getAllByText('Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
-    expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Updated' })).toBeTruthy();
+    expect(screen.getAllByText('Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('heading', { name: /Welcome back,/ })).toBeNull();
 
     view.unmount();
     render(<App />);
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Updated' }),
-      ).toBeTruthy();
+      expect(screen.getAllByText('Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
     });
   });
 

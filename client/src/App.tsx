@@ -22,6 +22,7 @@ import {
 } from '@ui/educator_dashboard/index.js';
 import { LearningPlayer, type LearningCompletionPayload } from '@ui/learning_player/index.js';
 import { RewardCelebrationModal, StickerBookModal } from '@ui/rewards_feedback/index.js';
+import { startMindSparkViewTransition, ToastProvider } from '@ui/motion/index.js';
 
 function isCreateEducatorRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -137,9 +138,11 @@ export function App() {
   }, [user]);
 
   function navigatePublic(route: PublicAuthRoute) {
-    setPermissionNotice(null);
-    setPublicRoute(route);
-    window.location.hash = route === 'login' ? '' : `#/${route}`;
+    startMindSparkViewTransition(() => {
+      setPermissionNotice(null);
+      setPublicRoute(route);
+      window.location.hash = route === 'login' ? '' : `#/${route}`;
+    });
   }
 
   function openCreateEducator() {
@@ -187,52 +190,50 @@ export function App() {
     }
   }
 
+  let content: JSX.Element;
+
   if (!user) {
     if (publicRoute === 'register') {
-      return (
+      content = (
         <RegisterEducatorScreen
           onBackToSignIn={() => navigatePublic('login')}
           onLoginSuccess={handleAuthSuccess}
         />
       );
-    }
-    if (publicRoute === 'forgot-password') {
-      return <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />;
-    }
-    if (publicRoute === 'reset-password') {
-      return (
+    } else if (publicRoute === 'forgot-password') {
+      content = <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />;
+    } else if (publicRoute === 'reset-password') {
+      content = (
         <ResetPasswordScreen token={resetToken} onBackToSignIn={() => navigatePublic('login')} />
       );
+    } else if (publicRoute === 'terms' || publicRoute === 'privacy') {
+      content = (
+        <LegalPageScreen page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />
+      );
+    } else {
+      content = (
+        <LoginScreen
+          permissionNotice={permissionNotice}
+          initialOAuthCode={publicRoute === 'oauth-callback' ? oauthCode : undefined}
+          onOAuthCodeConsumed={() => {
+            setOAuthCode('');
+            setPublicRoute('login');
+            if (window.location.hash.startsWith('#/oauth-callback')) {
+              window.location.hash = '';
+            }
+          }}
+          onNavigate={navigatePublic}
+          onLoginSuccess={handleAuthSuccess}
+        />
+      );
     }
-    if (publicRoute === 'terms' || publicRoute === 'privacy') {
-      return <LegalPageScreen page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />;
-    }
-    return (
-      <LoginScreen
-        permissionNotice={permissionNotice}
-        initialOAuthCode={publicRoute === 'oauth-callback' ? oauthCode : undefined}
-        onOAuthCodeConsumed={() => {
-          setOAuthCode('');
-          setPublicRoute('login');
-          if (window.location.hash.startsWith('#/oauth-callback')) {
-            window.location.hash = '';
-          }
-        }}
-        onNavigate={navigatePublic}
-        onLoginSuccess={handleAuthSuccess}
-      />
-    );
-  }
-
-  if (user.role === 'ADMIN' && activeTab === 'create-educator') {
-    return <CreateEducatorScreen onDone={closeCreateEducator} />;
-  }
-
-  if (activeLearningSession) {
+  } else if (user.role === 'ADMIN' && activeTab === 'create-educator') {
+    content = <CreateEducatorScreen onDone={closeCreateEducator} />;
+  } else if (activeLearningSession) {
     const sessionSnapshot = activeLearningSession;
     const launchGeneration = sessionGenerationRef.current;
 
-    return (
+    content = (
       <>
         <LearningPlayer
           student={sessionSnapshot.student}
@@ -258,10 +259,12 @@ export function App() {
             }
           }}
           onExit={() => {
-            sessionGenerationRef.current += 1;
-            setCelebrationData(null);
-            setStickerBookOpen(false);
-            setActiveLearningSession(null);
+            startMindSparkViewTransition(() => {
+              sessionGenerationRef.current += 1;
+              setCelebrationData(null);
+              setStickerBookOpen(false);
+              setActiveLearningSession(null);
+            });
           }}
         />
         {celebrationData && (
@@ -271,9 +274,11 @@ export function App() {
             onOpenStickerBook={() => setStickerBookOpen(true)}
             onClose={() => {
               if (sessionGenerationRef.current === launchGeneration) {
-                sessionGenerationRef.current += 1;
-                setCelebrationData(null);
-                setActiveLearningSession(null);
+                startMindSparkViewTransition(() => {
+                  sessionGenerationRef.current += 1;
+                  setCelebrationData(null);
+                  setActiveLearningSession(null);
+                });
               }
             }}
           />
@@ -287,34 +292,42 @@ export function App() {
         )}
       </>
     );
+  } else {
+    const shellTab: WorkspaceTab = activeTab === 'create-educator' ? 'admin' : activeTab;
+
+    content = (
+      <EducatorShell
+        user={user}
+        activeTab={shellTab}
+        permissionNotice={permissionNotice}
+        onSelectTab={(tab) => {
+          startMindSparkViewTransition(() => {
+            setPermissionNotice(null);
+            setActiveTab(tab);
+          });
+        }}
+        onOpenLearner={(studentId) => {
+          startMindSparkViewTransition(() => {
+            setPermissionNotice(null);
+            setSelectedLearnerId(studentId);
+            setActiveTab('students');
+          });
+        }}
+        onLogout={handleLogout}
+        onUserUpdated={(updatedUser) => setUser(updatedUser)}
+        onLaunchLearningSession={(session) => {
+          startMindSparkViewTransition(() => {
+            sessionGenerationRef.current += 1;
+            setCelebrationData(null);
+            setStickerBookOpen(false);
+            setActiveLearningSession(session);
+          });
+        }}
+        renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}
+        renderAdminView={() => <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />}
+      />
+    );
   }
 
-  const shellTab: WorkspaceTab = activeTab === 'create-educator' ? 'admin' : activeTab;
-
-  return (
-    <EducatorShell
-      user={user}
-      activeTab={shellTab}
-      permissionNotice={permissionNotice}
-      onSelectTab={(tab) => {
-        setPermissionNotice(null);
-        setActiveTab(tab);
-      }}
-      onOpenLearner={(studentId) => {
-        setPermissionNotice(null);
-        setSelectedLearnerId(studentId);
-        setActiveTab('students');
-      }}
-      onLogout={handleLogout}
-      onUserUpdated={(updatedUser) => setUser(updatedUser)}
-      onLaunchLearningSession={(session) => {
-        sessionGenerationRef.current += 1;
-        setCelebrationData(null);
-        setStickerBookOpen(false);
-        setActiveLearningSession(session);
-      }}
-      renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}
-      renderAdminView={() => <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />}
-    />
-  );
+  return <ToastProvider>{content}</ToastProvider>;
 }

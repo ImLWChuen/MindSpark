@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Search, X } from 'lucide-react';
 import type { SearchResponse, SearchResultItem } from '@shared/types/search.types.js';
 import { searchService } from '@service/search_service/index.js';
+import { SkeletonRowList } from '@ui/motion/index.js';
 
 interface GlobalSearchBarProps {
   placeholder?: string;
@@ -203,21 +205,7 @@ export function GlobalSearchBar({
   return (
     <div className="ms-global-search" ref={containerRef}>
       <div className="ms-topbar-search">
-        <svg
-          className="ms-topbar-search-icon"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.3-4.3" />
-        </svg>
+        <Search className="ms-topbar-search-icon" size={16} strokeWidth={2} aria-hidden="true" />
         <input
           ref={inputRef}
           type="search"
@@ -246,20 +234,7 @@ export function GlobalSearchBar({
             aria-label="Clear search"
             onClick={handleClear}
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+            <X size={14} strokeWidth={2.4} aria-hidden="true" />
           </button>
         ) : (
           <kbd className="ms-search-kbd" aria-hidden="true">
@@ -276,8 +251,8 @@ export function GlobalSearchBar({
           aria-label="Search results"
         >
           {isLoading && (
-            <div className="ms-search-status" role="status">
-              Searching…
+            <div style={{ padding: '6px' }}>
+              <SkeletonRowList rows={2} label="Searching MindSpark" />
             </div>
           )}
 

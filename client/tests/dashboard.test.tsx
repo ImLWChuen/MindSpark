@@ -201,12 +201,23 @@ describe('Educator Dashboard', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina Binti Razak' }),
-      ).toBeTruthy();
+      expect(screen.getByText('2 activities completed this week')).toBeTruthy();
     });
 
-    expect(screen.getByText('2 activities completed this week')).toBeTruthy();
+    // Topbar has search bar only on the left (no Welcome back banner) and profile + settings in sidebar bottom
+    expect(screen.queryByRole('heading', { name: /Welcome back,/ })).toBeNull();
+    expect(
+      screen.getByRole('combobox', { name: 'Search learners, activities, notes, and reports' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+    const accountMenuBtn = screen.getByRole('button', {
+      name: 'Account menu for Cikgu Amina Binti Razak',
+    });
+    expect(accountMenuBtn).toBeTruthy();
+    fireEvent.click(accountMenuBtn);
+    expect(screen.getByRole('menuitem', { name: 'Profile & Settings' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeTruthy();
+    fireEvent.click(accountMenuBtn);
     expect(screen.getByText('1 active learner · 1 pending assignment')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Learning sessions' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Recent learner activity' })).toBeTruthy();

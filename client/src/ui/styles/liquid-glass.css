@@ -1,0 +1,364 @@
+/* ==========================================================================
+   MindSpark Apple Liquid Glass Design System
+   Strictly derived from MindSpark brand tokens (tokens.css + logo SVG):
+   Action #0066cc, Apple Blue #007aff, Info #e8f9ff, Selected #c4d9ff,
+   Reward #c5baff, Ink #172033, Muted #485569, USM #4a154b / #e86c00.
+   ========================================================================== */
+
+:root {
+  /* Multi-tier translucent glass fills */
+  --glass-surface-subtle: rgba(255, 255, 255, 0.64);
+  --glass-surface-panel: rgba(255, 255, 255, 0.78);
+  --glass-surface-elevated: rgba(255, 255, 255, 0.88);
+  --glass-surface-floating: rgba(255, 255, 255, 0.94);
+
+  /* Brand-tinted glass gradients */
+  --glass-tint-panel: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(248, 251, 255, 0.82) 58%,
+    rgba(232, 249, 255, 0.68) 100%
+  );
+  --glass-tint-sidebar: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(250, 252, 255, 0.84) 76%,
+    rgba(197, 186, 255, 0.24) 100%
+  );
+  --glass-tint-banner: linear-gradient(
+    115deg,
+    rgba(197, 186, 255, 0.42) 0%,
+    rgba(196, 217, 255, 0.56) 52%,
+    rgba(232, 249, 255, 0.82) 100%
+  );
+
+  /* Calm desaturated ambient workspace mesh derived strictly from brand tints */
+  --glass-ambient-mesh:
+    radial-gradient(ellipse 58% 48% at 10% 8%, rgba(196, 217, 255, 0.62) 0%, transparent 66%),
+    radial-gradient(ellipse 52% 46% at 88% 12%, rgba(197, 186, 255, 0.44) 0%, transparent 64%),
+    radial-gradient(ellipse 62% 52% at 82% 88%, rgba(232, 249, 255, 0.76) 0%, transparent 66%),
+    radial-gradient(ellipse 54% 46% at 16% 86%, rgba(196, 217, 255, 0.36) 0%, transparent 62%),
+    linear-gradient(180deg, #e7eef7 0%, #dce6f4 100%);
+
+  /* Specular edge highlights & brand hairline borders */
+  --glass-border: rgba(255, 255, 255, 0.84);
+  --glass-border-subtle: rgba(148, 163, 184, 0.28);
+  --glass-border-brand: rgba(0, 102, 204, 0.22);
+  --glass-specular:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 1px 0 0 rgba(255, 255, 255, 0.52);
+
+  /* Backdrop refraction tiers */
+  --glass-blur-sm: blur(18px) saturate(165%);
+  --glass-blur-md: blur(22px) saturate(172%);
+  --glass-blur-lg: blur(28px) saturate(180%);
+
+  /* Layered ambient shadows (brand-slate tinted, never muddy black) */
+  --glass-shadow-sm:
+    0 4px 14px rgba(23, 32, 51, 0.06), 0 1px 3px rgba(23, 32, 51, 0.04), var(--glass-specular);
+  --glass-shadow-md:
+    0 12px 32px rgba(23, 32, 51, 0.09), 0 3px 10px rgba(0, 102, 204, 0.05), var(--glass-specular);
+  --glass-shadow-lg:
+    0 22px 52px rgba(23, 32, 51, 0.14), 0 6px 18px rgba(0, 102, 204, 0.07), var(--glass-specular);
+  --glass-shadow-floating:
+    0 24px 56px rgba(23, 32, 51, 0.18), 0 4px 14px rgba(23, 32, 51, 0.08), var(--glass-specular);
+
+  /* Concentric geometry */
+  --radius-pill: 999px;
+  --radius-glass-card: 20px;
+  --radius-glass-inner: 12px;
+}
+
+/* Tabular numerals for KPIs, scores, counts, and timestamps */
+.ms-tabular,
+.ms-chart-count,
+.ms-chart-total,
+.pr-tile-value,
+.ms-kpi-value,
+.ms-mgmt-count-pill,
+.ms-notif-badge {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared icon alignment helper */
+.ms-icon-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.ms-icon {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Reusable Liquid Glass surface utilities */
+.ms-glass {
+  background: var(--glass-tint-panel);
+  backdrop-filter: var(--glass-blur-md);
+  -webkit-backdrop-filter: var(--glass-blur-md);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow-md);
+}
+
+.ms-glass-elevated {
+  background: var(--glass-surface-elevated);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow-lg);
+}
+
+.ms-glass-floating {
+  background: var(--glass-surface-floating);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: var(--glass-shadow-floating);
+}
+
+.ms-glass-pill {
+  border-radius: var(--radius-pill);
+  background: var(--glass-surface-panel);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow-sm);
+}
+
+/* Workspace ambient mesh + Liquid Glass chrome upgrades */
+.ms-shell {
+  background: var(--glass-ambient-mesh);
+  background-attachment: fixed;
+}
+
+.ms-sidebar {
+  background: var(--glass-tint-sidebar);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-glass-card);
+  box-shadow: var(--glass-shadow-lg);
+}
+
+.ms-topbar {
+  background: var(--glass-surface-elevated);
+  backdrop-filter: var(--glass-blur-md);
+  -webkit-backdrop-filter: var(--glass-blur-md);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-glass-card);
+  box-shadow: var(--glass-shadow-sm);
+}
+
+.ms-topbar-search-input {
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  box-shadow: inset 0 1px 2px rgba(23, 32, 51, 0.04);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.ms-topbar-search-input:focus,
+.ms-topbar-search-input:focus-visible {
+  background: #ffffff;
+  border-color: var(--apple-blue);
+  box-shadow:
+    0 0 0 3px rgba(0, 122, 255, 0.16),
+    inset 0 1px 2px rgba(23, 32, 51, 0.03);
+}
+
+.ms-notif-trigger {
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  box-shadow: var(--glass-shadow-sm);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .ms-notif-trigger:hover {
+    background: #ffffff;
+    border-color: var(--glass-border-brand);
+    transform: translateY(-1px);
+  }
+}
+
+.ms-card {
+  background: var(--glass-tint-panel);
+  backdrop-filter: var(--glass-blur-md);
+  -webkit-backdrop-filter: var(--glass-blur-md);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-glass-card);
+  box-shadow: var(--glass-shadow-md);
+}
+
+.ms-banner-card {
+  background: var(--glass-tint-banner);
+  backdrop-filter: var(--glass-blur-md);
+  -webkit-backdrop-filter: var(--glass-blur-md);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  border-radius: var(--radius-glass-card);
+  box-shadow: var(--glass-shadow-md);
+}
+
+.ms-search-dropdown,
+.ms-notif-dropdown,
+.ms-sidebar-account-popover {
+  background: var(--glass-surface-floating);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: var(--glass-shadow-floating);
+}
+
+.ms-sidebar-account-card {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--glass-shadow-sm);
+}
+
+.ms-sidebar-account-card--active {
+  background: linear-gradient(135deg, var(--action) 0%, var(--apple-blue) 100%);
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow:
+    0 10px 22px rgba(0, 102, 204, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.ms-nav-btn--active {
+  background: linear-gradient(135deg, var(--action) 0%, var(--apple-blue) 100%);
+  box-shadow:
+    0 8px 18px rgba(0, 102, 204, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.ms-mgmt-card {
+  background: var(--glass-tint-panel);
+  backdrop-filter: var(--glass-blur-md);
+  -webkit-backdrop-filter: var(--glass-blur-md);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-glass-card);
+  box-shadow: var(--glass-shadow-md);
+}
+
+.ms-legal-modal,
+.ms-crop-dialog {
+  background: var(--glass-surface-floating);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: var(--glass-shadow-floating);
+}
+
+/* Tactile specular hover sheen for primary buttons */
+.btn-primary {
+  position: relative;
+  background: linear-gradient(135deg, var(--action) 0%, var(--apple-blue) 100%);
+  box-shadow:
+    0 6px 16px rgba(0, 102, 204, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+@media (hover: hover) {
+  .btn-primary:hover:enabled {
+    background: linear-gradient(135deg, var(--action-hover) 0%, var(--action) 100%);
+    box-shadow:
+      0 10px 22px rgba(0, 102, 204, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  }
+}
+
+/* Graceful fallback when backdrop-filter is unsupported */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ms-glass,
+  .ms-glass-elevated,
+  .ms-glass-floating,
+  .ms-glass-pill,
+  .ms-sidebar,
+  .ms-topbar,
+  .ms-card,
+  .ms-mgmt-card,
+  .ms-search-dropdown,
+  .ms-notif-dropdown,
+  .ms-sidebar-account-popover,
+  .ms-legal-modal,
+  .ms-crop-dialog {
+    background: #ffffff;
+    border-color: #d5dce6;
+  }
+
+  .ms-banner-card {
+    background: linear-gradient(110deg, #e5e0ff 0%, #d3e4ff 52%, #e8f9ff 100%);
+  }
+}
+
+/* Accessibility: Reduced Transparency */
+@media (prefers-reduced-transparency: reduce) {
+  .ms-glass,
+  .ms-glass-elevated,
+  .ms-glass-floating,
+  .ms-glass-pill,
+  .ms-sidebar,
+  .ms-topbar,
+  .ms-card,
+  .ms-banner-card,
+  .ms-mgmt-card,
+  .ms-search-dropdown,
+  .ms-notif-dropdown,
+  .ms-sidebar-account-popover,
+  .ms-legal-modal,
+  .ms-crop-dialog,
+  .ms-sidebar-account-card,
+  .ms-notif-trigger,
+  .ms-topbar-search-input {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #ffffff;
+    border-color: #cbd5e1;
+  }
+
+  .ms-banner-card {
+    background: #eef5ff;
+  }
+
+  .ms-sidebar-account-card--active {
+    background: var(--action);
+  }
+}
+
+/* Accessibility: Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .ms-notif-trigger:hover {
+    transform: none;
+  }
+}
+
+/* Print safety: strip all blur, translucent glass fills, and drop shadows */
+@media print {
+  .ms-shell,
+  .ms-glass,
+  .ms-glass-elevated,
+  .ms-glass-floating,
+  .ms-glass-pill,
+  .ms-card,
+  .ms-banner-card,
+  .ms-mgmt-card {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+
+  .ms-toast-viewport,
+  .ms-ptr-indicator,
+  .ms-swipe-actions {
+    display: none !important;
+  }
+}

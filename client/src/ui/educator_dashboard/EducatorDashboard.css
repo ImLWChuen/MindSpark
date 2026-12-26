@@ -19,7 +19,7 @@
   margin: 16px 0 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   padding: 18px 16px;
   border: 1px solid #dbe4f0;
   border-radius: var(--radius-card);
@@ -28,7 +28,14 @@
     0 12px 30px rgba(23, 32, 51, 0.12),
     0 4px 10px rgba(23, 32, 51, 0.06);
   z-index: 30;
+  overflow: visible;
+}
+
+.ms-sidebar-top {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  padding-right: 2px;
 }
 
 .ms-shell--collapsed .ms-sidebar {
@@ -163,7 +170,8 @@
 
 .ms-nav-btn:focus-visible,
 .ms-sidebar-assign-btn:focus-visible,
-.ms-profile-trigger:focus-visible,
+.ms-sidebar-profile-btn:focus-visible,
+.ms-sidebar-account-menu-btn:focus-visible,
 .ms-cal-day:focus-visible,
 .ms-cal-chevron:focus-visible,
 .ms-recent-item:focus-visible {
@@ -277,22 +285,231 @@
 }
 
 .ms-sidebar-footer {
-  padding: 8px 12px 2px;
-  font-size: 0.75rem;
+  padding: 2px 6px;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--ink-muted);
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
 }
 
-.ms-shell--collapsed .ms-shell--collapsed .ms-sidebar-bottom {
+/* Combined Profile & Settings dock at the bottom of the left sidebar */
+.ms-sidebar-account {
+  position: relative;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+  width: 100%;
+}
+
+.ms-sidebar-account-card {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border: 1px solid #dbe4f0;
+  border-radius: 14px;
+  background: rgba(248, 250, 252, 0.92);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.ms-sidebar-account-card--active {
+  background: var(--action);
+  border-color: var(--action);
+  box-shadow: 0 8px 18px rgba(0, 102, 204, 0.24);
+}
+
+.ms-sidebar-profile-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+@media (hover: hover) {
+  .ms-sidebar-profile-btn:hover {
+    background: rgba(196, 217, 255, 0.4);
+  }
+
+  .ms-sidebar-account-card--active .ms-sidebar-profile-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+
+.ms-sidebar-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.ms-sidebar-avatar-gear {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+}
+
+.ms-sidebar-account-card--active .ms-sidebar-avatar-wrap .ms-avatar-circle {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.65);
+}
+
+.ms-sidebar-profile-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ms-sidebar-profile-name {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-sidebar-profile-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-sidebar-account-card--active .ms-sidebar-profile-name,
+.ms-sidebar-account-card--active .ms-sidebar-profile-sub {
+  color: #ffffff;
+}
+
+.ms-sidebar-account-card--active .ms-sidebar-profile-sub {
+  opacity: 0.92;
+}
+
+.ms-sidebar-account-menu-btn {
+  min-width: 32px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+@media (hover: hover) {
+  .ms-sidebar-account-menu-btn:hover {
+    background: rgba(196, 217, 255, 0.45);
+    color: var(--ink);
+  }
+}
+
+.ms-sidebar-account-card--active .ms-sidebar-account-menu-btn {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+@media (hover: hover) {
+  .ms-sidebar-account-card--active .ms-sidebar-account-menu-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+}
+
+.ms-shell--collapsed .ms-sidebar-account {
+  display: grid;
   justify-items: center;
 }
 
-.ms-sidebar-footer {
+.ms-shell--collapsed .ms-sidebar-account-card {
+  flex-direction: column;
+  padding: 6px;
+  gap: 4px;
+  width: auto;
+}
+
+.ms-shell--collapsed .ms-sidebar-profile-btn {
+  padding: 0;
+  min-height: 40px;
+  width: 40px;
   justify-content: center;
-  padding: 8px 0 2px;
+}
+
+.ms-shell--collapsed .ms-sidebar-account-menu-btn {
+  width: 36px;
+  min-height: 28px;
+}
+
+.ms-sidebar-account-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid #cbd5e1;
+  border-radius: var(--radius-card);
+  box-shadow: 0 18px 40px rgba(23, 32, 51, 0.18);
+  z-index: 70;
+  display: grid;
+  gap: 12px;
+}
+
+.ms-shell--collapsed .ms-sidebar-account-popover {
+  left: calc(100% + 12px);
+  right: auto;
+  bottom: 0;
+  min-width: 240px;
+}
+
+.ms-sidebar-account-popover-head {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.ms-sidebar-account-popover-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.ms-sidebar-popover-btn {
+  width: 100%;
+  min-height: 40px;
+  font-size: 0.875rem;
 }
 
 .ms-workspace {
@@ -373,48 +590,6 @@
   cursor: pointer;
 }
 
-.ms-welcome-title {
-  margin: 0;
-  font-size: clamp(1.5rem, 2vw, 1.75rem);
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--ink);
-}
-
-.ms-welcome-date {
-  margin: 2px 0 0;
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--ink-muted);
-}
-
-.ms-profile-menu-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.ms-profile-trigger {
-  min-height: var(--target);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--ink-muted);
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .ms-profile-trigger:hover {
-    background: var(--surface);
-    border-color: #e2e8f0;
-  }
-}
-
 .ms-avatar-circle {
   width: 34px;
   height: 34px;
@@ -441,21 +616,6 @@
   color: #ffffff;
   background: linear-gradient(135deg, var(--action), var(--apple-blue));
   flex-shrink: 0;
-}
-
-.ms-profile-dropdown {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  min-width: 240px;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-card);
-  box-shadow: 0 16px 36px rgba(23, 32, 51, 0.12);
-  z-index: 40;
-  display: grid;
-  gap: 10px;
 }
 
 /* Aligned 3-row desktop grid */
@@ -2053,7 +2213,7 @@
   }
 }
 
-/* Topbar right cluster: Global Search + Notifications + Profile */
+/* Topbar: Global Search + Notifications */
 .ms-topbar {
   position: relative;
   z-index: 20;
@@ -2068,13 +2228,17 @@
 
 .ms-global-search {
   position: relative;
-  width: 300px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 520px;
 }
 
 .ms-topbar-left .ms-global-search {
   width: 100%;
-  max-width: 400px;
+  max-width: 520px;
+}
+
+.ms-topbar-left .ms-topbar-search {
+  max-width: 520px;
 }
 
 .ms-topbar-search-input--with-clear {
@@ -2447,17 +2611,12 @@
 
 @media (max-width: 900px) {
   .ms-topbar {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
-  .ms-topbar-right {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .ms-global-search {
-    flex: 1;
-    width: auto;
+  .ms-topbar-left .ms-global-search,
+  .ms-topbar-left .ms-topbar-search {
+    max-width: none;
   }
 }
 
@@ -2576,6 +2735,9 @@
   .ms-nav-btn,
   .ms-chart-bar,
   .ms-sidebar,
+  .ms-sidebar-account-card,
+  .ms-sidebar-profile-btn,
+  .ms-sidebar-account-menu-btn,
   .btn,
   .ms-switch,
   .ms-switch-thumb {

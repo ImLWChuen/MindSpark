@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import type { User } from '@shared/models/user.model.js';
 import type {
   OAuthConsentRequiredResponse,
@@ -7,6 +8,7 @@ import type {
 } from '@shared/types/auth.types.js';
 import { profileService, type OAuthOutcome } from '@service/profile_service/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
+import { InlineFieldError, MorphButton, useDenialShake } from '@ui/motion/index.js';
 import { AuthPanelLayout } from './AuthPanelLayout.js';
 import { LegalConsentModal } from './LegalConsentModal.js';
 import { startAppleProviderFlow, startGoogleProviderFlow } from './oauthClient.js';
@@ -52,6 +54,7 @@ export function LoginScreen({
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const redeemedCodeRef = useRef<string | null>(null);
+  const { shakeClassName, triggerShake } = useDenialShake();
 
   useEffect(() => {
     if (!initialOAuthCode || redeemedCodeRef.current === initialOAuthCode) return;
@@ -138,10 +141,12 @@ export function LoginScreen({
     setFieldErrors(nextErrors);
 
     if (nextErrors.username) {
+      triggerShake();
       usernameRef.current?.focus();
       return;
     }
     if (nextErrors.password) {
+      triggerShake();
       passwordRef.current?.focus();
       return;
     }
@@ -151,6 +156,7 @@ export function LoginScreen({
       const user = await profileService.login(username.trim(), password);
       onLoginSuccess(user);
     } catch (err) {
+      triggerShake();
       if (err instanceof ApiClientError) {
         setError(err.message);
       } else {
@@ -470,20 +476,15 @@ export function LoginScreen({
               <label htmlFor="login-username" className="ms-login-label">
                 Email
               </label>
-              <div className="ms-login-input-wrap">
-                <svg
+              <div
+                className={`ms-login-input-wrap ${fieldErrors.username ? shakeClassName : ''}`.trim()}
+              >
+                <Mail
                   className="ms-login-field-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  size={18}
+                  strokeWidth={2}
                   aria-hidden="true"
-                >
-                  <rect x="2" y="4" width="20" height="16" rx="2" />
-                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                </svg>
+                />
                 <input
                   ref={usernameRef}
                   id="login-username"
@@ -504,11 +505,7 @@ export function LoginScreen({
                   className="ms-login-input"
                 />
               </div>
-              {fieldErrors.username && (
-                <p id="login-username-error" className="ms-field-error">
-                  {fieldErrors.username}
-                </p>
-              )}
+              <InlineFieldError id="login-username-error" message={fieldErrors.username} />
             </div>
 
             <div className="ms-login-field-group">
@@ -524,20 +521,15 @@ export function LoginScreen({
                   Forgot password?
                 </button>
               </div>
-              <div className="ms-login-input-wrap">
-                <svg
+              <div
+                className={`ms-login-input-wrap ${fieldErrors.password ? shakeClassName : ''}`.trim()}
+              >
+                <Lock
                   className="ms-login-field-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                  size={18}
+                  strokeWidth={2}
                   aria-hidden="true"
-                >
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
+                />
                 <input
                   ref={passwordRef}
                   id="login-password"
@@ -565,55 +557,28 @@ export function LoginScreen({
                   onClick={() => setShowPassword((prev) => !prev)}
                 >
                   {showPassword ? (
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                      <line x1="1" y1="1" x2="23" y2="23" />
-                    </svg>
+                    <EyeOff size={20} strokeWidth={2} aria-hidden="true" />
                   ) : (
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
+                    <Eye size={20} strokeWidth={2} aria-hidden="true" />
                   )}
                 </button>
               </div>
-              {fieldErrors.password && (
-                <p id="login-password-error" className="ms-field-error">
-                  {fieldErrors.password}
-                </p>
-              )}
+              <InlineFieldError id="login-password-error" message={fieldErrors.password} />
             </div>
 
             {error && (
-              <div role="alert" className="ms-alert-error">
+              <div role="alert" className={`ms-alert-error ${shakeClassName}`.trim()}>
                 {error}
               </div>
             )}
 
-            <button type="submit" disabled={isSubmitting} className="ms-login-submit">
-              {isSubmitting ? 'Signing in…' : 'Sign in'}
-            </button>
+            <MorphButton
+              type="submit"
+              state={isSubmitting ? 'loading' : 'idle'}
+              idleLabel="Sign in"
+              loadingLabel="Signing in…"
+              className="ms-login-submit"
+            />
           </form>
 
           <div className="ms-login-divider" aria-hidden="true">

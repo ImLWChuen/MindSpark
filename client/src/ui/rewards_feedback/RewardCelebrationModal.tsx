@@ -1,4 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  BatteryLow,
+  BookOpen,
+  Check,
+  Crown,
+  Flame,
+  Gift,
+  Hand,
+  Smile,
+  Sparkles,
+  Star,
+  Target,
+  Trophy,
+  Volume2,
+  Wind,
+} from 'lucide-react';
 import type { Student } from '@shared/models/student.model.js';
 import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import {
@@ -27,29 +46,32 @@ function getRequiredStars(sticker: Record<string, unknown>): number {
 
 const MOOD_OPTIONS: Array<{
   mood: LearnerMood;
-  emoji: string;
   label: string;
   response: string;
 }> = [
   {
     mood: 'HAPPY',
-    emoji: '😊',
     label: 'Happy',
     response: 'Yay! Learning feels great when you go at your own pace!',
   },
   {
     mood: 'CALM',
-    emoji: '😌',
     label: 'Calm',
     response: 'Calm and steady! Your peaceful focus is wonderful.',
   },
   {
     mood: 'TIRED',
-    emoji: '😮‍💨',
     label: 'Tired',
     response: "It's okay to feel tired. Take one slow breath with the circle below.",
   },
 ];
+
+function MoodVectorIcon({ mood }: { mood: LearnerMood }) {
+  if (mood === 'HAPPY')
+    return <Smile size={26} strokeWidth={2} color="#15803D" aria-hidden="true" />;
+  if (mood === 'CALM') return <Wind size={26} strokeWidth={2} color="#1D4ED8" aria-hidden="true" />;
+  return <BatteryLow size={26} strokeWidth={2} color="#B45309" aria-hidden="true" />;
+}
 
 export function RewardCelebrationModal({
   student,
@@ -306,6 +328,7 @@ export function RewardCelebrationModal({
             <button
               type="button"
               onClick={() => setStep(1)}
+              className="ms-icon-inline"
               style={{
                 minHeight: '36px',
                 padding: '0.2rem 0.75rem',
@@ -318,10 +341,12 @@ export function RewardCelebrationModal({
                 cursor: 'pointer',
               }}
             >
-              ← Back
+              <ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>Back</span>
             </button>
           ) : (
             <span
+              className="ms-icon-inline"
               style={{
                 padding: '0.28rem 0.8rem',
                 borderRadius: '999px',
@@ -331,9 +356,17 @@ export function RewardCelebrationModal({
                 fontSize: '0.8rem',
               }}
             >
-              {isCalmMode
-                ? 'Calm Mode'
-                : `🔥 ${practiceStreak.totalDays} Brave ${practiceStreak.totalDays === 1 ? 'Day' : 'Days'}`}
+              {isCalmMode ? (
+                'Calm Mode'
+              ) : (
+                <>
+                  <Flame size={14} strokeWidth={2.2} color="#EA580C" aria-hidden="true" />
+                  <span>
+                    {practiceStreak.totalDays} Brave{' '}
+                    {practiceStreak.totalDays === 1 ? 'Day' : 'Days'}
+                  </span>
+                </>
+              )}
             </span>
           )}
 
@@ -363,6 +396,7 @@ export function RewardCelebrationModal({
             <button
               type="button"
               onClick={handleReplayPraise}
+              className="ms-icon-inline"
               style={{
                 minHeight: '36px',
                 padding: '0.2rem 0.75rem',
@@ -375,7 +409,8 @@ export function RewardCelebrationModal({
                 cursor: 'pointer',
               }}
             >
-              🔊 Replay Praise
+              <Volume2 size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>Replay Praise</span>
             </button>
           ) : (
             <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748B' }}>
@@ -433,8 +468,12 @@ export function RewardCelebrationModal({
                   flexWrap: 'wrap',
                 }}
               >
-                <span style={{ fontWeight: 800, color: '#065F46', fontSize: '0.95rem' }}>
-                  🎉 New Sticker Unlocked!
+                <span
+                  className="ms-icon-inline"
+                  style={{ fontWeight: 800, color: '#065F46', fontSize: '0.95rem' }}
+                >
+                  <Sparkles size={16} strokeWidth={2.2} aria-hidden="true" />
+                  <span>New Sticker Unlocked!</span>
                 </span>
                 {unlockedItems.map((sticker) => (
                   <span
@@ -484,15 +523,31 @@ export function RewardCelebrationModal({
                     transition: isReducedMotion ? 'none' : 'transform 180ms ease-out',
                   }}
                 >
-                  <div style={{ fontSize: '2.1rem', letterSpacing: '0.2rem' }} aria-hidden="true">
-                    {'⭐'.repeat(celebration.starsEarned)}
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.4rem',
+                    }}
+                    aria-hidden="true"
+                  >
+                    {Array.from({ length: celebration.starsEarned }).map((_, starIdx) => (
+                      <Star
+                        key={starIdx}
+                        size={30}
+                        strokeWidth={2}
+                        fill="#EAB308"
+                        color="#CA8A04"
+                      />
+                    ))}
                   </div>
                   <div
                     style={{
                       fontSize: '1.15rem',
                       fontWeight: 800,
                       color: '#854D0E',
-                      marginTop: '0.2rem',
+                      marginTop: '0.25rem',
                     }}
                   >
                     +{celebration.starsEarned} {celebration.starsEarned === 1 ? 'Star' : 'Stars'}{' '}
@@ -504,8 +559,21 @@ export function RewardCelebrationModal({
                 </button>
               )}
 
-              <div style={{ fontSize: '1.65rem', marginBottom: '0.2rem' }}>
-                {celebration.feedback.icon}
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  backgroundColor: '#E0F2FE',
+                  color: '#0369A1',
+                  marginBottom: '0.35rem',
+                }}
+                aria-hidden="true"
+              >
+                <Award size={22} strokeWidth={2} />
               </div>
               <div style={{ fontWeight: 800, color: '#0369A1', fontSize: '1.15rem' }}>
                 {celebration.feedback.title}
@@ -524,6 +592,7 @@ export function RewardCelebrationModal({
                 {celebration.feedback.effortBadges.map((badge) => (
                   <span
                     key={badge.label}
+                    className="ms-icon-inline"
                     style={{
                       backgroundColor: '#FFFFFF',
                       border: '1px solid #CBD5E1',
@@ -534,7 +603,8 @@ export function RewardCelebrationModal({
                       color: '#0F172A',
                     }}
                   >
-                    {badge.icon} {badge.label}
+                    <Sparkles size={13} strokeWidth={2.2} color="#0066CC" aria-hidden="true" />
+                    <span>{badge.label}</span>
                   </span>
                 ))}
               </div>
@@ -544,6 +614,7 @@ export function RewardCelebrationModal({
               <button
                 type="button"
                 onClick={onOpenStickerBook}
+                className="ms-icon-inline"
                 style={{
                   flex: 1,
                   minHeight: '62px',
@@ -556,12 +627,14 @@ export function RewardCelebrationModal({
                   cursor: 'pointer',
                 }}
               >
-                📘 Sticker Book
+                <BookOpen size={19} strokeWidth={2.2} aria-hidden="true" />
+                <span>Sticker Book</span>
               </button>
               <button
                 ref={primaryBtnRef}
                 type="button"
                 onClick={handleGoToStep2}
+                className="ms-icon-inline"
                 style={{
                   flex: 1.2,
                   minHeight: '62px',
@@ -574,7 +647,8 @@ export function RewardCelebrationModal({
                   cursor: 'pointer',
                 }}
               >
-                Next: Check-In →
+                <span>Next: Check-In</span>
+                <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
               </button>
             </div>
           </>
@@ -640,7 +714,7 @@ export function RewardCelebrationModal({
                         gap: '0.2rem',
                       }}
                     >
-                      <span style={{ fontSize: '1.55rem' }}>{opt.emoji}</span>
+                      <MoodVectorIcon mood={opt.mood} />
                       <span>{opt.label}</span>
                     </button>
                   );
@@ -650,6 +724,7 @@ export function RewardCelebrationModal({
               {showMoodNudge && !selectedMood && (
                 <div
                   role="status"
+                  className="ms-icon-inline"
                   style={{
                     marginTop: '0.6rem',
                     padding: '0.38rem 0.75rem',
@@ -660,7 +735,8 @@ export function RewardCelebrationModal({
                     fontWeight: 800,
                   }}
                 >
-                  👆 Please tap Happy, Calm, or Tired above first!
+                  <Hand size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Please tap Happy, Calm, or Tired above first!</span>
                 </div>
               )}
 
@@ -737,9 +813,15 @@ export function RewardCelebrationModal({
                   marginBottom: '0.35rem',
                 }}
               >
-                <span>🎯 What&apos;s Next on Your Journey</span>
+                <span className="ms-icon-inline">
+                  <Target size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <span>What&apos;s Next on Your Journey</span>
+                </span>
                 {effectiveTokenBoard.goalsCompletedCount > 0 && (
-                  <span>🏆 {effectiveTokenBoard.goalsCompletedCount} Goals Claimed</span>
+                  <span className="ms-icon-inline">
+                    <Trophy size={14} strokeWidth={2.2} aria-hidden="true" />
+                    <span>{effectiveTokenBoard.goalsCompletedCount} Goals Claimed</span>
+                  </span>
                 )}
               </div>
 
@@ -756,12 +838,17 @@ export function RewardCelebrationModal({
                       marginBottom: '0.4rem',
                     }}
                   >
-                    <span>
-                      {goalCompleted
-                        ? `🎉 5/5 Tokens Full! ${effectiveTokenBoard.goalLabel}`
-                        : `First-Then: ${effectiveTokenBoard.goalLabel}`}
+                    <span className="ms-icon-inline">
+                      {goalCompleted && (
+                        <Sparkles size={15} strokeWidth={2.2} color="#059669" aria-hidden="true" />
+                      )}
+                      <span>
+                        {goalCompleted
+                          ? `5/5 Tokens Full! ${effectiveTokenBoard.goalLabel}`
+                          : `First-Then: ${effectiveTokenBoard.goalLabel}`}
+                      </span>
                     </span>
-                    <span>
+                    <span className="ms-tabular">
                       {effectiveTokenBoard.tokensEarned} / {effectiveTokenBoard.targetTokens}
                     </span>
                   </div>
@@ -794,7 +881,11 @@ export function RewardCelebrationModal({
                             border: filled ? '2px solid #059669' : '2px solid #7C3AED',
                           }}
                         >
-                          {filled ? '★' : idx + 1}
+                          {filled ? (
+                            <Star size={14} strokeWidth={2.2} fill="currentColor" />
+                          ) : (
+                            idx + 1
+                          )}
                         </span>
                       );
                     })}
@@ -803,6 +894,7 @@ export function RewardCelebrationModal({
                       <button
                         type="button"
                         onClick={() => handleClaimTokenReward()}
+                        className="ms-icon-inline"
                         style={{
                           marginLeft: 'auto',
                           minHeight: '38px',
@@ -816,7 +908,8 @@ export function RewardCelebrationModal({
                           cursor: 'pointer',
                         }}
                       >
-                        🎁 Claim My Reward!
+                        <Gift size={15} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Claim My Reward!</span>
                       </button>
                     )}
                   </div>
@@ -830,6 +923,7 @@ export function RewardCelebrationModal({
                       }}
                     >
                       <div
+                        className="ms-icon-inline"
                         style={{
                           fontSize: '0.8rem',
                           fontWeight: 800,
@@ -837,7 +931,8 @@ export function RewardCelebrationModal({
                           marginBottom: '0.35rem',
                         }}
                       >
-                        🌟 Reward Claimed! Pick your next goal:
+                        <Sparkles size={14} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Reward Claimed! Pick your next goal:</span>
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
                         {PRESET_TOKEN_GOALS.map((g) => (
@@ -889,8 +984,17 @@ export function RewardCelebrationModal({
                     <span>
                       Next Sticker: {nextSticker.emoji} {nextSticker.name}
                     </span>
-                    <span>
-                      {celebration.summary.totalStars} / {nextTarget} ⭐
+                    <span className="ms-icon-inline ms-tabular">
+                      <span>
+                        {celebration.summary.totalStars} / {nextTarget}
+                      </span>
+                      <Star
+                        size={14}
+                        strokeWidth={2}
+                        fill="#EAB308"
+                        color="#CA8A04"
+                        aria-hidden="true"
+                      />
                     </span>
                   </div>
                   <div
@@ -924,13 +1028,29 @@ export function RewardCelebrationModal({
                       marginBottom: '0.3rem',
                     }}
                   >
-                    <span>
-                      👑 Golden Sparkle Stickers ({goldenRank}/{STICKER_CATALOG.length})
+                    <span className="ms-icon-inline">
+                      <Crown size={15} strokeWidth={2.2} color="#D97706" aria-hidden="true" />
+                      <span>
+                        Golden Sparkle Stickers ({goldenRank}/{STICKER_CATALOG.length})
+                      </span>
                     </span>
-                    <span>
-                      {goldenRank >= STICKER_CATALOG.length
-                        ? 'All Golden Mastered!'
-                        : `${goldenStars} / ${nextGoldenTarget} Bonus ⭐`}
+                    <span className="ms-icon-inline ms-tabular">
+                      {goldenRank >= STICKER_CATALOG.length ? (
+                        'All Golden Mastered!'
+                      ) : (
+                        <>
+                          <span>
+                            {goldenStars} / {nextGoldenTarget} Bonus
+                          </span>
+                          <Star
+                            size={14}
+                            strokeWidth={2}
+                            fill="#EAB308"
+                            color="#CA8A04"
+                            aria-hidden="true"
+                          />
+                        </>
+                      )}
                     </span>
                   </div>
                   <div
@@ -959,7 +1079,9 @@ export function RewardCelebrationModal({
             <button
               type="button"
               aria-disabled={!selectedMood}
+              aria-label={selectedMood ? 'Continue ✓' : undefined}
               onClick={handleStep2Continue}
+              className="ms-icon-inline"
               style={{
                 width: '100%',
                 minHeight: '62px',
@@ -972,7 +1094,14 @@ export function RewardCelebrationModal({
                 cursor: 'pointer',
               }}
             >
-              {selectedMood ? 'Continue ✓' : 'Tap How You Feel Above to Continue'}
+              {selectedMood ? (
+                <>
+                  <span>Continue</span>
+                  <Check size={18} strokeWidth={2.6} aria-hidden="true" />
+                </>
+              ) : (
+                'Tap How You Feel Above to Continue'
+              )}
             </button>
           </>
         )}

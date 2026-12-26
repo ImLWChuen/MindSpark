@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, Check, CheckCheck } from 'lucide-react';
 import type { AppNotification } from '@shared/types/notification.types.js';
 import { notificationService } from '@service/notification_service/index.js';
+import { PullToRefresh, SkeletonRowList, SwipeableRow, useToast } from '@ui/motion/index.js';
 
 interface NotificationBellProps {
   unreadCount: number;
@@ -36,6 +38,7 @@ export function NotificationBell({
   const [error, setError] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const loadGenRef = useRef(0);
+  const { pushUndoToast, pushToast } = useToast();
 
   const loadNotifications = useCallback(
     async (filterUnread: boolean, cursor?: string) => {
@@ -124,22 +127,37 @@ export function NotificationBell({
     onNavigateNotification(item);
   }
 
-  async function handleMarkReadOnly(item: AppNotification) {
+  function handleMarkReadWithUndo(item: AppNotification) {
     if (item.readAt) return;
-    try {
-      const res = await notificationService.markRead(item.id);
-      loadGenRef.current += 1;
-      setIsLoading(false);
-      setIsLoadingMore(false);
-      onUnreadCountChange(res.unreadCount);
-      setItems((prev) =>
-        unreadOnly
-          ? prev.filter((n) => n.id !== item.id)
-          : prev.map((n) => (n.id === item.id ? res.notification : n)),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update notification.');
-    }
+    const prevItems = items;
+    const prevUnread = unreadCount;
+    const optimisticReadAt = new Date().toISOString();
+
+    loadGenRef.current += 1;
+    setIsLoading(false);
+    setIsLoadingMore(false);
+    onUnreadCountChange(Math.max(0, prevUnread - 1));
+    setItems((prev) =>
+      unreadOnly
+        ? prev.filter((n) => n.id !== item.id)
+        : prev.map((n) => (n.id === item.id ? { ...n, readAt: optimisticReadAt } : n)),
+    );
+
+    pushUndoToast({
+      title: 'Marked notification as read',
+      description: item.title,
+      tone: 'success',
+      durationMs: 4200,
+      onCommit: async () => {
+        const res = await notificationService.markRead(item.id);
+        onUnreadCountChange(res.unreadCount);
+      },
+      onUndo: () => {
+        onUnreadCountChange(prevUnread);
+        setItems(prevItems);
+      },
+      commitErrorTitle: 'Unable to update notification',
+    });
   }
 
   async function handleMarkAllRead() {
@@ -159,6 +177,11 @@ export function NotificationBell({
         setHasMore(false);
         setNextCursor(undefined);
       }
+      pushToast({
+        title: 'All notifications marked as read',
+        tone: 'success',
+        durationMs: 2800,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to mark notifications read.');
     } finally {
@@ -182,20 +205,7 @@ export function NotificationBell({
         aria-haspopup="dialog"
         onClick={() => setOpen((prev) => !prev)}
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-        </svg>
+        <Bell size={20} strokeWidth={2} aria-hidden="true" />
         {unreadCount > 0 && (
           <span className="ms-notif-badge" aria-hidden="true">
             {badgeLabel}
@@ -227,92 +237,115 @@ export function NotificationBell({
               {unreadCount > 0 && (
                 <button
                   type="button"
-                  className="ms-link-btn ms-notif-mark-all"
+                  className="ms-link-btn ms-notif-mark-all ms-icon-inline"
                   disabled={isMarkingAll}
                   onClick={() => void handleMarkAllRead()}
                 >
-                  Mark all read
+                  <CheckCheck size={14} strokeWidth={2} aria-hidden="true" />
+                  <span>Mark all read</span>
                 </button>
               )}
             </div>
           </div>
 
           <div className="ms-notif-body">
-            {isLoading && (
-              <p className="ms-notif-empty" role="status">
-                Loading notifications…
-              </p>
-            )}
+            <PullToRefresh onRefresh={() => loadNotifications(unreadOnly)}>
+              {isLoading && (
+                <div style={{ padding: '10px' }}>
+                  <SkeletonRowList rows={3} label="Loading notifications" />
+                </div>
+              )}
 
-            {!isLoading && error && (
-              <div className="ms-notif-error" role="alert">
-                <span>{error}</span>
-                <button
-                  type="button"
-                  className="ms-link-btn"
-                  onClick={() => void loadNotifications(unreadOnly)}
-                >
-                  Retry
-                </button>
-              </div>
-            )}
+              {!isLoading && error && (
+                <div className="ms-notif-error" role="alert">
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    className="ms-link-btn"
+                    onClick={() => void loadNotifications(unreadOnly)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
 
-            {!isLoading && !error && items.length === 0 && (
-              <p className="ms-notif-empty" role="status">
-                {unreadOnly ? 'No unread notifications.' : "You're all caught up."}
-              </p>
-            )}
+              {!isLoading && !error && items.length === 0 && (
+                <p className="ms-notif-empty" role="status">
+                  {unreadOnly ? 'No unread notifications.' : "You're all caught up."}
+                </p>
+              )}
 
-            {!isLoading && !error && items.length > 0 && (
-              <>
-                <ul className="ms-notif-list">
-                  {items.map((item) => {
-                    const isUnread = !item.readAt;
-                    return (
-                      <li
-                        key={item.id}
-                        className={`ms-notif-item ${isUnread ? 'ms-notif-item--unread' : ''}`}
+              {!isLoading && !error && items.length > 0 && (
+                <>
+                  <ul className="ms-notif-list">
+                    {items.map((item) => {
+                      const isUnread = !item.readAt;
+                      return (
+                        <li key={item.id}>
+                          <SwipeableRow
+                            disabled={!isUnread}
+                            actions={
+                              isUnread
+                                ? [
+                                    {
+                                      id: 'mark-read',
+                                      label: 'Read',
+                                      tone: 'primary',
+                                      icon: (
+                                        <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                                      ),
+                                      onTrigger: () => handleMarkReadWithUndo(item),
+                                    },
+                                  ]
+                                : []
+                            }
+                          >
+                            <div
+                              className={`ms-notif-item ${isUnread ? 'ms-notif-item--unread' : ''}`}
+                            >
+                              <button
+                                type="button"
+                                className="ms-notif-item-main"
+                                onClick={() => void handleSelectItem(item)}
+                              >
+                                <div className="ms-notif-item-top">
+                                  <span className="ms-notif-item-title">{item.title}</span>
+                                  <span className="ms-notif-item-time">
+                                    {formatRelativeTime(item.createdAt)}
+                                  </span>
+                                </div>
+                                <p className="ms-notif-item-body">{item.body}</p>
+                              </button>
+                              {isUnread && (
+                                <button
+                                  type="button"
+                                  className="ms-notif-read-dot"
+                                  aria-label={`Mark "${item.title}" as read`}
+                                  title="Mark as read"
+                                  onClick={() => handleMarkReadWithUndo(item)}
+                                />
+                              )}
+                            </div>
+                          </SwipeableRow>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {hasMore && nextCursor && (
+                    <div className="ms-notif-footer">
+                      <button
+                        type="button"
+                        className="btn ms-notif-load-more"
+                        disabled={isLoadingMore}
+                        onClick={() => void loadNotifications(unreadOnly, nextCursor)}
                       >
-                        <button
-                          type="button"
-                          className="ms-notif-item-main"
-                          onClick={() => void handleSelectItem(item)}
-                        >
-                          <div className="ms-notif-item-top">
-                            <span className="ms-notif-item-title">{item.title}</span>
-                            <span className="ms-notif-item-time">
-                              {formatRelativeTime(item.createdAt)}
-                            </span>
-                          </div>
-                          <p className="ms-notif-item-body">{item.body}</p>
-                        </button>
-                        {isUnread && (
-                          <button
-                            type="button"
-                            className="ms-notif-read-dot"
-                            aria-label={`Mark "${item.title}" as read`}
-                            title="Mark as read"
-                            onClick={() => void handleMarkReadOnly(item)}
-                          />
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {hasMore && nextCursor && (
-                  <div className="ms-notif-footer">
-                    <button
-                      type="button"
-                      className="btn ms-notif-load-more"
-                      disabled={isLoadingMore}
-                      onClick={() => void loadNotifications(unreadOnly, nextCursor)}
-                    >
-                      {isLoadingMore ? 'Loading more…' : 'Load more'}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
+                        {isLoadingMore ? 'Loading more…' : 'Load more'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </PullToRefresh>
           </div>
         </div>
       )}
