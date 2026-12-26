@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Search, X } from 'lucide-react';
 import type { SearchResponse, SearchResultItem } from '@shared/types/search.types.js';
+import { clientConfig } from '@infra/configuration/index.js';
 import { searchService } from '@service/search_service/index.js';
 import { SkeletonRowList } from '@ui/motion/index.js';
 
@@ -131,7 +132,7 @@ export function GlobalSearchBar({
             setIsLoading(false);
           }
         });
-    }, 220);
+    }, clientConfig.searchDebounceMs);
 
     return () => {
       window.clearTimeout(timer);

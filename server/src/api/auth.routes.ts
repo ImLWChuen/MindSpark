@@ -128,7 +128,7 @@ const handoffRepo = new PrismaOAuthHandoffRepository();
 export const authRouter = Router();
 
 const OAUTH_HANDOFF_COOKIE = 'ms_oauth_handoff';
-const OAUTH_HANDOFF_TTL_MS = 2 * 60_000;
+const OAUTH_HANDOFF_TTL_MS = config.OAUTH_HANDOFF_TTL_MS;
 
 function parseCookieHeader(header: string | undefined, name: string): string | null {
   if (!header) return null;

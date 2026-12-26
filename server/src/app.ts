@@ -4,9 +4,14 @@ import helmet from 'helmet';
 import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
 import { requireAuth } from '@infra/authentication/index.js';
 import { errorHandler } from '@infra/error_handling/index.js';
-import { registerAuditWriter, requestLogger } from '@infra/logging_audit/index.js';
-import { registerStudentAccessChecker } from '@infra/authorization/index.js';
+import {
+  registerAuditWriter,
+  requestCorrelationMiddleware,
+  requestLogger,
+} from '@infra/logging_audit/index.js';
+import { registerStudentAccessChecker, requireRole } from '@infra/authorization/index.js';
 import { buildHealthPayload, getRouteMetrics, metricsMiddleware } from '@infra/monitoring/index.js';
+import { withTimeout } from '@infra/resilience/index.js';
 import { prisma } from '@data/database_adapter/index.js';
 import {
   PrismaAuditLogRepository,
@@ -91,15 +96,24 @@ app.use(
     credentials: true,
   }),
 );
+app.use(requestCorrelationMiddleware);
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false }));
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use(requestLogger);
 app.use(metricsMiddleware);
 
 app.get('/api/health', async (_req, res) => {
   let dbConnected = true;
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await withTimeout(
+      prisma.$queryRaw`SELECT 1`,
+      config.HEALTH_CHECK_TIMEOUT_MS,
+      'health_db_check',
+    );
   } catch {
     dbConnected = false;
   }
@@ -107,7 +121,7 @@ app.get('/api/health', async (_req, res) => {
   res.status(dbConnected ? 200 : 503).json(payload);
 });
 
-app.get('/api/metrics', requireAuth, (_req, res) => {
+app.get('/api/metrics', requireAuth, requireRole('ADMIN'), (_req, res) => {
   res.json({ routes: getRouteMetrics() });
 });
 

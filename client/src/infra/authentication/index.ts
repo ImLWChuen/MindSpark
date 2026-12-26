@@ -1,6 +1,8 @@
 /**
  * client/src/infra/authentication
- * Responsibility: Client-side JWT token storage and authenticated fetch wrapper.
+ * Responsibility: Resilient client-side JWT token storage and fault-tolerant authenticated
+ * fetch wrappers (bounded timeouts, jittered GET retries, single-flight token refresh,
+ * 429 Retry-After parsing, and PDF Content-Type verification).
  */
 import type { User } from '@shared/models/user.model.js';
 import type { ApiErrorBody } from '@shared/types/api.types.js';
@@ -14,24 +16,35 @@ const USER_KEY = 'ppdk_user';
 const memoryFallback = new Map<string, string>();
 
 function readStorage(key: string): string | null {
-  if (typeof globalThis.localStorage?.getItem === 'function') {
-    return globalThis.localStorage.getItem(key);
+  try {
+    if (typeof globalThis.localStorage?.getItem === 'function') {
+      return globalThis.localStorage.getItem(key);
+    }
+  } catch {
+    // Safari private mode / restricted storage: fall back to in-memory map
   }
   return memoryFallback.get(key) ?? null;
 }
 
 function writeStorage(key: string, value: string): void {
-  if (typeof globalThis.localStorage?.setItem === 'function') {
-    globalThis.localStorage.setItem(key, value);
-    return;
+  try {
+    if (typeof globalThis.localStorage?.setItem === 'function') {
+      globalThis.localStorage.setItem(key, value);
+      return;
+    }
+  } catch {
+    // QuotaExceededError or private mode: keep session working in memory
   }
   memoryFallback.set(key, value);
 }
 
 function removeStorage(key: string): void {
-  if (typeof globalThis.localStorage?.removeItem === 'function') {
-    globalThis.localStorage.removeItem(key);
-    return;
+  try {
+    if (typeof globalThis.localStorage?.removeItem === 'function') {
+      globalThis.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors on clear
   }
   memoryFallback.delete(key);
 }
@@ -66,6 +79,145 @@ export const tokenStorage = {
 
 export const AUTH_EXPIRED_EVENT = 'ppdk:auth-expired';
 
+const RETRYABLE_GET_STATUSES = new Set([502, 503, 504]);
+
+function isIdempotentRead(method?: string): boolean {
+  const normalized = (method ?? 'GET').toUpperCase();
+  return normalized === 'GET' || normalized === 'HEAD';
+}
+
+function parseRetryAfterSeconds(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  const parsedDate = Date.parse(trimmed);
+  if (!Number.isNaN(parsedDate)) {
+    return Math.max(1, Math.ceil((parsedDate - Date.now()) / 1000));
+  }
+  return undefined;
+}
+
+function waitMs(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      globalThis.clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const externalSignal = init.signal;
+  if (externalSignal?.aborted) {
+    throw externalSignal.reason ?? new DOMException('Request aborted', 'AbortError');
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+
+  const timer = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiClientError(408, {
+        code: 'REQUEST_TIMEOUT',
+        message: 'The server took too long to respond. Please try again.',
+        retryable: true,
+      });
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function fetchResilient(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const canRetry = isIdempotentRead(init.method);
+  const maxAttempts = canRetry ? 1 + clientConfig.getRetryAttempts : 1;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await fetchWithTimeout(url, init, timeoutMs);
+      if (canRetry && RETRYABLE_GET_STATUSES.has(response.status) && attempt < maxAttempts) {
+        const delay = Math.min(
+          clientConfig.getRetryMaxDelayMs,
+          clientConfig.getRetryBaseDelayMs * 2 ** (attempt - 1),
+        );
+        const jitter = Math.max(50, Math.floor(Math.random() * delay));
+        await waitMs(jitter, init.signal);
+        continue;
+      }
+      return response;
+    } catch (err) {
+      // Do not retry explicit caller aborts
+      if (init.signal?.aborted) {
+        throw err;
+      }
+      const isTimeout = err instanceof ApiClientError && err.status === 408;
+      const isNetworkFailure = !(err instanceof ApiClientError);
+      if (canRetry && (isTimeout || isNetworkFailure) && attempt < maxAttempts) {
+        const delay = Math.min(
+          clientConfig.getRetryMaxDelayMs,
+          clientConfig.getRetryBaseDelayMs * 2 ** (attempt - 1),
+        );
+        const jitter = Math.max(50, Math.floor(Math.random() * delay));
+        await waitMs(jitter, init.signal);
+        continue;
+      }
+      if (isNetworkFailure) {
+        throw new ApiClientError(0, {
+          code: 'NETWORK_ERROR',
+          message:
+            typeof navigator !== 'undefined' && navigator.onLine === false
+              ? 'You appear to be offline. Please check your connection and try again.'
+              : 'Unable to reach MindSpark right now. Please check your connection and try again.',
+          retryable: true,
+        });
+      }
+      throw err;
+    }
+  }
+
+  throw new ApiClientError(0, {
+    code: 'NETWORK_ERROR',
+    message: 'Unable to reach MindSpark right now.',
+    retryable: true,
+  });
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 
 async function tryRefreshAccessToken(): Promise<string | null> {
@@ -75,11 +227,15 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
-        const res = await fetch(`${clientConfig.apiBaseUrl}/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken }),
-        });
+        const res = await fetchWithTimeout(
+          `${clientConfig.apiBaseUrl}/auth/refresh`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refreshToken }),
+          },
+          clientConfig.requestTimeoutMs,
+        );
         if (!res.ok) {
           tokenStorage.clear();
           if (typeof window !== 'undefined') {
@@ -101,10 +257,33 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function buildApiErrorFromResponse(response: Response): Promise<ApiClientError> {
+  let body: Partial<ApiErrorBody> = {};
+  try {
+    body = (await response.json()) as Partial<ApiErrorBody>;
+  } catch {
+    // ignore non-JSON error bodies
+  }
+  const requestId = response.headers.get('X-Request-Id') ?? undefined;
+  const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get('Retry-After'));
+
+  if (response.status === 429 && !body.message) {
+    body.message = retryAfterSeconds
+      ? `Too many requests. Please wait ${retryAfterSeconds} seconds and try again.`
+      : 'Too many requests. Please wait a moment and try again.';
+  }
+
+  return new ApiClientError(response.status, body, { requestId, retryAfterSeconds });
+}
+
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit & { timeoutMs?: number } = {},
+): Promise<T> {
+  const { timeoutMs = clientConfig.requestTimeoutMs, ...fetchInit } = init;
   const buildHeaders = (tokenOverride?: string | null): Headers => {
-    const headers = new Headers(init.headers);
-    if (!headers.has('Content-Type') && init.body) {
+    const headers = new Headers(fetchInit.headers);
+    if (!headers.has('Content-Type') && fetchInit.body) {
       headers.set('Content-Type', 'application/json');
     }
     const token = tokenOverride ?? tokenStorage.getAccessToken();
@@ -114,10 +293,14 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     return headers;
   };
 
-  let response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
-    ...init,
-    headers: buildHeaders(),
-  });
+  let response = await fetchResilient(
+    `${clientConfig.apiBaseUrl}${path}`,
+    {
+      ...fetchInit,
+      headers: buildHeaders(),
+    },
+    timeoutMs,
+  );
 
   if (
     response.status === 401 &&
@@ -127,36 +310,35 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   ) {
     const newToken = await tryRefreshAccessToken();
     if (newToken) {
-      response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
-        ...init,
-        headers: buildHeaders(newToken),
-      });
+      response = await fetchResilient(
+        `${clientConfig.apiBaseUrl}${path}`,
+        {
+          ...fetchInit,
+          headers: buildHeaders(newToken),
+        },
+        timeoutMs,
+      );
     }
   }
 
   if (!response.ok) {
-    let body: Partial<ApiErrorBody> = {};
-    try {
-      body = (await response.json()) as Partial<ApiErrorBody>;
-    } catch {
-      // ignore non-JSON error bodies
-    }
-    throw new ApiClientError(response.status, body);
+    throw await buildApiErrorFromResponse(response);
   }
 
   return (await response.json()) as T;
 }
 
 /**
- * Fetches a binary response (e.g. application/pdf) with the same Bearer token
- * and silent refresh behavior as {@link apiFetch}.
+ * Fetches a binary response (e.g. application/pdf) with bounded timeout, silent token refresh,
+ * and Content-Type validation so an HTML proxy/error page is never saved as a corrupt file.
  */
 export async function apiFetchBlob(
   path: string,
-  init: RequestInit = {},
+  init: RequestInit & { timeoutMs?: number; expectedContentType?: string } = {},
 ): Promise<{ blob: Blob; contentDisposition: string | null }> {
+  const { timeoutMs = clientConfig.pdfRequestTimeoutMs, expectedContentType, ...fetchInit } = init;
   const buildHeaders = (tokenOverride?: string | null): Headers => {
-    const headers = new Headers(init.headers);
+    const headers = new Headers(fetchInit.headers);
     const token = tokenOverride ?? tokenStorage.getAccessToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
@@ -164,32 +346,59 @@ export async function apiFetchBlob(
     return headers;
   };
 
-  let response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
-    ...init,
-    headers: buildHeaders(),
-  });
+  let response = await fetchResilient(
+    `${clientConfig.apiBaseUrl}${path}`,
+    {
+      ...fetchInit,
+      headers: buildHeaders(),
+    },
+    timeoutMs,
+  );
 
   if (response.status === 401 && tokenStorage.getRefreshToken()) {
     const newToken = await tryRefreshAccessToken();
     if (newToken) {
-      response = await fetch(`${clientConfig.apiBaseUrl}${path}`, {
-        ...init,
-        headers: buildHeaders(newToken),
-      });
+      response = await fetchResilient(
+        `${clientConfig.apiBaseUrl}${path}`,
+        {
+          ...fetchInit,
+          headers: buildHeaders(newToken),
+        },
+        timeoutMs,
+      );
     }
   }
 
   if (!response.ok) {
-    let body: Partial<ApiErrorBody> = {};
-    try {
-      body = (await response.json()) as Partial<ApiErrorBody>;
-    } catch {
-      // ignore non-JSON error bodies
-    }
-    throw new ApiClientError(response.status, body);
+    throw await buildApiErrorFromResponse(response);
+  }
+
+  const contentType = (response.headers.get('Content-Type') ?? '').toLowerCase();
+  if (expectedContentType && !contentType.includes(expectedContentType.toLowerCase())) {
+    throw new ApiClientError(
+      response.status,
+      {
+        code: 'INVALID_BINARY_RESPONSE',
+        message: 'The server returned an unexpected response instead of the requested document.',
+        retryable: true,
+      },
+      { requestId: response.headers.get('X-Request-Id') ?? undefined },
+    );
   }
 
   const blob = await response.blob();
+  if (expectedContentType && blob.size === 0) {
+    throw new ApiClientError(
+      response.status,
+      {
+        code: 'EMPTY_BINARY_RESPONSE',
+        message: 'The generated document was empty. Please try exporting again.',
+        retryable: true,
+      },
+      { requestId: response.headers.get('X-Request-Id') ?? undefined },
+    );
+  }
+
   return {
     blob,
     contentDisposition: response.headers.get('Content-Disposition'),

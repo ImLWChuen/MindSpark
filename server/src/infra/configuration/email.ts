@@ -1,5 +1,7 @@
 import nodemailer from 'nodemailer';
 import { config } from './index.js';
+import { CircuitBreaker } from '@infra/resilience/index.js';
+import { logger } from '@infra/logging_audit/index.js';
 
 export const DEFAULT_SUPPORT_EMAIL = 'mindspark.usm.support@gmail.com';
 
@@ -13,12 +15,21 @@ export interface EmailMessage {
 export interface EmailDeliveryResult {
   delivered: boolean;
   sender: string;
-  reason?: 'SMTP_NOT_CONFIGURED';
+  reason?: 'SMTP_NOT_CONFIGURED' | 'SMTP_CIRCUIT_OPEN';
 }
 
 export type EmailSender = (message: EmailMessage) => Promise<void>;
 
 let customEmailSender: EmailSender | null = null;
+
+const smtpCircuitBreaker = new CircuitBreaker({
+  failureThreshold: config.SMTP_CIRCUIT_FAILURE_THRESHOLD,
+  cooldownMs: config.SMTP_CIRCUIT_COOLDOWN_MS,
+});
+
+export function resetEmailCircuitBreaker(): void {
+  smtpCircuitBreaker.reset();
+}
 
 export function registerEmailSender(sender: EmailSender | null): void {
   customEmailSender = sender;
@@ -104,10 +115,18 @@ export async function sendEmail(message: EmailMessage): Promise<EmailDeliveryRes
     return { delivered: false, sender, reason: 'SMTP_NOT_CONFIGURED' };
   }
 
+  if (!smtpCircuitBreaker.canExecute()) {
+    logger.warn('smtp_circuit_open', { host: config.SMTP_HOST });
+    return { delivered: false, sender, reason: 'SMTP_CIRCUIT_OPEN' };
+  }
+
   const transporter = nodemailer.createTransport({
     host: config.SMTP_HOST,
     port: config.SMTP_PORT,
     secure: config.SMTP_PORT === 465,
+    connectionTimeout: config.SMTP_TIMEOUT_MS,
+    greetingTimeout: config.SMTP_TIMEOUT_MS,
+    socketTimeout: config.SMTP_TIMEOUT_MS,
     auth: config.SMTP_USER
       ? {
           user: config.SMTP_USER,
@@ -116,13 +135,18 @@ export async function sendEmail(message: EmailMessage): Promise<EmailDeliveryRes
       : undefined,
   });
 
-  await transporter.sendMail({
-    from: sender,
-    to: message.to,
-    subject: message.subject,
-    text: message.text,
-    html: message.html,
-  });
-
-  return { delivered: true, sender };
+  try {
+    await transporter.sendMail({
+      from: sender,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    });
+    smtpCircuitBreaker.recordSuccess();
+    return { delivered: true, sender };
+  } catch (err) {
+    smtpCircuitBreaker.recordFailure();
+    throw err;
+  }
 }

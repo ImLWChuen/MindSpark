@@ -27,7 +27,17 @@ const envSchema = z.object({
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   RECOVERY_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+  SEARCH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  PDF_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  RATE_LIMIT_MAX_KEYS: z.coerce.number().int().min(100).max(100_000).default(5000),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
+  OAUTH_HANDOFF_TTL_MS: z.coerce.number().int().min(30_000).max(600_000).default(120_000),
+  BCRYPT_ROUNDS: z.coerce.number().int().min(8).max(14).default(10),
+  HEALTH_CHECK_TIMEOUT_MS: z.coerce.number().int().min(500).max(15_000).default(3000),
+  SMTP_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(10_000),
+  SMTP_CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(20).default(3),
+  SMTP_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().min(5000).max(600_000).default(60_000),
+  PDF_SUMMARY_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   APPLE_CLIENT_ID: z.string().optional().default(''),
   APPLE_TEAM_ID: z.string().optional().default(''),
@@ -42,6 +52,16 @@ const envSchema = z.object({
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
+
+export const APP_LIMITS = {
+  DEFAULT_PAGE_SIZE: 25,
+  MAX_PAGE_SIZE: 100,
+  DEFAULT_AUDIT_LOG_LIMIT: 50,
+  MAX_AUDIT_LOG_LIMIT: 200,
+  MAX_SEARCH_QUERY_LENGTH: 100,
+  DEFAULT_SEARCH_LIMIT: 6,
+  MAX_SEARCH_LIMIT: 20,
+} as const;
 
 /**
  * Normalizes a Vercel hostname or full origin URL into a scheme-prefixed origin

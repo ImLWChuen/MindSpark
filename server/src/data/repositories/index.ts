@@ -219,6 +219,17 @@ export interface IProgressRepository {
   getRewardSummary(studentId: string, window?: Date | ReportDateWindow): Promise<RewardSummary>;
 }
 
+import type { AdminAuditLogEntry } from '@shared/types/api.types.js';
+
+export interface AuditLogQueryOptions {
+  limit?: number;
+  action?: string;
+  query?: string;
+}
+
 export interface IAuditLogRepository {
   record(entry: Omit<AuditLog, 'id' | 'createdAt'>): Promise<AuditLog>;
+  listRecent?(
+    options?: AuditLogQueryOptions,
+  ): Promise<{ logs: AdminAuditLogEntry[]; total: number }>;
 }

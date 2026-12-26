@@ -65,8 +65,12 @@ function derivePurposeSecret(purpose: 'oauth_state' | 'oauth_consent' | 'oauth_l
     .digest('hex');
 }
 
+const JWT_ALGORITHM: jwt.Algorithm = 'HS256';
+const JWT_VERIFY_OPTIONS: jwt.VerifyOptions = { algorithms: [JWT_ALGORITHM] };
+
 export function signConsentToken(payload: ConsentTokenPayload): string {
   return jwt.sign({ ...payload, typ: 'oauth_consent' }, derivePurposeSecret('oauth_consent'), {
+    algorithm: JWT_ALGORITHM,
     expiresIn: '15m',
   });
 }
@@ -76,6 +80,7 @@ export function verifyConsentToken(token: string): ConsentTokenPayload {
     const decoded = jwt.verify(
       token,
       derivePurposeSecret('oauth_consent'),
+      JWT_VERIFY_OPTIONS,
     ) as ConsentTokenPayload & { typ?: string };
     if (decoded.typ !== 'oauth_consent' || !decoded.sub || !decoded.email || !decoded.provider) {
       throw new Error('Unexpected token type');
@@ -88,13 +93,18 @@ export function verifyConsentToken(token: string): ConsentTokenPayload {
 
 export function signOAuthStateToken(payload: OAuthStatePayload): string {
   return jwt.sign({ ...payload, typ: 'oauth_state' }, derivePurposeSecret('oauth_state'), {
+    algorithm: JWT_ALGORITHM,
     expiresIn: '10m',
   });
 }
 
 export function verifyOAuthStateToken(token: string): OAuthStatePayload {
   try {
-    const decoded = jwt.verify(token, derivePurposeSecret('oauth_state')) as OAuthStatePayload & {
+    const decoded = jwt.verify(
+      token,
+      derivePurposeSecret('oauth_state'),
+      JWT_VERIFY_OPTIONS,
+    ) as OAuthStatePayload & {
       typ?: string;
     };
     if (decoded.typ !== 'oauth_state' || !decoded.nonce || !decoded.provider) {
@@ -111,7 +121,7 @@ export function verifyOAuthStateToken(token: string): OAuthStatePayload {
 }
 
 export async function hashPassword(plain: string): Promise<string> {
-  return bcrypt.hash(plain, 10);
+  return bcrypt.hash(plain, config.BCRYPT_ROUNDS);
 }
 
 export async function verifyPassword(plain: string, hash: string): Promise<boolean> {
@@ -135,12 +145,14 @@ export function generateInternalUsername(email: string): string {
 
 export function signAccessToken(payload: Omit<AuthTokenPayload, 'iat' | 'exp'>): string {
   return jwt.sign({ ...payload, typ: 'access' }, config.JWT_SECRET, {
+    algorithm: JWT_ALGORITHM,
     expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
 
 export function signRefreshToken(payload: Omit<AuthTokenPayload, 'iat' | 'exp'>): string {
   return jwt.sign({ ...payload, typ: 'refresh' }, config.JWT_REFRESH_SECRET, {
+    algorithm: JWT_ALGORITHM,
     expiresIn: config.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   });
 }
@@ -176,7 +188,7 @@ function assertValidStaffClaims(
 
 export function verifyAccessToken(token: string): AuthTokenPayload {
   try {
-    const decoded = jwt.verify(token, config.JWT_SECRET);
+    const decoded = jwt.verify(token, config.JWT_SECRET, JWT_VERIFY_OPTIONS);
     return assertValidStaffClaims(decoded, 'access');
   } catch {
     throw new UnauthorizedError('Invalid or expired access token');
@@ -185,7 +197,7 @@ export function verifyAccessToken(token: string): AuthTokenPayload {
 
 export function verifyRefreshToken(token: string): AuthTokenPayload {
   try {
-    const decoded = jwt.verify(token, config.JWT_REFRESH_SECRET);
+    const decoded = jwt.verify(token, config.JWT_REFRESH_SECRET, JWT_VERIFY_OPTIONS);
     return assertValidStaffClaims(decoded, 'refresh');
   } catch {
     throw new UnauthorizedError('Invalid or expired refresh token');
@@ -194,13 +206,18 @@ export function verifyRefreshToken(token: string): AuthTokenPayload {
 
 export function signLinkToken(payload: LinkTokenPayload): string {
   return jwt.sign({ ...payload, typ: 'oauth_link' }, derivePurposeSecret('oauth_link'), {
+    algorithm: JWT_ALGORITHM,
     expiresIn: '10m',
   });
 }
 
 export function verifyLinkToken(token: string): LinkTokenPayload {
   try {
-    const decoded = jwt.verify(token, derivePurposeSecret('oauth_link')) as LinkTokenPayload & {
+    const decoded = jwt.verify(
+      token,
+      derivePurposeSecret('oauth_link'),
+      JWT_VERIFY_OPTIONS,
+    ) as LinkTokenPayload & {
       typ?: string;
     };
     if (decoded.typ !== 'oauth_link' || !decoded.sub || !decoded.email || !decoded.provider) {
@@ -333,13 +350,16 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   }
 }
 
-const MAX_RATE_LIMIT_KEYS = 5000;
 const loginAttempts = new Map<string, number[]>();
 const recoveryAttempts = new Map<string, number[]>();
+const searchAttempts = new Map<string, number[]>();
+const pdfAttempts = new Map<string, number[]>();
 
 export function resetLoginRateLimiter(): void {
   loginAttempts.clear();
   recoveryAttempts.clear();
+  searchAttempts.clear();
+  pdfAttempts.clear();
 }
 
 function recordWindowAttempt(
@@ -347,18 +367,19 @@ function recordWindowAttempt(
   key: string,
   windowMs: number,
   maxRequests: number,
-): boolean {
+): { allowed: boolean; retryAfterSeconds: number } {
   const now = Date.now();
   const windowStart = now - windowMs;
+  const maxKeys = config.RATE_LIMIT_MAX_KEYS;
 
   // Periodically prune expired keys to keep memory bounded in long-lived instances
-  if (store.size >= MAX_RATE_LIMIT_KEYS) {
+  if (store.size >= maxKeys) {
     for (const [k, stamps] of store.entries()) {
       const valid = stamps.filter((ts) => ts > windowStart);
       if (valid.length === 0) store.delete(k);
       else store.set(k, valid);
     }
-    if (store.size >= MAX_RATE_LIMIT_KEYS) {
+    if (store.size >= maxKeys) {
       const oldestKey = store.keys().next().value;
       if (oldestKey) store.delete(oldestKey);
     }
@@ -367,45 +388,64 @@ function recordWindowAttempt(
   const recent = (store.get(key) ?? []).filter((ts) => ts > windowStart);
   if (recent.length >= maxRequests) {
     store.set(key, recent);
-    return false;
+    const oldest = recent[0] ?? now;
+    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    return { allowed: false, retryAfterSeconds };
   }
   recent.push(now);
   store.set(key, recent);
-  return true;
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+export function createWindowRateLimiter(options: {
+  store: Map<string, number[]>;
+  maxRequests: number;
+  windowMs?: number;
+  message: string;
+  keyByUser?: boolean;
+}) {
+  const windowMs = options.windowMs ?? config.LOGIN_RATE_LIMIT_WINDOW_MS;
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const key = options.keyByUser && req.user?.sub ? `user:${req.user.sub}` : (req.ip ?? 'unknown');
+    const result = recordWindowAttempt(options.store, key, windowMs, options.maxRequests);
+    if (!result.allowed) {
+      next(new TooManyRequestsError(options.message, result.retryAfterSeconds));
+      return;
+    }
+    next();
+  };
 }
 
 export function loginRateLimiter(maxRequests = config.LOGIN_RATE_LIMIT_MAX) {
-  return (req: Request, _res: Response, next: NextFunction): void => {
-    const key = req.ip ?? 'unknown';
-    const allowed = recordWindowAttempt(
-      loginAttempts,
-      key,
-      config.LOGIN_RATE_LIMIT_WINDOW_MS,
-      maxRequests,
-    );
-    if (!allowed) {
-      next(new TooManyRequestsError('Too many login attempts. Please wait before retrying.'));
-      return;
-    }
-    next();
-  };
+  return createWindowRateLimiter({
+    store: loginAttempts,
+    maxRequests,
+    message: 'Too many login attempts. Please wait before retrying.',
+  });
 }
 
 export function recoveryRateLimiter(maxRequests = config.RECOVERY_RATE_LIMIT_MAX) {
-  return (req: Request, _res: Response, next: NextFunction): void => {
-    const key = req.ip ?? 'unknown';
-    const allowed = recordWindowAttempt(
-      recoveryAttempts,
-      key,
-      config.LOGIN_RATE_LIMIT_WINDOW_MS,
-      maxRequests,
-    );
-    if (!allowed) {
-      next(
-        new TooManyRequestsError('Too many password recovery requests. Please try again later.'),
-      );
-      return;
-    }
-    next();
-  };
+  return createWindowRateLimiter({
+    store: recoveryAttempts,
+    maxRequests,
+    message: 'Too many password recovery requests. Please try again later.',
+  });
+}
+
+export function searchRateLimiter(maxRequests = config.SEARCH_RATE_LIMIT_MAX) {
+  return createWindowRateLimiter({
+    store: searchAttempts,
+    maxRequests,
+    keyByUser: true,
+    message: 'Too many search requests. Please wait a moment before searching again.',
+  });
+}
+
+export function pdfRateLimiter(maxRequests = config.PDF_RATE_LIMIT_MAX) {
+  return createWindowRateLimiter({
+    store: pdfAttempts,
+    maxRequests,
+    keyByUser: true,
+    message: 'Too many report export requests. Please wait a moment before generating another PDF.',
+  });
 }

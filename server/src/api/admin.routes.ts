@@ -2,33 +2,54 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '@infra/authentication/index.js';
 import { requireRole } from '@infra/authorization/index.js';
+import { APP_LIMITS } from '@infra/configuration/index.js';
 import {
+  PrismaAuditLogRepository,
   PrismaStudentRepository,
   PrismaUserRepository,
 } from '@data/repositories/prisma.repositories.js';
 import { ProfileService } from '@service/profile_service/index.js';
 
+const auditLogRepo = new PrismaAuditLogRepository();
 const profileService = new ProfileService(
   new PrismaUserRepository(),
   new PrismaStudentRepository(),
 );
 
-const createEducatorSchema = z.object({
-  email: z.string().trim().email(),
-  fullName: z.string().trim().min(2).max(100),
-  password: z.string().min(6).max(100),
-});
+const createEducatorSchema = z
+  .object({
+    email: z.string().trim().email(),
+    fullName: z.string().trim().min(2).max(100),
+    password: z.string().min(6).max(100),
+  })
+  .strict();
 
-const updateEducatorSchema = z.object({
-  email: z.string().email().optional(),
-  fullName: z.string().min(2).max(100).optional(),
-  isActive: z.boolean().optional(),
-  password: z.string().min(6).max(100).optional(),
-});
+const updateEducatorSchema = z
+  .object({
+    email: z.string().trim().email().optional(),
+    fullName: z.string().trim().min(2).max(100).optional(),
+    isActive: z.boolean().optional(),
+    password: z.string().min(6).max(100).optional(),
+  })
+  .strict();
 
-const permissionSchema = z.object({
-  educatorId: z.string().min(1),
-  studentId: z.string().min(1),
+const permissionSchema = z
+  .object({
+    educatorId: z.string().trim().min(1),
+    studentId: z.string().trim().min(1),
+  })
+  .strict();
+
+const auditLogQuerySchema = z.object({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(APP_LIMITS.MAX_AUDIT_LOG_LIMIT)
+    .optional()
+    .default(APP_LIMITS.DEFAULT_AUDIT_LOG_LIMIT),
+  action: z.string().trim().max(80).optional(),
+  q: z.string().trim().max(APP_LIMITS.MAX_SEARCH_QUERY_LENGTH).optional(),
 });
 
 export const adminRouter = Router();
@@ -118,6 +139,17 @@ adminRouter.post('/permissions/unassign', async (req, res, next) => {
     const { educatorId, studentId } = permissionSchema.parse(req.body);
     await profileService.unassignStudentFromEducator(req.user!.sub, educatorId, studentId);
     res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Operational Compliance: Recent Audit Trail (ADMIN-only)
+adminRouter.get('/audit-logs', async (req, res, next) => {
+  try {
+    const { limit, action, q } = auditLogQuerySchema.parse(req.query);
+    const result = await auditLogRepo.listRecent({ limit, action, query: q });
+    res.json(result);
   } catch (err) {
     next(err);
   }

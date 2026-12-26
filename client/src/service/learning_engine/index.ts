@@ -57,8 +57,8 @@ function isOfflineOrTransientError(err: unknown): boolean {
     return true;
   }
   if (err instanceof ApiClientError) {
-    // Queue on server errors (5xx), but do not hide 4xx client/auth errors
-    return err.status >= 500;
+    // Queue on network/timeout errors and server errors (5xx), but do not hide 4xx client/auth errors
+    return err.status === 0 || err.status === 408 || err.status >= 500 || err.retryable;
   }
   // Network/fetch failure (e.g. TypeError: Failed to fetch)
   return true;
