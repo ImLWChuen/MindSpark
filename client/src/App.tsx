@@ -21,6 +21,7 @@ import {
   type WorkspaceTab,
 } from '@ui/educator_dashboard/index.js';
 import type { LearningCompletionPayload } from '@ui/learning_player/index.js';
+import { startMindSparkViewTransition, ToastProvider } from '@ui/motion/index.js';
 
 const StudentManagementPanel = lazy(() =>
   import('@ui/profile_management/StudentManagementPanel.js').then((m) => ({
@@ -170,9 +171,11 @@ export function App() {
   }, [user]);
 
   function navigatePublic(route: PublicAuthRoute) {
-    setPermissionNotice(null);
-    setPublicRoute(route);
-    window.location.hash = route === 'login' ? '' : `#/${route}`;
+    startMindSparkViewTransition(() => {
+      setPermissionNotice(null);
+      setPublicRoute(route);
+      window.location.hash = route === 'login' ? '' : `#/${route}`;
+    });
   }
 
   function openCreateEducator() {
@@ -226,45 +229,45 @@ export function App() {
     }
   }
 
+  let content: JSX.Element;
+
   if (!user) {
     if (publicRoute === 'register') {
-      return (
+      content = (
         <RegisterEducatorScreen
           onBackToSignIn={() => navigatePublic('login')}
           onLoginSuccess={handleAuthSuccess}
         />
       );
-    }
-    if (publicRoute === 'forgot-password') {
-      return <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />;
-    }
-    if (publicRoute === 'reset-password') {
-      return (
+    } else if (publicRoute === 'forgot-password') {
+      content = <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />;
+    } else if (publicRoute === 'reset-password') {
+      content = (
         <ResetPasswordScreen token={resetToken} onBackToSignIn={() => navigatePublic('login')} />
       );
+    } else if (publicRoute === 'terms' || publicRoute === 'privacy') {
+      content = (
+        <LegalPageScreen page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />
+      );
+    } else {
+      content = (
+        <LoginScreen
+          permissionNotice={permissionNotice}
+          initialOAuthCode={publicRoute === 'oauth-callback' ? oauthCode : undefined}
+          onOAuthCodeConsumed={() => {
+            setOAuthCode('');
+            setPublicRoute('login');
+            if (window.location.hash.startsWith('#/oauth-callback')) {
+              window.location.hash = '';
+            }
+          }}
+          onNavigate={navigatePublic}
+          onLoginSuccess={handleAuthSuccess}
+        />
+      );
     }
-    if (publicRoute === 'terms' || publicRoute === 'privacy') {
-      return <LegalPageScreen page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />;
-    }
-    return (
-      <LoginScreen
-        permissionNotice={permissionNotice}
-        initialOAuthCode={publicRoute === 'oauth-callback' ? oauthCode : undefined}
-        onOAuthCodeConsumed={() => {
-          setOAuthCode('');
-          setPublicRoute('login');
-          if (window.location.hash.startsWith('#/oauth-callback')) {
-            window.location.hash = '';
-          }
-        }}
-        onNavigate={navigatePublic}
-        onLoginSuccess={handleAuthSuccess}
-      />
-    );
-  }
-
-  if (user.role === 'ADMIN' && activeTab === 'create-educator') {
-    return (
+  } else if (user.role === 'ADMIN' && activeTab === 'create-educator') {
+    content = (
       <SectionErrorBoundary
         sectionName="Create Educator"
         resetKey={activeTab}
@@ -273,13 +276,11 @@ export function App() {
         <CreateEducatorScreen onDone={closeCreateEducator} />
       </SectionErrorBoundary>
     );
-  }
-
-  if (activeLearningSession) {
+  } else if (activeLearningSession) {
     const sessionSnapshot = activeLearningSession;
     const launchGeneration = sessionGenerationRef.current;
 
-    return (
+    content = (
       <SectionErrorBoundary
         sectionName="Learning Session"
         resetKey={sessionSnapshot.assignmentId}
@@ -315,10 +316,12 @@ export function App() {
               }
             }}
             onExit={() => {
-              sessionGenerationRef.current += 1;
-              setCelebrationData(null);
-              setStickerBookOpen(false);
-              setActiveLearningSession(null);
+              startMindSparkViewTransition(() => {
+                sessionGenerationRef.current += 1;
+                setCelebrationData(null);
+                setStickerBookOpen(false);
+                setActiveLearningSession(null);
+              });
             }}
           />
           {celebrationData && (
@@ -328,9 +331,11 @@ export function App() {
               onOpenStickerBook={() => setStickerBookOpen(true)}
               onClose={() => {
                 if (sessionGenerationRef.current === launchGeneration) {
-                  sessionGenerationRef.current += 1;
-                  setCelebrationData(null);
-                  setActiveLearningSession(null);
+                  startMindSparkViewTransition(() => {
+                    sessionGenerationRef.current += 1;
+                    setCelebrationData(null);
+                    setActiveLearningSession(null);
+                  });
                 }
               }}
             />
@@ -345,44 +350,52 @@ export function App() {
         </Suspense>
       </SectionErrorBoundary>
     );
+  } else {
+    const shellTab: WorkspaceTab = activeTab === 'create-educator' ? 'admin' : activeTab;
+
+    content = (
+      <EducatorShell
+        user={user}
+        activeTab={shellTab}
+        permissionNotice={permissionNotice}
+        onSelectTab={(tab) => {
+          startMindSparkViewTransition(() => {
+            setPermissionNotice(null);
+            setActiveTab(tab);
+          });
+        }}
+        onOpenLearner={(studentId) => {
+          startMindSparkViewTransition(() => {
+            setPermissionNotice(null);
+            setSelectedLearnerId(studentId);
+            setActiveTab('students');
+          });
+        }}
+        onLogout={handleLogout}
+        onUserUpdated={(updatedUser) => setUser(updatedUser)}
+        onLaunchLearningSession={(session) => {
+          startMindSparkViewTransition(() => {
+            sessionGenerationRef.current += 1;
+            setCelebrationData(null);
+            setStickerBookOpen(false);
+            setActiveLearningSession(session);
+          });
+        }}
+        renderLearnersView={() => (
+          <SectionErrorBoundary sectionName="Learners" resetKey={selectedLearnerId ?? 'all'}>
+            <Suspense fallback={<LazyViewFallback label="learners" />}>
+              <StudentManagementPanel initialStudentId={selectedLearnerId} />
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
+        renderAdminView={() => (
+          <SectionErrorBoundary sectionName="Admin & Permissions" resetKey={activeTab}>
+            <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />
+          </SectionErrorBoundary>
+        )}
+      />
+    );
   }
 
-  const shellTab: WorkspaceTab = activeTab === 'create-educator' ? 'admin' : activeTab;
-
-  return (
-    <EducatorShell
-      user={user}
-      activeTab={shellTab}
-      permissionNotice={permissionNotice}
-      onSelectTab={(tab) => {
-        setPermissionNotice(null);
-        setActiveTab(tab);
-      }}
-      onOpenLearner={(studentId) => {
-        setPermissionNotice(null);
-        setSelectedLearnerId(studentId);
-        setActiveTab('students');
-      }}
-      onLogout={handleLogout}
-      onUserUpdated={(updatedUser) => setUser(updatedUser)}
-      onLaunchLearningSession={(session) => {
-        sessionGenerationRef.current += 1;
-        setCelebrationData(null);
-        setStickerBookOpen(false);
-        setActiveLearningSession(session);
-      }}
-      renderLearnersView={() => (
-        <SectionErrorBoundary sectionName="Learners" resetKey={selectedLearnerId ?? 'all'}>
-          <Suspense fallback={<LazyViewFallback label="learners" />}>
-            <StudentManagementPanel initialStudentId={selectedLearnerId} />
-          </Suspense>
-        </SectionErrorBoundary>
-      )}
-      renderAdminView={() => (
-        <SectionErrorBoundary sectionName="Admin & Permissions" resetKey={activeTab}>
-          <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />
-        </SectionErrorBoundary>
-      )}
-    />
-  );
+  return <ToastProvider>{content}</ToastProvider>;
 }

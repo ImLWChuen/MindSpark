@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
 import type {
   Activity,
   AssignmentStatus,
@@ -399,11 +400,21 @@ export function LearningPlayer({
         <div className="lp-topbar-actions">
           <button
             type="button"
-            className="btn lp-dev-toggle"
+            className="btn lp-dev-toggle ms-icon-inline"
             onClick={() => setAudioEnabled((prev) => !prev)}
             aria-pressed={audioEnabled}
           >
-            {audioEnabled ? '🔊 Audio: On' : '🔇 Audio: Off'}
+            {audioEnabled ? (
+              <>
+                <Volume2 size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Audio: On</span>
+              </>
+            ) : (
+              <>
+                <VolumeX size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Audio: Off</span>
+              </>
+            )}
           </button>
 
           <button

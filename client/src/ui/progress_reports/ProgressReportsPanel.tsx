@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, RefreshCw } from 'lucide-react';
 import type { User } from '@shared/models/index.js';
 import {
   REPORT_RANGES,
@@ -12,6 +13,14 @@ import {
 } from '@shared/utils/reportWindow.js';
 import { buildCsvDocument, triggerCsvDownload } from '@shared/utils/csvExport.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
+import {
+  MorphButton,
+  PullToRefresh,
+  SkeletonRowList,
+  startMindSparkViewTransition,
+  viewTransitionStyle,
+  type MorphState,
+} from '@ui/motion/index.js';
 import { DeviceSyncPanel } from './DeviceSyncPanel.js';
 import { LearnerReport } from './LearnerReport.js';
 import { RANGE_LABELS, formatDate, formatPercent, formatTime, initials } from './labels.js';
@@ -59,7 +68,7 @@ export function ProgressReportsPanel({
   const [overview, setOverview] = useState<ProgressOverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isExportingSummary, setIsExportingSummary] = useState(false);
+  const [summaryPdfState, setSummaryPdfState] = useState<MorphState>('idle');
   const [exportError, setExportError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [weekRefreshTick, setWeekRefreshTick] = useState<number>(0);
@@ -142,15 +151,17 @@ export function ProgressReportsPanel({
   }
 
   async function handleDownloadWeeklySummaryPdf() {
-    if (isExportingSummary) return;
-    setIsExportingSummary(true);
+    if (summaryPdfState === 'loading') return;
+    setSummaryPdfState('loading');
     setExportError(null);
     try {
       await progressService.downloadEducatorWeeklySummaryPdf(activeExportWeek);
+      setSummaryPdfState('success');
+      window.setTimeout(() => setSummaryPdfState('idle'), 1800);
     } catch (err) {
+      setSummaryPdfState('error');
+      window.setTimeout(() => setSummaryPdfState('idle'), 2200);
       setExportError(err instanceof Error ? err.message : 'Unable to generate weekly summary PDF.');
-    } finally {
-      setIsExportingSummary(false);
     }
   }
 
@@ -234,12 +245,14 @@ export function ProgressReportsPanel({
           timeZone={overview?.timeZone}
           focusAttemptId={focusedAttemptId}
           onBack={() => {
-            setSelectedId(undefined);
-            setFocusedAttemptId(undefined);
+            startMindSparkViewTransition(() => {
+              setSelectedId(undefined);
+              setFocusedAttemptId(undefined);
+            });
           }}
         />
       ) : (
-        <>
+        <PullToRefresh onRefresh={loadOverview}>
           <DeviceSyncPanel status={deviceSync} learnerName={learnerName} onSyncNow={syncNow} />
           <section className="ms-card" aria-labelledby="pr-overview-title" aria-busy={isLoading}>
             <div className="ms-card-header">
@@ -251,33 +264,39 @@ export function ProgressReportsPanel({
                   {overview?.periodLabel ?? RANGE_LABELS[range]}
                   {loadedAt ? ` · Updated ${formatTime(loadedAt.toISOString())}` : ''}
                 </span>
-                <button
+                <MorphButton
                   type="button"
+                  state={summaryPdfState}
+                  idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
+                  idleLabel={`Weekly Summary PDF (${activeExportWeek})`}
+                  loadingLabel="Generating PDF…"
+                  successLabel="Downloaded"
                   className="btn pr-small-btn"
                   onClick={() => void handleDownloadWeeklySummaryPdf()}
-                  disabled={isExportingSummary}
-                  aria-busy={isExportingSummary}
-                >
-                  {isExportingSummary
-                    ? 'Generating PDF…'
-                    : `Weekly Summary PDF (${activeExportWeek})`}
-                </button>
+                />
                 <button
                   type="button"
-                  className="btn pr-small-btn"
+                  className="btn pr-small-btn ms-icon-inline"
                   onClick={handleExportCsv}
                   disabled={!overview || overview.learners.length === 0}
                 >
-                  Export CSV
+                  <Download size={14} strokeWidth={2} aria-hidden="true" />
+                  <span>Export CSV</span>
                 </button>
                 <button
                   type="button"
-                  className="btn pr-small-btn"
+                  className="btn pr-small-btn ms-icon-inline"
                   onClick={() => void loadOverview()}
                   disabled={isLoading}
                   aria-busy={isLoading}
                 >
-                  {isLoading ? 'Refreshing…' : 'Refresh'}
+                  <RefreshCw
+                    size={14}
+                    strokeWidth={2}
+                    className={isLoading ? 'ms-morph-spinner' : undefined}
+                    aria-hidden="true"
+                  />
+                  <span>{isLoading ? 'Refreshing…' : 'Refresh'}</span>
                 </button>
               </div>
             </div>
@@ -297,24 +316,27 @@ export function ProgressReportsPanel({
               </div>
             )}
 
-            {!overview && isLoading && <p className="pr-meta">Loading learners…</p>}
+            {!overview && isLoading && <SkeletonRowList rows={4} label="Loading learners" />}
 
             {overview && overview.learners.length === 0 && (
               <p className="pr-meta">No learners are assigned to you yet.</p>
             )}
 
             {overview && overview.learners.length > 0 && (
-              <ul className="pr-learner-list">
+              <ul className="pr-learner-list ms-handoff-reveal">
                 {overview.learners.map((l) => (
                   <li key={l.studentId}>
                     <button
                       type="button"
                       className="pr-learner-row"
-                      onClick={() => setSelectedId(l.studentId)}
+                      onClick={() => startMindSparkViewTransition(() => setSelectedId(l.studentId))}
                     >
                       <span
                         className="ms-avatar-circle"
-                        style={{ background: l.avatarColor }}
+                        style={{
+                          background: l.avatarColor,
+                          ...viewTransitionStyle(`learner-avatar-${l.studentId}`),
+                        }}
                         aria-hidden="true"
                       >
                         {initials(l.displayName)}
@@ -359,7 +381,7 @@ export function ProgressReportsPanel({
               </ul>
             )}
           </section>
-        </>
+        </PullToRefresh>
       )}
     </div>
   );

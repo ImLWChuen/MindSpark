@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Check } from 'lucide-react';
 import type {
   Activity,
   ActivityQuestion,
@@ -680,6 +681,7 @@ export function ActivitiesCatalogPanel({
                         return (
                           <span
                             key={opt.id}
+                            className="ms-icon-inline"
                             style={{
                               padding: '4px 10px',
                               borderRadius: '8px',
@@ -690,9 +692,11 @@ export function ActivitiesCatalogPanel({
                               color: isCorrect ? '#166534' : 'inherit',
                             }}
                           >
-                            {opt.visualSymbol ? `${opt.visualSymbol} ` : ''}
-                            {opt.label}
-                            {isCorrect ? ' ✓' : ''}
+                            <span>
+                              {opt.visualSymbol ? `${opt.visualSymbol} ` : ''}
+                              {opt.label}
+                            </span>
+                            {isCorrect && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
                           </span>
                         );
                       })}

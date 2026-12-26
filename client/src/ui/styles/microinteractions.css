@@ -1,0 +1,583 @@
+/* ==========================================================================
+   MindSpark Microinteractions (GPU-only: transform, opacity, clip-path)
+   Covers all 8 tactile microinteractions + prefers-reduced-motion safety.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Skeleton Handoff (Zero-CLS Shimmer + Smooth Cross-fade Reveal)
+   -------------------------------------------------------------------------- */
+@keyframes ms-skeleton-shimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes ms-content-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ms-skeleton-block {
+  position: relative;
+  overflow: hidden;
+  background: rgba(196, 217, 255, 0.32);
+  border-radius: 10px;
+}
+
+.ms-skeleton-block::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: ms-skeleton-shimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ms-skeleton-circle {
+  border-radius: 999px;
+}
+
+.ms-skeleton-pill {
+  border-radius: 999px;
+}
+
+.ms-handoff-reveal {
+  animation: ms-content-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ms-skeleton-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.ms-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+/* --------------------------------------------------------------------------
+   2. Morphing Action States (idle -> loading -> success / error)
+   -------------------------------------------------------------------------- */
+@keyframes ms-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ms-check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ms-morph-pop {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.ms-morph-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease;
+}
+
+.ms-morph-btn--loading {
+  cursor: wait;
+}
+
+.ms-morph-btn--success {
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  animation: ms-morph-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-morph-btn--error {
+  background: var(--error-bg) !important;
+  border-color: var(--error-border) !important;
+  color: var(--error-ink) !important;
+}
+
+.ms-morph-spinner {
+  animation: ms-spin 720ms linear infinite;
+}
+
+.ms-morph-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: ms-check-draw 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* --------------------------------------------------------------------------
+   3. Optimistic Toggle & Haptic Pop (Spring bounce + subtle calm burst)
+   -------------------------------------------------------------------------- */
+@keyframes ms-haptic-pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.16);
+  }
+  72% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ms-haptic-ring {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+.ms-opt-toggle {
+  position: relative;
+}
+
+.ms-opt-toggle--pop .ms-opt-toggle-icon {
+  animation: ms-haptic-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ms-opt-burst-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid var(--apple-blue);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.ms-opt-toggle--pop .ms-opt-burst-ring {
+  animation: ms-haptic-ring 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* --------------------------------------------------------------------------
+   4. Inline Validation & Denial Shake (Low-amplitude shake + height reveal)
+   -------------------------------------------------------------------------- */
+@keyframes ms-denial-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  40% {
+    transform: translate3d(5px, 0, 0);
+  }
+  60% {
+    transform: translate3d(-3px, 0, 0);
+  }
+  80% {
+    transform: translate3d(2px, 0, 0);
+  }
+}
+
+.ms-denial-shake {
+  animation: ms-denial-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.ms-inline-error-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.ms-inline-error-collapse--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ms-inline-error-inner {
+  overflow: hidden;
+}
+
+.ms-inline-error-text {
+  margin: 6px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--error-ink);
+}
+
+/* --------------------------------------------------------------------------
+   5. Gesture-Driven Swipe & Snap (touch-action: pan-y + magnetic snap)
+   -------------------------------------------------------------------------- */
+.ms-swipe-row {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  touch-action: pan-y;
+}
+
+.ms-swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  z-index: 1;
+}
+
+.ms-swipe-action-btn {
+  min-width: 84px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 600 0.8125rem/1.2 var(--font-ui);
+  cursor: pointer;
+  color: #ffffff;
+}
+
+.ms-swipe-action-btn--primary {
+  background: var(--action);
+}
+
+.ms-swipe-action-btn--danger {
+  background: #dc2626;
+}
+
+.ms-swipe-content {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  will-change: transform;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-swipe-content--dragging {
+  transition: none;
+}
+
+/* --------------------------------------------------------------------------
+   6. Shared-Element Transitions (Native View Transitions API smoothing)
+   -------------------------------------------------------------------------- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 210ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --------------------------------------------------------------------------
+   7. Elastic Pull-to-Refresh (Frosted Liquid Glass Droplet Indicator)
+   -------------------------------------------------------------------------- */
+.ms-ptr-container {
+  position: relative;
+}
+
+.ms-ptr-indicator-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    height 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.ms-ptr-indicator-wrap--dragging {
+  transition: none;
+}
+
+.ms-ptr-droplet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--glass-surface-floating, rgba(255, 255, 255, 0.94));
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 10px 24px rgba(23, 32, 51, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: var(--action);
+  font-size: 0.78rem;
+  font-weight: 700;
+  will-change: transform;
+}
+
+.ms-ptr-droplet--ready {
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--action) 0%, var(--apple-blue) 100%);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+/* --------------------------------------------------------------------------
+   8. Undoable Toast Stack (Frosted Liquid Glass + scaleX countdown bar)
+   -------------------------------------------------------------------------- */
+@keyframes ms-toast-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ms-toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.ms-toast-viewport {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(390px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.ms-toast {
+  position: relative;
+  overflow: hidden;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 15px;
+  border-radius: 16px;
+  background: var(--glass-surface-floating, rgba(255, 255, 255, 0.96));
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 20px 44px rgba(23, 32, 51, 0.18),
+    0 4px 12px rgba(0, 102, 204, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: var(--ink);
+  animation: ms-toast-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ms-toast--error {
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+.ms-toast--success {
+  border-color: rgba(5, 150, 105, 0.32);
+}
+
+.ms-toast-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ms-toast-icon {
+  margin-top: 1px;
+  flex-shrink: 0;
+  color: var(--action);
+}
+
+.ms-toast--error .ms-toast-icon {
+  color: var(--error-border);
+}
+
+.ms-toast--success .ms-toast-icon {
+  color: var(--success-border);
+}
+
+.ms-toast-text {
+  min-width: 0;
+}
+
+.ms-toast-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.ms-toast-desc {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+.ms-toast-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ms-toast-undo-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 102, 204, 0.25);
+  background: rgba(196, 217, 255, 0.36);
+  color: var(--action);
+  font: 700 0.8125rem/1 var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+@media (hover: hover) {
+  .ms-toast-undo-btn:hover {
+    background: var(--action);
+    color: #ffffff;
+  }
+}
+
+.ms-toast-close-btn {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ms-toast-close-btn:hover {
+    background: rgba(148, 163, 184, 0.2);
+    color: var(--ink);
+  }
+}
+
+.ms-toast-undo-btn:focus-visible,
+.ms-toast-close-btn:focus-visible,
+.ms-swipe-action-btn:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+.ms-toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(196, 217, 255, 0.45);
+  overflow: hidden;
+}
+
+.ms-toast-progress-bar {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--action), var(--apple-blue));
+  animation-name: ms-toast-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.ms-toast--paused .ms-toast-progress-bar {
+  animation-play-state: paused;
+}
+
+/* --------------------------------------------------------------------------
+   Sensory Safety: prefers-reduced-motion downgrades
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .ms-skeleton-block::after,
+  .ms-handoff-reveal,
+  .ms-morph-btn--success,
+  .ms-morph-check-path,
+  .ms-opt-toggle--pop .ms-opt-toggle-icon,
+  .ms-opt-toggle--pop .ms-opt-burst-ring,
+  .ms-denial-shake,
+  .ms-toast {
+    animation: none !important;
+  }
+
+  .ms-inline-error-collapse,
+  .ms-swipe-content,
+  .ms-ptr-indicator-wrap,
+  .ms-morph-btn {
+    transition: opacity 120ms ease !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .ms-toast-viewport {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: auto;
+  }
+}
