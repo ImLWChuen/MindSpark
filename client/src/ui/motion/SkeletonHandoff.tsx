@@ -55,65 +55,48 @@ export function SkeletonRowList({
 export function DashboardSkeleton() {
   return (
     <div
-      className="ms-dash-grid"
+      className="ms-bento-shell"
       role="status"
       aria-busy="true"
       aria-label="Loading educator dashboard"
     >
-      <section className="ms-banner-card" style={{ minHeight: '96px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: 1 }}>
-          <SkeletonBlock width={72} height={72} />
-          <div style={{ flex: 1, display: 'grid', gap: '8px' }}>
-            <SkeletonBlock width="58%" height={20} />
-            <SkeletonBlock width="40%" height={14} />
+      <div className="ms-bento-hero-row">
+        <section className="ms-hero-banner" style={{ minHeight: '192px' }}>
+          <div style={{ flex: 1, display: 'grid', gap: '10px' }}>
+            <SkeletonBlock width="28%" height={12} />
+            <SkeletonBlock width="68%" height={24} />
+            <SkeletonBlock width="52%" height={14} />
+            <SkeletonBlock width={140} height={42} variant="pill" />
           </div>
-        </div>
-        <SkeletonBlock width={132} height={44} variant="pill" />
-      </section>
-
-      <section className="ms-card ms-profile-summary-card" style={{ minHeight: '96px' }}>
-        <SkeletonBlock width={52} height={52} />
-        <div style={{ flex: 1, display: 'grid', gap: '8px' }}>
-          <SkeletonBlock width="68%" height={16} />
-          <SkeletonBlock width="46%" height={12} />
-          <SkeletonBlock width="78%" height={11} />
-        </div>
-      </section>
-
-      <div className="ms-row2-pair">
-        <section className="ms-card" style={{ minHeight: '240px', display: 'grid', gap: '14px' }}>
-          <SkeletonBlock width="48%" height={18} />
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(7, 1fr)',
-              gap: '8px',
-              alignItems: 'end',
-              height: '140px',
-            }}
-          >
-            {[42, 64, 30, 88, 56, 72, 48].map((h, i) => (
-              <SkeletonBlock key={i} width="100%" height={h} />
-            ))}
-          </div>
+          <SkeletonBlock width={148} height={148} />
         </section>
-        <section className="ms-card" style={{ minHeight: '240px', display: 'grid', gap: '12px' }}>
-          <SkeletonBlock width="44%" height={18} />
-          <SkeletonRowList rows={3} label="Loading recent activity" />
+        <section className="ms-card" style={{ minHeight: '192px', display: 'grid', gap: '12px' }}>
+          <SkeletonBlock width="42%" height={14} />
+          <SkeletonBlock width="64%" height={20} />
+          <SkeletonBlock width="84%" height={14} />
         </section>
       </div>
 
-      <section
-        className="ms-card ms-calendar-card"
-        style={{ minHeight: '240px', display: 'grid', gap: '12px' }}
-      >
-        <SkeletonBlock width="55%" height={18} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '6px' }}>
-          {Array.from({ length: 28 }).map((_, i) => (
-            <SkeletonBlock key={i} width="100%" height={26} />
-          ))}
-        </div>
-      </section>
+      <div className="ms-bento-kpi-row">
+        {[0, 1, 2].map((idx) => (
+          <section key={idx} className="ms-card ms-kpi-tile" style={{ minHeight: '112px' }}>
+            <SkeletonBlock width="52%" height={14} />
+            <SkeletonBlock width="34%" height={28} />
+            <SkeletonBlock width="70%" height={12} />
+          </section>
+        ))}
+      </div>
+
+      <div className="ms-bento-main-row">
+        <section className="ms-card" style={{ minHeight: '280px', display: 'grid', gap: '12px' }}>
+          <SkeletonBlock width="36%" height={18} />
+          <SkeletonRowList rows={3} label="Loading assigned activities" />
+        </section>
+        <section className="ms-card" style={{ minHeight: '280px', display: 'grid', gap: '12px' }}>
+          <SkeletonBlock width="44%" height={18} />
+          <SkeletonRowList rows={3} label="Loading learner pulse" />
+        </section>
+      </div>
     </div>
   );
 }

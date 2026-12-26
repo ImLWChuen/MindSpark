@@ -2,16 +2,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BookOpen,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
+  ChevronUp,
   FileText,
   LayoutGrid,
   LogOut,
   Menu,
-  MoreVertical,
-  Plus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Shield,
+  User as UserIcon,
   Users,
 } from 'lucide-react';
 import type {
@@ -290,9 +290,9 @@ export function EducatorShell({
               onClick={() => setSidebarCollapsed((prev) => !prev)}
             >
               {sidebarCollapsed ? (
-                <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+                <PanelLeftOpen size={17} strokeWidth={2} aria-hidden="true" />
               ) : (
-                <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" />
+                <PanelLeftClose size={17} strokeWidth={2} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -394,52 +394,45 @@ export function EducatorShell({
         </div>
 
         <div className="ms-sidebar-bottom">
-          {sidebarCollapsed ? (
-            <button
-              type="button"
-              className="ms-sidebar-assign-btn"
-              aria-label="Assign activity"
-              title="Assign activity"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setAssignModal({ open: true });
-              }}
-            >
-              <Plus size={18} strokeWidth={2.4} aria-hidden="true" />
-            </button>
-          ) : (
-            <div className="ms-sidebar-promo">
-              <span className="ms-promo-icon" aria-hidden="true">
-                <Plus size={18} strokeWidth={2.2} />
-              </span>
-              <p className="ms-promo-title">Prepare a new learning session</p>
-              <button
-                type="button"
-                className="ms-promo-btn"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setAssignModal({ open: true });
-                }}
-              >
-                Assign activity
-              </button>
-            </div>
-          )}
-
-          <div className="ms-sidebar-footer" title="PPDK USM">
-            <img
-              src="/assets/ppdk-usm-logo.jpg"
-              alt=""
-              className="ms-sidebar-footer-logo"
-              aria-hidden="true"
-            />
-            {!sidebarCollapsed && <span>PPDK USM</span>}
-          </div>
-
           <div className="ms-sidebar-account" ref={profileMenuRef}>
+            {profileMenuOpen && (
+              <div className="ms-sidebar-account-popover" role="menu">
+                <div className="ms-sidebar-account-popover-head">
+                  <div className="ms-sidebar-popover-name">{user.fullName}</div>
+                  <div className="ms-sidebar-popover-email">{user.email}</div>
+                </div>
+                <div className="ms-sidebar-account-popover-actions">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ms-sidebar-popover-item"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      handleNavClick('settings');
+                    }}
+                  >
+                    <UserIcon size={17} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Profile &amp; Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ms-sidebar-popover-item ms-sidebar-popover-item--danger"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    <LogOut size={17} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div
-              className={`ms-sidebar-account-card ${
-                activeTab === 'settings' ? 'ms-sidebar-account-card--active' : ''
+              className={`ms-sidebar-account-pill ${
+                activeTab === 'settings' ? 'ms-sidebar-account-pill--active' : ''
               }`}
             >
               <button
@@ -471,8 +464,7 @@ export function EducatorShell({
                   <span className="ms-sidebar-profile-meta">
                     <span className="ms-sidebar-profile-name">{user.fullName}</span>
                     <span className="ms-sidebar-profile-sub">
-                      <Settings size={13} strokeWidth={2} aria-hidden="true" />
-                      <span>Profile &amp; Settings</span>
+                      {user.role === 'ADMIN' ? 'Administrator' : 'Educator'}
                     </span>
                   </span>
                 )}
@@ -480,64 +472,28 @@ export function EducatorShell({
 
               <button
                 type="button"
-                className="ms-sidebar-account-menu-btn"
+                className={`ms-sidebar-account-menu-btn ${
+                  profileMenuOpen ? 'ms-sidebar-account-menu-btn--open' : ''
+                }`}
                 aria-label={`Account menu for ${user.fullName}`}
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
                 title="Account & Sign out"
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
               >
-                <MoreVertical size={16} strokeWidth={2} aria-hidden="true" />
+                <ChevronUp size={16} strokeWidth={2.2} aria-hidden="true" />
               </button>
             </div>
+          </div>
 
-            {profileMenuOpen && (
-              <div className="ms-sidebar-account-popover" role="menu">
-                <div className="ms-sidebar-account-popover-head">
-                  <div style={{ fontWeight: 700, fontSize: '0.9375rem', overflowWrap: 'anywhere' }}>
-                    {user.fullName}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '0.8rem',
-                      color: 'var(--ink-muted)',
-                      overflowWrap: 'anywhere',
-                    }}
-                  >
-                    {user.email}
-                  </div>
-                  <div style={{ marginTop: '6px' }}>
-                    <span className="ms-status-badge ms-status-badge--reward">{user.role}</span>
-                  </div>
-                </div>
-                <div className="ms-sidebar-account-popover-actions">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="btn ms-sidebar-popover-btn"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      handleNavClick('settings');
-                    }}
-                  >
-                    <Settings size={15} strokeWidth={2} aria-hidden="true" />
-                    <span>Profile &amp; Settings</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="btn btn-cancel ms-sidebar-popover-btn"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      onLogout();
-                    }}
-                  >
-                    <LogOut size={15} strokeWidth={2} aria-hidden="true" />
-                    <span>Sign out</span>
-                  </button>
-                </div>
-              </div>
-            )}
+          <div className="ms-sidebar-footer" title="PPDK USM">
+            <img
+              src="/assets/ppdk-usm-logo.jpg"
+              alt=""
+              className="ms-sidebar-footer-logo"
+              aria-hidden="true"
+            />
+            {!sidebarCollapsed && <span>PPDK USM</span>}
           </div>
         </div>
       </aside>

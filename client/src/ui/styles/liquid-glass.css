@@ -218,18 +218,20 @@
   box-shadow: var(--glass-shadow-floating);
 }
 
-.ms-sidebar-account-card {
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+.ms-sidebar-account-pill {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow: var(--glass-shadow-sm);
 }
 
-.ms-sidebar-account-card--active {
-  background: linear-gradient(135deg, var(--action) 0%, var(--apple-blue) 100%);
-  border-color: rgba(255, 255, 255, 0.32);
+.ms-sidebar-account-pill--active {
+  background: linear-gradient(135deg, rgba(232, 249, 255, 0.94), rgba(196, 217, 255, 0.72));
+  border-color: rgba(0, 102, 204, 0.36);
   box-shadow:
-    0 10px 22px rgba(0, 102, 204, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    0 10px 22px rgba(0, 102, 204, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 .ms-nav-btn--active {
@@ -315,7 +317,7 @@
   .ms-sidebar-account-popover,
   .ms-legal-modal,
   .ms-crop-dialog,
-  .ms-sidebar-account-card,
+  .ms-sidebar-account-pill,
   .ms-notif-trigger,
   .ms-topbar-search-input {
     backdrop-filter: none !important;
@@ -328,8 +330,9 @@
     background: #eef5ff;
   }
 
-  .ms-sidebar-account-card--active {
-    background: var(--action);
+  .ms-sidebar-account-pill--active {
+    background: #e8f3ff;
+    border-color: var(--action);
   }
 }
 
