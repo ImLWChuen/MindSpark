@@ -2,6 +2,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
 import {
   DEFAULT_PREFERENCES,
+  buildDefaultSensoryConfigFromLegacy,
+  deriveSuggestedTier,
+  normalizeSensoryConfig,
   type Activity,
   type ActivityQuestion,
   type ActivityType,
@@ -13,8 +16,10 @@ import {
   type CreateAssignmentInput,
   type CreateStudentInput,
   type CreateUserInput,
+  type DevelopmentalTier,
   type DifficultyLevel,
   type Preference,
+  type SensoryConfig,
   type Student,
   type UpdateStudentInput,
   type UpdateUserInput,
@@ -23,6 +28,7 @@ import {
 } from '@shared/models/index.js';
 import { ConflictError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { APP_LIMITS } from '@infra/configuration/index.js';
+import { fieldEncryption } from '@infra/security/encryption.js';
 import type { AdminAuditLogEntry } from '@shared/types/api.types.js';
 import type {
   AuditLogQueryOptions,
@@ -128,10 +134,41 @@ function mapUser(row: {
   };
 }
 
+function parsePreferenceSensoryConfig(
+  row: {
+    audioEnabled: boolean;
+    animationEnabled: boolean;
+    celebrationSoundEnabled: boolean;
+    visualHighContrast: boolean;
+    sensoryConfigJson?: string | null;
+  } | null,
+): SensoryConfig {
+  const legacy = row
+    ? {
+        audioEnabled: row.audioEnabled,
+        animationEnabled: row.animationEnabled,
+        celebrationSoundEnabled: row.celebrationSoundEnabled,
+        visualHighContrast: row.visualHighContrast,
+      }
+    : undefined;
+  if (!row?.sensoryConfigJson) {
+    return buildDefaultSensoryConfigFromLegacy(legacy);
+  }
+  try {
+    return normalizeSensoryConfig(JSON.parse(row.sensoryConfigJson), legacy);
+  } catch {
+    return buildDefaultSensoryConfigFromLegacy(legacy);
+  }
+}
+
 function mapStudent(row: {
   id: string;
   displayName: string;
   ageGroup: string | null;
+  developmentalTier?: string;
+  tierOverridden?: boolean;
+  classroomGroup?: string | null;
+  avatarEmoji?: string | null;
   avatarColor: string;
   notes: string | null;
   isActive: boolean;
@@ -144,15 +181,25 @@ function mapStudent(row: {
     rewardsEnabled: boolean;
     celebrationSoundEnabled: boolean;
     visualHighContrast: boolean;
+    sensoryConfigJson?: string | null;
+    sensoryLocked?: boolean;
+    sensoryLockedById?: string | null;
+    sensoryLockedAt?: Date | null;
   } | null;
   educatorAccess: Array<{ educatorId: string }>;
 }): Student {
+  const tier =
+    (row.developmentalTier as DevelopmentalTier | undefined) ?? deriveSuggestedTier(row.ageGroup);
   return {
     id: row.id,
     displayName: row.displayName,
     ageGroup: row.ageGroup ?? undefined,
+    developmentalTier: tier,
+    tierOverridden: row.tierOverridden ?? false,
+    classroomGroup: row.classroomGroup ?? undefined,
+    avatarEmoji: row.avatarEmoji ?? undefined,
     avatarColor: row.avatarColor,
-    notes: row.notes ?? undefined,
+    notes: fieldEncryption.decryptNullable(row.notes) ?? undefined,
     isActive: row.isActive,
     preferences: row.preferences
       ? {
@@ -162,8 +209,20 @@ function mapStudent(row: {
           rewardsEnabled: row.preferences.rewardsEnabled,
           celebrationSoundEnabled: row.preferences.celebrationSoundEnabled,
           visualHighContrast: row.preferences.visualHighContrast,
+          sensoryConfig: parsePreferenceSensoryConfig(row.preferences),
+          sensoryLocked: row.preferences.sensoryLocked ?? false,
+          sensoryLockedById: row.preferences.sensoryLockedById ?? null,
+          sensoryLockedAt: row.preferences.sensoryLockedAt
+            ? row.preferences.sensoryLockedAt.toISOString()
+            : null,
         }
-      : { ...DEFAULT_PREFERENCES },
+      : {
+          ...DEFAULT_PREFERENCES,
+          sensoryConfig: buildDefaultSensoryConfigFromLegacy(DEFAULT_PREFERENCES),
+          sensoryLocked: false,
+          sensoryLockedById: null,
+          sensoryLockedAt: null,
+        },
     assignedEducators: row.educatorAccess.map((e) => e.educatorId),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -547,14 +606,50 @@ export class PrismaStudentRepository implements IStudentRepository {
   }
 
   async create(input: CreateStudentInput, assignedEducatorId?: string): Promise<Student> {
+    const baseLegacy = {
+      audioEnabled: input.preferences?.audioEnabled ?? DEFAULT_PREFERENCES.audioEnabled,
+      animationEnabled: input.preferences?.animationEnabled ?? DEFAULT_PREFERENCES.animationEnabled,
+      difficulty: input.preferences?.difficulty ?? DEFAULT_PREFERENCES.difficulty,
+      rewardsEnabled: input.preferences?.rewardsEnabled ?? DEFAULT_PREFERENCES.rewardsEnabled,
+      celebrationSoundEnabled:
+        input.preferences?.celebrationSoundEnabled ?? DEFAULT_PREFERENCES.celebrationSoundEnabled,
+      visualHighContrast:
+        input.preferences?.visualHighContrast ?? DEFAULT_PREFERENCES.visualHighContrast,
+    };
+    const sensoryConfig = input.preferences?.sensoryConfig
+      ? normalizeSensoryConfig(input.preferences.sensoryConfig, baseLegacy)
+      : buildDefaultSensoryConfigFromLegacy(baseLegacy);
+    // Synchronize legacy flags from supplied sensoryConfig (#42)
+    const mergedLegacy = input.preferences?.sensoryConfig
+      ? {
+          ...baseLegacy,
+          audioEnabled: sensoryConfig.audio.narrationVol > 0,
+          animationEnabled: !sensoryConfig.visual.reduceMotion,
+          celebrationSoundEnabled:
+            sensoryConfig.audio.toneProfile !== 'mute' && sensoryConfig.audio.sfxVol > 0,
+          visualHighContrast: sensoryConfig.visual.theme === 'high_contrast',
+        }
+      : baseLegacy;
+    const derivedTier = deriveSuggestedTier(input.ageGroup);
+    const developmentalTier = input.developmentalTier ?? derivedTier;
+
     const row = await prisma.student.create({
       data: {
         displayName: input.displayName,
         ageGroup: input.ageGroup,
+        developmentalTier,
+        tierOverridden: Boolean(input.developmentalTier && input.developmentalTier !== derivedTier),
+        classroomGroup: input.classroomGroup,
+        avatarEmoji: input.avatarEmoji,
         avatarColor: input.avatarColor ?? '#2563EB',
-        notes: input.notes,
+        notes: fieldEncryption.encryptNullable(input.notes),
         preferences: {
-          create: { ...DEFAULT_PREFERENCES, ...input.preferences },
+          create: {
+            ...mergedLegacy,
+            sensoryConfigJson: JSON.stringify(sensoryConfig),
+            sensorySchemaVersion: 1,
+            sensoryLocked: input.preferences?.sensoryLocked ?? false,
+          },
         },
         educatorAccess: assignedEducatorId
           ? { create: { educatorId: assignedEducatorId } }
@@ -565,27 +660,191 @@ export class PrismaStudentRepository implements IStudentRepository {
     return mapStudent(row);
   }
 
-  async update(id: string, input: UpdateStudentInput): Promise<Student> {
-    const row = await prisma.student.update({
-      where: { id },
-      data: {
-        displayName: input.displayName,
-        ageGroup: input.ageGroup,
-        avatarColor: input.avatarColor,
-        notes: input.notes,
-        isActive: input.isActive,
-      },
-      include: { preferences: true, educatorAccess: true },
+  async update(
+    id: string,
+    input: UpdateStudentInput,
+    tierAudit?: { actorId: string; previousTier: DevelopmentalTier | null; reason?: string },
+  ): Promise<Student> {
+    const row = await prisma.$transaction(async (tx) => {
+      const existing = await tx.student.findUnique({ where: { id } });
+      if (!existing) {
+        throw new NotFoundError('Student not found');
+      }
+      const tierChanged = Boolean(
+        input.developmentalTier && input.developmentalTier !== existing.developmentalTier,
+      );
+      const updated = await tx.student.update({
+        where: { id },
+        data: {
+          displayName: input.displayName,
+          ageGroup: input.ageGroup,
+          developmentalTier: input.developmentalTier,
+          ...(tierChanged ? { tierOverridden: true } : {}),
+          classroomGroup: input.classroomGroup === null ? null : input.classroomGroup,
+          avatarEmoji: input.avatarEmoji === null ? null : input.avatarEmoji,
+          avatarColor: input.avatarColor,
+          notes:
+            input.notes !== undefined ? fieldEncryption.encryptNullable(input.notes) : undefined,
+          isActive: input.isActive,
+        },
+        include: { preferences: true, educatorAccess: true },
+      });
+
+      if (tierChanged && input.developmentalTier && tierAudit) {
+        await tx.studentTierAudit.create({
+          data: {
+            studentId: id,
+            previousTier: tierAudit.previousTier,
+            newTier: input.developmentalTier,
+            changedById: tierAudit.actorId,
+            reason: tierAudit.reason ?? null,
+          },
+        });
+      }
+      return updated;
     });
     return mapStudent(row);
   }
 
-  async updatePreferences(studentId: string, prefs: Partial<Preference>): Promise<Preference> {
-    const row = await prisma.preference.upsert({
-      where: { studentId },
-      update: prefs,
-      create: { studentId, ...DEFAULT_PREFERENCES, ...prefs },
+  async updatePreferences(
+    studentId: string,
+    prefs: Partial<Preference>,
+    sensoryAudit?: {
+      actorId: string;
+      action?: 'UPDATE_SENSORY' | 'LOCK_SENSORY' | 'UNLOCK_SENSORY' | 'EDUCATOR_OVERRIDE';
+      reason?: string;
+    },
+  ): Promise<Preference> {
+    const row = await prisma.$transaction(async (tx) => {
+      // Lock the parent Student row to serialize concurrent preference read-modify-writes (#43)
+      await tx.$queryRaw`SELECT "id" FROM "Student" WHERE "id" = ${studentId} FOR UPDATE`;
+      const existing = await tx.preference.findUnique({ where: { studentId } });
+      const previousSensory = parsePreferenceSensoryConfig(existing);
+
+      const legacyUpdate: Record<string, unknown> = {};
+      if (prefs.audioEnabled !== undefined) legacyUpdate.audioEnabled = prefs.audioEnabled;
+      if (prefs.animationEnabled !== undefined)
+        legacyUpdate.animationEnabled = prefs.animationEnabled;
+      if (prefs.difficulty !== undefined) legacyUpdate.difficulty = prefs.difficulty;
+      if (prefs.rewardsEnabled !== undefined) legacyUpdate.rewardsEnabled = prefs.rewardsEnabled;
+      if (prefs.celebrationSoundEnabled !== undefined) {
+        legacyUpdate.celebrationSoundEnabled = prefs.celebrationSoundEnabled;
+      }
+      if (prefs.visualHighContrast !== undefined) {
+        legacyUpdate.visualHighContrast = prefs.visualHighContrast;
+      }
+
+      let nextSensoryConfig: SensoryConfig;
+      if (prefs.sensoryConfig) {
+        nextSensoryConfig = normalizeSensoryConfig(prefs.sensoryConfig);
+        legacyUpdate.audioEnabled = nextSensoryConfig.audio.narrationVol > 0;
+        legacyUpdate.animationEnabled = !nextSensoryConfig.visual.reduceMotion;
+        legacyUpdate.celebrationSoundEnabled =
+          nextSensoryConfig.audio.toneProfile !== 'mute' && nextSensoryConfig.audio.sfxVol > 0;
+        legacyUpdate.visualHighContrast = nextSensoryConfig.visual.theme === 'high_contrast';
+      } else if (existing?.sensoryConfigJson) {
+        nextSensoryConfig = normalizeSensoryConfig({
+          ...previousSensory,
+          audio: {
+            ...previousSensory.audio,
+            ...(prefs.audioEnabled !== undefined
+              ? {
+                  narrationVol: prefs.audioEnabled
+                    ? Math.max(previousSensory.audio.narrationVol, 80)
+                    : 0,
+                }
+              : {}),
+            ...(prefs.celebrationSoundEnabled !== undefined
+              ? {
+                  toneProfile: prefs.celebrationSoundEnabled ? 'gentle_chime' : 'mute',
+                  sfxVol: prefs.celebrationSoundEnabled
+                    ? Math.max(previousSensory.audio.sfxVol, 40)
+                    : 0,
+                }
+              : {}),
+          },
+          visual: {
+            ...previousSensory.visual,
+            ...(prefs.animationEnabled !== undefined
+              ? { reduceMotion: !prefs.animationEnabled }
+              : {}),
+            ...(prefs.visualHighContrast !== undefined
+              ? { theme: prefs.visualHighContrast ? 'high_contrast' : 'soft_cream' }
+              : {}),
+          },
+        });
+      } else {
+        nextSensoryConfig = buildDefaultSensoryConfigFromLegacy({
+          audioEnabled:
+            (legacyUpdate.audioEnabled as boolean | undefined) ?? existing?.audioEnabled,
+          animationEnabled:
+            (legacyUpdate.animationEnabled as boolean | undefined) ?? existing?.animationEnabled,
+          celebrationSoundEnabled:
+            (legacyUpdate.celebrationSoundEnabled as boolean | undefined) ??
+            existing?.celebrationSoundEnabled,
+          visualHighContrast:
+            (legacyUpdate.visualHighContrast as boolean | undefined) ??
+            existing?.visualHighContrast,
+        });
+      }
+
+      const lockUpdate: Record<string, unknown> = {};
+      if (prefs.sensoryLocked !== undefined) {
+        lockUpdate.sensoryLocked = prefs.sensoryLocked;
+        lockUpdate.sensoryLockedById = prefs.sensoryLocked
+          ? (prefs.sensoryLockedById ?? null)
+          : null;
+        lockUpdate.sensoryLockedAt = prefs.sensoryLocked ? new Date() : null;
+      }
+
+      const saved = await tx.preference.upsert({
+        where: { studentId },
+        update: {
+          ...legacyUpdate,
+          ...lockUpdate,
+          sensoryConfigJson: JSON.stringify(nextSensoryConfig),
+          sensorySchemaVersion: 1,
+        },
+        create: {
+          studentId,
+          ...DEFAULT_PREFERENCES,
+          ...legacyUpdate,
+          ...lockUpdate,
+          sensoryConfigJson: JSON.stringify(nextSensoryConfig),
+          sensorySchemaVersion: 1,
+        },
+      });
+
+      const sensorySnapshotChanged =
+        JSON.stringify(previousSensory) !== JSON.stringify(nextSensoryConfig);
+      const lockChanged =
+        prefs.sensoryLocked !== undefined &&
+        prefs.sensoryLocked !== Boolean(existing?.sensoryLocked);
+
+      if (sensoryAudit && (sensorySnapshotChanged || lockChanged)) {
+        const action =
+          sensoryAudit.action ??
+          (prefs.sensoryLocked === true
+            ? 'LOCK_SENSORY'
+            : prefs.sensoryLocked === false
+              ? 'UNLOCK_SENSORY'
+              : 'UPDATE_SENSORY');
+        await tx.sensoryProfileAudit.create({
+          data: {
+            studentId,
+            actorId: sensoryAudit.actorId,
+            action,
+            previousSnapshotJson: JSON.stringify(previousSensory),
+            nextSnapshotJson: JSON.stringify(nextSensoryConfig),
+            locked: saved.sensoryLocked,
+            reason: sensoryAudit.reason ?? null,
+          },
+        });
+      }
+
+      return saved;
     });
+
     return {
       audioEnabled: row.audioEnabled,
       animationEnabled: row.animationEnabled,
@@ -593,6 +852,10 @@ export class PrismaStudentRepository implements IStudentRepository {
       rewardsEnabled: row.rewardsEnabled,
       celebrationSoundEnabled: row.celebrationSoundEnabled,
       visualHighContrast: row.visualHighContrast,
+      sensoryConfig: parsePreferenceSensoryConfig(row),
+      sensoryLocked: row.sensoryLocked,
+      sensoryLockedById: row.sensoryLockedById,
+      sensoryLockedAt: row.sensoryLockedAt ? row.sensoryLockedAt.toISOString() : null,
     };
   }
 

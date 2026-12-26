@@ -3,13 +3,14 @@
  * Responsibility: Validates submitted learning attempts, computes accuracy/retry metrics,
  * and persists completed or incomplete session outcomes (UC-10).
  */
-import type {
-  Attempt,
-  Response,
-  Session,
-  Student,
-  SubmitAttemptInput,
-  UserRole,
+import {
+  deriveAssistanceClassification,
+  type Attempt,
+  type Response,
+  type Session,
+  type Student,
+  type SubmitAttemptInput,
+  type UserRole,
 } from '@shared/models/index.js';
 import type {
   IActivityRepository,
@@ -192,12 +193,23 @@ export class LearningEngineService {
           `Question "${r.questionId}" does not exist in activity "${activity.code}" (${input.difficulty}).`,
         );
       }
+      const safeRetry = Math.max(0, Math.floor(r.retryCount));
+      const hintUsed = Boolean(r.hintUsed);
+      const derivedAssistance = deriveAssistanceClassification(safeRetry + 1, hintUsed);
+      const assistanceRank = { INDEPENDENT: 0, HINT_ASSISTED: 1, GUIDED: 2 } as const;
+      // Never allow client-supplied INDEPENDENT to contradict recorded retries or hints (#47)
+      const effectiveAssistance =
+        r.assistanceType && assistanceRank[r.assistanceType] >= assistanceRank[derivedAssistance]
+          ? r.assistanceType
+          : derivedAssistance;
       return {
         questionId: r.questionId,
         selectedOptionId: r.selectedOptionId,
         isCorrect: r.selectedOptionId === question.correctOptionId,
-        retryCount: Math.max(0, Math.floor(r.retryCount)),
+        retryCount: safeRetry,
         responseTimeMs: Math.max(0, Math.floor(r.responseTimeMs)),
+        assistanceType: effectiveAssistance,
+        hintUsed,
         answeredAt: r.answeredAt,
       };
     });

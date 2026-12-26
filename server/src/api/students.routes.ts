@@ -7,11 +7,39 @@ import {
   PrismaUserRepository,
 } from '@data/repositories/prisma.repositories.js';
 import { ProfileService } from '@service/profile_service/index.js';
+import {
+  DEVELOPMENTAL_TIERS,
+  SENSORY_FONT_FAMILIES,
+  SENSORY_INPUT_MODES,
+  SENSORY_TONE_PROFILES,
+  SENSORY_VISUAL_THEMES,
+} from '@shared/models/index.js';
 
 const profileService = new ProfileService(
   new PrismaUserRepository(),
   new PrismaStudentRepository(),
 );
+
+const sensoryConfigSchema = z.object({
+  schemaVersion: z.literal(1).optional().default(1),
+  audio: z.object({
+    narrationVol: z.number().min(0).max(100),
+    sfxVol: z.number().min(0).max(100),
+    bgmVol: z.number().min(0).max(100),
+    toneProfile: z.enum(SENSORY_TONE_PROFILES as unknown as [string, ...string[]]),
+  }),
+  visual: z.object({
+    theme: z.enum(SENSORY_VISUAL_THEMES as unknown as [string, ...string[]]),
+    fontFamily: z.enum(SENSORY_FONT_FAMILIES as unknown as [string, ...string[]]),
+    fontScale: z.number().min(1.0).max(2.0),
+    reduceMotion: z.boolean(),
+    focusMode: z.boolean(),
+  }),
+  motor: z.object({
+    inputMode: z.enum(SENSORY_INPUT_MODES as unknown as [string, ...string[]]),
+    tapDebounceMs: z.number().min(300).max(800),
+  }),
+});
 
 const preferencesSchema = z.object({
   audioEnabled: z.boolean().optional(),
@@ -20,12 +48,20 @@ const preferencesSchema = z.object({
   rewardsEnabled: z.boolean().optional(),
   celebrationSoundEnabled: z.boolean().optional(),
   visualHighContrast: z.boolean().optional(),
+  sensoryConfig: sensoryConfigSchema.optional(),
+  sensoryLocked: z.boolean().optional(),
+  isLearnerInitiated: z.boolean().optional(),
+  educatorOverride: z.boolean().optional(),
+  reason: z.string().max(300).optional(),
 });
 
 const createStudentSchema = z
   .object({
     displayName: z.string().min(1).max(80),
     ageGroup: z.string().max(20).optional(),
+    developmentalTier: z.enum(DEVELOPMENTAL_TIERS as unknown as [string, ...string[]]).optional(),
+    classroomGroup: z.string().max(80).optional(),
+    avatarEmoji: z.string().max(12).optional(),
     avatarColor: z
       .string()
       .regex(/^#[0-9A-Fa-f]{6}$/)
@@ -39,12 +75,34 @@ const updateStudentSchema = z
   .object({
     displayName: z.string().min(1).max(80).optional(),
     ageGroup: z.string().max(20).optional(),
+    developmentalTier: z.enum(DEVELOPMENTAL_TIERS as unknown as [string, ...string[]]).optional(),
+    tierOverrideReason: z.string().max(300).optional(),
+    classroomGroup: z.string().max(80).nullable().optional(),
+    avatarEmoji: z.string().max(12).nullable().optional(),
     avatarColor: z
       .string()
       .regex(/^#[0-9A-Fa-f]{6}$/)
       .optional(),
     notes: z.string().max(500).optional(),
     isActive: z.boolean().optional(),
+  })
+  .strict();
+
+const quickAccessConfigSchema = z
+  .object({
+    quickPin: z.string().min(2).max(32).optional(),
+    quickPinType: z.enum(['EMOJI_PIN', 'NUMERIC_PIN', 'USERNAME_PIN']).optional(),
+    learnerUsername: z.string().max(40).optional(),
+    issueQrToken: z.boolean().optional(),
+  })
+  .strict();
+
+const quickEntryVerifySchema = z
+  .object({
+    studentId: z.string().min(1).optional(),
+    learnerUsername: z.string().min(1).max(40).optional(),
+    quickPin: z.string().min(2).max(32).optional(),
+    qrToken: z.string().min(16).max(128).optional(),
   })
   .strict();
 
@@ -66,8 +124,27 @@ studentsRouter.get('/', async (req, res, next) => {
 studentsRouter.post('/', async (req, res, next) => {
   try {
     const input = createStudentSchema.parse(req.body);
-    const student = await profileService.createStudent(req.user!.sub, req.user!.role, input);
+    const student = await profileService.createStudent(
+      req.user!.sub,
+      req.user!.role,
+      input as Parameters<ProfileService['createStudent']>[2],
+    );
     res.status(201).json({ student });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Learner quick-entry verification on an educator-authenticated classroom tablet (Emoji PIN, 4-digit PIN, Username+PIN, or Teacher QR)
+studentsRouter.post('/quick-entry/verify', async (req, res, next) => {
+  try {
+    const input = quickEntryVerifySchema.parse(req.body);
+    const student = await profileService.verifyLearnerQuickEntry(
+      req.user!.sub,
+      req.user!.role,
+      input,
+    );
+    res.json({ student });
   } catch (err) {
     next(err);
   }
@@ -93,13 +170,57 @@ studentsRouter.patch('/:studentId', requireAssignedStudent('studentId'), async (
     const student = await profileService.updateStudent(
       req.user!.sub,
       String(req.params.studentId),
-      input,
+      input as Parameters<ProfileService['updateStudent']>[2],
     );
     res.json({ student });
   } catch (err) {
     next(err);
   }
 });
+
+studentsRouter.get(
+  '/:studentId/tier-history',
+  requireAssignedStudent('studentId'),
+  async (req, res, next) => {
+    try {
+      const history = await profileService.listStudentTierHistory(String(req.params.studentId));
+      res.json({ history });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.get(
+  '/:studentId/sensory-history',
+  requireAssignedStudent('studentId'),
+  async (req, res, next) => {
+    try {
+      const history = await profileService.listSensoryAuditHistory(String(req.params.studentId));
+      res.json({ history });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+studentsRouter.put(
+  '/:studentId/quick-access',
+  requireAssignedStudent('studentId'),
+  async (req, res, next) => {
+    try {
+      const input = quickAccessConfigSchema.parse(req.body);
+      const result = await profileService.configureLearnerQuickAccess(
+        req.user!.sub,
+        String(req.params.studentId),
+        input,
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 // UC-03: Preference Lookup contract
 studentsRouter.get(
@@ -115,17 +236,19 @@ studentsRouter.get(
   },
 );
 
-// UC-03: Configure Learning Preferences
+// UC-03: Configure Learning Preferences & Sensory Profile
 studentsRouter.put(
   '/:studentId/preferences',
   requireAssignedStudent('studentId'),
   async (req, res, next) => {
     try {
-      const prefs = preferencesSchema.parse(req.body);
+      const parsed = preferencesSchema.parse(req.body);
+      const { isLearnerInitiated, educatorOverride, reason, ...prefs } = parsed;
       const preferences = await profileService.updatePreferences(
         req.user!.sub,
         String(req.params.studentId),
-        prefs,
+        prefs as Parameters<ProfileService['updatePreferences']>[2],
+        { isLearnerInitiated, educatorOverride, reason },
       );
       res.json({ preferences });
     } catch (err) {

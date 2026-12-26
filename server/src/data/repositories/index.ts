@@ -75,8 +75,24 @@ export interface IStudentRepository {
   listByEducator(educatorId: string): Promise<Student[]>;
   listAll(): Promise<Student[]>;
   create(input: CreateStudentInput, assignedEducatorId?: string): Promise<Student>;
-  update(id: string, input: UpdateStudentInput): Promise<Student>;
-  updatePreferences(studentId: string, prefs: Partial<Preference>): Promise<Preference>;
+  update(
+    id: string,
+    input: UpdateStudentInput,
+    tierAudit?: {
+      actorId: string;
+      previousTier: 'KINDERGARTEN' | 'PRIMARY' | 'TEEN' | null;
+      reason?: string;
+    },
+  ): Promise<Student>;
+  updatePreferences(
+    studentId: string,
+    prefs: Partial<Preference>,
+    sensoryAudit?: {
+      actorId: string;
+      action?: 'UPDATE_SENSORY' | 'LOCK_SENSORY' | 'UNLOCK_SENSORY' | 'EDUCATOR_OVERRIDE';
+      reason?: string;
+    },
+  ): Promise<Preference>;
   assignEducator(studentId: string, educatorId: string): Promise<void>;
   unassignEducator(studentId: string, educatorId: string): Promise<void>;
   isEducatorAssigned(educatorId: string, studentId: string): Promise<boolean>;

@@ -29,6 +29,10 @@ import { rewardsRouter } from '@api/rewards.routes.js';
 import { progressRouter } from '@api/progress.routes.js';
 import { notificationsRouter } from '@api/notifications.routes.js';
 import { searchRouter } from '@api/search.routes.js';
+import { telemetryRouter } from '@api/telemetry.routes.js';
+import { classroomRouter } from '@api/classroom.routes.js';
+import { curriculumRouter } from '@api/curriculum.routes.js';
+import { analyticsRouter } from '@api/analytics.routes.js';
 
 const auditRepo = new PrismaAuditLogRepository();
 const studentRepo = new PrismaStudentRepository();
@@ -71,7 +75,26 @@ app.set('trust proxy', resolveTrustProxy());
 app.use(
   helmet({
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", 'https://accounts.google.com', 'https://appleid.cdn-apple.com'],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        mediaSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: [
+          "'self'",
+          'https://accounts.google.com',
+          'https://appleid.apple.com',
+          ...(config.SUPABASE_URL
+            ? [config.SUPABASE_URL, config.SUPABASE_URL.replace(/^http/, 'ws')]
+            : []),
+        ],
+        frameAncestors: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+      },
+    },
   }),
 );
 app.use(
@@ -137,6 +160,10 @@ app.use('/api/rewards', rewardsRouter);
 app.use('/api/progress', progressRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/search', searchRouter);
+app.use('/api/telemetry', telemetryRouter);
+app.use('/api/classroom', classroomRouter);
+app.use('/api/curriculum', curriculumRouter);
+app.use('/api/analytics', analyticsRouter);
 
 app.use(errorHandler);
 

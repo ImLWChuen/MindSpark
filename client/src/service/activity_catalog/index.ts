@@ -9,6 +9,7 @@ import type {
   DifficultyLevel,
 } from '@shared/models/index.js';
 import { apiFetch } from '@infra/authentication/index.js';
+import { cacheActivities, getCachedActivities } from '@data/local_cache/index.js';
 
 export const CLIENT_ACTIVITY_CATALOG_PACKAGE = 'service.activity_catalog';
 
@@ -31,8 +32,26 @@ export const activityCatalogService = {
     if (filter?.type) params.set('type', filter.type);
     if (filter?.difficulty) params.set('difficulty', filter.difficulty);
     const qs = params.toString();
-    const res = await apiFetch<{ activities: Activity[] }>(`/activities${qs ? `?${qs}` : ''}`);
-    return res.activities;
+    try {
+      const res = await apiFetch<{ activities: Activity[] }>(`/activities${qs ? `?${qs}` : ''}`);
+      if (!qs) {
+        void cacheActivities(res.activities).catch(() => {});
+      }
+      return res.activities;
+    } catch (err) {
+      // Offline fallback: serve locally cached activities from Dexie/IndexedDB
+      const cached = await getCachedActivities();
+      if (cached.length > 0) {
+        return cached.filter((a) => {
+          if (filter?.type && a.type !== filter.type) return false;
+          if (filter?.difficulty && !a.supportedDifficulties.includes(filter.difficulty)) {
+            return false;
+          }
+          return true;
+        });
+      }
+      throw err;
+    }
   },
 
   async createActivity(input: CreateActivityPayload): Promise<Activity> {

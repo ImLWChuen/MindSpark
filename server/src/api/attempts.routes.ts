@@ -29,6 +29,8 @@ const responseSchema = z
     isCorrect: z.boolean(),
     retryCount: z.number().int().min(0),
     responseTimeMs: z.number().int().min(0),
+    assistanceType: z.enum(['INDEPENDENT', 'HINT_ASSISTED', 'GUIDED']).optional(),
+    hintUsed: z.boolean().optional(),
     answeredAt: z.string().datetime(),
   })
   .strict();

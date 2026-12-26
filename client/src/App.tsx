@@ -5,6 +5,7 @@ import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { learningEngineService } from '@service/learning_engine/index.js';
 import { feedbackService, type InstantCelebrationData } from '@service/feedback_service/index.js';
+import { offlineSyncManager } from '@service/sync_manager/index.js';
 import {
   AdminManagementPanel,
   CreateEducatorScreen,
@@ -164,6 +165,7 @@ export function App() {
     const syncOfflineData = async () => {
       await learningEngineService.flushOfflineAttempts();
       await feedbackService.flushOfflineRewards();
+      await offlineSyncManager.flushPendingEvents(user.id);
     };
     void syncOfflineData();
     window.addEventListener('online', syncOfflineData);

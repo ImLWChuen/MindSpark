@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { DEFAULT_PREFERENCES } from '../src/shared/models/index.js';
 import { ensureDemoAccounts } from '../src/data/database_adapter/seedDemoUsers.js';
 import { PREDEFINED_ACTIVITIES } from './predefinedActivities.js';
+import { ensurePlatformCatalogs } from './catalogDefaults.js';
 
 const prisma = new PrismaClient();
 
@@ -46,6 +47,9 @@ async function main() {
     });
     createdActivities.push({ id: record.id, code: record.code });
   }
+
+  // Ensure DB-backed school settings, curriculum standards, reward catalog, and home-practice catalog
+  await ensurePlatformCatalogs(prisma);
 
   // Deterministic demo learners: NEVER adopt a real learner by displayName and NEVER
   // restore revoked educator grants on reruns when a seed learner already exists.

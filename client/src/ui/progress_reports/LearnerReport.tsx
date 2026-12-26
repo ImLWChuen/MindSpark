@@ -14,6 +14,7 @@ import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import type { ReportRange, StudentProgressReport } from '@shared/types/index.js';
 import { DEFAULT_REPORT_TIMEZONE, formatIsoWeek } from '@shared/utils/reportWindow.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
+import { analyticsService } from '@service/analytics_service/index.js';
 import {
   MorphButton,
   PullToRefresh,
@@ -66,6 +67,7 @@ export function LearnerReport({
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [pdfState, setPdfState] = useState<MorphState>('idle');
+  const [twoPagePdfState, setTwoPagePdfState] = useState<MorphState>('idle');
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(() => new Set());
   const { pushUndoToast } = useToast();
@@ -220,6 +222,27 @@ export function LearnerReport({
     }
   }
 
+  async function handleDownloadTwoPageReportA() {
+    if (!report || twoPagePdfState === 'loading' || isFixedWeekMismatch) return;
+    setTwoPagePdfState('loading');
+    setPdfError(null);
+    try {
+      await analyticsService.downloadIndividualTwoPagePdf(studentId, report.student.displayName, {
+        range,
+        week,
+        tz: effectiveTimeZone,
+      });
+      setTwoPagePdfState('success');
+      window.setTimeout(() => setTwoPagePdfState('idle'), 1800);
+    } catch (err) {
+      setTwoPagePdfState('error');
+      window.setTimeout(() => setTwoPagePdfState('idle'), 2200);
+      setPdfError(
+        err instanceof Error ? err.message : 'Unable to generate 2-page individual PDF report.',
+      );
+    }
+  }
+
   function handlePrintReport() {
     if (isFixedWeekMismatch) return;
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
@@ -350,6 +373,17 @@ export function LearnerReport({
                 successLabel="Downloaded"
                 className="btn btn-primary pr-small-btn"
                 onClick={() => void handleDownloadWeeklyPdf()}
+                disabled={isFixedWeekMismatch}
+              />
+              <MorphButton
+                type="button"
+                state={twoPagePdfState}
+                idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
+                idleLabel="2-Page Progress PDF"
+                loadingLabel="Generating…"
+                successLabel="Downloaded"
+                className="btn pr-small-btn"
+                onClick={() => void handleDownloadTwoPageReportA()}
                 disabled={isFixedWeekMismatch}
               />
               <button

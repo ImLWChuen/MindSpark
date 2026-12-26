@@ -1,10 +1,20 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@data/database_adapter/index.js';
+import { PrismaCatalogRepository } from '@data/repositories/classroom.repositories.js';
+import { config } from '@infra/configuration/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 import { notificationService } from '@service/notification_service/index.js';
-import type { RewardSummary, UserRole } from '@shared/models/index.js';
+import type {
+  ActiveRewardTargetProgress,
+  DevelopmentalTier,
+  RewardCatalogItemRecord,
+  RewardSummary,
+  StudentRewardGoalRecord,
+  UserRole,
+} from '@shared/models/index.js';
 import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
+import { DEFAULT_REPORT_TIMEZONE, getLocalDateKeyInTimeZone } from '@shared/utils/reportWindow.js';
 
 export const FEEDBACK_SERVICE_PACKAGE = 'service.feedback_service';
 
@@ -24,6 +34,7 @@ export interface AwardAttemptOutcome {
 
 export class FeedbackService {
   private readonly inFlightAwards = new Map<string, Promise<AwardAttemptOutcome>>();
+  private readonly catalogRepo = new PrismaCatalogRepository();
 
   private async assertStudentAccess(actorId: string, actorRole: UserRole, studentId: string) {
     const student = await prisma.student.findUnique({
@@ -51,10 +62,17 @@ export class FeedbackService {
   ): Promise<RewardSummary> {
     await this.assertStudentAccess(actorId, actorRole, studentId);
 
-    const transactions = await prisma.rewardTransaction.findMany({
-      where: { studentId },
-      orderBy: { createdAt: 'asc' },
-    });
+    const [transactions, completedAttempts, activeGoal] = await Promise.all([
+      prisma.rewardTransaction.findMany({
+        where: { studentId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.attempt.findMany({
+        where: { studentId, status: 'COMPLETED' },
+        select: { completedAt: true, startedAt: true },
+      }),
+      this.catalogRepo.getActiveRewardGoal(studentId),
+    ]);
 
     let totalStars = 0;
     let totalPoints = 0;
@@ -73,13 +91,64 @@ export class FeedbackService {
       badgeSet.add(sticker.code);
     }
 
+    // Cumulative practice days in Asia/Kuala_Lumpur — NEVER resets for missed days (ethical gamification)
+    const tz = config.APP_TIMEZONE || DEFAULT_REPORT_TIMEZONE;
+    const distinctPracticeDays = new Set(
+      completedAttempts.map((a) => getLocalDateKeyInTimeZone(a.completedAt ?? a.startedAt, tz)),
+    );
+
+    let activeTarget: ActiveRewardTargetProgress | null = null;
+    if (activeGoal?.catalogItem) {
+      const reqStars = Math.max(1, activeGoal.catalogItem.starsRequired);
+      const progressPct = Math.min(100, Math.round((totalStars / reqStars) * 100));
+      activeTarget = {
+        goalId: activeGoal.id,
+        catalogItemId: activeGoal.catalogItemId,
+        code: activeGoal.catalogItem.code,
+        name: activeGoal.catalogItem.name,
+        iconKey: activeGoal.catalogItem.iconKey,
+        starsRequired: reqStars,
+        currentStars: totalStars,
+        progressPct,
+        achieved: totalStars >= reqStars,
+      };
+    }
+
     return {
       studentId,
       totalStars,
       totalPoints,
       badges: Array.from(badgeSet),
       hasProvisionalRewards,
+      cumulativePracticeDays: distinctPracticeDays.size,
+      activeTarget,
     };
+  }
+
+  async listRewardCatalog(tier?: DevelopmentalTier): Promise<RewardCatalogItemRecord[]> {
+    return this.catalogRepo.listRewardCatalog(tier);
+  }
+
+  async selectActiveRewardTarget(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    catalogItemId: string,
+  ): Promise<StudentRewardGoalRecord> {
+    await this.assertStudentAccess(actorId, actorRole, studentId);
+    const catalog = await this.catalogRepo.listRewardCatalog();
+    const item = catalog.find((c) => c.id === catalogItemId);
+    if (!item) {
+      throw new NotFoundError('Reward catalog item not found.');
+    }
+    const goal = await this.catalogRepo.setActiveRewardGoal(studentId, catalogItemId);
+    await recordAudit({
+      userId: actorId,
+      action: 'SELECT_REWARD_TARGET',
+      resource: `student:${studentId}`,
+      details: `Selected active reward target "${item.name}" (${item.starsRequired} stars)`,
+    });
+    return goal;
   }
 
   async awardForCompletedAttempt(

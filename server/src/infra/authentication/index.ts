@@ -58,11 +58,56 @@ export interface VerifiedAppleIdentity {
   isPrivateEmail?: boolean;
 }
 
-function derivePurposeSecret(purpose: 'oauth_state' | 'oauth_consent' | 'oauth_link'): string {
+function derivePurposeSecret(
+  purpose: 'oauth_state' | 'oauth_consent' | 'oauth_link' | 'asset_signed_url',
+): string {
   return crypto
     .createHmac('sha256', config.JWT_SECRET)
     .update(`mindspark:${purpose}`)
     .digest('hex');
+}
+
+export interface SignedAssetPayload {
+  assetId: string;
+  actorId: string;
+  studentId?: string;
+}
+
+export function signAssetUrlToken(
+  payload: SignedAssetPayload,
+  ttlSeconds = config.ASSET_URL_TTL_SECONDS,
+): { token: string; expiresAt: string } {
+  const clampedTtl = Math.min(Math.max(30, ttlSeconds), 900);
+  const expiresAt = new Date(Date.now() + clampedTtl * 1000).toISOString();
+  const token = jwt.sign(
+    { ...payload, typ: 'asset_signed_url' },
+    derivePurposeSecret('asset_signed_url'),
+    {
+      algorithm: JWT_ALGORITHM,
+      expiresIn: clampedTtl,
+    },
+  );
+  return { token, expiresAt };
+}
+
+export function verifyAssetUrlToken(token: string): SignedAssetPayload {
+  try {
+    const decoded = jwt.verify(
+      token,
+      derivePurposeSecret('asset_signed_url'),
+      JWT_VERIFY_OPTIONS,
+    ) as SignedAssetPayload & { typ?: string };
+    if (decoded.typ !== 'asset_signed_url' || !decoded.assetId || !decoded.actorId) {
+      throw new Error('Invalid asset token');
+    }
+    return {
+      assetId: decoded.assetId,
+      actorId: decoded.actorId,
+      studentId: decoded.studentId,
+    };
+  } catch {
+    throw new UnauthorizedError('Signed asset link is invalid or has expired.');
+  }
 }
 
 const JWT_ALGORITHM: jwt.Algorithm = 'HS256';
@@ -354,12 +399,16 @@ const loginAttempts = new Map<string, number[]>();
 const recoveryAttempts = new Map<string, number[]>();
 const searchAttempts = new Map<string, number[]>();
 const pdfAttempts = new Map<string, number[]>();
+const telemetryAttempts = new Map<string, number[]>();
+const uploadAttempts = new Map<string, number[]>();
 
 export function resetLoginRateLimiter(): void {
   loginAttempts.clear();
   recoveryAttempts.clear();
   searchAttempts.clear();
   pdfAttempts.clear();
+  telemetryAttempts.clear();
+  uploadAttempts.clear();
 }
 
 function recordWindowAttempt(
@@ -447,5 +496,23 @@ export function pdfRateLimiter(maxRequests = config.PDF_RATE_LIMIT_MAX) {
     maxRequests,
     keyByUser: true,
     message: 'Too many report export requests. Please wait a moment before generating another PDF.',
+  });
+}
+
+export function telemetryRateLimiter(maxRequests = config.TELEMETRY_RATE_LIMIT_MAX) {
+  return createWindowRateLimiter({
+    store: telemetryAttempts,
+    maxRequests,
+    keyByUser: true,
+    message: 'Too many telemetry sync requests. Backing off briefly.',
+  });
+}
+
+export function uploadRateLimiter(maxRequests = config.UPLOAD_RATE_LIMIT_MAX) {
+  return createWindowRateLimiter({
+    store: uploadAttempts,
+    maxRequests,
+    keyByUser: true,
+    message: 'Too many media upload requests. Please wait a moment before uploading again.',
   });
 }

@@ -13,24 +13,24 @@ datasource db {
 }
 
 model User {
-  id                     String    @id @default(cuid())
-  username               String    @unique
-  email                  String    @unique
-  fullName               String
-  title                  String?
-  titlePlacement         String?
-  avatarUrl              String?   @db.Text
-  dateOfBirth            String?
-  homeAddress            String?   @db.Text
-  nationality            String?
-  qualifications         String?   @db.Text
-  gender                 String?
-  officePhone            String?
-  personalPhone          String?
-  roomNumber             String?
-  passwordHash           String?
-  role                   String // "ADMIN" | "EDUCATOR"
-  approvalStatus         String    @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
+  id                        String    @id @default(cuid())
+  username                  String    @unique
+  email                     String    @unique
+  fullName                  String
+  title                     String?
+  titlePlacement            String?
+  avatarUrl                 String?   @db.Text
+  dateOfBirth               String?
+  homeAddress               String?   @db.Text
+  nationality               String?
+  qualifications            String?   @db.Text
+  gender                    String?
+  officePhone               String?
+  personalPhone             String?
+  roomNumber                String?
+  passwordHash              String?
+  role                      String // "ADMIN" | "EDUCATOR"
+  approvalStatus            String    @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
   googleSub                 String?   @unique
   appleSub                  String?   @unique
   emailNotificationsEnabled Boolean   @default(true)
@@ -42,9 +42,9 @@ model User {
   termsAcceptedVersion      String?
   privacyAcceptedVersion    String?
   legalAcceptedAt           DateTime? @db.Timestamptz(3)
-  isActive               Boolean   @default(true)
-  createdAt              DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
+  isActive                  Boolean   @default(true)
+  createdAt                 DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime  @updatedAt @db.Timestamptz(3)
 
   authIdentities      AuthIdentity[]
   assignedStudents    EducatorStudentAccess[]
@@ -54,8 +54,31 @@ model User {
   auditLogs           AuditLog[]
   passwordResetTokens PasswordResetToken[]
   notifications       Notification[]
+  refreshTokens       RefreshToken[]
+  tierAudits          StudentTierAudit[]
+  sensoryAudits       SensoryProfileAudit[]
+  iepGoalsCreated     IepGoal[]
+  uploadedAssets      LessonAsset[]
+  visualSchedules     VisualSchedule[]
+  issuedCommands      ClassroomCommand[]
 
   @@index([role, approvalStatus])
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  familyId   String
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  replacedBy String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([familyId])
 }
 
 model AuthIdentity {
@@ -92,39 +115,96 @@ model PasswordResetToken {
 }
 
 model Student {
-  id          String   @id @default(cuid())
-  displayName String
-  ageGroup    String?
-  avatarColor String   @default("#2563EB")
-  notes       String?  @db.Text
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  id                String   @id @default(cuid())
+  displayName       String
+  ageGroup          String?
+  developmentalTier String   @default("PRIMARY") // "KINDERGARTEN" | "PRIMARY" | "TEEN"
+  tierOverridden    Boolean  @default(false)
+  classroomGroup    String?
+  avatarEmoji       String?
+  quickPinHash      String?
+  quickPinType      String? // "EMOJI_PIN" | "NUMERIC_PIN" | "USERNAME_PIN"
+  learnerUsername   String?  @unique
+  qrLoginTokenHash  String?  @unique
+  avatarColor       String   @default("#2563EB")
+  notes             String?  @db.Text
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
 
-  preferences    Preference?
-  educatorAccess EducatorStudentAccess[]
-  assignments    Assignment[]
-  sessions       Session[]
-  attempts       Attempt[]
-  rewards        RewardTransaction[]
-  educatorNotes  EducatorNote[]
-  notifications  Notification[]
+  preferences     Preference?
+  educatorAccess  EducatorStudentAccess[]
+  assignments     Assignment[]
+  sessions        Session[]
+  attempts        Attempt[]
+  rewards         RewardTransaction[]
+  educatorNotes   EducatorNote[]
+  notifications   Notification[]
+  tierAudits      StudentTierAudit[]
+  sensoryAudits   SensoryProfileAudit[]
+  learningEvents  LearningEvent[]
+  iepGoals        IepGoal[]
+  lessonAssets    LessonAsset[]
+  visualSchedules VisualSchedule[]
+  rewardGoals     StudentRewardGoal[]
+  commandAcks     ClassroomCommandAck[]
 
   @@index([isActive, displayName])
+  @@index([developmentalTier, isActive])
+  @@index([classroomGroup, isActive])
+}
+
+model StudentTierAudit {
+  id           String   @id @default(cuid())
+  studentId    String
+  previousTier String?
+  newTier      String
+  changedById  String
+  reason       String?  @db.Text
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  changedBy User    @relation(fields: [changedById], references: [id])
+
+  @@index([studentId, createdAt])
+  @@index([changedById])
 }
 
 model Preference {
-  id                      String   @id @default(cuid())
-  studentId               String   @unique
-  audioEnabled            Boolean  @default(true)
-  animationEnabled        Boolean  @default(false)
-  difficulty              String   @default("EASY") // "EASY" | "MEDIUM" | "HARD"
-  rewardsEnabled          Boolean  @default(true)
-  celebrationSoundEnabled Boolean  @default(false)
-  visualHighContrast      Boolean  @default(true)
-  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
+  id                      String    @id @default(cuid())
+  studentId               String    @unique
+  audioEnabled            Boolean   @default(true)
+  animationEnabled        Boolean   @default(false)
+  difficulty              String    @default("EASY") // "EASY" | "MEDIUM" | "HARD"
+  rewardsEnabled          Boolean   @default(true)
+  celebrationSoundEnabled Boolean   @default(false)
+  visualHighContrast      Boolean   @default(true)
+  sensoryConfigJson       String?   @db.Text
+  sensorySchemaVersion    Int       @default(1)
+  sensoryLocked           Boolean   @default(false)
+  sensoryLockedById       String?
+  sensoryLockedAt         DateTime? @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(3)
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model SensoryProfileAudit {
+  id                   String   @id @default(cuid())
+  studentId            String
+  actorId              String
+  action               String // "UPDATE_SENSORY" | "LOCK_SENSORY" | "UNLOCK_SENSORY" | "EDUCATOR_OVERRIDE"
+  previousSnapshotJson String?  @db.Text
+  nextSnapshotJson     String   @db.Text
+  locked               Boolean
+  reason               String?  @db.Text
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  actor   User    @relation(fields: [actorId], references: [id])
+
+  @@index([studentId, createdAt])
+  @@index([actorId])
 }
 
 model EducatorStudentAccess {
@@ -149,12 +229,16 @@ model Activity {
   supportedDifficulties String   @db.Text // JSON array of DifficultyLevel
   estimatedMinutes      Int      @default(5)
   questionsJson         String   @db.Text // JSON Record<DifficultyLevel, ActivityQuestion[]>
+  recommendedTier       String? // Optional "KINDERGARTEN" | "PRIMARY" | "TEEN"
   isActive              Boolean  @default(true)
   createdAt             DateTime @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime @updatedAt @db.Timestamptz(3)
 
-  assignments Assignment[]
-  attempts    Attempt[]
+  assignments         Assignment[]
+  attempts            Attempt[]
+  curriculumMappings  ActivityCurriculumMap[]
+  lessonAssets        LessonAsset[]
+  visualScheduleItems VisualScheduleItem[]
 
   @@index([isActive, type])
 }
@@ -181,19 +265,28 @@ model Assignment {
 }
 
 model Session {
-  id         String    @id @default(cuid())
-  studentId  String
-  educatorId String
-  deviceId   String
-  startedAt  DateTime  @default(now()) @db.Timestamptz(3)
-  endedAt    DateTime? @db.Timestamptz(3)
+  id                  String    @id @default(cuid())
+  studentId           String
+  educatorId          String
+  deviceId            String
+  currentActivityId   String?
+  currentCardId       String?
+  currentCardRetries  Int       @default(0)
+  inCalmCorner        Boolean   @default(false)
+  calmCornerEnteredAt DateTime? @db.Timestamptz(3)
+  pausedByTeacherAt   DateTime? @db.Timestamptz(3)
+  lastHeartbeatAt     DateTime? @db.Timestamptz(3)
+  startedAt           DateTime  @default(now()) @db.Timestamptz(3)
+  endedAt             DateTime? @db.Timestamptz(3)
 
-  student  Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  educator User      @relation(fields: [educatorId], references: [id])
-  attempts Attempt[]
+  student        Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  educator       User            @relation(fields: [educatorId], references: [id])
+  attempts       Attempt[]
+  learningEvents LearningEvent[]
 
   @@index([studentId, startedAt])
   @@index([educatorId])
+  @@index([endedAt, lastHeartbeatAt])
 }
 
 model Attempt {
@@ -210,7 +303,7 @@ model Attempt {
   accuracy       Float
   retries        Int
   syncState      String    @default("SYNCED") // "SYNCED" | "PENDING_SYNC" | "FAILED_SYNC"
-  startedAt      DateTime  @db.Timestamptz(3)
+  startedAt      DateTime  @default(now()) @db.Timestamptz(3)
   completedAt    DateTime? @db.Timestamptz(3)
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
 
@@ -236,11 +329,260 @@ model Response {
   isCorrect        Boolean
   retryCount       Int
   responseTimeMs   Int
+  assistanceType   String   @default("INDEPENDENT") // "INDEPENDENT" | "HINT_ASSISTED" | "GUIDED"
+  hintUsed         Boolean  @default(false)
   answeredAt       DateTime @db.Timestamptz(3)
 
   attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 
   @@index([attemptId, answeredAt])
+}
+
+model LearningEvent {
+  id                        String   @id @default(cuid())
+  eventId                   String   @unique // Client-generated UUID v4 for idempotent ingest
+  idempotencyKey            String?  @unique
+  schemaVersion             Int      @default(1)
+  studentId                 String
+  sessionId                 String?
+  lessonId                  String
+  cardId                    String
+  eventType                 String // card_shown | hint_used | attempt_wrong | attempt_correct | rapid_tap_detected | calm_corner_enter | calm_corner_exit | session_paused_by_teacher
+  latencyMs                 Int?
+  attemptNumber             Int?
+  clientSeq                 Int?
+  deviceId                  String?
+  activeSensorySnapshotJson String   @db.Text
+  payloadJson               String?  @db.Text
+  occurredAt                DateTime @db.Timestamptz(3)
+  receivedAt                DateTime @default(now()) @db.Timestamptz(3)
+
+  student Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, occurredAt])
+  @@index([sessionId, occurredAt])
+  @@index([eventType, occurredAt])
+  @@index([studentId, lessonId, occurredAt])
+}
+
+model CurriculumFramework {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?  @db.Text
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  standards CurriculumStandard[]
+}
+
+model CurriculumStandard {
+  id              String   @id @default(cuid())
+  frameworkId     String
+  code            String   @unique
+  domain          String
+  skill           String
+  description     String   @db.Text
+  recommendedTier String? // "KINDERGARTEN" | "PRIMARY" | "TEEN"
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  framework        CurriculumFramework     @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  activityMappings ActivityCurriculumMap[]
+  iepGoals         IepGoal[]
+
+  @@index([frameworkId, domain, skill])
+}
+
+model IepGoal {
+  id               String    @id @default(cuid())
+  studentId        String
+  standardId       String?
+  title            String
+  description      String    @db.Text
+  targetMasteryPct Int       @default(80)
+  targetDate       DateTime? @db.Timestamptz(3)
+  status           String    @default("ACTIVE") // "ACTIVE" | "ACHIEVED" | "PAUSED" | "ARCHIVED"
+  createdById      String
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  student          Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  standard         CurriculumStandard?     @relation(fields: [standardId], references: [id], onDelete: SetNull)
+  createdBy        User                    @relation(fields: [createdById], references: [id])
+  activityMappings ActivityCurriculumMap[]
+
+  @@index([studentId, status])
+  @@index([standardId])
+}
+
+model ActivityCurriculumMap {
+  id         String   @id @default(cuid())
+  activityId String
+  standardId String
+  iepGoalId  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  activity Activity           @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  standard CurriculumStandard @relation(fields: [standardId], references: [id], onDelete: Cascade)
+  iepGoal  IepGoal?           @relation(fields: [iepGoalId], references: [id], onDelete: SetNull)
+
+  @@unique([activityId, standardId])
+  @@index([standardId])
+  @@index([iepGoalId])
+}
+
+model LessonAsset {
+  id            String   @id @default(cuid())
+  activityId    String?
+  studentId     String?
+  assetType     String // "PHOTO" | "VOICEOVER" | "AAC_SYMBOL"
+  title         String
+  altText       String   @db.Text
+  aacSymbolCode String?
+  language      String   @default("en-MY")
+  mimeType      String
+  sizeBytes     Int
+  storageKey    String   @unique
+  contentBase64 String?  @db.Text // Optional fallback for local/non-bucket dev environments
+  uploadedById  String
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  activity   Activity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  student    Student?  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+
+  @@index([activityId, assetType])
+  @@index([studentId, assetType])
+  @@index([uploadedById, createdAt])
+}
+
+model VisualSchedule {
+  id             String   @id @default(cuid())
+  title          String
+  studentId      String?
+  classroomGroup String?
+  scheduledDate  String // YYYY-MM-DD in Asia/Kuala_Lumpur
+  createdById    String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  student   Student?             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdBy User                 @relation(fields: [createdById], references: [id])
+  items     VisualScheduleItem[]
+
+  @@index([studentId, isActive, scheduledDate])
+  @@index([classroomGroup, isActive, scheduledDate])
+}
+
+model VisualScheduleItem {
+  id          String    @id @default(cuid())
+  scheduleId  String
+  activityId  String
+  difficulty  String    @default("EASY")
+  sortOrder   Int
+  status      String    @default("UPCOMING") // "UPCOMING" | "CURRENT" | "COMPLETED"
+  completedAt DateTime? @db.Timestamptz(3)
+
+  schedule VisualSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  activity Activity       @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, sortOrder])
+}
+
+model ClassroomCommand {
+  id              String   @id @default(cuid())
+  issuerId        String
+  commandType     String // "GLOBAL_PAUSE" | "RESUME" | "SEND_HINT" | "UNLOCK_MODULE"
+  targetScope     String // "STUDENT" | "CLASSROOM" | "ALL_ASSIGNED"
+  targetStudentId String?
+  classroomGroup  String?
+  payloadJson     String   @default("{}") @db.Text
+  issuedAt        DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt       DateTime @db.Timestamptz(3)
+
+  issuer User                  @relation(fields: [issuerId], references: [id])
+  acks   ClassroomCommandAck[]
+
+  @@index([targetStudentId, expiresAt])
+  @@index([classroomGroup, expiresAt])
+  @@index([issuerId, issuedAt])
+}
+
+model ClassroomCommandAck {
+  id             String   @id @default(cuid())
+  commandId      String
+  studentId      String
+  deviceId       String
+  latencyMs      Int?
+  acknowledgedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  command ClassroomCommand @relation(fields: [commandId], references: [id], onDelete: Cascade)
+  student Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([commandId, studentId])
+  @@index([studentId, acknowledgedAt])
+}
+
+model RewardCatalogItem {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  description   String   @db.Text
+  iconKey       String
+  starsRequired Int
+  tierScope     String? // Optional "KINDERGARTEN" | "PRIMARY" | "TEEN"
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  studentGoals StudentRewardGoal[]
+
+  @@index([isActive, starsRequired])
+}
+
+model StudentRewardGoal {
+  id            String    @id @default(cuid())
+  studentId     String
+  catalogItemId String
+  isActive      Boolean   @default(true)
+  selectedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  achievedAt    DateTime? @db.Timestamptz(3)
+
+  student     Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  catalogItem RewardCatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, isActive])
+}
+
+model HomePracticeActivity {
+  id               String   @id @default(cuid())
+  code             String   @unique
+  title            String
+  description      String   @db.Text
+  domain           String
+  tierScope        String?
+  estimatedMinutes Int      @default(10)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model SchoolSetting {
+  id                      String   @id @default("default")
+  schoolName              String   @default("PPDK Universiti Sains Malaysia (USM)")
+  programmeName           String   @default("MindSpark Inclusive Digital Learning Programme")
+  defaultTimezone         String   @default("Asia/Kuala_Lumpur")
+  masteredMinPct          Int      @default(80)
+  developingMinPct        Int      @default(50)
+  masteredMinSessions     Int      @default(2)
+  bottleneckThresholdPct  Int      @default(40)
+  groupAMinIndependentPct Int      @default(85)
+  groupBMinIndependentPct Int      @default(60)
+  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model RewardTransaction {

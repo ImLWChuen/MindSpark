@@ -122,7 +122,13 @@ export const learningEngineService = {
         a.difficulty === params.difficulty &&
         (!params.assignmentId || a.assignmentId === params.assignmentId),
     );
-    if (!match || match.responses.length === 0 || match.responses.length >= params.totalQuestions) {
+    if (!match || match.responses.length === 0) {
+      return null;
+    }
+    const dedupedResponses = Array.from(
+      new Map(match.responses.map((r) => [r.questionId, r])).values(),
+    );
+    if (dedupedResponses.length === 0 || dedupedResponses.length >= params.totalQuestions) {
       return null;
     }
     return {
@@ -130,9 +136,9 @@ export const learningEngineService = {
       activityId: params.activityId,
       difficulty: params.difficulty,
       assignmentId: params.assignmentId,
-      currentQuestionIndex: match.responses.length,
+      currentQuestionIndex: dedupedResponses.length,
       currentRetryCount: 0,
-      responses: match.responses,
+      responses: dedupedResponses,
       startedAt: match.startedAt,
       pausedAt: match.completedAt ?? match.startedAt,
     };

@@ -11,12 +11,23 @@ export interface PausedSessionKey {
   assignmentId?: string;
 }
 
+export interface CardAttemptHistory {
+  retryCount: number;
+  disabledOptionIds: string[];
+  hintUsed: boolean;
+}
+
 export interface PausedSessionCheckpoint extends PausedSessionKey {
   currentQuestionIndex: number;
   currentRetryCount: number;
   responses: Response[];
   startedAt: string;
   pausedAt: string;
+  questionOrderIds?: string[];
+  disabledOptionIds?: string[];
+  hintUsedForCurrentCard?: boolean;
+  requeueCounts?: Record<string, number>;
+  cardHistoryByQuestionId?: Record<string, CardAttemptHistory>;
 }
 
 function buildCheckpointKey(key: PausedSessionKey): string {

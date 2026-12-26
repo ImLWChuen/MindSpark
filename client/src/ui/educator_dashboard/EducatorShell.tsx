@@ -1,9 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Activity as ActivityIcon,
+  BarChart3,
   BookOpen,
   Calendar,
   ChevronUp,
   FileText,
+  FolderCog,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Menu,
@@ -17,6 +21,7 @@ import {
 import type {
   Activity,
   AssignmentStatus,
+  DevelopmentalTier,
   DifficultyLevel,
   Student,
   User,
@@ -49,6 +54,31 @@ const ProgressReportsPanel = lazy(() =>
     default: m.ProgressReportsPanel,
   })),
 );
+const LiveClassroomMonitor = lazy(() =>
+  import('./LiveClassroomMonitor.js').then((m) => ({
+    default: m.LiveClassroomMonitor,
+  })),
+);
+const CurriculumAnalyticsView = lazy(() =>
+  import('./CurriculumAnalyticsView.js').then((m) => ({
+    default: m.CurriculumAnalyticsView,
+  })),
+);
+const BehavioralTelemetryView = lazy(() =>
+  import('./BehavioralTelemetryView.js').then((m) => ({
+    default: m.BehavioralTelemetryView,
+  })),
+);
+const EducatorOperationsPanel = lazy(() =>
+  import('./EducatorOperationsPanel.js').then((m) => ({
+    default: m.EducatorOperationsPanel,
+  })),
+);
+const LearnerQuickEntryModal = lazy(() =>
+  import('@ui/learning_player/LearnerQuickEntryModal.js').then((m) => ({
+    default: m.LearnerQuickEntryModal,
+  })),
+);
 
 function SectionLoadingFallback({ label }: { label: string }) {
   return (
@@ -64,7 +94,16 @@ function SectionLoadingFallback({ label }: { label: string }) {
 }
 
 export type WorkspaceTab =
-  'dashboard' | 'schedule' | 'students' | 'activities' | 'reports' | 'settings' | 'admin';
+  | 'dashboard'
+  | 'monitor'
+  | 'analytics'
+  | 'operations'
+  | 'schedule'
+  | 'students'
+  | 'activities'
+  | 'reports'
+  | 'settings'
+  | 'admin';
 
 interface EducatorShellProps {
   user: User;
@@ -127,6 +166,8 @@ export function EducatorShell({
     studentId?: string;
     activityId?: string;
   }>({ open: false });
+  const [quickEntryOpen, setQuickEntryOpen] = useState<boolean>(false);
+  const [quickEntryTier, setQuickEntryTier] = useState<DevelopmentalTier>('PRIMARY');
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const unreadCountGenRef = useRef<number>(0);
 
@@ -237,6 +278,49 @@ export function EducatorShell({
     handleNavClick('reports');
   }
 
+  function handleOpenQuickEntry() {
+    const activeStudents = (dashboardData?.students ?? []).filter((s) => s.isActive);
+    const firstTier = activeStudents[0]?.developmentalTier ?? 'PRIMARY';
+    setQuickEntryTier(firstTier);
+    setQuickEntryOpen(true);
+  }
+
+  function handleQuickEntryVerified(verifiedStudent: Student) {
+    setQuickEntryOpen(false);
+    if (!dashboardData || !onLaunchLearningSession) {
+      onOpenLearner(verifiedStudent.id);
+      return;
+    }
+    const nextAssignment = dashboardData.assignments.find(
+      (a) =>
+        a.studentId === verifiedStudent.id && (a.status === 'INCOMPLETE' || a.status === 'PENDING'),
+    );
+    if (nextAssignment) {
+      const activity = dashboardData.activities.find((a) => a.id === nextAssignment.activityId);
+      if (activity) {
+        onLaunchLearningSession({
+          student: verifiedStudent,
+          activity,
+          difficulty: nextAssignment.difficulty,
+          assignmentId: nextAssignment.id,
+          assignmentStatus: nextAssignment.status,
+        });
+        return;
+      }
+    }
+    const fallbackActivity = dashboardData.activities[0];
+    if (fallbackActivity) {
+      onLaunchLearningSession({
+        student: verifiedStudent,
+        activity: fallbackActivity,
+        difficulty: verifiedStudent.preferences.difficulty,
+        assignmentId: '',
+      });
+      return;
+    }
+    onOpenLearner(verifiedStudent.id);
+  }
+
   function handleStartAssignment(item: DashboardAssignmentItem) {
     if (!dashboardData || !onLaunchLearningSession) return;
     const student = dashboardData.students.find((s) => s.id === item.studentId);
@@ -339,6 +423,53 @@ export function EducatorShell({
                     aria-hidden="true"
                   />
                   {!sidebarCollapsed && <span>Dashboard</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  title="Live Monitor"
+                  aria-label="Live Monitor"
+                  className={`ms-nav-btn ${activeTab === 'monitor' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'monitor' ? 'page' : undefined}
+                  onClick={() => handleNavClick('monitor')}
+                >
+                  <ActivityIcon
+                    className="ms-nav-icon"
+                    size={20}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  {!sidebarCollapsed && <span>Live Monitor</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  title="Analytics & Telemetry"
+                  aria-label="Analytics & Telemetry"
+                  className={`ms-nav-btn ${activeTab === 'analytics' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'analytics' ? 'page' : undefined}
+                  onClick={() => handleNavClick('analytics')}
+                >
+                  <BarChart3 className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
+                  {!sidebarCollapsed && <span>Analytics</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  title="Classroom Ops"
+                  aria-label="Classroom Ops"
+                  className={`ms-nav-btn ${activeTab === 'operations' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'operations' ? 'page' : undefined}
+                  onClick={() => handleNavClick('operations')}
+                >
+                  <FolderCog className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
+                  {!sidebarCollapsed && <span>Classroom Ops</span>}
                 </button>
               </li>
 
@@ -548,7 +679,21 @@ export function EducatorShell({
             )}
           </div>
 
-          <div className="ms-topbar-right">
+          <div
+            className="ms-topbar-right"
+            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+          >
+            {onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive) && (
+              <button
+                type="button"
+                className="btn ms-icon-inline"
+                style={{ minHeight: '44px' }}
+                onClick={handleOpenQuickEntry}
+              >
+                <KeyRound size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Learner Quick Sign-In</span>
+              </button>
+            )}
             <NotificationBell
               unreadCount={unreadCount}
               onUnreadCountChange={handleUnreadCountChange}
@@ -581,6 +726,33 @@ export function EducatorShell({
             onGoToLearners={() => handleNavClick('students')}
             onStartSession={onLaunchLearningSession ? handleStartAssignment : undefined}
           />
+        )}
+
+        {activeTab === 'monitor' && (
+          <SectionErrorBoundary sectionName="Live Classroom Monitor" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="live classroom monitor" />}>
+              <LiveClassroomMonitor />
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
+
+        {activeTab === 'analytics' && (
+          <SectionErrorBoundary sectionName="Analytics and Telemetry" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="curriculum analytics" />}>
+              <div className="ms-mgmt-stack">
+                <CurriculumAnalyticsView />
+                <BehavioralTelemetryView />
+              </div>
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
+
+        {activeTab === 'operations' && (
+          <SectionErrorBoundary sectionName="Classroom Operations" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="classroom operations" />}>
+              <EducatorOperationsPanel />
+            </Suspense>
+          </SectionErrorBoundary>
         )}
 
         {activeTab === 'schedule' && (
@@ -742,6 +914,17 @@ export function EducatorShell({
 
       {footerLegalDoc && (
         <LegalConsentModal doc={footerLegalDoc} onClose={() => setFooterLegalDoc(null)} />
+      )}
+
+      {quickEntryOpen && (
+        <Suspense fallback={null}>
+          <LearnerQuickEntryModal
+            tier={quickEntryTier}
+            students={(dashboardData?.students ?? []).filter((s) => s.isActive)}
+            onVerified={handleQuickEntryVerified}
+            onClose={() => setQuickEntryOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

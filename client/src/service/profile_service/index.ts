@@ -28,10 +28,25 @@ import { apiFetch, tokenStorage } from '@infra/authentication/index.js';
 import { clientConfig } from '@infra/configuration/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
+import {
+  cacheStudentPreference,
+  cacheStudentProfiles,
+  getCachedStudentPreference,
+  getCachedStudentProfiles,
+} from '@data/local_cache/index.js';
+import { offlineSyncManager } from '@service/sync_manager/index.js';
+import type {
+  DevelopmentalTier,
+  SensoryProfileAuditEntry,
+  StudentTierAuditEntry,
+} from '@shared/models/index.js';
 
 export const studentFormSchema = z.object({
   displayName: z.string().trim().min(1, 'Student name is required').max(80),
   ageGroup: z.string().trim().max(20).optional(),
+  developmentalTier: z.enum(['KINDERGARTEN', 'PRIMARY', 'TEEN']).optional(),
+  classroomGroup: z.string().trim().max(80).optional(),
+  avatarEmoji: z.string().trim().max(12).optional(),
   avatarColor: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, 'Invalid color')
@@ -92,6 +107,7 @@ async function postOAuthToken(
 
   const session = payload as LoginResponse;
   tokenStorage.setSession(session.token, session.refreshToken, session.user);
+  void offlineSyncManager.handleAccountSwitch(session.user.id).catch(() => {});
   return { outcome: 'SESSION', user: session.user };
 }
 
@@ -102,6 +118,7 @@ export const profileService = {
       body: JSON.stringify({ username, password }),
     });
     tokenStorage.setSession(res.token, res.refreshToken, res.user);
+    void offlineSyncManager.handleAccountSwitch(res.user.id).catch(() => {});
     clientLogger.info('Educator/Admin logged in', {
       username: res.user.username,
       role: res.user.role,
@@ -255,6 +272,7 @@ export const profileService = {
 
   logout(): void {
     tokenStorage.clear();
+    void offlineSyncManager.handleAccountSwitch(null).catch(() => {});
     clientLogger.info('User logged out');
   },
 
@@ -262,10 +280,23 @@ export const profileService = {
     return tokenStorage.getUser();
   },
 
-  // UC-02: Assigned Student Profiles
+  // UC-02: Assigned Student Profiles (with Dexie offline cache fallback)
   async listStudents(): Promise<Student[]> {
-    const res = await apiFetch<{ students: Student[] }>('/students');
-    return res.students;
+    const requestAccountId = tokenStorage.getUser()?.id ?? 'anonymous';
+    try {
+      const res = await apiFetch<{ students: Student[] }>('/students');
+      if ((tokenStorage.getUser()?.id ?? 'anonymous') === requestAccountId) {
+        void cacheStudentProfiles(requestAccountId, res.students).catch(() => {});
+      }
+      return res.students;
+    } catch (err) {
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        throw err;
+      }
+      const cached = await getCachedStudentProfiles(requestAccountId);
+      if (cached.length > 0) return cached;
+      throw err;
+    }
   },
 
   async createStudent(input: CreateStudentInput): Promise<Student> {
@@ -285,21 +316,92 @@ export const profileService = {
     return res.student;
   },
 
-  // UC-03: Preference Lookup & Update
+  async listTierHistory(studentId: string): Promise<StudentTierAuditEntry[]> {
+    const res = await apiFetch<{ history: StudentTierAuditEntry[] }>(
+      `/students/${encodeURIComponent(studentId)}/tier-history`,
+    );
+    return res.history;
+  },
+
+  async listSensoryHistory(studentId: string): Promise<SensoryProfileAuditEntry[]> {
+    const res = await apiFetch<{ history: SensoryProfileAuditEntry[] }>(
+      `/students/${encodeURIComponent(studentId)}/sensory-history`,
+    );
+    return res.history;
+  },
+
+  async configureQuickAccess(
+    studentId: string,
+    input: {
+      quickPin?: string;
+      quickPinType?: 'EMOJI_PIN' | 'NUMERIC_PIN' | 'USERNAME_PIN';
+      learnerUsername?: string;
+      issueQrToken?: boolean;
+    },
+  ): Promise<{ qrToken?: string; quickPinType?: string; learnerUsername?: string }> {
+    return apiFetch(`/students/${encodeURIComponent(studentId)}/quick-access`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async verifyLearnerQuickEntry(input: {
+    studentId?: string;
+    learnerUsername?: string;
+    quickPin?: string;
+    qrToken?: string;
+  }): Promise<Student> {
+    const res = await apiFetch<{ student: Student }>('/students/quick-entry/verify', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.student;
+  },
+
+  // UC-03: Preference Lookup & Update (with Sensory Config & Lock)
   async getStudentPreferences(studentId: string): Promise<Preference> {
-    const res = await apiFetch<{ preferences: Preference }>(`/students/${studentId}/preferences`);
-    return res.preferences;
+    const requestAccountId = tokenStorage.getUser()?.id ?? 'anonymous';
+    try {
+      const res = await apiFetch<{ preferences: Preference }>(`/students/${studentId}/preferences`);
+      if ((tokenStorage.getUser()?.id ?? 'anonymous') === requestAccountId) {
+        void cacheStudentPreference(requestAccountId, studentId, res.preferences).catch(() => {});
+      }
+      return res.preferences;
+    } catch (err) {
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        throw err;
+      }
+      const cached = await getCachedStudentPreference(requestAccountId, studentId);
+      if (cached) return cached;
+      throw err;
+    }
   },
 
   async updateStudentPreferences(
     studentId: string,
-    prefs: Partial<Preference>,
+    prefs: Partial<Preference> & {
+      isLearnerInitiated?: boolean;
+      educatorOverride?: boolean;
+      reason?: string;
+    },
   ): Promise<Preference> {
+    const requestAccountId = tokenStorage.getUser()?.id ?? 'anonymous';
     const res = await apiFetch<{ preferences: Preference }>(`/students/${studentId}/preferences`, {
       method: 'PUT',
       body: JSON.stringify(prefs),
     });
+    if ((tokenStorage.getUser()?.id ?? 'anonymous') === requestAccountId) {
+      void cacheStudentPreference(requestAccountId, studentId, res.preferences).catch(() => {});
+    }
     return res.preferences;
+  },
+
+  async overrideStudentTier(
+    studentId: string,
+    developmentalTier: DevelopmentalTier,
+    tierOverrideReason?: string,
+  ): Promise<Student> {
+    return this.updateStudent(studentId, { developmentalTier, tierOverrideReason });
   },
 
   // UC-05: Admin Educator Accounts

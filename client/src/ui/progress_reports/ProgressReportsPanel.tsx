@@ -13,6 +13,7 @@ import {
 } from '@shared/utils/reportWindow.js';
 import { buildCsvDocument, triggerCsvDownload } from '@shared/utils/csvExport.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
+import { analyticsService } from '@service/analytics_service/index.js';
 import {
   MorphButton,
   PullToRefresh,
@@ -69,6 +70,7 @@ export function ProgressReportsPanel({
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [summaryPdfState, setSummaryPdfState] = useState<MorphState>('idle');
+  const [cohortPdfState, setCohortPdfState] = useState<MorphState>('idle');
   const [exportError, setExportError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [weekRefreshTick, setWeekRefreshTick] = useState<number>(0);
@@ -162,6 +164,27 @@ export function ProgressReportsPanel({
       setSummaryPdfState('error');
       window.setTimeout(() => setSummaryPdfState('idle'), 2200);
       setExportError(err instanceof Error ? err.message : 'Unable to generate weekly summary PDF.');
+    }
+  }
+
+  async function handleDownloadCohortReportB() {
+    if (cohortPdfState === 'loading') return;
+    setCohortPdfState('loading');
+    setExportError(null);
+    try {
+      await analyticsService.downloadCohortTeachingPdf({
+        range,
+        week: selectedWeek || undefined,
+        tz: resolvedTimeZone,
+      });
+      setCohortPdfState('success');
+      window.setTimeout(() => setCohortPdfState('idle'), 1800);
+    } catch (err) {
+      setCohortPdfState('error');
+      window.setTimeout(() => setCohortPdfState('idle'), 2200);
+      setExportError(
+        err instanceof Error ? err.message : 'Unable to generate cohort teaching PDF.',
+      );
     }
   }
 
@@ -273,6 +296,16 @@ export function ProgressReportsPanel({
                   successLabel="Downloaded"
                   className="btn pr-small-btn"
                   onClick={() => void handleDownloadWeeklySummaryPdf()}
+                />
+                <MorphButton
+                  type="button"
+                  state={cohortPdfState}
+                  idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
+                  idleLabel="Cohort Teaching PDF"
+                  loadingLabel="Generating…"
+                  successLabel="Downloaded"
+                  className="btn pr-small-btn"
+                  onClick={() => void handleDownloadCohortReportB()}
                 />
                 <button
                   type="button"

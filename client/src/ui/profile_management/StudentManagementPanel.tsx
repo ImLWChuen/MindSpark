@@ -1,6 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { BookOpen, Pencil } from 'lucide-react';
-import type { DifficultyLevel, Preference, Student } from '@shared/models/student.model.js';
+import { BookOpen, Lock, Pencil, Unlock } from 'lucide-react';
+import {
+  buildDefaultSensoryConfigFromLegacy,
+  DEVELOPMENTAL_TIERS,
+  SENSORY_FONT_FAMILIES,
+  SENSORY_INPUT_MODES,
+  SENSORY_TONE_PROFILES,
+  SENSORY_VISUAL_THEMES,
+  TIER_EXPERIENCE_CONFIG,
+  type DevelopmentalTier,
+  type DifficultyLevel,
+  type SensoryConfig,
+  type Student,
+} from '@shared/models/index.js';
 import { profileService, studentFormSchema } from '@service/profile_service/index.js';
 import { StickerBookModal } from '@ui/rewards_feedback/index.js';
 import {
@@ -25,6 +37,8 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
   const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [ageGroup, setAgeGroup] = useState('7-9');
+  const [developmentalTier, setDevelopmentalTier] = useState<DevelopmentalTier>('PRIMARY');
+  const [classroomGroup, setClassroomGroup] = useState('');
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -35,6 +49,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<MorphState>('idle');
+  const [sensorySaving, setSensorySaving] = useState<boolean>(false);
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushToast } = useToast();
 
@@ -70,7 +85,14 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     setErrorMsg(null);
     setStatusMsg(null);
     setNameError(null);
-    const parsed = studentFormSchema.safeParse({ displayName, ageGroup, avatarColor, notes });
+    const parsed = studentFormSchema.safeParse({
+      displayName,
+      ageGroup,
+      developmentalTier,
+      classroomGroup: classroomGroup.trim() || undefined,
+      avatarColor,
+      notes,
+    });
     if (!parsed.success) {
       const msg = parsed.error.issues[0]?.message ?? 'Invalid student details';
       setNameError(msg);
@@ -82,7 +104,10 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     setSaveState('loading');
     try {
       if (editingId) {
-        const updated = await profileService.updateStudent(editingId, parsed.data);
+        const updated = await profileService.updateStudent(editingId, {
+          ...parsed.data,
+          classroomGroup: classroomGroup.trim() ? classroomGroup.trim() : null,
+        });
         setStatusMsg(`Updated student "${updated.displayName}".`);
       } else {
         const created = await profileService.createStudent(parsed.data);
@@ -108,6 +133,8 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     setEditingId(student.id);
     setDisplayName(student.displayName);
     setAgeGroup(student.ageGroup ?? '7-9');
+    setDevelopmentalTier(student.developmentalTier ?? 'PRIMARY');
+    setClassroomGroup(student.classroomGroup ?? '');
     setAvatarColor(student.avatarColor);
     setNotes(student.notes ?? '');
   }
@@ -133,37 +160,117 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     }
   }
 
-  async function handleTogglePref(key: keyof Omit<Preference, 'difficulty'>, nextValue: boolean) {
+  async function handleTogglePref(
+    key:
+      | 'audioEnabled'
+      | 'animationEnabled'
+      | 'rewardsEnabled'
+      | 'celebrationSoundEnabled'
+      | 'visualHighContrast',
+    nextValue: boolean,
+  ) {
     if (!selectedStudent) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
     setErrorMsg(null);
     setStatusMsg(null);
-    const updatedPrefs = await profileService.updateStudentPreferences(selectedStudent.id, {
+    const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
       [key]: nextValue,
     });
-    setSelectedStudent({ ...selectedStudent, preferences: updatedPrefs });
-    setStudents((prev) =>
-      prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
+    setSelectedStudent((prev) =>
+      prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
     );
-    setStatusMsg(`Saved sensory preference for ${selectedStudent.displayName}.`);
+    setStudents((prev) =>
+      prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
+    );
+    setStatusMsg(`Saved sensory preference for ${targetStudentName}.`);
     window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
   }
 
-  async function handleDifficultyChange(difficulty: DifficultyLevel) {
-    if (!selectedStudent) return;
+  async function handleUpdateSensoryConfig(nextConfig: SensoryConfig) {
+    if (!selectedStudent || sensorySaving) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
+    const wasLocked = Boolean(selectedStudent.preferences.sensoryLocked);
+    setSensorySaving(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const updatedPrefs = await profileService.updateStudentPreferences(selectedStudent.id, {
+      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
+        sensoryConfig: nextConfig,
+        educatorOverride: wasLocked,
+      });
+      setSelectedStudent((prev) =>
+        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
+      );
+      setStudents((prev) =>
+        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
+      );
+      setStatusMsg(`Updated sensory profile for ${targetStudentName}.`);
+      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update sensory profile');
+    } finally {
+      setSensorySaving(false);
+    }
+  }
+
+  async function handleToggleSensoryLock() {
+    if (!selectedStudent || sensorySaving) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
+    const nextLocked = !selectedStudent.preferences.sensoryLocked;
+    setSensorySaving(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
+        sensoryLocked: nextLocked,
+        reason: nextLocked
+          ? 'Educator locked sensory settings for consistent accommodation'
+          : 'Educator unlocked sensory settings',
+      });
+      setSelectedStudent((prev) =>
+        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
+      );
+      setStudents((prev) =>
+        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
+      );
+      setStatusMsg(
+        nextLocked
+          ? `Locked sensory settings for ${targetStudentName}.`
+          : `Unlocked sensory settings for ${targetStudentName}.`,
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle sensory lock');
+    } finally {
+      setSensorySaving(false);
+    }
+  }
+
+  async function handleDifficultyChange(difficulty: DifficultyLevel) {
+    if (!selectedStudent || sensorySaving) return;
+    const targetStudentId = selectedStudent.id;
+    const targetStudentName = selectedStudent.displayName;
+    setSensorySaving(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
         difficulty,
       });
-      setSelectedStudent({ ...selectedStudent, preferences: updatedPrefs });
-      setStudents((prev) =>
-        prev.map((s) => (s.id === selectedStudent.id ? { ...s, preferences: updatedPrefs } : s)),
+      setSelectedStudent((prev) =>
+        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
       );
-      setStatusMsg(`Set initial difficulty to ${difficulty} for ${selectedStudent.displayName}.`);
+      setStudents((prev) =>
+        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
+      );
+      setStatusMsg(`Set initial difficulty to ${difficulty} for ${targetStudentName}.`);
       window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to update difficulty');
+    } finally {
+      setSensorySaving(false);
     }
   }
 
@@ -366,6 +473,38 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
               </div>
 
               <div className="ms-mgmt-field">
+                <label htmlFor="stu-tier" className="ms-mgmt-label">
+                  Developmental Tier
+                </label>
+                <select
+                  id="stu-tier"
+                  value={developmentalTier}
+                  onChange={(e) => setDevelopmentalTier(e.target.value as DevelopmentalTier)}
+                  className="ms-mgmt-input"
+                >
+                  {DEVELOPMENTAL_TIERS.map((tier) => (
+                    <option key={tier} value={tier}>
+                      {TIER_EXPERIENCE_CONFIG[tier].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ms-mgmt-field">
+                <label htmlFor="stu-group" className="ms-mgmt-label">
+                  Classroom Group (Optional)
+                </label>
+                <input
+                  id="stu-group"
+                  type="text"
+                  value={classroomGroup}
+                  onChange={(e) => setClassroomGroup(e.target.value)}
+                  placeholder="e.g. Room A — Morning"
+                  className="ms-mgmt-input"
+                />
+              </div>
+
+              <div className="ms-mgmt-field">
                 <span className="ms-mgmt-label">Avatar Color</span>
                 <div className="ms-color-swatches">
                   {AVATAR_COLORS.map((color) => (
@@ -516,6 +655,212 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                 })}
               </div>
             </div>
+
+            {(() => {
+              const sc =
+                selectedStudent.preferences.sensoryConfig ??
+                buildDefaultSensoryConfigFromLegacy(selectedStudent.preferences);
+              const locked = Boolean(selectedStudent.preferences.sensoryLocked);
+              return (
+                <div
+                  style={{
+                    marginTop: '16px',
+                    paddingTop: '16px',
+                    borderTop: '1px solid #e2e8f0',
+                    display: 'grid',
+                    gap: '12px',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                    }}
+                  >
+                    <div>
+                      <span className="ms-mgmt-label">
+                        Sensory Profile Engine (Schema v1 —{' '}
+                        {selectedStudent.developmentalTier ?? 'PRIMARY'})
+                      </span>
+                      <p className="ms-mgmt-subtitle" style={{ margin: '2px 0 0' }}>
+                        Configure audio levels, color-vision themes, dyslexia-friendly typography,
+                        and motor tap debounce.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                      aria-pressed={locked}
+                      disabled={sensorySaving}
+                      onClick={() => void handleToggleSensoryLock()}
+                    >
+                      {locked ? (
+                        <>
+                          <Lock size={15} aria-hidden="true" />
+                          <span>Sensory Locked (Unlock)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Unlock size={15} aria-hidden="true" />
+                          <span>Lock Sensory Settings</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                      gap: '10px',
+                    }}
+                  >
+                    <label className="ms-mgmt-field">
+                      <span className="ms-mgmt-label">Visual Theme</span>
+                      <select
+                        aria-label="Visual Theme"
+                        className="ms-mgmt-input"
+                        disabled={sensorySaving}
+                        value={sc.visual.theme}
+                        onChange={(e) =>
+                          void handleUpdateSensoryConfig({
+                            ...sc,
+                            visual: {
+                              ...sc.visual,
+                              theme: e.target.value as SensoryConfig['visual']['theme'],
+                            },
+                          })
+                        }
+                      >
+                        {SENSORY_VISUAL_THEMES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="ms-mgmt-field">
+                      <span className="ms-mgmt-label">Typography</span>
+                      <select
+                        aria-label="Typography"
+                        className="ms-mgmt-input"
+                        disabled={sensorySaving}
+                        value={sc.visual.fontFamily}
+                        onChange={(e) =>
+                          void handleUpdateSensoryConfig({
+                            ...sc,
+                            visual: {
+                              ...sc.visual,
+                              fontFamily: e.target.value as SensoryConfig['visual']['fontFamily'],
+                            },
+                          })
+                        }
+                      >
+                        {SENSORY_FONT_FAMILIES.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="ms-mgmt-field">
+                      <span className="ms-mgmt-label">Font Scale ({sc.visual.fontScale}x)</span>
+                      <input
+                        aria-label="Font Scale"
+                        type="range"
+                        min={1.0}
+                        max={2.0}
+                        step={0.1}
+                        disabled={sensorySaving}
+                        value={sc.visual.fontScale}
+                        onChange={(e) =>
+                          void handleUpdateSensoryConfig({
+                            ...sc,
+                            visual: { ...sc.visual, fontScale: Number(e.target.value) },
+                          })
+                        }
+                      />
+                    </label>
+
+                    <label className="ms-mgmt-field">
+                      <span className="ms-mgmt-label">Audio Tone Profile</span>
+                      <select
+                        aria-label="Audio Tone Profile"
+                        className="ms-mgmt-input"
+                        disabled={sensorySaving}
+                        value={sc.audio.toneProfile}
+                        onChange={(e) =>
+                          void handleUpdateSensoryConfig({
+                            ...sc,
+                            audio: {
+                              ...sc.audio,
+                              toneProfile: e.target.value as SensoryConfig['audio']['toneProfile'],
+                            },
+                          })
+                        }
+                      >
+                        {SENSORY_TONE_PROFILES.map((tp) => (
+                          <option key={tp} value={tp}>
+                            {tp}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="ms-mgmt-field">
+                      <span className="ms-mgmt-label">Motor Input Mode</span>
+                      <select
+                        aria-label="Motor Input Mode"
+                        className="ms-mgmt-input"
+                        disabled={sensorySaving}
+                        value={sc.motor.inputMode}
+                        onChange={(e) =>
+                          void handleUpdateSensoryConfig({
+                            ...sc,
+                            motor: {
+                              ...sc.motor,
+                              inputMode: e.target.value as SensoryConfig['motor']['inputMode'],
+                            },
+                          })
+                        }
+                      >
+                        {SENSORY_INPUT_MODES.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="ms-mgmt-field">
+                      <span className="ms-mgmt-label">
+                        Tap Debounce ({sc.motor.tapDebounceMs} ms)
+                      </span>
+                      <input
+                        aria-label="Tap Debounce"
+                        type="range"
+                        min={300}
+                        max={800}
+                        step={50}
+                        disabled={sensorySaving}
+                        value={sc.motor.tapDebounceMs}
+                        onChange={(e) =>
+                          void handleUpdateSensoryConfig({
+                            ...sc,
+                            motor: { ...sc.motor, tapDebounceMs: Number(e.target.value) },
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+              );
+            })()}
           </section>
         )}
 

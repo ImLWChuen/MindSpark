@@ -15,9 +15,47 @@ const awardRewardSchema = z
     message: 'Either attemptId or clientId must be provided.',
   });
 
+const selectTargetSchema = z
+  .object({
+    catalogItemId: z.string().min(1, 'catalogItemId is required.'),
+  })
+  .strict();
+
 export const rewardsRouter = Router();
 
 rewardsRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
+
+rewardsRouter.get('/catalog', async (req, res, next) => {
+  try {
+    const tier =
+      req.query.tier === 'KINDERGARTEN' || req.query.tier === 'PRIMARY' || req.query.tier === 'TEEN'
+        ? req.query.tier
+        : undefined;
+    const items = await feedbackService.listRewardCatalog(tier);
+    res.json({ items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+rewardsRouter.put(
+  '/students/:studentId/target',
+  requireAssignedStudent('studentId'),
+  async (req, res, next) => {
+    try {
+      const { catalogItemId } = selectTargetSchema.parse(req.body);
+      const goal = await feedbackService.selectActiveRewardTarget(
+        req.user!.sub,
+        req.user!.role,
+        String(req.params.studentId),
+        catalogItemId,
+      );
+      res.json({ goal });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 rewardsRouter.get(
   '/students/:studentId/summary',
