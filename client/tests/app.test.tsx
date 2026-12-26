@@ -100,7 +100,11 @@ describe('Client App Shell & Auth Routing', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Create educator account' })).toBeNull();
     });
-    expect(screen.getByRole('heading', { name: 'Welcome back, Cikgu Amina' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(screen.getAllByText('Cikgu Amina').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('heading', { name: /Welcome back,/ })).toBeNull();
   });
 
   it('allows ADMIN direct navigation to #/admin/create-educator', () => {

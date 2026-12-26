@@ -1,4 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  BarChart3,
+  BatteryLow,
+  BookOpen,
+  Check,
+  ClipboardCopy,
+  Crown,
+  Flame,
+  Gift,
+  Heart,
+  Lightbulb,
+  Moon,
+  Palette,
+  Pencil,
+  Smile,
+  Sparkles,
+  Star,
+  Trophy,
+  Wind,
+  X,
+} from 'lucide-react';
 import type { RewardSummary } from '@shared/models/reward.model.js';
 import type { Student } from '@shared/models/student.model.js';
 import { getUnlockedStickers, STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
@@ -293,8 +315,12 @@ export function StickerBookModal({
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#0F172A' }}>
-              📘 {student.displayName}&apos;s Rewards &amp; Progress
+            <h2
+              className="ms-icon-inline"
+              style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: '#0F172A' }}
+            >
+              <BookOpen size={22} strokeWidth={2.2} color="#0066CC" aria-hidden="true" />
+              <span>{student.displayName}&apos;s Rewards &amp; Progress</span>
             </h2>
             <div
               style={{
@@ -308,6 +334,7 @@ export function StickerBookModal({
               }}
             >
               <span
+                className="ms-icon-inline ms-tabular"
                 style={{
                   backgroundColor: '#FEF3C7',
                   color: '#92400E',
@@ -316,9 +343,11 @@ export function StickerBookModal({
                   fontWeight: 700,
                 }}
               >
-                {summary.totalStars} ⭐ Stars
+                <Star size={14} strokeWidth={2} fill="#EAB308" color="#CA8A04" aria-hidden="true" />
+                <span>{summary.totalStars} Stars</span>
               </span>
               <span
+                className="ms-icon-inline ms-tabular"
                 style={{
                   backgroundColor: '#FFEDD5',
                   color: '#9A3412',
@@ -327,11 +356,14 @@ export function StickerBookModal({
                   fontWeight: 700,
                 }}
               >
-                🔥 {practiceStreak.totalDays} Brave{' '}
-                {practiceStreak.totalDays === 1 ? 'Day' : 'Days'}
+                <Flame size={14} strokeWidth={2.2} color="#EA580C" aria-hidden="true" />
+                <span>
+                  {practiceStreak.totalDays} Brave {practiceStreak.totalDays === 1 ? 'Day' : 'Days'}
+                </span>
               </span>
               {allBaseUnlocked && (
                 <span
+                  className="ms-icon-inline ms-tabular"
                   style={{
                     backgroundColor: '#FEF9C3',
                     color: '#854D0E',
@@ -340,7 +372,10 @@ export function StickerBookModal({
                     fontWeight: 700,
                   }}
                 >
-                  👑 Golden Tier ({goldenUnlockedCount}/{STICKER_CATALOG.length})
+                  <Crown size={14} strokeWidth={2.2} color="#D97706" aria-hidden="true" />
+                  <span>
+                    Golden Tier ({goldenUnlockedCount}/{STICKER_CATALOG.length})
+                  </span>
                 </span>
               )}
             </div>
@@ -349,6 +384,7 @@ export function StickerBookModal({
             ref={closeBtnRef}
             type="button"
             onClick={onClose}
+            className="ms-icon-inline"
             style={{
               minHeight: '42px',
               padding: '0 1rem',
@@ -361,7 +397,8 @@ export function StickerBookModal({
               cursor: 'pointer',
             }}
           >
-            Close ✕
+            <span>Close</span>
+            <X size={16} strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
 
@@ -385,6 +422,7 @@ export function StickerBookModal({
               role="tab"
               aria-selected={activeTab === 'stickers'}
               onClick={() => setActiveTab('stickers')}
+              className="ms-icon-inline"
               style={{
                 minHeight: '38px',
                 borderRadius: '10px',
@@ -397,13 +435,15 @@ export function StickerBookModal({
                 cursor: 'pointer',
               }}
             >
-              🎨 Stickers &amp; Goal
+              <Palette size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Stickers &amp; Goal</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'praise'}
               onClick={() => setActiveTab('praise')}
+              className="ms-icon-inline"
               style={{
                 minHeight: '38px',
                 borderRadius: '10px',
@@ -416,13 +456,15 @@ export function StickerBookModal({
                 cursor: 'pointer',
               }}
             >
-              💌 Encouragement
+              <Heart size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Encouragement</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'insights'}
               onClick={() => setActiveTab('insights')}
+              className="ms-icon-inline"
               style={{
                 minHeight: '38px',
                 borderRadius: '10px',
@@ -436,7 +478,8 @@ export function StickerBookModal({
                 position: 'relative',
               }}
             >
-              📊 Mood &amp; Insights
+              <BarChart3 size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Mood &amp; Insights</span>
               {hasWellbeingAlert && (
                 <span
                   aria-label="Attention needed"
@@ -446,7 +489,7 @@ export function StickerBookModal({
                     height: '8px',
                     borderRadius: '50%',
                     backgroundColor: '#EF4444',
-                    marginLeft: '6px',
+                    marginLeft: '2px',
                   }}
                 />
               )}
@@ -478,17 +521,26 @@ export function StickerBookModal({
               >
                 <div>
                   <div
+                    className="ms-icon-inline"
                     style={{
                       fontSize: '0.78rem',
                       fontWeight: 700,
                       color: goalCompleted ? '#065F46' : '#64748B',
                     }}
                   >
-                    FIRST-THEN GOAL ({tokenBoard.tokensEarned}/{tokenBoard.targetTokens} TOKENS)
-                    {tokenBoard.goalsCompletedCount > 0 &&
-                      ` • 🏆 ${tokenBoard.goalsCompletedCount} Claimed`}
+                    <span>
+                      FIRST-THEN GOAL ({tokenBoard.tokensEarned}/{tokenBoard.targetTokens} TOKENS)
+                    </span>
+                    {tokenBoard.goalsCompletedCount > 0 && (
+                      <span className="ms-icon-inline">
+                        <span aria-hidden="true">•</span>
+                        <Trophy size={13} strokeWidth={2.2} aria-hidden="true" />
+                        <span>{tokenBoard.goalsCompletedCount} Claimed</span>
+                      </span>
+                    )}
                   </div>
                   <div
+                    className="ms-icon-inline"
                     style={{
                       fontWeight: 700,
                       fontSize: '0.96rem',
@@ -496,9 +548,14 @@ export function StickerBookModal({
                       marginTop: '2px',
                     }}
                   >
-                    {goalCompleted
-                      ? `🎉 Ready to Claim: ${tokenBoard.goalLabel}`
-                      : `Then: ${tokenBoard.goalLabel}`}
+                    {goalCompleted && (
+                      <Sparkles size={16} strokeWidth={2.2} color="#059669" aria-hidden="true" />
+                    )}
+                    <span>
+                      {goalCompleted
+                        ? `Ready to Claim: ${tokenBoard.goalLabel}`
+                        : `Then: ${tokenBoard.goalLabel}`}
+                    </span>
                   </div>
                 </div>
 
@@ -527,7 +584,11 @@ export function StickerBookModal({
                           border: filled ? 'none' : '1.5px solid #CBD5E1',
                         }}
                       >
-                        {filled ? '★' : idx + 1}
+                        {filled ? (
+                          <Star size={14} strokeWidth={2.2} fill="currentColor" />
+                        ) : (
+                          idx + 1
+                        )}
                       </span>
                     );
                   })}
@@ -542,6 +603,7 @@ export function StickerBookModal({
                   <button
                     type="button"
                     onClick={handleClaimReward}
+                    className="ms-icon-inline"
                     style={{
                       minHeight: '34px',
                       padding: '0 0.85rem',
@@ -554,7 +616,8 @@ export function StickerBookModal({
                       cursor: 'pointer',
                     }}
                   >
-                    🎁 Claim Reward
+                    <Gift size={14} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Claim Reward</span>
                   </button>
                 )}
                 {canEditPraise && (
@@ -562,6 +625,7 @@ export function StickerBookModal({
                     <button
                       type="button"
                       onClick={() => setEditingGoal((prev) => !prev)}
+                      className="ms-icon-inline"
                       style={{
                         minHeight: '32px',
                         padding: '0 0.75rem',
@@ -574,7 +638,14 @@ export function StickerBookModal({
                         cursor: 'pointer',
                       }}
                     >
-                      {editingGoal ? 'Hide Goal Options' : '✏️ Change Goal'}
+                      {editingGoal ? (
+                        'Hide Goal Options'
+                      ) : (
+                        <>
+                          <Pencil size={13} strokeWidth={2} aria-hidden="true" />
+                          <span>Change Goal</span>
+                        </>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -646,7 +717,7 @@ export function StickerBookModal({
                       type="text"
                       value={customGoal}
                       onChange={(e) => setCustomGoal(e.target.value)}
-                      placeholder="Custom reward (e.g., 🚂 3 mins Train Video)"
+                      placeholder="Custom reward (e.g., 3 mins Train Video)"
                       maxLength={60}
                       style={{
                         flex: 1,
@@ -681,6 +752,7 @@ export function StickerBookModal({
             {/* Learner's Educator Note Banner (shown cleanly for students) */}
             {!canEditPraise && (
               <div
+                className="ms-icon-inline"
                 style={{
                   backgroundColor: '#FFFBEB',
                   border: '1px solid #FDE68A',
@@ -692,10 +764,12 @@ export function StickerBookModal({
                   color: '#78350F',
                 }}
               >
-                💌{' '}
-                {praiseNote
-                  ? praiseNote.message
-                  : '🌟 Keep going at your own pace — you are doing great!'}
+                <Heart size={16} strokeWidth={2.2} color="#D97706" aria-hidden="true" />
+                <span>
+                  {praiseNote
+                    ? praiseNote.message
+                    : 'Keep going at your own pace — you are doing great!'}
+                </span>
               </div>
             )}
 
@@ -735,6 +809,7 @@ export function StickerBookModal({
                     onClick={() =>
                       handleChooseFavoriteBuddy(activeSticker.code, activeSticker.name)
                     }
+                    className="ms-icon-inline"
                     style={{
                       minHeight: '34px',
                       padding: '0 0.8rem',
@@ -748,9 +823,17 @@ export function StickerBookModal({
                       cursor: 'pointer',
                     }}
                   >
-                    {favoriteBuddyCode === activeSticker.code
-                      ? '★ My Learning Buddy'
-                      : '⭐ Set as My Buddy'}
+                    <Star
+                      size={13}
+                      strokeWidth={2.2}
+                      fill={favoriteBuddyCode === activeSticker.code ? 'currentColor' : 'none'}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {favoriteBuddyCode === activeSticker.code
+                        ? 'My Learning Buddy'
+                        : 'Set as My Buddy'}
+                    </span>
                   </button>
                 )}
               </div>
@@ -796,6 +879,7 @@ export function StickerBookModal({
                   >
                     {isBuddy && (
                       <span
+                        className="ms-icon-inline"
                         style={{
                           position: 'absolute',
                           top: '6px',
@@ -803,9 +887,11 @@ export function StickerBookModal({
                           fontSize: '0.72rem',
                           fontWeight: 800,
                           color: '#1D4ED8',
+                          gap: '3px',
                         }}
                       >
-                        ★ Buddy
+                        <Star size={11} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
+                        <span>Buddy</span>
                       </span>
                     )}
                     <div
@@ -818,16 +904,22 @@ export function StickerBookModal({
                     >
                       {sticker.emoji}
                     </div>
-                    <div style={{ fontWeight: 700, color: '#0F172A', fontSize: '0.92rem' }}>
-                      {isGolden ? `👑 ${sticker.name}` : sticker.name}
+                    <div
+                      className="ms-icon-inline"
+                      style={{ fontWeight: 700, color: '#0F172A', fontSize: '0.92rem' }}
+                    >
+                      {isGolden && (
+                        <Crown size={14} strokeWidth={2.2} color="#D97706" aria-hidden="true" />
+                      )}
+                      <span>{sticker.name}</span>
                     </div>
                     <div style={{ fontSize: '0.76rem', color: '#64748B', marginTop: '0.15rem' }}>
                       {sticker.description}
                     </div>
                     <div
+                      className="ms-icon-inline"
                       style={{
                         marginTop: '0.45rem',
-                        display: 'inline-block',
                         padding: '0.18rem 0.6rem',
                         borderRadius: '999px',
                         fontSize: '0.74rem',
@@ -836,11 +928,22 @@ export function StickerBookModal({
                         color: isGolden ? '#92400E' : unlocked ? '#166534' : '#475569',
                       }}
                     >
-                      {isGolden
-                        ? '👑 Golden Sparkle'
-                        : unlocked
-                          ? '✓ Unlocked'
-                          : `${starsLeft} more ⭐`}
+                      {isGolden ? (
+                        <>
+                          <Crown size={12} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Golden Sparkle</span>
+                        </>
+                      ) : unlocked ? (
+                        <>
+                          <Check size={12} strokeWidth={2.4} aria-hidden="true" />
+                          <span>Unlocked</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{starsLeft} more</span>
+                          <Star size={12} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+                        </>
+                      )}
                     </div>
                   </button>
                 );
@@ -873,7 +976,7 @@ export function StickerBookModal({
               >
                 {praiseNote
                   ? praiseNote.message
-                  : '🌟 Keep going at your own pace — you are doing great!'}
+                  : 'Keep going at your own pace — you are doing great!'}
               </div>
             </div>
 
@@ -966,8 +1069,15 @@ export function StickerBookModal({
                   textAlign: 'center',
                 }}
               >
-                <div style={{ fontSize: '1.5rem' }}>😊</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#166534' }}>
+                <div
+                  style={{ display: 'inline-flex', justifyContent: 'center', marginBottom: '4px' }}
+                >
+                  <Smile size={24} strokeWidth={2} color="#15803D" aria-hidden="true" />
+                </div>
+                <div
+                  className="ms-tabular"
+                  style={{ fontSize: '1.2rem', fontWeight: 800, color: '#166534' }}
+                >
                   {moodInsights.happyCount}
                 </div>
                 <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#15803D' }}>Happy</div>
@@ -981,8 +1091,15 @@ export function StickerBookModal({
                   textAlign: 'center',
                 }}
               >
-                <div style={{ fontSize: '1.5rem' }}>😌</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#1E40AF' }}>
+                <div
+                  style={{ display: 'inline-flex', justifyContent: 'center', marginBottom: '4px' }}
+                >
+                  <Wind size={24} strokeWidth={2} color="#1D4ED8" aria-hidden="true" />
+                </div>
+                <div
+                  className="ms-tabular"
+                  style={{ fontSize: '1.2rem', fontWeight: 800, color: '#1E40AF' }}
+                >
                   {moodInsights.calmCount}
                 </div>
                 <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1D4ED8' }}>Calm</div>
@@ -998,7 +1115,16 @@ export function StickerBookModal({
                   textAlign: 'center',
                 }}
               >
-                <div style={{ fontSize: '1.5rem' }}>😮‍💨</div>
+                <div
+                  style={{ display: 'inline-flex', justifyContent: 'center', marginBottom: '4px' }}
+                >
+                  <BatteryLow
+                    size={24}
+                    strokeWidth={2}
+                    color={moodInsights.recentFatigueAlert ? '#B91C1C' : '#B45309'}
+                    aria-hidden="true"
+                  />
+                </div>
                 <div
                   style={{
                     fontSize: '1.2rem',
@@ -1061,6 +1187,7 @@ export function StickerBookModal({
             {/* Alerts & Well-being Tips */}
             {metrics.suggestCalmMode && (
               <div
+                className="ms-icon-inline"
                 style={{
                   backgroundColor: '#FEF2F2',
                   border: '1px solid #FECACA',
@@ -1069,16 +1196,21 @@ export function StickerBookModal({
                   color: '#991B1B',
                   fontSize: '0.84rem',
                   fontWeight: 600,
+                  justifyContent: 'flex-start',
                 }}
               >
-                ⚠️ Sensory Guard Alert: High retry friction or early exits detected recently.
-                {isCalmMode
-                  ? ' Calm Mode is active.'
-                  : ` Consider enabling Calm Mode for ${student.displayName}.`}
+                <AlertTriangle size={16} strokeWidth={2.2} aria-hidden="true" />
+                <span>
+                  Sensory Guard Alert: High retry friction or early exits detected recently.
+                  {isCalmMode
+                    ? ' Calm Mode is active.'
+                    : ` Consider enabling Calm Mode for ${student.displayName}.`}
+                </span>
               </div>
             )}
             {moodInsights.pacingTip && (
               <div
+                className="ms-icon-inline"
                 style={{
                   backgroundColor: '#FFFBEB',
                   border: '1px solid #FDE68A',
@@ -1087,9 +1219,11 @@ export function StickerBookModal({
                   color: '#92400E',
                   fontSize: '0.84rem',
                   fontWeight: 600,
+                  justifyContent: 'flex-start',
                 }}
               >
-                💡 Well-being Tip: {moodInsights.pacingTip}
+                <Lightbulb size={16} strokeWidth={2.2} aria-hidden="true" />
+                <span>Well-being Tip: {moodInsights.pacingTip}</span>
               </div>
             )}
             {calmModeError && (
@@ -1116,6 +1250,7 @@ export function StickerBookModal({
                   type="button"
                   disabled={enablingCalmMode}
                   onClick={() => void handleEnableCalmMode()}
+                  className="ms-icon-inline"
                   style={{
                     flex: 1,
                     minHeight: '42px',
@@ -1129,14 +1264,14 @@ export function StickerBookModal({
                     cursor: 'pointer',
                   }}
                 >
-                  {enablingCalmMode ? 'Updating...' : '🌙 Turn On Calm Mode'}
+                  <Moon size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>{enablingCalmMode ? 'Updating...' : 'Turn On Calm Mode'}</span>
                 </button>
               )}
               {isCalmMode && (
                 <span
+                  className="ms-icon-inline"
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
                     padding: '0 0.85rem',
                     minHeight: '42px',
                     borderRadius: '12px',
@@ -1146,12 +1281,14 @@ export function StickerBookModal({
                     fontWeight: 700,
                   }}
                 >
-                  🌙 Calm Mode Active
+                  <Moon size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>Calm Mode Active</span>
                 </span>
               )}
               <button
                 type="button"
                 onClick={() => void handleCopyParentUpdate()}
+                className="ms-icon-inline"
                 style={{
                   flex: 1,
                   minHeight: '42px',
@@ -1165,7 +1302,17 @@ export function StickerBookModal({
                   cursor: 'pointer',
                 }}
               >
-                {copiedParentNote ? '✓ Copied Parent Update!' : '📋 Copy Parent Update'}
+                {copiedParentNote ? (
+                  <>
+                    <Check size={15} strokeWidth={2.4} aria-hidden="true" />
+                    <span>Copied Parent Update!</span>
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCopy size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Copy Parent Update</span>
+                  </>
+                )}
               </button>
             </div>
 

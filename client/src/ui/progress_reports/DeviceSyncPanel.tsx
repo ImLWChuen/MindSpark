@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Check, RefreshCw } from 'lucide-react';
 import type { DeviceSyncStatus, SyncNowResult } from '@service/progress_service/index.js';
 import { formatShortDate, formatTime } from './labels.js';
 
@@ -56,8 +57,9 @@ export function DeviceSyncPanel({
 
   if (total === 0 && message) {
     return (
-      <p className="pr-sync pr-sync--done" role="status">
-        <span aria-hidden="true">✓</span> {message}
+      <p className="pr-sync pr-sync--done ms-icon-inline" role="status">
+        <Check size={15} strokeWidth={2.4} aria-hidden="true" />
+        <span>{message}</span>
       </p>
     );
   }
@@ -71,9 +73,9 @@ export function DeviceSyncPanel({
     <section className="pr-device-sync" aria-labelledby="pr-device-sync-title">
       <div className="pr-device-sync-head">
         <div>
-          <h3 id="pr-device-sync-title" className="pr-device-sync-title">
-            <span aria-hidden="true">⟳ </span>
-            {parts.join(' and ')} saved on this device · Waiting to sync
+          <h3 id="pr-device-sync-title" className="pr-device-sync-title ms-icon-inline">
+            <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{parts.join(' and ')} saved on this device · Waiting to sync</span>
           </h3>
           <p className="pr-meta">
             These are not in the report yet. They sync automatically when the connection returns.

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check } from 'lucide-react';
 import type { AssistanceLevel } from '@shared/models/index.js';
 import { ASSISTANCE_LEVELS, EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
 import type { SessionComparisonEntry } from '@shared/models/index.js';
 import { progressService, type AddNoteResult } from '@service/progress_service/index.js';
+import { InlineFieldError, MorphButton, useDenialShake } from '@ui/motion/index.js';
 import {
   ASSISTANCE_INFO,
   CONTEXT_TAGS,
@@ -42,6 +44,7 @@ export function ObservationDialog({
   const [assistanceError, setAssistanceError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
+  const { shakeClassName, triggerShake } = useDenialShake();
 
   const composed = composeNoteText(tags, note);
   const overLimit = composed.length > EDUCATOR_NOTE_MAX_LENGTH;
@@ -64,9 +67,13 @@ export function ObservationDialog({
     if (isSaving) return;
     if (!assistance) {
       setAssistanceError('Choose how much help the learner needed.');
+      triggerShake();
       return;
     }
-    if (overLimit) return;
+    if (overLimit) {
+      triggerShake();
+      return;
+    }
     setIsSaving(true);
     setFormError(null);
     try {
@@ -112,7 +119,7 @@ export function ObservationDialog({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="pr-form" noValidate>
+        <form onSubmit={handleSubmit} className={`pr-form ${shakeClassName}`.trim()} noValidate>
           <fieldset
             className="pr-fieldset"
             aria-describedby={assistanceError ? 'pr-assistance-error' : undefined}
@@ -139,13 +146,16 @@ export function ObservationDialog({
                       }}
                     />
                     <span className="pr-radio-text">
-                      <span className="pr-radio-label">
+                      <span className="pr-radio-label ms-icon-inline">
                         {checked && (
-                          <span aria-hidden="true" className="pr-check">
-                            ✓
-                          </span>
+                          <Check
+                            size={14}
+                            strokeWidth={2.5}
+                            aria-hidden="true"
+                            className="pr-check"
+                          />
                         )}
-                        {info.label}
+                        <span>{info.label}</span>
                       </span>
                       <span className="pr-radio-desc">{info.description}</span>
                     </span>
@@ -153,11 +163,7 @@ export function ObservationDialog({
                 );
               })}
             </div>
-            {assistanceError && (
-              <p id="pr-assistance-error" className="pr-field-error" role="alert">
-                {assistanceError}
-              </p>
-            )}
+            <InlineFieldError id="pr-assistance-error" message={assistanceError} />
           </fieldset>
 
           <fieldset className="pr-fieldset">
@@ -169,12 +175,12 @@ export function ObservationDialog({
                   <button
                     key={tag}
                     type="button"
-                    className={`pr-tag ${pressed ? 'pr-tag--on' : ''}`}
+                    className={`pr-tag ms-icon-inline ${pressed ? 'pr-tag--on' : ''}`}
                     aria-pressed={pressed}
                     onClick={() => toggleTag(tag)}
                   >
-                    {pressed && <span aria-hidden="true">✓ </span>}
-                    {tag}
+                    {pressed && <Check size={13} strokeWidth={2.5} aria-hidden="true" />}
+                    <span>{tag}</span>
                   </button>
                 );
               })}
@@ -213,14 +219,15 @@ export function ObservationDialog({
             <button type="button" className="btn" onClick={onClose} disabled={isSaving}>
               Cancel
             </button>
-            <button
+            <MorphButton
               type="submit"
+              state={isSaving ? 'loading' : 'idle'}
+              idleLabel="Save observation"
+              loadingLabel="Saving…"
+              successLabel="Saved"
               className="btn btn-primary pr-save-btn"
-              disabled={isSaving || overLimit}
-              aria-busy={isSaving}
-            >
-              {isSaving ? 'Saving…' : 'Save observation'}
-            </button>
+              disabled={overLimit}
+            />
           </div>
         </form>
       </div>

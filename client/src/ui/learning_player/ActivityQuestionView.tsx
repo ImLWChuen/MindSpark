@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Volume2 } from 'lucide-react';
 import type { ActivityQuestion, ActivityType } from '@shared/models/index.js';
 import type { AnswerEvaluation } from '@service/learning_engine/index.js';
 import { speakPrompt, stopSpeech } from './audioPrompt.js';
@@ -62,11 +63,11 @@ export function ActivityQuestionView({
         {audioEnabled && (
           <button
             type="button"
-            className="btn lp-audio-btn"
+            className="btn lp-audio-btn ms-icon-inline"
             onClick={handleReplayAudio}
             aria-label="Replay question audio"
           >
-            <span aria-hidden="true">🔊</span>
+            <Volume2 size={18} strokeWidth={2} aria-hidden="true" />
             <span>Listen Again</span>
           </button>
         )}

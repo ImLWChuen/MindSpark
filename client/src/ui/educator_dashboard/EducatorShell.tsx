@@ -1,4 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  BookOpen,
+  Calendar,
+  ChevronUp,
+  FileText,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Shield,
+  User as UserIcon,
+  Users,
+} from 'lucide-react';
 import type {
   Activity,
   AssignmentStatus,
@@ -240,13 +255,6 @@ export function EducatorShell({
 
   const [settingsSearch, setSettingsSearch] = useState('');
 
-  const currentDateLabel = new Date().toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-
   function handleNavClick(tab: WorkspaceTab) {
     if (tab !== 'reports') {
       setSelectedReportLearnerId(undefined);
@@ -270,7 +278,7 @@ export function EducatorShell({
         className={`ms-sidebar ${mobileMenuOpen ? 'ms-sidebar--open' : ''}`}
         aria-label="Primary navigation"
       >
-        <div>
+        <div className="ms-sidebar-top">
           <div className="ms-sidebar-brand">
             <MindSparkWordmark iconOnly={sidebarCollapsed} />
             <button
@@ -281,19 +289,11 @@ export function EducatorShell({
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               onClick={() => setSidebarCollapsed((prev) => !prev)}
             >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                {sidebarCollapsed ? <path d="m9 18 6-6-6-6" /> : <path d="m15 18-6-6 6-6" />}
-              </svg>
+              {sidebarCollapsed ? (
+                <PanelLeftOpen size={17} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <PanelLeftClose size={17} strokeWidth={2} aria-hidden="true" />
+              )}
             </button>
           </div>
 
@@ -308,23 +308,12 @@ export function EducatorShell({
                   aria-current={activeTab === 'dashboard' ? 'page' : undefined}
                   onClick={() => handleNavClick('dashboard')}
                 >
-                  <svg
+                  <LayoutGrid
                     className="ms-nav-icon"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                    size={20}
+                    strokeWidth={2}
                     aria-hidden="true"
-                  >
-                    <rect x="3" y="3" width="7" height="9" rx="1.5" />
-                    <rect x="14" y="3" width="7" height="5" rx="1.5" />
-                    <rect x="14" y="12" width="7" height="9" rx="1.5" />
-                    <rect x="3" y="16" width="7" height="5" rx="1.5" />
-                  </svg>
+                  />
                   {!sidebarCollapsed && <span>Dashboard</span>}
                 </button>
               </li>
@@ -338,23 +327,7 @@ export function EducatorShell({
                   aria-current={activeTab === 'schedule' ? 'page' : undefined}
                   onClick={() => handleNavClick('schedule')}
                 >
-                  <svg
-                    className="ms-nav-icon"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                  </svg>
+                  <Calendar className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
                   {!sidebarCollapsed && <span>Schedule</span>}
                 </button>
               </li>
@@ -368,23 +341,7 @@ export function EducatorShell({
                   aria-current={activeTab === 'students' ? 'page' : undefined}
                   onClick={() => handleNavClick('students')}
                 >
-                  <svg
-                    className="ms-nav-icon"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                    <circle cx="9" cy="7" r="4" />
-                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                  </svg>
+                  <Users className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
                   {!sidebarCollapsed && <span>Learners</span>}
                 </button>
               </li>
@@ -398,20 +355,7 @@ export function EducatorShell({
                   aria-current={activeTab === 'activities' ? 'page' : undefined}
                   onClick={() => handleNavClick('activities')}
                 >
-                  <svg
-                    className="ms-nav-icon"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-                  </svg>
+                  <BookOpen className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
                   {!sidebarCollapsed && <span>Activities</span>}
                 </button>
               </li>
@@ -425,52 +369,8 @@ export function EducatorShell({
                   aria-current={activeTab === 'reports' ? 'page' : undefined}
                   onClick={() => handleNavClick('reports')}
                 >
-                  <svg
-                    className="ms-nav-icon"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="16" y1="13" x2="8" y2="13" />
-                    <line x1="16" y1="17" x2="8" y2="17" />
-                  </svg>
+                  <FileText className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
                   {!sidebarCollapsed && <span>Reports</span>}
-                </button>
-              </li>
-
-              <li>
-                <button
-                  type="button"
-                  title="Settings"
-                  aria-label="Settings"
-                  className={`ms-nav-btn ${activeTab === 'settings' ? 'ms-nav-btn--active' : ''}`}
-                  aria-current={activeTab === 'settings' ? 'page' : undefined}
-                  onClick={() => handleNavClick('settings')}
-                >
-                  <svg
-                    className="ms-nav-icon"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                  </svg>
-                  {!sidebarCollapsed && <span>Settings</span>}
                 </button>
               </li>
 
@@ -484,19 +384,7 @@ export function EducatorShell({
                     aria-current={activeTab === 'admin' ? 'page' : undefined}
                     onClick={() => handleNavClick('admin')}
                   >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    </svg>
+                    <Shield className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
                     {!sidebarCollapsed && <span>Admin &amp; Permissions</span>}
                   </button>
                 </li>
@@ -506,58 +394,97 @@ export function EducatorShell({
         </div>
 
         <div className="ms-sidebar-bottom">
-          {sidebarCollapsed ? (
-            <button
-              type="button"
-              className="ms-sidebar-assign-btn"
-              aria-label="Assign activity"
-              title="Assign activity"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setAssignModal({ open: true });
-              }}
+          <div className="ms-sidebar-account" ref={profileMenuRef}>
+            {profileMenuOpen && (
+              <div className="ms-sidebar-account-popover" role="menu">
+                <div className="ms-sidebar-account-popover-head">
+                  <div className="ms-sidebar-popover-name">{user.fullName}</div>
+                  <div className="ms-sidebar-popover-email">{user.email}</div>
+                </div>
+                <div className="ms-sidebar-account-popover-actions">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ms-sidebar-popover-item"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      handleNavClick('settings');
+                    }}
+                  >
+                    <UserIcon size={17} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Profile &amp; Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ms-sidebar-popover-item ms-sidebar-popover-item--danger"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    <LogOut size={17} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div
+              className={`ms-sidebar-account-pill ${
+                activeTab === 'settings' ? 'ms-sidebar-account-pill--active' : ''
+              }`}
             >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </button>
-          ) : (
-            <div className="ms-sidebar-promo">
-              <span className="ms-promo-icon" aria-hidden="true">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </span>
-              <p className="ms-promo-title">Prepare a new learning session</p>
               <button
                 type="button"
-                className="ms-promo-btn"
+                className="ms-sidebar-profile-btn"
+                aria-label="Settings"
+                title={`${user.fullName} · Profile & Settings`}
+                aria-current={activeTab === 'settings' ? 'page' : undefined}
                 onClick={() => {
-                  setMobileMenuOpen(false);
-                  setAssignModal({ open: true });
+                  setProfileMenuOpen(false);
+                  handleNavClick('settings');
                 }}
               >
-                Assign activity
+                <span className="ms-sidebar-avatar-wrap" aria-hidden="true">
+                  <span className="ms-avatar-circle" style={{ overflow: 'hidden' }}>
+                    {user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="ms-avatar-img" />
+                    ) : (
+                      getInitials(user.fullName)
+                    )}
+                  </span>
+                  {sidebarCollapsed && (
+                    <span className="ms-sidebar-avatar-gear">
+                      <Settings size={10} strokeWidth={2.4} />
+                    </span>
+                  )}
+                </span>
+                {!sidebarCollapsed && (
+                  <span className="ms-sidebar-profile-meta">
+                    <span className="ms-sidebar-profile-name">{user.fullName}</span>
+                    <span className="ms-sidebar-profile-sub">
+                      {user.role === 'ADMIN' ? 'Administrator' : 'Educator'}
+                    </span>
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`ms-sidebar-account-menu-btn ${
+                  profileMenuOpen ? 'ms-sidebar-account-menu-btn--open' : ''
+                }`}
+                aria-label={`Account menu for ${user.fullName}`}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                title="Account & Sign out"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+              >
+                <ChevronUp size={16} strokeWidth={2.2} aria-hidden="true" />
               </button>
             </div>
-          )}
+          </div>
 
           <div className="ms-sidebar-footer" title="PPDK USM">
             <img
@@ -582,21 +509,7 @@ export function EducatorShell({
               aria-controls="ms-educator-sidebar"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
             >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <line x1="3" y1="12" x2="21" y2="12" />
-                <line x1="3" y1="18" x2="21" y2="18" />
-              </svg>
+              <Menu size={22} strokeWidth={2} aria-hidden="true" />
             </button>
             {activeTab === 'settings' ? (
               <GlobalSearchBar
@@ -607,82 +520,16 @@ export function EducatorShell({
                 onSelectResult={handleSearchResultSelect}
               />
             ) : (
-              <div>
-                <h1 className="ms-welcome-title">Welcome back, {user.fullName}</h1>
-                <p className="ms-welcome-date">{currentDateLabel}</p>
-              </div>
+              <GlobalSearchBar onSelectResult={handleSearchResultSelect} />
             )}
           </div>
 
           <div className="ms-topbar-right">
-            {activeTab !== 'settings' && (
-              <GlobalSearchBar onSelectResult={handleSearchResultSelect} />
-            )}
-
             <NotificationBell
               unreadCount={unreadCount}
               onUnreadCountChange={handleUnreadCountChange}
               onNavigateNotification={handleNotificationNavigate}
             />
-
-            <div className="ms-profile-menu-wrap" ref={profileMenuRef}>
-              <button
-                type="button"
-                className="ms-profile-trigger"
-                aria-label={`Account menu for ${user.fullName}`}
-                aria-expanded={profileMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setProfileMenuOpen((prev) => !prev)}
-              >
-                <span
-                  className="ms-avatar-circle"
-                  aria-hidden="true"
-                  style={{ overflow: 'hidden' }}
-                >
-                  {user.avatarUrl ? (
-                    <img src={user.avatarUrl} alt="" className="ms-avatar-img" />
-                  ) : (
-                    getInitials(user.fullName)
-                  )}
-                </span>
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  aria-hidden="true"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </button>
-
-              {profileMenuOpen && (
-                <div className="ms-profile-dropdown" role="menu">
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>{user.fullName}</div>
-                    <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                      {user.email}
-                    </div>
-                    <div style={{ marginTop: '6px' }}>
-                      <span className="ms-status-badge ms-status-badge--reward">{user.role}</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="btn"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      onLogout();
-                    }}
-                  >
-                    Sign out
-                  </button>
-                </div>
-              )}
-            </div>
           </div>
         </header>
 
