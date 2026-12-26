@@ -104,9 +104,14 @@ describe('Infrastructure: Auth, RBAC, Audit Logs, Error Handling & Monitoring', 
     expect(viewLogs).toBeGreaterThan(0);
   });
 
-  it('tracks route p50/p95 metrics via /api/metrics', async () => {
+  it('tracks route p50/p95 metrics via /api/metrics (authenticated)', async () => {
     await request(app).get('/api/health');
-    const metricsRes = await request(app).get('/api/metrics');
+    const unauthRes = await request(app).get('/api/metrics');
+    expect(unauthRes.status).toBe(401);
+
+    const metricsRes = await request(app)
+      .get('/api/metrics')
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(metricsRes.status).toBe(200);
     expect(Array.isArray(metricsRes.body.routes)).toBe(true);
     expect(metricsRes.body.routes.length).toBeGreaterThan(0);

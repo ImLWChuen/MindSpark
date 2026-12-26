@@ -13,3 +13,4 @@ export { StudentManagementPanel } from './StudentManagementPanel.js';
 export { AdminManagementPanel } from './AdminManagementPanel.js';
 export { AuthPanelLayout } from './AuthPanelLayout.js';
 export { MindSparkWordmark } from './AuthSplitLayout.js';
+export { LegalConsentModal } from './LegalConsentModal.js';

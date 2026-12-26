@@ -61,6 +61,16 @@ export function AssignActivityModal({
     }
   }, [studentId, activityId, students, activities]);
 
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSubmitting, onClose]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (isSubmitting) return;
@@ -97,6 +107,9 @@ export function AssignActivityModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="assign-activity-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !isSubmitting) onClose();
+      }}
     >
       <div className="ms-legal-modal" style={{ maxWidth: '480px' }}>
         <div

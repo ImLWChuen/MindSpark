@@ -80,12 +80,20 @@ export const DEMO_STAFF_ACCOUNTS: readonly DemoStaffAccountSpec[] = [
  * and team educator accounts have access to initial students.
  * Safe to run both from `npm run db:seed` and automatically on dev server startup.
  */
-export async function ensureDemoAccounts(prisma: PrismaClient): Promise<{
+export async function ensureDemoAccounts(
+  prisma: PrismaClient,
+  options?: { allowInProduction?: boolean },
+): Promise<{
   adminId: string;
   aminaId: string;
   faridId: string;
   teamEducatorIds: string[];
 }> {
+  if (process.env.NODE_ENV === 'production' && !options?.allowInProduction) {
+    throw new Error(
+      'ensureDemoAccounts is disabled in production. Use bootstrap-production for production account provisioning.',
+    );
+  }
   const passwordHashes = new Map<string, string>();
   const ensuredUsers = new Map<string, string>();
   const teamEducatorIds: string[] = [];
@@ -143,12 +151,14 @@ export async function ensureDemoAccounts(prisma: PrismaClient): Promise<{
     }
   }
 
-  // Ensure each team educator has access to the initial seeded students if they have none yet.
+  // Ensure each team educator has access to the initial deterministic seed students if they have none yet.
   if (teamEducatorIds.length > 0) {
     const sampleStudents = await prisma.student.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        id: { in: ['seed-student-aiman', 'seed-student-meiling', 'seed-student-danial'] },
+      },
       orderBy: { createdAt: 'asc' },
-      take: 3,
       select: { id: true },
     });
 

@@ -45,12 +45,24 @@ export interface IUserRepository {
     passwordHash?: string;
     googleSub?: string;
     appleSub?: string;
+    emailVerified?: boolean;
+    isPrivateEmail?: boolean;
     termsAcceptedVersion?: string;
     privacyAcceptedVersion?: string;
     legalAcceptedAt?: Date;
   }): Promise<User>;
   update(id: string, input: UpdateUserInput & { passwordHash?: string }): Promise<User>;
-  linkProviderSub(id: string, provider: 'google' | 'apple', sub: string): Promise<User>;
+  linkProviderSub(
+    id: string,
+    provider: 'google' | 'apple',
+    sub: string,
+    meta?: {
+      email?: string;
+      emailVerified?: boolean;
+      isPrivateEmail?: boolean;
+      displayName?: string;
+    },
+  ): Promise<User>;
   createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
   consumePasswordResetTokenAndUpdatePassword(
     tokenHash: string,
@@ -80,10 +92,23 @@ export interface CreateActivityInput {
   questionsByDifficulty: Record<DifficultyLevel, ActivityQuestion[]>;
 }
 
+export interface UpdateActivityInput {
+  title?: string;
+  description?: string;
+  type?: ActivityType;
+  supportedDifficulties?: DifficultyLevel[];
+  estimatedMinutes?: number;
+  questionsByDifficulty?: Record<DifficultyLevel, ActivityQuestion[]>;
+  isActive?: boolean;
+}
+
 export interface IActivityRepository {
   list(filter?: { type?: ActivityType; difficulty?: DifficultyLevel }): Promise<Activity[]>;
   findById(id: string): Promise<Activity | null>;
   create(input: CreateActivityInput): Promise<Activity>;
+  update(id: string, input: UpdateActivityInput): Promise<Activity>;
+  updateAtomic?(id: string, input: UpdateActivityInput): Promise<Activity>;
+  archive(id: string): Promise<void>;
 }
 
 export interface IAssignmentRepository {
@@ -166,19 +191,32 @@ export interface OverviewAttemptRow {
   notesCount: number;
 }
 
+export interface ReportDateWindow {
+  start?: Date;
+  end?: Date;
+}
+
 export interface IProgressRepository {
   addEducatorNote(
     studentId: string,
     educatorId: string,
     input: CreateEducatorNoteInput,
-  ): Promise<EducatorNote>;
+    auditEntry?: Omit<AuditLog, 'id' | 'createdAt'>,
+  ): Promise<{ note: EducatorNote; duplicate: boolean }>;
   listNotesByAttempt(attemptId: string): Promise<EducatorNote[]>;
   findNoteById(noteId: string): Promise<EducatorNote | null>;
+  findNoteByClientId(clientId: string): Promise<EducatorNote | null>;
   deleteNote(noteId: string): Promise<void>;
   findAttemptOwner(attemptId: string): Promise<{ id: string; studentId: string } | null>;
-  listReportAttempts(studentId: string, since?: Date): Promise<ReportAttemptRow[]>;
-  listOverviewAttempts(studentIds: string[], since?: Date): Promise<OverviewAttemptRow[]>;
-  getRewardSummary(studentId: string, since?: Date): Promise<RewardSummary>;
+  listReportAttempts(
+    studentId: string,
+    window?: Date | ReportDateWindow,
+  ): Promise<ReportAttemptRow[]>;
+  listOverviewAttempts(
+    studentIds: string[],
+    window?: Date | ReportDateWindow,
+  ): Promise<OverviewAttemptRow[]>;
+  getRewardSummary(studentId: string, window?: Date | ReportDateWindow): Promise<RewardSummary>;
 }
 
 export interface IAuditLogRepository {

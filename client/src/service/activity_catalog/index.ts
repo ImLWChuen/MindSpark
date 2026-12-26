@@ -42,4 +42,24 @@ export const activityCatalogService = {
     });
     return res.activity;
   },
+
+  async updateActivity(
+    activityId: string,
+    input: Partial<Omit<CreateActivityPayload, 'code'>>,
+  ): Promise<Activity> {
+    const res = await apiFetch<{ activity: Activity }>(
+      `/activities/${encodeURIComponent(activityId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.activity;
+  },
+
+  async archiveActivity(activityId: string): Promise<void> {
+    await apiFetch<{ archived: boolean }>(`/activities/${encodeURIComponent(activityId)}`, {
+      method: 'DELETE',
+    });
+  },
 };

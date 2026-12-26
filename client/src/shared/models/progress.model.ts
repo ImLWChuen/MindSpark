@@ -17,6 +17,7 @@ export const EDUCATOR_NOTE_MAX_LENGTH = 1000;
 
 export interface EducatorNote {
   id: string;
+  clientId?: string;
   attemptId: string;
   studentId: string;
   educatorId: string;
@@ -28,6 +29,7 @@ export interface EducatorNote {
 
 export interface CreateEducatorNoteInput {
   attemptId: string;
+  clientId?: string;
   assistanceLevel: AssistanceLevel;
   text: string;
 }

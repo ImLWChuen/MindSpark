@@ -152,9 +152,42 @@ function isOfflineOrTransientError(err: unknown): boolean {
   return true;
 }
 
+function safeStorageGet(key: string): string | null {
+  try {
+    if (typeof globalThis.localStorage?.getItem === 'function') {
+      return globalThis.localStorage.getItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function safeStorageSet(key: string, value: string): boolean {
+  try {
+    if (typeof globalThis.localStorage?.setItem === 'function') {
+      globalThis.localStorage.setItem(key, value);
+      return true;
+    }
+  } catch {
+    // ignore storage quota/security errors
+  }
+  return false;
+}
+
+function safeStorageRemove(key: string): void {
+  try {
+    if (typeof globalThis.localStorage?.removeItem === 'function') {
+      globalThis.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function readPendingQueue(): PendingRewardItem[] {
   try {
-    const raw = globalThis.localStorage?.getItem(PENDING_REWARDS_KEY);
+    const raw = safeStorageGet(PENDING_REWARDS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as PendingRewardItem[];
       const merged = [...parsed];
@@ -173,18 +206,12 @@ function readPendingQueue(): PendingRewardItem[] {
 
 function writePendingQueue(items: PendingRewardItem[]): void {
   inMemoryPendingQueue = [...items];
-  try {
-    globalThis.localStorage?.setItem(PENDING_REWARDS_KEY, JSON.stringify(items));
-  } catch (err) {
-    clientLogger.warn('feedback_service.queue_write_failed', {
-      message: err instanceof Error ? err.message : 'Queue write failed',
-    });
-  }
+  safeStorageSet(PENDING_REWARDS_KEY, JSON.stringify(items));
 }
 
 function readCachedSummary(studentId: string): RewardSummary {
   try {
-    const raw = globalThis.localStorage?.getItem(`${SUMMARY_CACHE_PREFIX}${studentId}`);
+    const raw = safeStorageGet(`${SUMMARY_CACHE_PREFIX}${studentId}`);
     if (raw) return JSON.parse(raw) as RewardSummary;
   } catch (err) {
     clientLogger.warn('feedback_service.cache_read_failed', {
@@ -201,22 +228,13 @@ function readCachedSummary(studentId: string): RewardSummary {
 }
 
 function writeCachedSummary(summary: RewardSummary): void {
-  try {
-    globalThis.localStorage?.setItem(
-      `${SUMMARY_CACHE_PREFIX}${summary.studentId}`,
-      JSON.stringify(summary),
-    );
-  } catch (err) {
-    clientLogger.warn('feedback_service.cache_write_failed', {
-      message: err instanceof Error ? err.message : 'Storage write failed',
-    });
-  }
+  safeStorageSet(`${SUMMARY_CACHE_PREFIX}${summary.studentId}`, JSON.stringify(summary));
   notifySummaryListeners(summary);
 }
 
 function readAttemptHistory(studentId: string): AttemptHistoryEntry[] {
   try {
-    const raw = globalThis.localStorage?.getItem(`${ATTEMPT_HISTORY_PREFIX}${studentId}`);
+    const raw = safeStorageGet(`${ATTEMPT_HISTORY_PREFIX}${studentId}`);
     return raw ? (JSON.parse(raw) as AttemptHistoryEntry[]) : [];
   } catch {
     return [];
@@ -229,20 +247,13 @@ function appendAttemptHistory(
 ): AttemptHistoryEntry[] {
   const existing = readAttemptHistory(studentId);
   const updated = [...existing.slice(-19), entry];
-  try {
-    globalThis.localStorage?.setItem(
-      `${ATTEMPT_HISTORY_PREFIX}${studentId}`,
-      JSON.stringify(updated),
-    );
-  } catch {
-    // ignore storage quota errors
-  }
+  safeStorageSet(`${ATTEMPT_HISTORY_PREFIX}${studentId}`, JSON.stringify(updated));
   return updated;
 }
 
 function readMoodHistory(studentId: string): MoodCheckInEntry[] {
   try {
-    const raw = globalThis.localStorage?.getItem(`${MOOD_HISTORY_PREFIX}${studentId}`);
+    const raw = safeStorageGet(`${MOOD_HISTORY_PREFIX}${studentId}`);
     return raw ? (JSON.parse(raw) as MoodCheckInEntry[]) : [];
   } catch {
     return [];
@@ -284,11 +295,7 @@ export const feedbackService = {
 
   clearOfflineRewards(): void {
     inMemoryPendingQueue = [];
-    try {
-      globalThis.localStorage?.removeItem(PENDING_REWARDS_KEY);
-    } catch {
-      // ignore storage errors
-    }
+    safeStorageRemove(PENDING_REWARDS_KEY);
   },
 
   getCachedSummary(studentId: string): RewardSummary {
@@ -300,25 +307,17 @@ export const feedbackService = {
   },
 
   getFavoriteBuddy(studentId: string): string | null {
-    try {
-      return globalThis.localStorage?.getItem(`${FAVORITE_BUDDY_PREFIX}${studentId}`) ?? null;
-    } catch {
-      return null;
-    }
+    return safeStorageGet(`${FAVORITE_BUDDY_PREFIX}${studentId}`);
   },
 
   setFavoriteBuddy(studentId: string, stickerCode: string): string {
-    try {
-      globalThis.localStorage?.setItem(`${FAVORITE_BUDDY_PREFIX}${studentId}`, stickerCode);
-    } catch {
-      // ignore storage errors
-    }
+    safeStorageSet(`${FAVORITE_BUDDY_PREFIX}${studentId}`, stickerCode);
     return stickerCode;
   },
 
   getPracticeStreak(studentId: string): BravePracticeStreak {
     try {
-      const raw = globalThis.localStorage?.getItem(`${PRACTICE_DAYS_PREFIX}${studentId}`);
+      const raw = safeStorageGet(`${PRACTICE_DAYS_PREFIX}${studentId}`);
       const dates = raw ? (JSON.parse(raw) as string[]) : [];
       const today = getLocalDateKey();
       return {
@@ -334,14 +333,11 @@ export const feedbackService = {
   recordBravePracticeDay(studentId: string): BravePracticeStreak {
     const today = getLocalDateKey();
     try {
-      const raw = globalThis.localStorage?.getItem(`${PRACTICE_DAYS_PREFIX}${studentId}`);
+      const raw = safeStorageGet(`${PRACTICE_DAYS_PREFIX}${studentId}`);
       const dates = raw ? (JSON.parse(raw) as string[]) : [];
       if (!dates.includes(today)) {
         dates.push(today);
-        globalThis.localStorage?.setItem(
-          `${PRACTICE_DAYS_PREFIX}${studentId}`,
-          JSON.stringify(dates),
-        );
+        safeStorageSet(`${PRACTICE_DAYS_PREFIX}${studentId}`, JSON.stringify(dates));
       }
       return {
         totalDays: dates.length,
@@ -355,7 +351,7 @@ export const feedbackService = {
 
   getLatestMood(studentId: string): MoodCheckInEntry | null {
     try {
-      const raw = globalThis.localStorage?.getItem(`${MOOD_LOG_PREFIX}${studentId}`);
+      const raw = safeStorageGet(`${MOOD_LOG_PREFIX}${studentId}`);
       return raw ? (JSON.parse(raw) as MoodCheckInEntry) : null;
     } catch {
       return null;
@@ -368,17 +364,10 @@ export const feedbackService = {
       mood,
       recordedAt: new Date().toISOString(),
     };
-    try {
-      globalThis.localStorage?.setItem(`${MOOD_LOG_PREFIX}${studentId}`, JSON.stringify(entry));
-      const history = readMoodHistory(studentId);
-      const updated = [...history.slice(-11), entry];
-      globalThis.localStorage?.setItem(
-        `${MOOD_HISTORY_PREFIX}${studentId}`,
-        JSON.stringify(updated),
-      );
-    } catch {
-      // ignore storage errors
-    }
+    safeStorageSet(`${MOOD_LOG_PREFIX}${studentId}`, JSON.stringify(entry));
+    const history = readMoodHistory(studentId);
+    const updated = [...history.slice(-11), entry];
+    safeStorageSet(`${MOOD_HISTORY_PREFIX}${studentId}`, JSON.stringify(updated));
     return entry;
   },
 
@@ -446,7 +435,7 @@ export const feedbackService = {
 
   getTokenBoard(studentId: string): TokenBoardState {
     try {
-      const raw = globalThis.localStorage?.getItem(`${TOKEN_BOARD_PREFIX}${studentId}`);
+      const raw = safeStorageGet(`${TOKEN_BOARD_PREFIX}${studentId}`);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<TokenBoardState>;
         return {
@@ -480,11 +469,7 @@ export const feedbackService = {
       tokensEarned: resetTokens ? 0 : current.tokensEarned,
       updatedAt: new Date().toISOString(),
     };
-    try {
-      globalThis.localStorage?.setItem(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
-    } catch {
-      // ignore storage errors
-    }
+    safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
     return next;
   },
 
@@ -496,11 +481,7 @@ export const feedbackService = {
       tokensEarned: nextCount,
       updatedAt: new Date().toISOString(),
     };
-    try {
-      globalThis.localStorage?.setItem(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
-    } catch {
-      // ignore storage errors
-    }
+    safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
     return next;
   },
 
@@ -517,17 +498,13 @@ export const feedbackService = {
       goalsCompletedCount: current.goalsCompletedCount + 1,
       updatedAt: new Date().toISOString(),
     };
-    try {
-      globalThis.localStorage?.setItem(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
-    } catch {
-      // ignore storage errors
-    }
+    safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
     return next;
   },
 
   getEducatorPraise(studentId: string): EducatorPraiseNote | null {
     try {
-      const raw = globalThis.localStorage?.getItem(`${PRAISE_NOTE_PREFIX}${studentId}`);
+      const raw = safeStorageGet(`${PRAISE_NOTE_PREFIX}${studentId}`);
       if (raw) return JSON.parse(raw) as EducatorPraiseNote;
     } catch {
       // ignore storage errors
@@ -548,13 +525,7 @@ export const feedbackService = {
       educatorName,
       updatedAt: new Date().toISOString(),
     };
-    try {
-      globalThis.localStorage?.setItem(`${PRAISE_NOTE_PREFIX}${studentId}`, JSON.stringify(note));
-    } catch (err) {
-      clientLogger.warn('feedback_service.praise_write_failed', {
-        message: err instanceof Error ? err.message : 'Praise write failed',
-      });
-    }
+    safeStorageSet(`${PRAISE_NOTE_PREFIX}${studentId}`, JSON.stringify(note));
     return note;
   },
 

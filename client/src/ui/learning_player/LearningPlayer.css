@@ -444,7 +444,6 @@
 }
 
 @media (max-width: 640px) {
-
   .lp-options-grid,
   .lp-options-count-3 {
     grid-template-columns: 1fr;
@@ -456,5 +455,12 @@
 
   .lp-question-stage {
     padding: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-animated .lp-progress-fill,
+  .lp-animated .lp-option-card {
+    transition: none;
   }
 }
