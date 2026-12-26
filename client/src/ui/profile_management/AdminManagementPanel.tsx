@@ -2,21 +2,32 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
 import { educatorFormSchema, profileService } from '@service/profile_service/index.js';
+import './ManagementPanels.css';
 
 interface AdminManagementPanelProps {
   onOpenCreateEducator?: () => void;
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 0) return 'ED';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
 export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPanelProps) {
   const [educators, setEducators] = useState<User[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
+  const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [selectedEducatorId, setSelectedEducatorId] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [educatorFilter, setEducatorFilter] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
 
   async function loadAll() {
     try {
@@ -47,20 +58,25 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
       return;
     }
 
+    setBusyAction(true);
     try {
       const created = await profileService.createEducator(parsed.data);
       setEmail('');
       setFullName('');
       setPassword('');
+      setShowQuickCreate(false);
       setStatusMsg(`Created educator account for "${created.fullName}".`);
       await loadAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to create educator');
+    } finally {
+      setBusyAction(false);
     }
   }
 
   async function handleToggleActive(edu: User) {
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
       await profileService.updateEducator(edu.id, { isActive: !edu.isActive });
       setStatusMsg(`${edu.fullName} is now ${!edu.isActive ? 'active' : 'inactive'}.`);
@@ -72,6 +88,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
 
   async function handleApprove(edu: User) {
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
       await profileService.approveEducator(edu.id);
       setStatusMsg(`Approved educator account for ${edu.fullName}.`);
@@ -83,6 +100,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
 
   async function handleReject(edu: User) {
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
       await profileService.rejectEducator(edu.id);
       setStatusMsg(`Rejected educator request for ${edu.fullName}.`);
@@ -98,255 +116,426 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
     setStatusMsg(null);
     try {
       await profileService.assignStudentToEducator(selectedEducatorId, selectedStudentId);
-      setStatusMsg('Assigned student access to educator.');
+      setStatusMsg('Assigned learner access to educator.');
       await loadAll();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to assign student');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to assign learner');
     }
   }
 
-  async function handleUnassign() {
-    if (!selectedEducatorId || !selectedStudentId) return;
+  async function handleUnassign(educatorId = selectedEducatorId, studentId = selectedStudentId) {
+    if (!educatorId || !studentId) return;
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      await profileService.unassignStudentFromEducator(selectedEducatorId, selectedStudentId);
-      setStatusMsg('Removed student access from educator.');
+      await profileService.unassignStudentFromEducator(educatorId, studentId);
+      setStatusMsg('Removed learner access from educator.');
       await loadAll();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to unassign student');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to remove learner access');
     }
   }
 
+  const pendingCount = educators.filter((e) => e.approvalStatus === 'PENDING').length;
+  const activeEducatorCount = educators.filter(
+    (e) => e.isActive && e.approvalStatus !== 'PENDING',
+  ).length;
+  const normalizedFilter = educatorFilter.trim().toLowerCase();
+  const visibleEducators = normalizedFilter
+    ? educators.filter(
+        (e) =>
+          e.fullName.toLowerCase().includes(normalizedFilter) ||
+          e.email.toLowerCase().includes(normalizedFilter),
+      )
+    : educators;
+
   return (
-    <div style={{ display: 'grid', gap: '24px', textAlign: 'left', width: '100%' }}>
+    <div className="ms-mgmt-stack">
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            backgroundColor: '#FEF2F2',
-            border: '2px solid #DC2626',
-            color: '#991B1B',
-            padding: '12px 16px',
-            borderRadius: '10px',
-            fontWeight: 600,
-          }}
-        >
+        <div role="alert" className="ms-alert-error">
           {errorMsg}
         </div>
       )}
       {statusMsg && (
-        <div
-          role="status"
-          style={{
-            backgroundColor: '#ECFDF5',
-            border: '2px solid #059669',
-            color: '#065F46',
-            padding: '12px 16px',
-            borderRadius: '10px',
-            fontWeight: 600,
-          }}
-        >
+        <div role="status" className="ms-alert-success">
           {statusMsg}
         </div>
       )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '24px',
-        }}
-      >
-        {/* UC-05: Educator Accounts */}
-        <section
-          aria-label="Educator Accounts"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '2px solid #CBD5E1',
-            borderRadius: '16px',
-            padding: '24px',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '16px',
-            }}
-          >
-            <h3 style={{ margin: 0 }}>Educator Accounts (UC-05)</h3>
-            {onOpenCreateEducator && (
-              <button type="button" className="btn btn-primary" onClick={onOpenCreateEducator}>
-                Create educator account
-              </button>
-            )}
-          </div>
-          <form
-            onSubmit={handleCreateEducator}
-            style={{ display: 'grid', gap: '10px', marginBottom: '20px' }}
-          >
-            <input
-              type="text"
-              placeholder="Full Name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
-            />
-            <input
-              type="email"
-              placeholder="Email (e.g. hana@ppdk.usm.my)"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
-            />
-            <input
-              type="password"
-              placeholder="Initial Password (min 6 chars)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              style={{
-                minHeight: '48px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '2px solid #64748B',
-              }}
-            />
-            <button
-              type="submit"
-              style={{
-                minHeight: '64px',
-                backgroundColor: '#1E3A8A',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+      {/* Calm KPI summary row */}
+      <div className="ms-mgmt-stats" aria-label="Centre overview">
+        <div className="ms-mgmt-stat-card">
+          <span className="ms-mgmt-stat-icon ms-mgmt-stat-icon--blue" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              Create Educator
-            </button>
-          </form>
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </span>
+          <div>
+            <div className="ms-mgmt-stat-value">{activeEducatorCount}</div>
+            <div className="ms-mgmt-stat-label">Active educators ({educators.length} total)</div>
+          </div>
+        </div>
 
-          <div style={{ display: 'grid', gap: '10px' }}>
-            {educators.map((edu) => (
-              <div
-                key={edu.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '10px',
-                  flexWrap: 'wrap',
-                  padding: '12px',
-                  borderRadius: '10px',
-                  border: '2px solid #E2E8F0',
-                }}
+        <div className="ms-mgmt-stat-card">
+          <span className="ms-mgmt-stat-icon ms-mgmt-stat-icon--amber" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="12 6 12 12 16 14" />
+            </svg>
+          </span>
+          <div>
+            <div className="ms-mgmt-stat-value">{pendingCount}</div>
+            <div className="ms-mgmt-stat-label">Pending approvals</div>
+          </div>
+        </div>
+
+        <div className="ms-mgmt-stat-card">
+          <span className="ms-mgmt-stat-icon ms-mgmt-stat-icon--emerald" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </span>
+          <div>
+            <div className="ms-mgmt-stat-value">{students.length}</div>
+            <div className="ms-mgmt-stat-label">Supervised learners</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="ms-mgmt-grid">
+        {/* Educator Accounts */}
+        <section aria-label="Educator Accounts" className="ms-mgmt-card">
+          <div className="ms-mgmt-card-head">
+            <div>
+              <h3 className="ms-mgmt-title">
+                Educator Accounts
+                <span className="ms-mgmt-count-pill">{educators.length}</span>
+              </h3>
+              <p className="ms-mgmt-subtitle">
+                Approve new educator requests and manage account access.
+              </p>
+            </div>
+            <div className="ms-mgmt-btn-row">
+              <button
+                type="button"
+                className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                aria-expanded={showQuickCreate}
+                onClick={() => setShowQuickCreate((prev) => !prev)}
               >
-                <div>
-                  <strong>{edu.fullName}</strong>
-                  <div style={{ fontSize: '0.875rem', color: '#475569' }}>
-                    {edu.email} • {edu.approvalStatus ?? 'APPROVED'}
-                  </div>
-                </div>
-                {edu.approvalStatus === 'PENDING' ? (
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => void handleApprove(edu)}
-                    >
-                      Approve
-                    </button>
-                    <button type="button" className="btn" onClick={() => void handleReject(edu)}>
-                      Reject
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleActive(edu)}
-                    style={{
-                      minHeight: '48px',
-                      padding: '0 16px',
-                      borderRadius: '10px',
-                      border: '2px solid #1E3A8A',
-                      backgroundColor: edu.isActive ? '#ECFDF5' : '#FEF2F2',
-                      color: '#0F172A',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
+                {showQuickCreate ? 'Close form' : '+ Quick add'}
+              </button>
+              {onOpenCreateEducator && (
+                <button
+                  type="button"
+                  className="ms-mgmt-btn ms-mgmt-btn--primary"
+                  onClick={onOpenCreateEducator}
+                >
+                  Create educator account
+                </button>
+              )}
+            </div>
+          </div>
+
+          {showQuickCreate && (
+            <form
+              onSubmit={handleCreateEducator}
+              autoComplete="off"
+              className="ms-mgmt-form ms-mgmt-form--box"
+            >
+              <div className="ms-mgmt-field">
+                <label htmlFor="admin-quick-fullname" className="ms-mgmt-label">
+                  Full name
+                </label>
+                <div className="ms-mgmt-input-wrap">
+                  <svg
+                    className="ms-mgmt-input-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
                   >
-                    {edu.isActive ? 'Active' : 'Inactive'}
-                  </button>
-                )}
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                  <input
+                    id="admin-quick-fullname"
+                    name="newEducatorFullName"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="e.g. Cikgu Hana"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                    className="ms-mgmt-input ms-mgmt-input--with-icon"
+                  />
+                </div>
               </div>
-            ))}
+
+              <div className="ms-mgmt-field">
+                <label htmlFor="admin-quick-email" className="ms-mgmt-label">
+                  Email
+                </label>
+                <div className="ms-mgmt-input-wrap">
+                  <svg
+                    className="ms-mgmt-input-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                  </svg>
+                  <input
+                    id="admin-quick-email"
+                    name="newEducatorEmail"
+                    type="email"
+                    autoComplete="off"
+                    placeholder="hana@ppdk.usm.my"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className="ms-mgmt-input ms-mgmt-input--with-icon"
+                  />
+                </div>
+              </div>
+
+              <div className="ms-mgmt-field">
+                <label htmlFor="admin-quick-password" className="ms-mgmt-label">
+                  Initial password
+                </label>
+                <div className="ms-mgmt-input-wrap">
+                  <svg
+                    className="ms-mgmt-input-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <input
+                    id="admin-quick-password"
+                    name="newEducatorPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Minimum 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    className="ms-mgmt-input ms-mgmt-input--with-icon"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="ms-mgmt-btn ms-mgmt-btn--primary"
+              >
+                {busyAction ? 'Creating…' : 'Create Educator'}
+              </button>
+            </form>
+          )}
+
+          {educators.length > 4 && (
+            <div style={{ marginBottom: '12px' }}>
+              <div className="ms-mgmt-input-wrap">
+                <svg
+                  className="ms-mgmt-input-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  aria-label="Filter educators"
+                  placeholder="Filter educators by name or email…"
+                  value={educatorFilter}
+                  onChange={(e) => setEducatorFilter(e.target.value)}
+                  className="ms-mgmt-input ms-mgmt-input--with-icon"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="ms-mgmt-list">
+            {visibleEducators.length === 0 ? (
+              <p className="ms-mgmt-subtitle" style={{ margin: '8px 0' }}>
+                No educators match your filter.
+              </p>
+            ) : (
+              visibleEducators.map((edu) => {
+                const status = edu.approvalStatus ?? 'APPROVED';
+                return (
+                  <div
+                    key={edu.id}
+                    className={`ms-mgmt-row ${status === 'PENDING' ? 'ms-mgmt-row--pending' : ''}`}
+                  >
+                    <div className="ms-mgmt-person">
+                      <span className="ms-mgmt-avatar" aria-hidden="true">
+                        {edu.avatarUrl ? (
+                          <img src={edu.avatarUrl} alt="" />
+                        ) : (
+                          getInitials(edu.fullName)
+                        )}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="ms-mgmt-person-name">
+                          <span>{edu.fullName}</span>
+                          {edu.googleConnected && (
+                            <img
+                              src="/assets/google-logo.webp"
+                              alt="Google linked"
+                              title="Google linked"
+                              className="ms-mgmt-mini-logo"
+                            />
+                          )}
+                          {edu.appleConnected && (
+                            <img
+                              src="/assets/apple-logo.png"
+                              alt="Apple linked"
+                              title="Apple linked"
+                              className="ms-mgmt-mini-logo"
+                            />
+                          )}
+                        </div>
+                        <div className="ms-mgmt-person-meta">
+                          <span>{edu.email}</span>
+                          <span
+                            className={`ms-mgmt-pill ${
+                              status === 'PENDING'
+                                ? 'ms-mgmt-pill--pending'
+                                : status === 'REJECTED'
+                                  ? 'ms-mgmt-pill--rejected'
+                                  : 'ms-mgmt-pill--approved'
+                            }`}
+                          >
+                            {status}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {status === 'PENDING' ? (
+                      <div className="ms-mgmt-btn-row">
+                        <button
+                          type="button"
+                          className="ms-mgmt-btn ms-mgmt-btn--primary"
+                          onClick={() => void handleApprove(edu)}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="ms-mgmt-btn ms-mgmt-btn--danger-soft"
+                          onClick={() => void handleReject(edu)}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleActive(edu)}
+                        className={`ms-mgmt-status-toggle ${
+                          edu.isActive
+                            ? 'ms-mgmt-status-toggle--active'
+                            : 'ms-mgmt-status-toggle--inactive'
+                        }`}
+                      >
+                        <span className="ms-mgmt-status-dot" aria-hidden="true" />
+                        {edu.isActive ? 'Active' : 'Inactive'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         </section>
 
-        {/* UC-06: Access Permissions */}
-        <section
-          aria-label="Access Permissions"
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '2px solid #CBD5E1',
-            borderRadius: '16px',
-            padding: '24px',
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Student Access Permissions (UC-06)</h3>
-          <div style={{ display: 'grid', gap: '12px', marginBottom: '20px' }}>
-            <label style={{ fontWeight: 700 }}>
-              Educator
+        {/* Learner Access Permissions */}
+        <section aria-label="Access Permissions" className="ms-mgmt-card">
+          <div className="ms-mgmt-card-head">
+            <div>
+              <h3 className="ms-mgmt-title">Learner Access Permissions</h3>
+              <p className="ms-mgmt-subtitle">
+                Assign or revoke educator visibility for each learner profile.
+              </p>
+            </div>
+          </div>
+
+          <div className="ms-mgmt-form ms-mgmt-form--box">
+            <label className="ms-mgmt-field">
+              <span className="ms-mgmt-label">Educator</span>
               <select
                 value={selectedEducatorId}
                 onChange={(e) => setSelectedEducatorId(e.target.value)}
-                style={{
-                  width: '100%',
-                  minHeight: '52px',
-                  marginTop: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '2px solid #64748B',
-                }}
+                className="ms-mgmt-select"
               >
                 {educators.map((edu) => (
                   <option key={edu.id} value={edu.id}>
-                    {edu.fullName} ({edu.username})
+                    {edu.fullName} ({edu.email})
                   </option>
                 ))}
               </select>
             </label>
 
-            <label style={{ fontWeight: 700 }}>
-              Student
+            <label className="ms-mgmt-field">
+              <span className="ms-mgmt-label">Learner</span>
               <select
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
-                style={{
-                  width: '100%',
-                  minHeight: '52px',
-                  marginTop: '6px',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '2px solid #64748B',
-                }}
+                className="ms-mgmt-select"
               >
                 {students.map((stu) => (
                   <option key={stu.id} value={stu.id}>
@@ -356,57 +545,60 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               </select>
             </label>
 
-            <div style={{ display: 'flex', gap: '12px' }}>
+            <div className="ms-mgmt-btn-row">
               <button
                 type="button"
                 onClick={() => void handleAssign()}
-                style={{
-                  flex: 1,
-                  minHeight: '64px',
-                  backgroundColor: '#047857',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
+                className="ms-mgmt-btn ms-mgmt-btn--primary ms-mgmt-btn--full"
               >
                 Assign Access
               </button>
               <button
                 type="button"
                 onClick={() => void handleUnassign()}
-                style={{
-                  flex: 1,
-                  minHeight: '64px',
-                  backgroundColor: '#B91C1C',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
+                className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-mgmt-btn--full"
               >
                 Remove Access
               </button>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gap: '8px' }}>
+          <div className="ms-mgmt-list">
             {students.map((stu) => (
-              <div
-                key={stu.id}
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  backgroundColor: '#F8FAFC',
-                  border: '1px solid #CBD5E1',
-                }}
-              >
-                <strong>{stu.displayName}</strong> →{' '}
-                {stu.assignedEducators
-                  .map((id) => educators.find((e) => e.id === id)?.fullName ?? id)
-                  .join(', ') || 'Unassigned'}
+              <div key={stu.id} className="ms-access-row">
+                <div className="ms-mgmt-person">
+                  <span
+                    className="ms-mgmt-avatar"
+                    style={{ backgroundColor: stu.avatarColor, color: '#ffffff' }}
+                    aria-hidden="true"
+                  >
+                    {stu.displayName.charAt(0).toUpperCase()}
+                  </span>
+                  <div className="ms-mgmt-person-name">{stu.displayName}</div>
+                </div>
+                <div className="ms-access-chips">
+                  {stu.assignedEducators.length === 0 ? (
+                    <span className="ms-mgmt-pill ms-mgmt-pill--muted">Unassigned</span>
+                  ) : (
+                    stu.assignedEducators.map((id) => {
+                      const eduName = educators.find((e) => e.id === id)?.fullName ?? id;
+                      return (
+                        <span key={id} className="ms-access-chip">
+                          <span>{eduName}</span>
+                          <button
+                            type="button"
+                            className="ms-access-chip-remove"
+                            aria-label={`Remove ${eduName} from ${stu.displayName}`}
+                            title={`Remove ${eduName}`}
+                            onClick={() => void handleUnassign(id, stu.id)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             ))}
           </div>
