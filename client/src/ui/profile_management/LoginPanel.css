@@ -365,6 +365,17 @@
   cursor: pointer;
 }
 
+.ms-oauth-logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.ms-oauth-logo--apple-invert {
+  filter: invert(1);
+}
+
 .ms-oauth-btn--google {
   background-color: #ffffff;
   color: var(--ink);

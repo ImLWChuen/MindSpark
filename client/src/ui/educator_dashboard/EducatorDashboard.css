@@ -2461,11 +2461,124 @@
   }
 }
 
+/* --- Connected Accounts & Email Notification Preferences (Settings Profile) --- */
+.ms-settings-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ms-linked-accounts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.ms-linked-account-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.ms-linked-account-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ms-linked-account-action {
+  flex-shrink: 0;
+}
+
+.ms-provider-logo-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.ms-provider-logo-wrap--apple {
+  background: #ffffff;
+}
+
+.ms-provider-logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  display: block;
+}
+
+.ms-settings-row--muted {
+  opacity: 0.58;
+}
+
+/* Calm iOS-style toggle switch */
+.ms-switch {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  min-width: 48px;
+  padding: 2px;
+  border: none;
+  border-radius: 999px;
+  background: #cbd5e1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 160ms ease;
+  flex-shrink: 0;
+}
+
+.ms-switch--on {
+  background: #2563eb;
+}
+
+.ms-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ms-switch:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+.ms-switch-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transform: translateX(0);
+  transition: transform 160ms ease;
+}
+
+.ms-switch--on .ms-switch-thumb {
+  transform: translateX(20px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ms-nav-btn,
   .ms-chart-bar,
   .ms-sidebar,
-  .btn {
+  .btn,
+  .ms-switch,
+  .ms-switch-thumb {
     transition: none;
   }
 }

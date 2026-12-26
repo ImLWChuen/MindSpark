@@ -10,6 +10,7 @@ declare global {
           initialize: (cfg: {
             client_id: string;
             callback: (resp: { credential?: string }) => void;
+            use_fedcm_for_prompt?: boolean;
           }) => void;
           prompt: (
             cb?: (notification: {
@@ -53,10 +54,9 @@ function loadExternalScript(src: string): Promise<void> {
   });
 }
 
-export async function startGoogleProviderFlow(
+export async function requestGoogleIdToken(
   providers: OAuthProvidersConfig | null,
-  consent?: { termsAccepted?: boolean; privacyAccepted?: boolean },
-): Promise<OAuthOutcome> {
+): Promise<string> {
   if (!providers?.google.configured || !providers.google.clientId) {
     clientLogger.warn('Google sign-in requested but GOOGLE_CLIENT_ID is not configured.');
     throw new Error(
@@ -70,28 +70,37 @@ export async function startGoogleProviderFlow(
     throw new Error('Google sign-in could not start. Please try again.');
   }
 
-  return new Promise<OAuthOutcome>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
+    let settled = false;
     googleId.initialize({
       client_id: providers.google.clientId!,
-      callback: async (resp) => {
-        try {
-          if (!resp.credential) {
-            reject(new Error('Google sign-in was cancelled.'));
-            return;
-          }
-          const outcome = await profileService.signInWithGoogle(resp.credential, consent);
-          resolve(outcome);
-        } catch (err) {
-          reject(err);
+      use_fedcm_for_prompt: true,
+      callback: (resp) => {
+        if (settled) return;
+        settled = true;
+        if (!resp.credential) {
+          reject(new Error('Google sign-in was cancelled.'));
+          return;
         }
+        resolve(resp.credential);
       },
     });
     googleId.prompt((notification) => {
+      if (settled) return;
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+        settled = true;
         reject(new Error('Google sign-in was cancelled or blocked by the browser.'));
       }
     });
   });
+}
+
+export async function startGoogleProviderFlow(
+  providers: OAuthProvidersConfig | null,
+  consent?: { termsAccepted?: boolean; privacyAccepted?: boolean },
+): Promise<OAuthOutcome> {
+  const credential = await requestGoogleIdToken(providers);
+  return profileService.signInWithGoogle(credential, consent);
 }
 
 export async function startAppleProviderFlow(

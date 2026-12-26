@@ -36,6 +36,15 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+const USER_AUTH_IDENTITIES_INCLUDE = {
+  authIdentities: {
+    select: {
+      provider: true,
+      email: true,
+    },
+  },
+} as const;
+
 function mapUser(row: {
   id: string;
   username: string;
@@ -57,6 +66,13 @@ function mapUser(row: {
   passwordHash?: string | null;
   googleSub?: string | null;
   appleSub?: string | null;
+  emailNotificationsEnabled?: boolean;
+  emailSessionCompleted?: boolean;
+  emailRewardUnlocked?: boolean;
+  emailObservationAdded?: boolean;
+  emailAssignmentUpdated?: boolean;
+  emailWeeklyReportReady?: boolean;
+  authIdentities?: Array<{ provider: string; email: string | null }>;
   termsAcceptedVersion: string | null;
   privacyAcceptedVersion: string | null;
   legalAcceptedAt: Date | null;
@@ -64,6 +80,11 @@ function mapUser(row: {
   createdAt: Date;
   updatedAt: Date;
 }): User {
+  const googleIdentity = row.authIdentities?.find((i) => i.provider === 'google');
+  const appleIdentity = row.authIdentities?.find((i) => i.provider === 'apple');
+  const googleConnected = Boolean(row.googleSub || googleIdentity);
+  const appleConnected = Boolean(row.appleSub || appleIdentity);
+
   return {
     id: row.id,
     username: row.username,
@@ -83,8 +104,18 @@ function mapUser(row: {
     role: row.role as UserRole,
     approvalStatus: row.approvalStatus as ApprovalStatus,
     hasPassword: Boolean(row.passwordHash),
-    googleConnected: Boolean(row.googleSub),
-    appleConnected: Boolean(row.appleSub),
+    googleConnected,
+    appleConnected,
+    googleEmail: googleConnected ? (googleIdentity?.email ?? row.email) : null,
+    appleEmail: appleConnected ? (appleIdentity?.email ?? row.email) : null,
+    emailNotifications: {
+      enabled: row.emailNotificationsEnabled ?? true,
+      sessionCompleted: row.emailSessionCompleted ?? true,
+      rewardUnlocked: row.emailRewardUnlocked ?? true,
+      observationAdded: row.emailObservationAdded ?? true,
+      assignmentUpdated: row.emailAssignmentUpdated ?? true,
+      weeklyReportReady: row.emailWeeklyReportReady ?? true,
+    },
     termsAcceptedVersion: row.termsAcceptedVersion,
     privacyAcceptedVersion: row.privacyAcceptedVersion,
     legalAcceptedAt: row.legalAcceptedAt ? row.legalAcceptedAt.toISOString() : null,
@@ -145,13 +176,19 @@ function handleUniqueConflict(err: unknown): never {
 
 export class PrismaUserRepository implements IUserRepository {
   async findById(id: string): Promise<User | null> {
-    const row = await prisma.user.findUnique({ where: { id } });
+    const row = await prisma.user.findUnique({
+      where: { id },
+      include: USER_AUTH_IDENTITIES_INCLUDE,
+    });
     return row ? mapUser(row) : null;
   }
 
   private async findRowByNormalizedEmail(email: string) {
     const norm = normalizeEmail(email);
-    const exact = await prisma.user.findUnique({ where: { email: norm } });
+    const exact = await prisma.user.findUnique({
+      where: { email: norm },
+      include: USER_AUTH_IDENTITIES_INCLUDE,
+    });
     if (exact) return exact;
 
     // Exact case-insensitive literal equality (avoids LIKE/ILIKE wildcard collisions on `_` or `%`)
@@ -165,7 +202,10 @@ export class PrismaUserRepository implements IUserRepository {
       );
     }
     if (matchedIds.length === 0) return null;
-    return prisma.user.findUnique({ where: { id: matchedIds[0].id } });
+    return prisma.user.findUnique({
+      where: { id: matchedIds[0].id },
+      include: USER_AUTH_IDENTITIES_INCLUDE,
+    });
   }
 
   async findByUsernameWithPassword(
@@ -177,7 +217,10 @@ export class PrismaUserRepository implements IUserRepository {
     if (trimmed.includes('@')) {
       const [emailMatch, legacyUsernameMatch] = await Promise.all([
         this.findRowByNormalizedEmail(trimmed),
-        prisma.user.findUnique({ where: { username: trimmed } }),
+        prisma.user.findUnique({
+          where: { username: trimmed },
+          include: USER_AUTH_IDENTITIES_INCLUDE,
+        }),
       ]);
 
       if (emailMatch && legacyUsernameMatch && emailMatch.id !== legacyUsernameMatch.id) {
@@ -191,7 +234,10 @@ export class PrismaUserRepository implements IUserRepository {
       return row ? { ...mapUser(row), passwordHash: row.passwordHash } : null;
     }
 
-    const row = await prisma.user.findUnique({ where: { username: trimmed } });
+    const row = await prisma.user.findUnique({
+      where: { username: trimmed },
+      include: USER_AUTH_IDENTITIES_INCLUDE,
+    });
     return row ? { ...mapUser(row), passwordHash: row.passwordHash } : null;
   }
 
@@ -203,26 +249,33 @@ export class PrismaUserRepository implements IUserRepository {
   async findByGoogleSub(googleSub: string): Promise<User | null> {
     const identity = await prisma.authIdentity.findUnique({
       where: { provider_providerAccountId: { provider: 'google', providerAccountId: googleSub } },
-      include: { user: true },
+      include: { user: { include: USER_AUTH_IDENTITIES_INCLUDE } },
     });
     if (identity?.user) return mapUser(identity.user);
-    const row = await prisma.user.findUnique({ where: { googleSub } });
+    const row = await prisma.user.findUnique({
+      where: { googleSub },
+      include: USER_AUTH_IDENTITIES_INCLUDE,
+    });
     return row ? mapUser(row) : null;
   }
 
   async findByAppleSub(appleSub: string): Promise<User | null> {
     const identity = await prisma.authIdentity.findUnique({
       where: { provider_providerAccountId: { provider: 'apple', providerAccountId: appleSub } },
-      include: { user: true },
+      include: { user: { include: USER_AUTH_IDENTITIES_INCLUDE } },
     });
     if (identity?.user) return mapUser(identity.user);
-    const row = await prisma.user.findUnique({ where: { appleSub } });
+    const row = await prisma.user.findUnique({
+      where: { appleSub },
+      include: USER_AUTH_IDENTITIES_INCLUDE,
+    });
     return row ? mapUser(row) : null;
   }
 
   async listEducators(): Promise<User[]> {
     const rows = await prisma.user.findMany({
       where: { role: 'EDUCATOR' },
+      include: USER_AUTH_IDENTITIES_INCLUDE,
       orderBy: [{ approvalStatus: 'desc' }, { fullName: 'asc' }],
     });
     return rows.map(mapUser);
@@ -320,6 +373,7 @@ export class PrismaUserRepository implements IUserRepository {
     try {
       const row = await prisma.user.update({
         where: { id },
+        include: USER_AUTH_IDENTITIES_INCLUDE,
         data: {
           email: input.email ? normalizeEmail(input.email) : undefined,
           fullName: input.fullName?.trim(),
@@ -334,6 +388,12 @@ export class PrismaUserRepository implements IUserRepository {
           officePhone: input.officePhone,
           personalPhone: input.personalPhone,
           roomNumber: input.roomNumber,
+          emailNotificationsEnabled: input.emailNotifications?.enabled,
+          emailSessionCompleted: input.emailNotifications?.sessionCompleted,
+          emailRewardUnlocked: input.emailNotifications?.rewardUnlocked,
+          emailObservationAdded: input.emailNotifications?.observationAdded,
+          emailAssignmentUpdated: input.emailNotifications?.assignmentUpdated,
+          emailWeeklyReportReady: input.emailNotifications?.weeklyReportReady,
           isActive: input.isActive,
           approvalStatus: input.approvalStatus,
           passwordHash: input.passwordHash,
@@ -393,7 +453,12 @@ export class PrismaUserRepository implements IUserRepository {
           },
         });
 
-        return updatedUser;
+        const reloaded = await tx.user.findUniqueOrThrow({
+          where: { id },
+          include: USER_AUTH_IDENTITIES_INCLUDE,
+        });
+
+        return reloaded;
       });
       return mapUser(row);
     } catch (err) {

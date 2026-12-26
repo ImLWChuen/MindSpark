@@ -38,7 +38,7 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
-  SMTP_FROM: z.string().optional().default('MindSpark <no-reply@mindspark.local>'),
+  SMTP_FROM: z.string().optional().default('MindSpark <mindspark.usm.support@gmail.com>'),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

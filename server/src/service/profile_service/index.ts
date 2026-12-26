@@ -95,6 +95,11 @@ export class ProfileService {
       resource: `USER:${educatorId}`,
       details: `Approved educator ${updated.username}`,
     });
+    await notificationService.notifyEducatorApproved({
+      userId: updated.id,
+      email: updated.email,
+      fullName: updated.fullName,
+    });
     return updated;
   }
 
@@ -135,6 +140,11 @@ export class ProfileService {
       throw new NotFoundError('Student not found');
     }
     await this.studentRepo.assignEducator(studentId, educatorId);
+    await notificationService.notifyStudentAssigned({
+      educatorId,
+      studentId,
+      studentName: student.displayName,
+    });
     await recordAudit({
       userId: actorUserId,
       action: 'ASSIGN_STUDENT_ACCESS',

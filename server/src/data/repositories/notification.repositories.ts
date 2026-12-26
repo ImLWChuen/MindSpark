@@ -27,6 +27,18 @@ export interface ListNotificationsOptions {
   actorRole?: UserRole;
 }
 
+export interface UserEmailSettings {
+  id: string;
+  email: string;
+  fullName: string;
+  emailNotificationsEnabled: boolean;
+  emailSessionCompleted: boolean;
+  emailRewardUnlocked: boolean;
+  emailObservationAdded: boolean;
+  emailAssignmentUpdated: boolean;
+  emailWeeklyReportReady: boolean;
+}
+
 export interface INotificationRepository {
   create(input: CreateNotificationInput): Promise<AppNotification>;
   createIfNotExistsByDedupeKey(
@@ -46,7 +58,8 @@ export interface INotificationRepository {
   markAllRead(userId: string, actorRole?: UserRole): Promise<number>;
   deleteForEducatorStudent(educatorId: string, studentId: string): Promise<number>;
   findAssignedEducatorIdsForStudent(studentId: string): Promise<string[]>;
-  findUserEmail(userId: string): Promise<{ email: string; fullName: string } | null>;
+  findUserEmail(userId: string): Promise<UserEmailSettings | null>;
+  findUsersEmailSettings(userIds: string[]): Promise<UserEmailSettings[]>;
 }
 
 function mapNotification(row: {
@@ -253,10 +266,42 @@ export class PrismaNotificationRepository implements INotificationRepository {
     return rows.map((r) => r.educatorId);
   }
 
-  async findUserEmail(userId: string): Promise<{ email: string; fullName: string } | null> {
+  async findUserEmail(userId: string): Promise<UserEmailSettings | null> {
     return prisma.user.findUnique({
       where: { id: userId },
-      select: { email: true, fullName: true },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        emailNotificationsEnabled: true,
+        emailSessionCompleted: true,
+        emailRewardUnlocked: true,
+        emailObservationAdded: true,
+        emailAssignmentUpdated: true,
+        emailWeeklyReportReady: true,
+      },
+    });
+  }
+
+  async findUsersEmailSettings(userIds: string[]): Promise<UserEmailSettings[]> {
+    if (userIds.length === 0) return [];
+    return prisma.user.findMany({
+      where: {
+        id: { in: userIds },
+        isActive: true,
+        approvalStatus: 'APPROVED',
+      },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        emailNotificationsEnabled: true,
+        emailSessionCompleted: true,
+        emailRewardUnlocked: true,
+        emailObservationAdded: true,
+        emailAssignmentUpdated: true,
+        emailWeeklyReportReady: true,
+      },
     });
   }
 }

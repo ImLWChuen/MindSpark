@@ -4,6 +4,24 @@ export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export const CURRENT_TERMS_VERSION = '2026-12-03';
 export const CURRENT_PRIVACY_VERSION = '2026-12-03';
 
+export interface EmailNotificationPreferences {
+  enabled: boolean;
+  sessionCompleted: boolean;
+  rewardUnlocked: boolean;
+  observationAdded: boolean;
+  assignmentUpdated: boolean;
+  weeklyReportReady: boolean;
+}
+
+export const DEFAULT_EMAIL_NOTIFICATION_PREFERENCES: EmailNotificationPreferences = {
+  enabled: true,
+  sessionCompleted: true,
+  rewardUnlocked: true,
+  observationAdded: true,
+  assignmentUpdated: true,
+  weeklyReportReady: true,
+};
+
 export interface User {
   id: string;
   username: string;
@@ -25,6 +43,9 @@ export interface User {
   hasPassword?: boolean;
   googleConnected?: boolean;
   appleConnected?: boolean;
+  googleEmail?: string | null;
+  appleEmail?: string | null;
+  emailNotifications?: EmailNotificationPreferences;
   termsAcceptedVersion?: string | null;
   privacyAcceptedVersion?: string | null;
   legalAcceptedAt?: string | null;
@@ -55,6 +76,7 @@ export interface UpdateUserInput {
   officePhone?: string | null;
   personalPhone?: string | null;
   roomNumber?: string | null;
+  emailNotifications?: Partial<EmailNotificationPreferences>;
   isActive?: boolean;
   approvalStatus?: ApprovalStatus;
   password?: string;

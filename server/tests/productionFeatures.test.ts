@@ -14,6 +14,12 @@ import {
 import { hashPassword, resetLoginRateLimiter } from '../src/infra/authentication/index.js';
 import { registerOAuthVerifiers } from '../src/api/auth.routes.js';
 import {
+  DEFAULT_SUPPORT_EMAIL,
+  getEmailSenderAddress,
+  registerEmailSender,
+  type EmailMessage,
+} from '../src/infra/configuration/email.js';
+import {
   generateEducatorWeeklySummaryPdf,
   generateStudentWeeklyPdf,
   toPdfSafeText,
@@ -804,5 +810,110 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
       { educatorName: 'Cikgu 林佩萱' },
     );
     expect((await PDFDocument.load(multiSummaryPdf)).getPageCount()).toBeGreaterThanOrEqual(1);
+  });
+
+  it('persists teacher email notification preferences, dispatches preference-aware emails, supports test-email, and links Google from Profile', async () => {
+    const sentEmails: EmailMessage[] = [];
+    registerEmailSender(async (msg) => {
+      sentEmails.push(msg);
+    });
+
+    try {
+      expect(getEmailSenderAddress()).toContain(DEFAULT_SUPPORT_EMAIL);
+
+      // 1. Check default emailPreferences on GET /api/auth/me
+      const meBefore = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${aminaToken}`);
+      expect(meBefore.status).toBe(200);
+      expect(meBefore.body.user.emailNotifications.enabled).toBe(true);
+      expect(meBefore.body.user.emailNotifications.sessionCompleted).toBe(true);
+
+      // 2. Send test email -> delivered cleanly
+      const testEmailRes = await request(app)
+        .post('/api/notifications/test-email')
+        .set('Authorization', `Bearer ${aminaToken}`);
+      expect(testEmailRes.status).toBe(200);
+      expect(testEmailRes.body.delivered).toBe(true);
+      expect(testEmailRes.body.sender).toContain(DEFAULT_SUPPORT_EMAIL);
+      expect(
+        sentEmails.some((m) => m.to === 'amina@ppdk.usm.my' && m.html?.includes('MindSpark')),
+      ).toBe(true);
+
+      // 3. Disable sessionCompleted via PATCH /api/auth/me and verify persistence
+      const patchRes = await request(app)
+        .patch('/api/auth/me')
+        .set('Authorization', `Bearer ${aminaToken}`)
+        .send({ emailNotifications: { sessionCompleted: false } });
+      expect(patchRes.status).toBe(200);
+      expect(patchRes.body.user.emailNotifications.sessionCompleted).toBe(false);
+      expect(patchRes.body.user.emailNotifications.weeklyReportReady).toBe(true);
+
+      // Submit a completed attempt for Aiman — Amina opted out of sessionCompleted emails
+      const countBeforeAttempt = sentEmails.length;
+      const nowIso = new Date().toISOString();
+      const attemptRes = await request(app)
+        .post('/api/attempts')
+        .set('Authorization', `Bearer ${aminaToken}`)
+        .send({
+          clientId: crypto.randomUUID(),
+          studentId: aimanId,
+          activityId,
+          difficulty: 'EASY',
+          status: 'COMPLETED',
+          startedAt: nowIso,
+          completedAt: nowIso,
+          responses: [
+            {
+              questionId: 'q1',
+              selectedOptionId: 'a',
+              isCorrect: true,
+              retryCount: 0,
+              responseTimeMs: 900,
+              answeredAt: nowIso,
+            },
+          ],
+        });
+      expect(attemptRes.status).toBe(201);
+      // Allow background dispatch promise tick to settle
+      await new Promise((r) => setTimeout(r, 80));
+      const aminaSessionEmails = sentEmails
+        .slice(countBeforeAttempt)
+        .filter((m) => m.to === 'amina@ppdk.usm.my' && m.subject.includes('completed'));
+      expect(aminaSessionEmails.length).toBe(0);
+
+      // Re-enable sessionCompleted for clean state
+      await request(app)
+        .patch('/api/auth/me')
+        .set('Authorization', `Bearer ${aminaToken}`)
+        .send({ emailNotifications: { sessionCompleted: true } });
+
+      // 4. Authenticated POST /api/auth/me/link-google links Google identity and exposes googleConnected + googleEmail
+      const linkedSub = `google-linked-${Date.now()}`;
+      registerOAuthVerifiers({
+        verifyGoogle: async () => ({
+          sub: linkedSub,
+          email: 'amina.google@gmail.com',
+          emailVerified: true,
+          fullName: 'Cikgu Amina',
+        }),
+      });
+      const linkRes = await request(app)
+        .post('/api/auth/me/link-google')
+        .set('Authorization', `Bearer ${aminaToken}`)
+        .send({ idToken: 'valid-mock-google-id-token' });
+      expect(linkRes.status).toBe(200);
+      expect(linkRes.body.user.googleConnected).toBe(true);
+      expect(linkRes.body.user.googleEmail).toBe('amina.google@gmail.com');
+
+      // Another educator trying to link the same Google sub MUST get 409 Conflict
+      const duplicateLinkRes = await request(app)
+        .post('/api/auth/me/link-google')
+        .set('Authorization', `Bearer ${unassignedToken}`)
+        .send({ idToken: 'valid-mock-google-id-token' });
+      expect(duplicateLinkRes.status).toBe(409);
+    } finally {
+      registerEmailSender(null);
+    }
   });
 });

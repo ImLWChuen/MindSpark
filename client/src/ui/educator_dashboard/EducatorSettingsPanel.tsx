@@ -7,9 +7,16 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import type { User } from '@shared/models/user.model.js';
+import {
+  DEFAULT_EMAIL_NOTIFICATION_PREFERENCES,
+  type EmailNotificationPreferences,
+  type User,
+} from '@shared/models/user.model.js';
+import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
+import { notificationService } from '@service/notification_service/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { LegalConsentModal } from '@ui/profile_management/LegalConsentModal.js';
+import { requestGoogleIdToken } from '@ui/profile_management/oauthClient.js';
 import { ProfilePhotoCropModal } from './ProfilePhotoCropModal.js';
 import { SearchableSelect } from './SearchableSelect.js';
 import {
@@ -126,6 +133,22 @@ export function EducatorSettingsPanel({
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
 
+  const [oauthProviders, setOauthProviders] = useState<OAuthProvidersConfig | null>(null);
+  const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
+  const [linkStatusMsg, setLinkStatusMsg] = useState<string | null>(null);
+  const [linkErrorMsg, setLinkErrorMsg] = useState<string | null>(null);
+
+  const [emailPrefs, setEmailPrefs] = useState<EmailNotificationPreferences>(() => ({
+    ...DEFAULT_EMAIL_NOTIFICATION_PREFERENCES,
+    ...(user.emailNotifications ?? {}),
+  }));
+  const [isSavingEmailPrefs, setIsSavingEmailPrefs] = useState(false);
+  const [emailPrefsMsg, setEmailPrefsMsg] = useState<string | null>(null);
+  const [emailPrefsError, setEmailPrefsError] = useState<string | null>(null);
+  const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
+  const [testEmailStatus, setTestEmailStatus] = useState<string | null>(null);
+  const [testEmailError, setTestEmailError] = useState<string | null>(null);
+
   const [legalModalDoc, setLegalModalDoc] = useState<'terms' | 'privacy' | null>(null);
 
   const phoneCountryOptions = useMemo(
@@ -206,6 +229,84 @@ export function EducatorSettingsPanel({
       syncDraftFromUser();
     }
   }, [user, isEditingProfile]);
+
+  useEffect(() => {
+    setEmailPrefs({
+      ...DEFAULT_EMAIL_NOTIFICATION_PREFERENCES,
+      ...(user.emailNotifications ?? {}),
+    });
+  }, [user.emailNotifications]);
+
+  useEffect(() => {
+    let active = true;
+    profileService
+      .getOAuthProviders()
+      .then((cfg) => {
+        if (active) setOauthProviders(cfg);
+      })
+      .catch(() => {
+        // Optional provider discovery
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleToggleEmailPref(key: keyof EmailNotificationPreferences) {
+    if (isSavingEmailPrefs) return;
+    const prev = emailPrefs;
+    const next: EmailNotificationPreferences = { ...prev, [key]: !prev[key] };
+    setEmailPrefs(next);
+    setEmailPrefsError(null);
+    setEmailPrefsMsg(null);
+    setIsSavingEmailPrefs(true);
+    try {
+      const updated = await profileService.updateProfile({
+        emailNotifications: { [key]: next[key] },
+      });
+      onUserUpdated(updated);
+      setEmailPrefsMsg('Email preferences saved');
+    } catch (err) {
+      setEmailPrefs(prev);
+      setEmailPrefsError(
+        err instanceof Error ? err.message : 'Unable to save email notification preferences.',
+      );
+    } finally {
+      setIsSavingEmailPrefs(false);
+    }
+  }
+
+  async function handleSendTestEmail() {
+    if (isSendingTestEmail) return;
+    setIsSendingTestEmail(true);
+    setTestEmailStatus(null);
+    setTestEmailError(null);
+    try {
+      const res = await notificationService.sendTestEmail();
+      setTestEmailStatus(res.message);
+    } catch (err) {
+      setTestEmailError(err instanceof Error ? err.message : 'Unable to send test email.');
+    } finally {
+      setIsSendingTestEmail(false);
+    }
+  }
+
+  async function handleLinkGoogleFromSettings() {
+    if (isLinkingGoogle) return;
+    setIsLinkingGoogle(true);
+    setLinkStatusMsg(null);
+    setLinkErrorMsg(null);
+    try {
+      const idToken = await requestGoogleIdToken(oauthProviders);
+      const updated = await profileService.linkGoogleAccount(idToken);
+      onUserUpdated(updated);
+      setLinkStatusMsg('Google account linked to your MindSpark profile.');
+    } catch (err) {
+      setLinkErrorMsg(err instanceof Error ? err.message : 'Unable to link Google account.');
+    } finally {
+      setIsLinkingGoogle(false);
+    }
+  }
 
   useEffect(() => {
     if (!profileSavedMsg) return;
@@ -1279,6 +1380,224 @@ export function EducatorSettingsPanel({
               </form>
             )}
           </section>
+
+          <section
+            className="ms-card ms-settings-card"
+            aria-label="Connected accounts"
+            style={{ marginTop: '16px' }}
+          >
+            <div className="ms-settings-section-head">
+              <div>
+                <h3 className="ms-card-title" style={{ marginBottom: '4px' }}>
+                  Connected accounts
+                </h3>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
+                  External sign-in providers linked to your MindSpark profile.
+                </p>
+              </div>
+            </div>
+
+            {linkStatusMsg && (
+              <div role="status" className="ms-alert-success" style={{ marginTop: '12px' }}>
+                {linkStatusMsg}
+              </div>
+            )}
+            {linkErrorMsg && (
+              <div role="alert" className="ms-alert-error" style={{ marginTop: '12px' }}>
+                {linkErrorMsg}
+              </div>
+            )}
+
+            <div className="ms-linked-accounts-grid">
+              <div className="ms-linked-account-tile" data-provider="google">
+                <div className="ms-linked-account-info">
+                  <span className="ms-provider-logo-wrap" aria-hidden="true">
+                    <img
+                      src="/assets/google-logo.webp"
+                      alt="Google logo"
+                      className="ms-provider-logo"
+                    />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ms-settings-label">Google</div>
+                    <div className="ms-settings-value">
+                      {user.googleConnected
+                        ? user.googleEmail && user.googleEmail !== user.email
+                          ? `Linked (${user.googleEmail})`
+                          : 'Linked to this account'
+                        : 'Not linked'}
+                    </div>
+                  </div>
+                </div>
+                <div className="ms-linked-account-action">
+                  {user.googleConnected ? (
+                    <span className="ms-status-badge ms-status-badge--completed">Linked</span>
+                  ) : oauthProviders?.google.configured ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={isLinkingGoogle}
+                      onClick={() => void handleLinkGoogleFromSettings()}
+                    >
+                      {isLinkingGoogle ? 'Connecting…' : 'Connect Google'}
+                    </button>
+                  ) : (
+                    <span className="ms-settings-readonly">Not linked</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="ms-linked-account-tile" data-provider="apple">
+                <div className="ms-linked-account-info">
+                  <span
+                    className="ms-provider-logo-wrap ms-provider-logo-wrap--apple"
+                    aria-hidden="true"
+                  >
+                    <img
+                      src="/assets/apple-logo.png"
+                      alt="Apple logo"
+                      className="ms-provider-logo"
+                    />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ms-settings-label">Apple</div>
+                    <div className="ms-settings-value">
+                      {user.appleConnected
+                        ? user.appleEmail && user.appleEmail !== user.email
+                          ? `Linked (${user.appleEmail})`
+                          : 'Linked to this account'
+                        : 'Not linked'}
+                    </div>
+                  </div>
+                </div>
+                <div className="ms-linked-account-action">
+                  {user.appleConnected ? (
+                    <span className="ms-status-badge ms-status-badge--completed">Linked</span>
+                  ) : (
+                    <span className="ms-settings-readonly">Not linked</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section
+            className="ms-card ms-settings-card"
+            aria-label="Email notifications"
+            style={{ marginTop: '16px' }}
+          >
+            <div className="ms-settings-section-head">
+              <div>
+                <h3 className="ms-card-title" style={{ marginBottom: '4px' }}>
+                  Email notifications
+                </h3>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
+                  Sent from <strong>mindspark.usm.support@gmail.com</strong> to your sign-in email.
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {emailPrefsMsg && (
+                  <span role="status" className="ms-profile-saved-pill">
+                    {emailPrefsMsg}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={isSendingTestEmail}
+                  onClick={() => void handleSendTestEmail()}
+                >
+                  {isSendingTestEmail ? 'Sending…' : 'Send test email'}
+                </button>
+              </div>
+            </div>
+
+            {emailPrefsError && (
+              <div role="alert" className="ms-alert-error" style={{ marginTop: '12px' }}>
+                {emailPrefsError}
+              </div>
+            )}
+            {testEmailStatus && (
+              <div role="status" className="ms-alert-success" style={{ marginTop: '12px' }}>
+                {testEmailStatus}
+              </div>
+            )}
+            {testEmailError && (
+              <div role="alert" className="ms-alert-error" style={{ marginTop: '12px' }}>
+                {testEmailError}
+              </div>
+            )}
+
+            <div className="ms-settings-rows" style={{ marginTop: '14px' }}>
+              {(
+                [
+                  {
+                    key: 'enabled',
+                    label: 'Enable teacher email notifications',
+                    desc: 'Master switch for all activity, milestone, and weekly report emails.',
+                    isMaster: true,
+                  },
+                  {
+                    key: 'sessionCompleted',
+                    label: 'Completed learning sessions',
+                    desc: 'Receive an email when an assigned learner finishes an activity session.',
+                  },
+                  {
+                    key: 'rewardUnlocked',
+                    label: 'Sticker & reward milestones',
+                    desc: 'Receive an email when an assigned learner unlocks a new sticker badge.',
+                  },
+                  {
+                    key: 'observationAdded',
+                    label: 'Co-teacher observations',
+                    desc: 'Receive an email when another educator adds an observation for your learner.',
+                  },
+                  {
+                    key: 'assignmentUpdated',
+                    label: 'Learner & activity assignments',
+                    desc: 'Receive an email when a new learner or activity is assigned to your queue.',
+                  },
+                  {
+                    key: 'weeklyReportReady',
+                    label: 'Weekly progress reports',
+                    desc: 'Receive a weekly summary notice when reports are ready to print or export.',
+                  },
+                ] as Array<{
+                  key: keyof EmailNotificationPreferences;
+                  label: string;
+                  desc: string;
+                  isMaster?: boolean;
+                }>
+              ).map((item) => {
+                const disabled = isSavingEmailPrefs || (!item.isMaster && !emailPrefs.enabled);
+                const checked = item.isMaster
+                  ? emailPrefs.enabled
+                  : emailPrefs.enabled && emailPrefs[item.key];
+                return (
+                  <div
+                    key={item.key}
+                    className={`ms-settings-row ${!item.isMaster && !emailPrefs.enabled ? 'ms-settings-row--muted' : ''}`}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div className="ms-settings-label">{item.label}</div>
+                      <div className="ms-settings-value">{item.desc}</div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      aria-label={item.label}
+                      disabled={disabled}
+                      className={`ms-switch ${checked ? 'ms-switch--on' : ''}`}
+                      onClick={() => void handleToggleEmailPref(item.key)}
+                    >
+                      <span className="ms-switch-thumb" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
       )}
 
@@ -1589,24 +1908,65 @@ export function EducatorSettingsPanel({
               </div>
 
               <div className="ms-settings-row">
-                <div style={{ minWidth: 0 }}>
-                  <div className="ms-settings-label">Google</div>
-                  <div className="ms-settings-value">
-                    {user.googleConnected ? 'Linked to this account' : 'Not linked'}
+                <div className="ms-linked-account-info" style={{ minWidth: 0 }}>
+                  <span className="ms-provider-logo-wrap" aria-hidden="true">
+                    <img
+                      src="/assets/google-logo.webp"
+                      alt="Google logo"
+                      className="ms-provider-logo"
+                    />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ms-settings-label">Google</div>
+                    <div className="ms-settings-value">
+                      {user.googleConnected
+                        ? user.googleEmail && user.googleEmail !== user.email
+                          ? `Linked (${user.googleEmail})`
+                          : 'Linked to this account'
+                        : 'Not linked'}
+                    </div>
                   </div>
                 </div>
                 {user.googleConnected ? (
                   <span className="ms-status-badge ms-status-badge--completed">✓ Connected</span>
+                ) : oauthProviders?.google.configured ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="ms-settings-readonly">Not connected</span>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={isLinkingGoogle}
+                      onClick={() => void handleLinkGoogleFromSettings()}
+                    >
+                      {isLinkingGoogle ? 'Connecting…' : 'Connect'}
+                    </button>
+                  </div>
                 ) : (
                   <span className="ms-settings-readonly">Not connected</span>
                 )}
               </div>
 
               <div className="ms-settings-row">
-                <div style={{ minWidth: 0 }}>
-                  <div className="ms-settings-label">Apple</div>
-                  <div className="ms-settings-value">
-                    {user.appleConnected ? 'Linked to this account' : 'Not linked'}
+                <div className="ms-linked-account-info" style={{ minWidth: 0 }}>
+                  <span
+                    className="ms-provider-logo-wrap ms-provider-logo-wrap--apple"
+                    aria-hidden="true"
+                  >
+                    <img
+                      src="/assets/apple-logo.png"
+                      alt="Apple logo"
+                      className="ms-provider-logo"
+                    />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ms-settings-label">Apple</div>
+                    <div className="ms-settings-value">
+                      {user.appleConnected
+                        ? user.appleEmail && user.appleEmail !== user.email
+                          ? `Linked (${user.appleEmail})`
+                          : 'Linked to this account'
+                        : 'Not linked'}
+                    </div>
                   </div>
                 </div>
                 {user.appleConnected ? (
