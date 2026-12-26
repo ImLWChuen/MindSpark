@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { SearchResponse, SearchResultItem } from '@shared/types/search.types.js';
+import { clientConfig } from '@infra/configuration/index.js';
 import { searchService } from '@service/search_service/index.js';
 
 interface GlobalSearchBarProps {
@@ -129,7 +130,7 @@ export function GlobalSearchBar({
             setIsLoading(false);
           }
         });
-    }, 220);
+    }, clientConfig.searchDebounceMs);
 
     return () => {
       window.clearTimeout(timer);

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
 import { AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
+import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { learningEngineService } from '@service/learning_engine/index.js';
 import { feedbackService, type InstantCelebrationData } from '@service/feedback_service/index.js';
@@ -12,7 +13,6 @@ import {
   LoginScreen,
   RegisterEducatorScreen,
   ResetPasswordScreen,
-  StudentManagementPanel,
   type PublicAuthRoute,
 } from '@ui/profile_management/index.js';
 import {
@@ -20,8 +20,41 @@ import {
   type LaunchLearningSessionPayload,
   type WorkspaceTab,
 } from '@ui/educator_dashboard/index.js';
-import { LearningPlayer, type LearningCompletionPayload } from '@ui/learning_player/index.js';
-import { RewardCelebrationModal, StickerBookModal } from '@ui/rewards_feedback/index.js';
+import type { LearningCompletionPayload } from '@ui/learning_player/index.js';
+
+const StudentManagementPanel = lazy(() =>
+  import('@ui/profile_management/StudentManagementPanel.js').then((m) => ({
+    default: m.StudentManagementPanel,
+  })),
+);
+const LearningPlayer = lazy(() =>
+  import('@ui/learning_player/LearningPlayer.js').then((m) => ({
+    default: m.LearningPlayer,
+  })),
+);
+const RewardCelebrationModal = lazy(() =>
+  import('@ui/rewards_feedback/RewardCelebrationModal.js').then((m) => ({
+    default: m.RewardCelebrationModal,
+  })),
+);
+const StickerBookModal = lazy(() =>
+  import('@ui/rewards_feedback/StickerBookModal.js').then((m) => ({
+    default: m.StickerBookModal,
+  })),
+);
+
+function LazyViewFallback({ label }: { label: string }) {
+  return (
+    <div
+      className="ms-card"
+      role="status"
+      aria-busy="true"
+      style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted, #475569)' }}
+    >
+      Loading {label}…
+    </div>
+  );
+}
 
 function isCreateEducatorRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -163,11 +196,17 @@ export function App() {
     profileService.logout();
     sessionGenerationRef.current += 1;
     setUser(null);
+    setSelectedLearnerId(undefined);
     setActiveLearningSession(null);
     setCelebrationData(null);
     setStickerBookOpen(false);
     setPermissionNotice(null);
     setPublicRoute('login');
+    try {
+      window.sessionStorage.removeItem('ms_chunk_reload_attempted');
+    } catch {
+      // Ignore storage restriction
+    }
     if (window.location.hash === '#/admin/create-educator') {
       window.location.hash = '';
     }
@@ -225,7 +264,15 @@ export function App() {
   }
 
   if (user.role === 'ADMIN' && activeTab === 'create-educator') {
-    return <CreateEducatorScreen onDone={closeCreateEducator} />;
+    return (
+      <SectionErrorBoundary
+        sectionName="Create Educator"
+        resetKey={activeTab}
+        onReset={closeCreateEducator}
+      >
+        <CreateEducatorScreen onDone={closeCreateEducator} />
+      </SectionErrorBoundary>
+    );
   }
 
   if (activeLearningSession) {
@@ -233,59 +280,70 @@ export function App() {
     const launchGeneration = sessionGenerationRef.current;
 
     return (
-      <>
-        <LearningPlayer
-          student={sessionSnapshot.student}
-          activity={sessionSnapshot.activity}
-          difficulty={sessionSnapshot.difficulty}
-          assignmentId={sessionSnapshot.assignmentId}
-          initialAssignmentStatus={sessionSnapshot.assignmentStatus}
-          onComplete={(payload: LearningCompletionPayload) => {
-            // Always persist completion rewards even if the learner navigated back while saving
-            window.dispatchEvent(
-              new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
-            );
-            const celebration = feedbackService.processCompletionOptimistically(
-              sessionSnapshot.student.id,
-              payload,
-            );
-            // Only present the celebration modal if this exact launch generation is still active
-            if (sessionGenerationRef.current !== launchGeneration) {
-              return;
-            }
-            if (celebration) {
-              setCelebrationData(celebration);
-            }
-          }}
-          onExit={() => {
-            sessionGenerationRef.current += 1;
-            setCelebrationData(null);
-            setStickerBookOpen(false);
-            setActiveLearningSession(null);
-          }}
-        />
-        {celebrationData && (
-          <RewardCelebrationModal
+      <SectionErrorBoundary
+        sectionName="Learning Session"
+        resetKey={sessionSnapshot.assignmentId}
+        onReset={() => {
+          sessionGenerationRef.current += 1;
+          setCelebrationData(null);
+          setStickerBookOpen(false);
+          setActiveLearningSession(null);
+        }}
+      >
+        <Suspense fallback={<LazyViewFallback label="learning session" />}>
+          <LearningPlayer
             student={sessionSnapshot.student}
-            celebration={celebrationData}
-            onOpenStickerBook={() => setStickerBookOpen(true)}
-            onClose={() => {
-              if (sessionGenerationRef.current === launchGeneration) {
-                sessionGenerationRef.current += 1;
-                setCelebrationData(null);
-                setActiveLearningSession(null);
+            activity={sessionSnapshot.activity}
+            difficulty={sessionSnapshot.difficulty}
+            assignmentId={sessionSnapshot.assignmentId}
+            initialAssignmentStatus={sessionSnapshot.assignmentStatus}
+            onComplete={(payload: LearningCompletionPayload) => {
+              // Always persist completion rewards even if the learner navigated back while saving
+              window.dispatchEvent(
+                new CustomEvent('ppdk:learning-attempt-completed', { detail: payload }),
+              );
+              const celebration = feedbackService.processCompletionOptimistically(
+                sessionSnapshot.student.id,
+                payload,
+              );
+              // Only present the celebration modal if this exact launch generation is still active
+              if (sessionGenerationRef.current !== launchGeneration) {
+                return;
+              }
+              if (celebration) {
+                setCelebrationData(celebration);
               }
             }}
+            onExit={() => {
+              sessionGenerationRef.current += 1;
+              setCelebrationData(null);
+              setStickerBookOpen(false);
+              setActiveLearningSession(null);
+            }}
           />
-        )}
-        {stickerBookOpen && (
-          <StickerBookModal
-            student={sessionSnapshot.student}
-            initialSummary={celebrationData?.summary}
-            onClose={() => setStickerBookOpen(false)}
-          />
-        )}
-      </>
+          {celebrationData && (
+            <RewardCelebrationModal
+              student={sessionSnapshot.student}
+              celebration={celebrationData}
+              onOpenStickerBook={() => setStickerBookOpen(true)}
+              onClose={() => {
+                if (sessionGenerationRef.current === launchGeneration) {
+                  sessionGenerationRef.current += 1;
+                  setCelebrationData(null);
+                  setActiveLearningSession(null);
+                }
+              }}
+            />
+          )}
+          {stickerBookOpen && (
+            <StickerBookModal
+              student={sessionSnapshot.student}
+              initialSummary={celebrationData?.summary}
+              onClose={() => setStickerBookOpen(false)}
+            />
+          )}
+        </Suspense>
+      </SectionErrorBoundary>
     );
   }
 
@@ -313,8 +371,18 @@ export function App() {
         setStickerBookOpen(false);
         setActiveLearningSession(session);
       }}
-      renderLearnersView={() => <StudentManagementPanel initialStudentId={selectedLearnerId} />}
-      renderAdminView={() => <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />}
+      renderLearnersView={() => (
+        <SectionErrorBoundary sectionName="Learners" resetKey={selectedLearnerId ?? 'all'}>
+          <Suspense fallback={<LazyViewFallback label="learners" />}>
+            <StudentManagementPanel initialStudentId={selectedLearnerId} />
+          </Suspense>
+        </SectionErrorBoundary>
+      )}
+      renderAdminView={() => (
+        <SectionErrorBoundary sectionName="Admin & Permissions" resetKey={activeTab}>
+          <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />
+        </SectionErrorBoundary>
+      )}
     />
   );
 }

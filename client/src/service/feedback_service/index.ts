@@ -147,7 +147,7 @@ function isOfflineOrTransientError(err: unknown): boolean {
     return true;
   }
   if (err instanceof ApiClientError) {
-    return err.status >= 500;
+    return err.status === 0 || err.status === 408 || err.status >= 500 || err.retryable;
   }
   return true;
 }

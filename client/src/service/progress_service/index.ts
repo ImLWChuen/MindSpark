@@ -62,8 +62,14 @@ function getAuthenticatedEducatorId(): string | undefined {
 function isRetryableSyncError(err: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   if (err instanceof ApiClientError) {
-    // Retain queued notes on 5xx server errors AND 401 auth expiration so re-signing in recovers them.
-    return err.status >= 500 || err.status === 401;
+    // Retain queued notes on network/timeout errors, 5xx server errors, AND 401 auth expiration.
+    return (
+      err.status === 0 ||
+      err.status === 408 ||
+      err.status >= 500 ||
+      err.status === 401 ||
+      err.retryable
+    );
   }
   return true; // fetch() network failure
 }
@@ -160,6 +166,7 @@ export const progressService = {
     if (tz) params.set('tz', tz);
     const { blob, contentDisposition } = await apiFetchBlob(
       `/progress/students/${encodeURIComponent(studentId)}/weekly-pdf?${params.toString()}`,
+      { expectedContentType: 'application/pdf' },
     );
     const fallbackName = `mindspark-weekly-report-${slugifyLearnerName(studentName)}-${week}.pdf`;
     const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;
@@ -175,6 +182,7 @@ export const progressService = {
     if (tz) params.set('tz', tz);
     const { blob, contentDisposition } = await apiFetchBlob(
       `/progress/weekly-summary-pdf?${params.toString()}`,
+      { expectedContentType: 'application/pdf' },
     );
     const fallbackName = `mindspark-weekly-summary-${week}.pdf`;
     const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;

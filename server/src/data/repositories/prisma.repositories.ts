@@ -22,7 +22,10 @@ import {
   type UserRole,
 } from '@shared/models/index.js';
 import { ConflictError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
+import { APP_LIMITS } from '@infra/configuration/index.js';
+import type { AdminAuditLogEntry } from '@shared/types/api.types.js';
 import type {
+  AuditLogQueryOptions,
   CreateActivityInput,
   IActivityRepository,
   IAssignmentRepository,
@@ -632,6 +635,63 @@ export class PrismaAuditLogRepository implements IAuditLogRepository {
       resource: row.resource,
       details: row.details ?? undefined,
       createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  async listRecent(
+    options: AuditLogQueryOptions = {},
+  ): Promise<{ logs: AdminAuditLogEntry[]; total: number }> {
+    const limit = Math.min(
+      Math.max(1, options.limit ?? APP_LIMITS.DEFAULT_AUDIT_LOG_LIMIT),
+      APP_LIMITS.MAX_AUDIT_LOG_LIMIT,
+    );
+    const trimmedAction = options.action?.trim();
+    const trimmedQuery = options.query?.trim();
+
+    const where: Prisma.AuditLogWhereInput = {
+      ...(trimmedAction ? { action: trimmedAction } : {}),
+      ...(trimmedQuery
+        ? {
+            OR: [
+              { action: { contains: trimmedQuery, mode: 'insensitive' } },
+              { resource: { contains: trimmedQuery, mode: 'insensitive' } },
+              { details: { contains: trimmedQuery, mode: 'insensitive' } },
+              { user: { fullName: { contains: trimmedQuery, mode: 'insensitive' } } },
+              { user: { email: { contains: trimmedQuery, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      prisma.auditLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        include: {
+          user: {
+            select: {
+              fullName: true,
+              email: true,
+            },
+          },
+        },
+      }),
+      prisma.auditLog.count({ where }),
+    ]);
+
+    return {
+      logs: rows.map((row) => ({
+        id: row.id,
+        userId: row.userId ?? undefined,
+        actorName: row.user?.fullName ?? undefined,
+        actorEmail: row.user?.email ?? undefined,
+        action: row.action,
+        resource: row.resource,
+        details: row.details ?? undefined,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
     };
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   Activity,
   AssignmentStatus,
@@ -12,17 +12,41 @@ import type {
 } from '@shared/types/dashboard.types.js';
 import type { AppNotification } from '@shared/types/notification.types.js';
 import type { SearchResultItem } from '@shared/types/search.types.js';
+import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { progressService } from '@service/progress_service/index.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/index.js';
-import { ProgressReportsPanel } from '@ui/progress_reports/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
-import { ActivitiesCatalogPanel } from './ActivitiesCatalogPanel.js';
+import { ConnectivityBanner } from './ConnectivityBanner.js';
 import { EducatorDashboard } from './EducatorDashboard.js';
 import { EducatorSettingsPanel } from './EducatorSettingsPanel.js';
 import { GlobalSearchBar } from './GlobalSearchBar.js';
 import { NotificationBell } from './NotificationBell.js';
 import './EducatorDashboard.css';
+
+const ActivitiesCatalogPanel = lazy(() =>
+  import('./ActivitiesCatalogPanel.js').then((m) => ({
+    default: m.ActivitiesCatalogPanel,
+  })),
+);
+const ProgressReportsPanel = lazy(() =>
+  import('@ui/progress_reports/ProgressReportsPanel.js').then((m) => ({
+    default: m.ProgressReportsPanel,
+  })),
+);
+
+function SectionLoadingFallback({ label }: { label: string }) {
+  return (
+    <div
+      className="ms-card"
+      role="status"
+      aria-busy="true"
+      style={{ padding: '24px', color: 'var(--ink-muted)' }}
+    >
+      Loading {label}…
+    </div>
+  );
+}
 
 export type WorkspaceTab =
   'dashboard' | 'schedule' | 'students' | 'activities' | 'reports' | 'settings' | 'admin';
@@ -686,6 +710,8 @@ export function EducatorShell({
           </div>
         </header>
 
+        <ConnectivityBanner />
+
         {permissionNotice && (
           <div role="alert" className="ms-alert-error">
             {permissionNotice}
@@ -769,37 +795,50 @@ export function EducatorShell({
         {activeTab === 'students' && renderLearnersView()}
 
         {activeTab === 'activities' && (
-          <ActivitiesCatalogPanel
-            activities={dashboardData?.activities ?? []}
-            students={dashboardData?.students ?? []}
-            assignments={dashboardData?.assignments ?? []}
-            isLoading={isLoading}
-            error={error}
-            onRetry={() => void loadDashboard()}
-            onRefresh={() => void loadDashboard()}
-            onAssignActivity={(activityId, studentId) =>
-              setAssignModal({ open: true, activityId, studentId })
-            }
-          />
+          <SectionErrorBoundary sectionName="Activities Catalogue" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="activities catalogue" />}>
+              <ActivitiesCatalogPanel
+                activities={dashboardData?.activities ?? []}
+                students={dashboardData?.students ?? []}
+                assignments={dashboardData?.assignments ?? []}
+                isLoading={isLoading}
+                error={error}
+                onRetry={() => void loadDashboard()}
+                onRefresh={() => void loadDashboard()}
+                onAssignActivity={(activityId, studentId) =>
+                  setAssignModal({ open: true, activityId, studentId })
+                }
+              />
+            </Suspense>
+          </SectionErrorBoundary>
         )}
 
         {activeTab === 'reports' && (
-          <ProgressReportsPanel
-            user={user}
-            initialStudentId={selectedReportLearnerId}
-            initialWeek={selectedReportWeek}
-            initialAttemptId={selectedReportAttemptId}
-            navigationKey={reportNavKey}
-          />
+          <SectionErrorBoundary
+            sectionName="Progress Reports"
+            resetKey={`${activeTab}-${reportNavKey}`}
+          >
+            <Suspense fallback={<SectionLoadingFallback label="progress reports" />}>
+              <ProgressReportsPanel
+                user={user}
+                initialStudentId={selectedReportLearnerId}
+                initialWeek={selectedReportWeek}
+                initialAttemptId={selectedReportAttemptId}
+                navigationKey={reportNavKey}
+              />
+            </Suspense>
+          </SectionErrorBoundary>
         )}
 
         {activeTab === 'settings' && (
-          <EducatorSettingsPanel
-            user={user}
-            onUserUpdated={(updatedUser) => onUserUpdated?.(updatedUser)}
-            onGoToLearners={() => handleNavClick('students')}
-            searchQuery={settingsSearch}
-          />
+          <SectionErrorBoundary sectionName="Settings" resetKey={activeTab}>
+            <EducatorSettingsPanel
+              user={user}
+              onUserUpdated={(updatedUser) => onUserUpdated?.(updatedUser)}
+              onGoToLearners={() => handleNavClick('students')}
+              searchQuery={settingsSearch}
+            />
+          </SectionErrorBoundary>
         )}
 
         {activeTab === 'admin' && user.role === 'ADMIN' && renderAdminView()}

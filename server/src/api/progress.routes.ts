@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireAuth } from '@infra/authentication/index.js';
+import { pdfRateLimiter, requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
 import { config } from '@infra/configuration/index.js';
+import { mapWithConcurrency } from '@infra/resilience/index.js';
 import {
   PrismaStudentRepository,
   PrismaUserRepository,
@@ -85,7 +86,7 @@ const weeklyPdfQuerySchema = z.object({
   tz: z.string().max(64).optional(),
 });
 
-progressRouter.get('/weekly-summary-pdf', async (req, res, next) => {
+progressRouter.get('/weekly-summary-pdf', pdfRateLimiter(), async (req, res, next) => {
   try {
     const { week: rawWeek, tz } = weeklyPdfQuerySchema.parse(req.query);
     const timeZone = tz || config.APP_TIMEZONE;
@@ -95,13 +96,14 @@ progressRouter.get('/weekly-summary-pdf', async (req, res, next) => {
       userRepo.findById(req.user!.sub),
     ]);
 
-    const reports = await Promise.all(
-      overview.learners.map((l) =>
+    const reports = await mapWithConcurrency(
+      overview.learners,
+      config.PDF_SUMMARY_CONCURRENCY,
+      (l) =>
         progressReportService.getStudentReport(req.user!.sub, req.user!.role, l.studentId, '7d', {
           week,
           timeZone,
         }),
-      ),
     );
 
     const pdfBytes = await generateEducatorWeeklySummaryPdf(overview, reports, {
@@ -119,6 +121,7 @@ progressRouter.get('/weekly-summary-pdf', async (req, res, next) => {
 
 progressRouter.get(
   '/students/:studentId/weekly-pdf',
+  pdfRateLimiter(),
   requireAssignedStudent('studentId'),
   async (req, res, next) => {
     try {

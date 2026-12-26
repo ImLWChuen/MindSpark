@@ -10,6 +10,7 @@ import {
   formatIsoWeek,
   listRecentIsoWeeks,
 } from '@shared/utils/reportWindow.js';
+import { buildCsvDocument, triggerCsvDownload } from '@shared/utils/csvExport.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
 import { DeviceSyncPanel } from './DeviceSyncPanel.js';
 import { LearnerReport } from './LearnerReport.js';
@@ -153,6 +154,32 @@ export function ProgressReportsPanel({
     }
   }
 
+  function handleExportCsv() {
+    if (!overview || overview.learners.length === 0) return;
+    const csv = buildCsvDocument(
+      [
+        'Learner',
+        'Period',
+        'Completed Attempts',
+        'Total Attempts',
+        'Average Accuracy (%)',
+        'Attempts Without Notes',
+        'Last Activity',
+      ],
+      overview.learners.map((l) => [
+        l.displayName,
+        overview.periodLabel,
+        l.completedCount,
+        l.attemptsCount,
+        l.averageAccuracy === null ? '' : Math.round(l.averageAccuracy),
+        l.attemptsWithoutNotes,
+        l.lastAttemptAt ?? '',
+      ]),
+    );
+    const suffix = selectedWeek || range;
+    triggerCsvDownload(csv, `mindspark-progress-${suffix}.csv`);
+  }
+
   return (
     <div className="pr-panel">
       <div className="pr-toolbar pr-no-print">
@@ -234,6 +261,14 @@ export function ProgressReportsPanel({
                   {isExportingSummary
                     ? 'Generating PDF…'
                     : `Weekly Summary PDF (${activeExportWeek})`}
+                </button>
+                <button
+                  type="button"
+                  className="btn pr-small-btn"
+                  onClick={handleExportCsv}
+                  disabled={!overview || overview.learners.length === 0}
+                >
+                  Export CSV
                 </button>
                 <button
                   type="button"

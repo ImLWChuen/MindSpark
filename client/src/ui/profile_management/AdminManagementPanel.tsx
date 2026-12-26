@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
+import type { AdminAuditLogEntry } from '@shared/types/api.types.js';
 import { educatorFormSchema, profileService } from '@service/profile_service/index.js';
 import './ManagementPanels.css';
 
@@ -28,6 +29,30 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogEntry[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+
+  async function loadAuditLogs(queryOverride?: string) {
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      const q = (queryOverride ?? auditSearch).trim();
+      const res = await profileService.listAuditLogs({
+        limit: 50,
+        q: q || undefined,
+      });
+      setAuditLogs(res.logs);
+      setAuditTotal(res.total);
+    } catch (err) {
+      setAuditError(err instanceof Error ? err.message : 'Unable to load audit logs.');
+    } finally {
+      setAuditLoading(false);
+    }
+  }
 
   async function loadAll() {
     try {
@@ -604,6 +629,127 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
           </div>
         </section>
       </div>
+
+      {/* Operational Audit Trail (loaded on demand) */}
+      <section aria-label="Security & Access Audit Log" className="ms-mgmt-card">
+        <div className="ms-mgmt-card-head">
+          <div>
+            <h3 className="ms-mgmt-title">
+              Security &amp; Access Audit Log
+              {auditOpen && <span className="ms-mgmt-count-pill">{auditTotal}</span>}
+            </h3>
+            <p className="ms-mgmt-subtitle">
+              Track educator approvals, learner access changes, and account actions for centre
+              compliance.
+            </p>
+          </div>
+          <div className="ms-mgmt-btn-row">
+            {auditOpen && (
+              <button
+                type="button"
+                className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                disabled={auditLoading}
+                onClick={() => void loadAuditLogs()}
+              >
+                {auditLoading ? 'Refreshing…' : 'Refresh'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ms-mgmt-btn ms-mgmt-btn--secondary"
+              aria-expanded={auditOpen}
+              onClick={() => {
+                const next = !auditOpen;
+                setAuditOpen(next);
+                if (next) void loadAuditLogs();
+              }}
+            >
+              {auditOpen ? 'Hide log' : 'View recent events'}
+            </button>
+          </div>
+        </div>
+
+        {auditOpen && (
+          <div style={{ display: 'grid', gap: '12px' }}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadAuditLogs();
+              }}
+              style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+            >
+              <input
+                type="search"
+                aria-label="Filter audit events"
+                placeholder="Filter by action, educator, email, or resource…"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                className="ms-mgmt-input"
+                style={{ flex: '1 1 240px' }}
+              />
+              <button
+                type="submit"
+                className="ms-mgmt-btn ms-mgmt-btn--primary"
+                disabled={auditLoading}
+              >
+                Filter
+              </button>
+            </form>
+
+            {auditError && (
+              <div role="alert" className="ms-alert-error">
+                {auditError}
+              </div>
+            )}
+
+            {auditLoading && auditLogs.length === 0 ? (
+              <p className="ms-mgmt-subtitle" aria-busy="true">
+                Loading recent audit events…
+              </p>
+            ) : auditLogs.length === 0 ? (
+              <p className="ms-mgmt-subtitle">No audit events match your filter.</p>
+            ) : (
+              <div className="ms-mgmt-list">
+                {auditLogs.map((entry) => (
+                  <div key={entry.id} className="ms-mgmt-row">
+                    <div style={{ minWidth: 0, display: 'grid', gap: '4px' }}>
+                      <div className="ms-mgmt-person-name" style={{ flexWrap: 'wrap' }}>
+                        <span className="ms-mgmt-pill ms-mgmt-pill--muted">{entry.action}</span>
+                        <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>
+                          {entry.actorName ?? entry.userId ?? 'System'}
+                        </span>
+                        {entry.actorEmail && (
+                          <span style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
+                            ({entry.actorEmail})
+                          </span>
+                        )}
+                      </div>
+                      <div className="ms-mgmt-person-meta">
+                        <span>{entry.details ?? entry.resource}</span>
+                      </div>
+                    </div>
+                    <time
+                      dateTime={entry.createdAt}
+                      style={{
+                        fontSize: '0.75rem',
+                        color: 'var(--ink-muted)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {new Date(entry.createdAt).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

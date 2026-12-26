@@ -23,6 +23,7 @@ import type {
   RegisterEducatorRequest,
   RegisterEducatorResponse,
 } from '@shared/types/auth.types.js';
+import type { AdminAuditLogListResponse } from '@shared/types/api.types.js';
 import { apiFetch, tokenStorage } from '@infra/authentication/index.js';
 import { clientConfig } from '@infra/configuration/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
@@ -356,5 +357,18 @@ export const profileService = {
       method: 'POST',
       body: JSON.stringify({ educatorId, studentId }),
     });
+  },
+
+  async listAuditLogs(options?: {
+    limit?: number;
+    action?: string;
+    q?: string;
+  }): Promise<AdminAuditLogListResponse> {
+    const params = new URLSearchParams();
+    if (options?.limit) params.set('limit', String(options.limit));
+    if (options?.action) params.set('action', options.action);
+    if (options?.q) params.set('q', options.q);
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    return apiFetch<AdminAuditLogListResponse>(`/admin/audit-logs${suffix}`);
   },
 };

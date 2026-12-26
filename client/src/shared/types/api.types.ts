@@ -3,6 +3,7 @@ export interface ApiErrorBody {
   message: string;
   details?: unknown;
   requestId?: string;
+  retryable?: boolean;
 }
 
 export interface ApiSuccessResponse<T> {
@@ -18,4 +19,20 @@ export interface HealthCheckResponse {
   uptimeSeconds: number;
   database: 'connected' | 'disconnected';
   timestamp: string;
+}
+
+export interface AdminAuditLogEntry {
+  id: string;
+  userId?: string;
+  actorName?: string;
+  actorEmail?: string;
+  action: string;
+  resource: string;
+  details?: string;
+  createdAt: string;
+}
+
+export interface AdminAuditLogListResponse {
+  logs: AdminAuditLogEntry[];
+  total: number;
 }

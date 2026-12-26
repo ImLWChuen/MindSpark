@@ -15,6 +15,7 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -84,6 +85,27 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     setNotes(student.notes ?? '');
   }
 
+  async function handleToggleArchive(student: Student) {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const nextActive = !student.isActive;
+    try {
+      const updated = await profileService.updateStudent(student.id, { isActive: nextActive });
+      setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      if (selectedStudent?.id === updated.id) {
+        setSelectedStudent(updated);
+      }
+      setStatusMsg(
+        nextActive
+          ? `Restored learner "${updated.displayName}".`
+          : `Archived learner "${updated.displayName}". You can restore them at any time.`,
+      );
+      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update learner status');
+    }
+  }
+
   async function handleTogglePref(
     key: keyof Omit<Preference, 'difficulty'>,
     currentValue: boolean,
@@ -125,6 +147,9 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
     }
   }
 
+  const archivedCount = students.filter((s) => !s.isActive).length;
+  const visibleStudents = showArchived ? students : students.filter((s) => s.isActive);
+
   return (
     <div className="ms-mgmt-stack">
       {errorMsg && (
@@ -145,12 +170,22 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
             <div>
               <h3 className="ms-mgmt-title">
                 Assigned Students
-                <span className="ms-mgmt-count-pill">{students.length}</span>
+                <span className="ms-mgmt-count-pill">{visibleStudents.length}</span>
               </h3>
               <p className="ms-mgmt-subtitle">
                 Select a learner to configure sensory preferences or view their sticker book.
               </p>
             </div>
+            {archivedCount > 0 && (
+              <button
+                type="button"
+                className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                aria-pressed={showArchived}
+                onClick={() => setShowArchived((prev) => !prev)}
+              >
+                {showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}
+              </button>
+            )}
           </div>
 
           {isLoading && students.length === 0 ? (
@@ -169,18 +204,21 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                 Retry
               </button>
             </div>
-          ) : students.length === 0 ? (
+          ) : visibleStudents.length === 0 ? (
             <p className="ms-mgmt-subtitle">
-              No learners assigned yet. Create a learner profile on the right to get started.
+              {archivedCount > 0
+                ? 'All assigned learners are currently archived. Toggle "Show archived" to restore a profile.'
+                : 'No learners assigned yet. Create a learner profile on the right to get started.'}
             </p>
           ) : (
             <div className="ms-mgmt-list">
-              {students.map((stu) => {
+              {visibleStudents.map((stu) => {
                 const isSelected = selectedStudent?.id === stu.id;
                 return (
                   <div
                     key={stu.id}
                     className={`ms-mgmt-row ${isSelected ? 'ms-mgmt-row--selected' : ''}`}
+                    style={stu.isActive ? undefined : { opacity: 0.78 }}
                   >
                     <button
                       type="button"
@@ -195,7 +233,12 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                         {stu.displayName.charAt(0).toUpperCase()}
                       </span>
                       <span style={{ minWidth: 0 }}>
-                        <span className="ms-mgmt-person-name">{stu.displayName}</span>
+                        <span className="ms-mgmt-person-name">
+                          {stu.displayName}
+                          {!stu.isActive && (
+                            <span className="ms-mgmt-pill ms-mgmt-pill--muted">Archived</span>
+                          )}
+                        </span>
                         <span className="ms-mgmt-person-meta">
                           <span className="ms-mgmt-pill ms-mgmt-pill--muted">
                             {stu.preferences.difficulty}
@@ -204,13 +247,25 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                         </span>
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => startEdit(stu)}
-                      className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                    >
-                      Edit
-                    </button>
+                    <div className="ms-mgmt-btn-row">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(stu)}
+                        className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleArchive(stu)}
+                        className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                        aria-label={
+                          stu.isActive ? `Archive ${stu.displayName}` : `Restore ${stu.displayName}`
+                        }
+                      >
+                        {stu.isActive ? 'Archive' : 'Restore'}
+                      </button>
+                    </div>
                   </div>
                 );
               })}
