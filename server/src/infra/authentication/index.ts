@@ -217,10 +217,15 @@ export async function verifyGoogleIdToken(
   clientId = config.GOOGLE_CLIENT_ID,
 ): Promise<VerifiedGoogleIdentity> {
   const client = new OAuth2Client(clientId);
-  const ticket = await client.verifyIdToken({
-    idToken,
-    audience: clientId,
-  });
+  let ticket;
+  try {
+    ticket = await client.verifyIdToken({
+      idToken,
+      audience: clientId,
+    });
+  } catch {
+    throw new UnauthorizedError('Invalid or expired Google sign-in token.');
+  }
   const payload = ticket.getPayload();
   if (!payload || !payload.sub || !payload.email) {
     throw new UnauthorizedError('Invalid Google ID token payload');
@@ -249,11 +254,17 @@ export async function verifyAppleIdToken(
   clientId = config.APPLE_CLIENT_ID,
   expectedNonce?: string,
 ): Promise<VerifiedAppleIdentity> {
-  const { payload } = await jwtVerify(idToken, appleJWKS, {
-    issuer: 'https://appleid.apple.com',
-    audience: clientId,
-  });
-  if (!payload.sub) {
+  let payload: Record<string, unknown>;
+  try {
+    const verified = await jwtVerify(idToken, appleJWKS, {
+      issuer: 'https://appleid.apple.com',
+      audience: clientId,
+    });
+    payload = verified.payload as Record<string, unknown>;
+  } catch {
+    throw new UnauthorizedError('Invalid or expired Apple sign-in token.');
+  }
+  if (typeof payload.sub !== 'string' || !payload.sub) {
     throw new UnauthorizedError('Invalid Apple ID token payload');
   }
   if (expectedNonce) {

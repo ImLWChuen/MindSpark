@@ -850,7 +850,21 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
       expect(patchRes.body.user.emailNotifications.weeklyReportReady).toBe(true);
 
       // Submit a completed attempt for Aiman — Amina opted out of sessionCompleted emails
-      const countBeforeAttempt = sentEmails.length;
+      const actRow = await prisma.activity.findUniqueOrThrow({ where: { id: activityId } });
+      const parsedQuestions = JSON.parse(actRow.questionsJson) as {
+        EASY: Array<{ id: string; correctOptionId: string }>;
+      };
+      const easyResponses = (nowIso: string) =>
+        parsedQuestions.EASY.map((q) => ({
+          questionId: q.id,
+          selectedOptionId: q.correctOptionId,
+          isCorrect: true,
+          retryCount: 0,
+          responseTimeMs: 900,
+          answeredAt: nowIso,
+        }));
+
+      const countBeforeOptOutAttempt = sentEmails.length;
       const nowIso = new Date().toISOString();
       const attemptRes = await request(app)
         .post('/api/attempts')
@@ -863,30 +877,43 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
           status: 'COMPLETED',
           startedAt: nowIso,
           completedAt: nowIso,
-          responses: [
-            {
-              questionId: 'q1',
-              selectedOptionId: 'a',
-              isCorrect: true,
-              retryCount: 0,
-              responseTimeMs: 900,
-              answeredAt: nowIso,
-            },
-          ],
+          responses: easyResponses(nowIso),
         });
       expect(attemptRes.status).toBe(201);
       // Allow background dispatch promise tick to settle
       await new Promise((r) => setTimeout(r, 80));
-      const aminaSessionEmails = sentEmails
-        .slice(countBeforeAttempt)
+      const aminaOptOutEmails = sentEmails
+        .slice(countBeforeOptOutAttempt)
         .filter((m) => m.to === 'amina@ppdk.usm.my' && m.subject.includes('completed'));
-      expect(aminaSessionEmails.length).toBe(0);
+      expect(aminaOptOutEmails.length).toBe(0);
 
-      // Re-enable sessionCompleted for clean state
+      // Re-enable sessionCompleted and verify teacher receives the session completion email
       await request(app)
         .patch('/api/auth/me')
         .set('Authorization', `Bearer ${aminaToken}`)
         .send({ emailNotifications: { sessionCompleted: true } });
+
+      const countBeforeOptInAttempt = sentEmails.length;
+      const nowIso2 = new Date().toISOString();
+      const optInAttemptRes = await request(app)
+        .post('/api/attempts')
+        .set('Authorization', `Bearer ${aminaToken}`)
+        .send({
+          clientId: crypto.randomUUID(),
+          studentId: aimanId,
+          activityId,
+          difficulty: 'EASY',
+          status: 'COMPLETED',
+          startedAt: nowIso2,
+          completedAt: nowIso2,
+          responses: easyResponses(nowIso2),
+        });
+      expect(optInAttemptRes.status).toBe(201);
+      await new Promise((r) => setTimeout(r, 80));
+      const aminaOptInEmails = sentEmails
+        .slice(countBeforeOptInAttempt)
+        .filter((m) => m.to === 'amina@ppdk.usm.my' && m.subject.includes('completed'));
+      expect(aminaOptInEmails.length).toBe(1);
 
       // 4. Authenticated POST /api/auth/me/link-google links Google identity and exposes googleConnected + googleEmail
       const linkedSub = `google-linked-${Date.now()}`;
