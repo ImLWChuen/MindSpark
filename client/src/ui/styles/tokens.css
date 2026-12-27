@@ -59,6 +59,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 .ms-skip-link {
   position: fixed;
   top: 12px;

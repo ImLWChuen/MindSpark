@@ -5,6 +5,7 @@ import {
   BookOpen,
   Calendar,
   ChevronDown,
+  ChevronLeft,
   FileText,
   FolderCog,
   LayoutGrid,
@@ -160,6 +161,7 @@ export function EducatorShell({
   const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [liveOpsOpen, setLiveOpsOpen] = useState<boolean>(
     () => activeTab === 'monitor' || activeTab === 'analytics' || activeTab === 'operations',
   );
@@ -566,7 +568,9 @@ export function EducatorShell({
 
   return (
     <div
-      className={`ms-shell ${classroomCalmMode ? 'ms-shell--calm' : ''}`}
+      className={`ms-shell ${sidebarCollapsed ? 'ms-shell--collapsed' : ''} ${
+        classroomCalmMode ? 'ms-shell--calm' : ''
+      }`}
       data-classroom-calm={classroomCalmMode ? 'true' : 'false'}
       data-board-scale={boardScale}
       data-smartboard-mode={smartboardMode ? 'true' : 'false'}
@@ -587,7 +591,24 @@ export function EducatorShell({
       >
         <div className="ms-sidebar-top">
           <div className="ms-sidebar-brand">
-            <MindSparkWordmark />
+            <MindSparkWordmark iconOnly={sidebarCollapsed} />
+            <button
+              type="button"
+              className="ms-brand-toggle"
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+            >
+              <ChevronLeft
+                size={16}
+                strokeWidth={2}
+                aria-hidden="true"
+                className={`ms-brand-toggle-chevron ${
+                  sidebarCollapsed ? 'ms-brand-toggle-chevron--collapsed' : ''
+                }`}
+              />
+            </button>
           </div>
 
           <nav aria-label="Educator workspace">
@@ -607,7 +628,7 @@ export function EducatorShell({
                     strokeWidth={2}
                     aria-hidden="true"
                   />
-                  <span>Dashboard</span>
+                  {!sidebarCollapsed && <span>Dashboard</span>}
                 </button>
               </li>
 
@@ -621,7 +642,7 @@ export function EducatorShell({
                   onClick={() => handleNavClick('students')}
                 >
                   <Users className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Learners</span>
+                  {!sidebarCollapsed && <span>Learners</span>}
                 </button>
               </li>
 
@@ -635,7 +656,7 @@ export function EducatorShell({
                   onClick={() => handleNavClick('activities')}
                 >
                   <BookOpen className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Activities</span>
+                  {!sidebarCollapsed && <span>Activities</span>}
                 </button>
               </li>
 
@@ -649,7 +670,7 @@ export function EducatorShell({
                   onClick={() => handleNavClick('schedule')}
                 >
                   <Calendar className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Schedule</span>
+                  {!sidebarCollapsed && <span>Schedule</span>}
                 </button>
               </li>
 
@@ -663,7 +684,7 @@ export function EducatorShell({
                   onClick={() => handleNavClick('whiteboard')}
                 >
                   <PenTool className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Whiteboard</span>
+                  {!sidebarCollapsed && <span>Whiteboard</span>}
                 </button>
               </li>
 
@@ -677,7 +698,7 @@ export function EducatorShell({
                   onClick={() => handleNavClick('reports')}
                 >
                   <FileText className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  <span>Reports</span>
+                  {!sidebarCollapsed && <span>Reports</span>}
                 </button>
               </li>
 
@@ -688,18 +709,28 @@ export function EducatorShell({
                   aria-label="Live & Ops"
                   aria-expanded={liveOpsOpen}
                   className={`ms-nav-btn ${isLiveOpsActive ? 'ms-nav-btn--active' : ''}`}
-                  onClick={() => setLiveOpsOpen((prev) => !prev)}
+                  onClick={() => {
+                    if (sidebarCollapsed) {
+                      handleNavClick('monitor');
+                    } else {
+                      setLiveOpsOpen((prev) => !prev);
+                    }
+                  }}
                 >
                   <Radio className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  <span style={{ flex: 1 }}>Live &amp; Ops</span>
-                  <ChevronDown
-                    size={16}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className={`ms-nav-chevron ${liveOpsOpen ? 'ms-nav-chevron--open' : ''}`}
-                  />
+                  {!sidebarCollapsed && (
+                    <>
+                      <span style={{ flex: 1 }}>Live &amp; Ops</span>
+                      <ChevronDown
+                        size={16}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        className={`ms-nav-chevron ${liveOpsOpen ? 'ms-nav-chevron--open' : ''}`}
+                      />
+                    </>
+                  )}
                 </button>
-                {liveOpsOpen && (
+                {!sidebarCollapsed && liveOpsOpen && (
                   <ul className="ms-nav-sublist" aria-label="Live and classroom operations">
                     <li>
                       <button
@@ -749,7 +780,7 @@ export function EducatorShell({
                     onClick={() => handleNavClick('admin')}
                   >
                     <Shield className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                    <span>Admin &amp; Permissions</span>
+                    {!sidebarCollapsed && <span>Admin &amp; Permissions</span>}
                   </button>
                 </li>
               )}
@@ -818,12 +849,14 @@ export function EducatorShell({
                     )}
                   </span>
                 </span>
-                <span className="ms-sidebar-profile-meta">
-                  <span className="ms-sidebar-profile-name">{user.fullName}</span>
-                  <span className="ms-sidebar-profile-sub">
-                    {user.role === 'ADMIN' ? 'Administrator' : 'Educator'}
+                {!sidebarCollapsed && (
+                  <span className="ms-sidebar-profile-meta">
+                    <span className="ms-sidebar-profile-name">{user.fullName}</span>
+                    <span className="ms-sidebar-profile-sub">
+                      {user.role === 'ADMIN' ? 'Administrator' : 'Educator'}
+                    </span>
                   </span>
-                </span>
+                )}
               </button>
             </div>
           </div>

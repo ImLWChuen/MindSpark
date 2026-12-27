@@ -7,6 +7,11 @@
     radial-gradient(circle at 92% 14%, rgba(224, 242, 254, 0.65) 0%, transparent 40%), #eef3fb;
   color: var(--ink);
   font-family: var(--font-ui);
+  transition: grid-template-columns 180ms ease;
+}
+
+.ms-shell--collapsed {
+  grid-template-columns: 96px minmax(0, 1fr);
 }
 
 .ms-shell--calm {
@@ -47,12 +52,16 @@
   padding-right: 0;
 }
 
+.ms-shell--collapsed .ms-sidebar {
+  padding: 18px 10px 14px;
+}
+
 .ms-sidebar-brand {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: 8px;
-  padding: 2px 10px;
+  padding: 2px 6px 2px 10px;
   margin-bottom: 20px;
   min-height: 44px;
 }
@@ -69,6 +78,56 @@
 
 .ms-sidebar .ms-wordmark-text {
   font-size: 1.15rem;
+}
+
+.ms-shell--collapsed .ms-sidebar-brand {
+  flex-direction: column;
+  justify-content: center;
+  padding: 0;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.ms-brand-toggle {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.ms-brand-toggle-chevron {
+  transition: transform 160ms ease;
+  flex-shrink: 0;
+}
+
+.ms-brand-toggle-chevron--collapsed {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) {
+  .ms-brand-toggle:hover {
+    background: rgba(196, 217, 255, 0.36);
+    color: var(--ink);
+  }
+}
+
+.ms-brand-toggle:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
 }
 
 .ms-nav-list {
@@ -105,6 +164,16 @@
   height: 19px;
   flex-shrink: 0;
   color: inherit;
+}
+
+.ms-shell--collapsed .ms-nav-btn {
+  width: 48px;
+  min-height: 48px;
+  height: 48px;
+  margin: 0 auto;
+  justify-content: center;
+  padding: 0;
+  border-radius: 999px;
 }
 
 @media (hover: hover) {
@@ -245,6 +314,7 @@
   border-radius: 13px;
   background: transparent;
   color: var(--ink);
+  font-family: var(--font-ui);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -269,9 +339,11 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
+  font-family: var(--font-ui);
 }
 
 .ms-sidebar-profile-name {
+  font-family: var(--font-ui);
   font-size: 0.84rem;
   font-weight: 700;
   line-height: 1.25;
@@ -282,6 +354,7 @@
 }
 
 .ms-sidebar-profile-sub {
+  font-family: var(--font-ui);
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.2;
@@ -289,6 +362,32 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ms-shell--collapsed .ms-sidebar-bottom {
+  justify-items: center;
+}
+
+.ms-shell--collapsed .ms-sidebar-account {
+  display: flex;
+  justify-content: center;
+}
+
+.ms-shell--collapsed .ms-sidebar-account-pill {
+  width: 52px;
+  padding: 5px;
+  border-radius: 999px;
+  justify-content: center;
+}
+
+.ms-shell--collapsed .ms-sidebar-profile-btn {
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 999px;
 }
 
 /* Crisp floating upward popover card */
@@ -309,12 +408,20 @@
   gap: 8px;
 }
 
+.ms-shell--collapsed .ms-sidebar-account-popover {
+  left: calc(100% + 12px);
+  right: auto;
+  bottom: 0;
+  min-width: 240px;
+}
+
 .ms-sidebar-account-popover-head {
   padding: 2px 6px 12px;
   border-bottom: 1px solid #eef2f6;
 }
 
 .ms-sidebar-popover-name {
+  font-family: var(--font-ui);
   font-weight: 700;
   font-size: 0.9rem;
   color: var(--ink);
@@ -322,6 +429,7 @@
 }
 
 .ms-sidebar-popover-email {
+  font-family: var(--font-ui);
   margin-top: 2px;
   font-size: 0.78rem;
   color: var(--ink-muted);
@@ -1463,8 +1571,13 @@
 }
 
 @media (max-width: 767px) {
-  .ms-shell {
+  .ms-shell,
+  .ms-shell--collapsed {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-brand-toggle {
+    display: none;
   }
 
   .ms-sidebar {
@@ -4639,7 +4752,7 @@
 
 /* Tablet Landscape (1024px - 1279px) & Touch Smartboard Ergonomics */
 @media (max-width: 1279px) and (min-width: 768px) {
-  .ms-shell {
+  .ms-shell:not(.ms-shell--collapsed) {
     grid-template-columns: 224px minmax(0, 1fr);
   }
 
@@ -5012,6 +5125,7 @@
 
 /* Coarse-pointer touch target floor across secondary controls */
 @media (pointer: coarse) {
+  .ms-brand-toggle,
   .ms-month-popover-trigger,
   .ms-kpi-pill-btn,
   .ms-search-clear-btn {

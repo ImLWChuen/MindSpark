@@ -258,10 +258,12 @@ describe('Educator Dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Exit Board View/i }));
     expect(screen.queryByTestId('board-view-overlay')).toBeNull();
 
-    // Sidebar collapse/expand toggle button is removed
+    // Small arrow collapses the sidebar to icons only cleanly, clicking again expands it
     expect(screen.getByText('Dashboard')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Expand sidebar' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.queryByText('Dashboard')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(screen.getByText('Dashboard')).toBeTruthy();
 
     // Open Assign activity modal and submit
     fireEvent.click(screen.getAllByRole('button', { name: 'Assign activity' })[0]);
