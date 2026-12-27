@@ -1074,13 +1074,21 @@
   flex-wrap: wrap;
 }
 
-/* Student list (independently scrollable on desktop) */
+/* Student list (independently scrollable on desktop without squishing cards) */
 .ms-ws-student-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   max-height: calc(100dvh - 260px);
+  min-height: 0;
   overflow-y: auto;
-  padding-right: 2px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+}
+
+.ms-ws-student-list > * {
+  flex: 0 0 auto;
 }
 
 .ms-ws-student-card {
@@ -1889,7 +1897,50 @@
 .ms-avatar-picker-preview {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ms-avatar-picker-preview-left {
+  display: flex;
+  align-items: center;
   gap: 14px;
+}
+
+.ms-avatar-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ms-avatar-upload-btn,
+.ms-avatar-remove-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font: 600 0.8rem/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ms-avatar-upload-btn {
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #1d4ed8;
+}
+
+.ms-avatar-upload-btn:hover {
+  background: #eff6ff;
+}
+
+.ms-avatar-remove-btn {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .ms-avatar-picker-preview-meta {

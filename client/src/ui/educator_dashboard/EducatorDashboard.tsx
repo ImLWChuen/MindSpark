@@ -29,7 +29,6 @@ import type {
 } from '@shared/types/dashboard.types.js';
 import { feedbackService, type LearnerMood } from '@service/feedback_service/index.js';
 import { DashboardSkeleton, PullToRefresh, useToast } from '@ui/motion/index.js';
-import { QuickNoteModal } from './QuickNoteModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
 import { LearnerAvatar } from './LearnerAvatar.js';
 import {
@@ -50,7 +49,6 @@ interface EducatorDashboardProps {
   markedDoneIds?: Set<string>;
   onToggleMarkDone?: (item: DashboardAssignmentItem) => void;
   onToggleCalmMode?: () => void;
-  onOpenQuickEntry?: () => void;
   onOpenWhiteboard?: () => void;
   onRetry: () => void;
   onOpenAssignModal: (studentId?: string, activityId?: string) => void;
@@ -156,9 +154,6 @@ export function EducatorDashboard({
   >({});
   const [localMarkedDoneIds, setLocalMarkedDoneIds] = useState<Set<string>>(() => new Set());
   const markedDoneIds = controlledMarkedDoneIds ?? localMarkedDoneIds;
-  const [quickNoteModal, setQuickNoteModal] = useState<{ open: boolean; studentId?: string }>({
-    open: false,
-  });
   const [boardViewOpen, setBoardViewOpen] = useState<boolean>(false);
   const [reminders, setReminders] = useState<CalendarReminder[]>(() =>
     loadCalendarReminders(user.id),
@@ -1424,16 +1419,6 @@ export function EducatorDashboard({
           </div>
         </section>
       </div>
-
-      {quickNoteModal.open && (
-        <QuickNoteModal
-          educatorName={user.fullName}
-          students={students}
-          recentActivity={recentActivity}
-          initialStudentId={quickNoteModal.studentId}
-          onClose={() => setQuickNoteModal({ open: false })}
-        />
-      )}
 
       {boardViewOpen && (
         <BoardViewOverlay

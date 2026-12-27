@@ -465,6 +465,11 @@ function PresetGlyph({ preset }: { preset: GoogleAvatarPreset }) {
   }
 }
 
+export function isUploadedAvatarImage(value?: string | null): value is string {
+  if (!value) return false;
+  return /^data:image\/(jpeg|png|webp);base64,/i.test(value.trim());
+}
+
 interface LearnerAvatarProps {
   studentId: string;
   displayName?: string;
@@ -486,6 +491,7 @@ export function LearnerAvatar({
   className = '',
   style,
 }: LearnerAvatarProps) {
+  const uploadedPhoto = isUploadedAvatarImage(avatarPreset) ? avatarPreset.trim() : null;
   const preset = resolveAvatarPreset(
     studentId || displayName || 'learner',
     avatarColor,
@@ -502,6 +508,7 @@ export function LearnerAvatar({
         height: `${size}px`,
         borderRadius,
         background: `linear-gradient(135deg, ${preset.bgLight} 0%, ${preset.bgLight} 54%, ${preset.bgAccent} 100%)`,
+        border: uploadedPhoto && avatarColor ? `2px solid ${avatarColor}` : undefined,
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -510,16 +517,24 @@ export function LearnerAvatar({
         ...style,
       }}
     >
-      <svg
-        viewBox="0 0 40 40"
-        width={size}
-        height={size}
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <PresetGlyph preset={preset} />
-      </svg>
+      {uploadedPhoto ? (
+        <img
+          src={uploadedPhoto}
+          alt=""
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      ) : (
+        <svg
+          viewBox="0 0 40 40"
+          width={size}
+          height={size}
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <PresetGlyph preset={preset} />
+        </svg>
+      )}
     </span>
   );
 }

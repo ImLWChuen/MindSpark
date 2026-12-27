@@ -52,6 +52,16 @@ export const accommodationsSchema = z.object({
   optionalDragInteraction: z.boolean().optional(),
 });
 
+const SAFE_AVATAR_DATA_URI_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+const avatarValueSchema = z
+  .string()
+  .trim()
+  .refine(
+    (v) => v.length <= 12 || (v.length <= 1_500_000 && SAFE_AVATAR_DATA_URI_RE.test(v)),
+    'Profile picture must be a preset graphic or a valid JPEG, PNG, or WebP image under 1.5 MB.',
+  );
+
 export const studentFormSchema = z.object({
   displayName: z.string().trim().min(1, 'Student name is required').max(80),
   ageGroup: z.string().trim().max(20).optional(),
@@ -60,7 +70,7 @@ export const studentFormSchema = z.object({
   audioCuesRequired: z.boolean().optional(),
   accommodations: accommodationsSchema.optional(),
   classroomGroup: z.string().trim().max(80).optional(),
-  avatarEmoji: z.string().trim().max(12).optional(),
+  avatarEmoji: avatarValueSchema.optional(),
   avatarColor: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, 'Invalid color')

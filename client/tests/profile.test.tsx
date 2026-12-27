@@ -265,4 +265,43 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
       expect(patchedPayload?.avatarEmoji).toBe('apple');
     });
   });
+
+  it('supports student photo upload controls and renders uploaded student image avatars', async () => {
+    const samplePhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+    const studentsWithPhoto: Student[] = [
+      { ...MOCK_STUDENTS[0], avatarEmoji: samplePhoto },
+      MOCK_STUDENTS[1],
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/students') && (!init?.method || init.method === 'GET')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ students: studentsWithPhoto }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    const { container } = render(<StudentManagementPanel userRole="ADMIN" />);
+    await waitFor(() => {
+      expect(screen.getAllByText('Aiman').length).toBeGreaterThan(0);
+    });
+
+    // Uploaded image is rendered inside LearnerAvatar
+    const imgs = Array.from(container.querySelectorAll('img')).filter(
+      (img) => img.getAttribute('src') === samplePhoto,
+    );
+    expect(imgs.length).toBeGreaterThan(0);
+
+    // Edit modal shows Upload photo and Remove photo buttons
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Aiman' }));
+    expect(screen.getByRole('button', { name: 'Upload photo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove photo' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+    expect(screen.queryByRole('button', { name: 'Remove photo' })).toBeNull();
+  });
 });

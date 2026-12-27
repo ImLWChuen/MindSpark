@@ -21,7 +21,6 @@ import {
 import type {
   Activity,
   AssignmentStatus,
-  DevelopmentalTier,
   DifficultyLevel,
   ProgressionLevel,
   Student,
@@ -47,7 +46,6 @@ import { EducatorSettingsPanel } from './EducatorSettingsPanel.js';
 import { GlobalSearchBar } from './GlobalSearchBar.js';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal.js';
 import { NotificationBell } from './NotificationBell.js';
-import { QuickNoteModal } from './QuickNoteModal.js';
 import './EducatorDashboard.css';
 
 const WhiteboardView = lazyWithRecovery(() =>
@@ -86,11 +84,6 @@ const EducatorOperationsPanel = lazyWithRecovery(() =>
     default: m.EducatorOperationsPanel,
   })),
 );
-const LearnerQuickEntryModal = lazyWithRecovery(() =>
-  import('@ui/learning_player/LearnerQuickEntryModal.js').then((m) => ({
-    default: m.LearnerQuickEntryModal,
-  })),
-);
 
 function SectionLoadingFallback({ label }: { label: string }) {
   return (
@@ -117,8 +110,6 @@ export type WorkspaceTab =
   | 'reports'
   | 'settings'
   | 'admin';
-
-export type BoardScalePreset = '100' | '115' | '125';
 
 interface EducatorShellProps {
   user: User;
@@ -175,26 +166,7 @@ export function EducatorShell({
       return false;
     }
   });
-  const [boardScale, setBoardScale] = useState<BoardScalePreset>(() => {
-    try {
-      const saved = globalThis.localStorage?.getItem('ms_board_scale');
-      if (saved === '115' || saved === '125') return saved;
-    } catch {
-      // ignore
-    }
-    return '100';
-  });
-  const [smartboardMode, setSmartboardMode] = useState<boolean>(() => {
-    try {
-      return globalThis.localStorage?.getItem('ms_smartboard_mode') === 'true';
-    } catch {
-      return false;
-    }
-  });
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
-  const [shellQuickNote, setShellQuickNote] = useState<{ open: boolean; studentId?: string }>({
-    open: false,
-  });
   const [shellBoardViewOpen, setShellBoardViewOpen] = useState<boolean>(false);
   const doneStorageKey = `ms_dashboard_done_${user.id}`;
   const [markedDoneIds, setMarkedDoneIds] = useState<Set<string>>(() => {
@@ -287,8 +259,6 @@ export function EducatorShell({
     studentId?: string;
     activityId?: string;
   }>({ open: false });
-  const [quickEntryOpen, setQuickEntryOpen] = useState<boolean>(false);
-  const [quickEntryTier, setQuickEntryTier] = useState<DevelopmentalTier>('PRIMARY');
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const unreadCountGenRef = useRef<number>(0);
 
@@ -411,21 +381,6 @@ export function EducatorShell({
     });
   }
 
-  function handleCycleBoardScale() {
-    setBoardScale((prev) => {
-      const next: BoardScalePreset = prev === '100' ? '115' : prev === '115' ? '125' : '100';
-      const nextSmart = next !== '100';
-      setSmartboardMode(nextSmart);
-      try {
-        globalThis.localStorage?.setItem('ms_board_scale', next);
-        globalThis.localStorage?.setItem('ms_smartboard_mode', String(nextSmart));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }
-
   // Global keyboard shortcuts (?, Alt+W Whiteboard, Alt+B Board View, Alt+C Calm Mode)
   useEffect(() => {
     function handleGlobalShortcuts(e: KeyboardEvent) {
@@ -464,50 +419,6 @@ export function EducatorShell({
     window.addEventListener('keydown', handleGlobalShortcuts);
     return () => window.removeEventListener('keydown', handleGlobalShortcuts);
   }, []);
-
-  function handleOpenQuickEntry() {
-    const activeStudents = (dashboardData?.students ?? []).filter((s) => s.isActive);
-    const firstTier = activeStudents[0]?.developmentalTier ?? 'PRIMARY';
-    setQuickEntryTier(firstTier);
-    setQuickEntryOpen(true);
-  }
-
-  function handleQuickEntryVerified(verifiedStudent: Student) {
-    setQuickEntryOpen(false);
-    if (!dashboardData || !onLaunchLearningSession) {
-      onOpenLearner(verifiedStudent.id);
-      return;
-    }
-    const nextAssignment = dashboardData.assignments.find(
-      (a) =>
-        a.studentId === verifiedStudent.id && (a.status === 'INCOMPLETE' || a.status === 'PENDING'),
-    );
-    if (nextAssignment) {
-      const activity = dashboardData.activities.find((a) => a.id === nextAssignment.activityId);
-      if (activity) {
-        onLaunchLearningSession({
-          student: verifiedStudent,
-          activity,
-          difficulty: nextAssignment.difficulty,
-          progressionLevel: nextAssignment.progressionLevel,
-          assignmentId: nextAssignment.id,
-          assignmentStatus: nextAssignment.status,
-        });
-        return;
-      }
-    }
-    const fallbackActivity = dashboardData.activities[0];
-    if (fallbackActivity) {
-      onLaunchLearningSession({
-        student: verifiedStudent,
-        activity: fallbackActivity,
-        difficulty: verifiedStudent.preferences.difficulty,
-        assignmentId: '',
-      });
-      return;
-    }
-    onOpenLearner(verifiedStudent.id);
-  }
 
   function handleStartAssignment(item: DashboardAssignmentItem) {
     if (!dashboardData || !onLaunchLearningSession) return;
@@ -577,8 +488,6 @@ export function EducatorShell({
         classroomCalmMode ? 'ms-shell--calm' : ''
       }`}
       data-classroom-calm={classroomCalmMode ? 'true' : 'false'}
-      data-board-scale={boardScale}
-      data-smartboard-mode={smartboardMode ? 'true' : 'false'}
     >
       <a href="#ms-main-content" className="ms-skip-link">
         Skip to main content
@@ -922,11 +831,6 @@ export function EducatorShell({
             onToggleMarkDone={handleToggleMarkDone}
             onToggleCalmMode={handleToggleCalmMode}
             onOpenWhiteboard={() => handleNavClick('whiteboard')}
-            onOpenQuickEntry={
-              onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive)
-                ? handleOpenQuickEntry
-                : undefined
-            }
             onRetry={() => void loadDashboard()}
             onOpenAssignModal={(studentId, activityId) =>
               setAssignModal({ open: true, studentId, activityId })
@@ -1178,28 +1082,7 @@ export function EducatorShell({
         <LegalConsentModal doc={footerLegalDoc} onClose={() => setFooterLegalDoc(null)} />
       )}
 
-      {quickEntryOpen && (
-        <Suspense fallback={null}>
-          <LearnerQuickEntryModal
-            tier={quickEntryTier}
-            students={(dashboardData?.students ?? []).filter((s) => s.isActive)}
-            onVerified={handleQuickEntryVerified}
-            onClose={() => setQuickEntryOpen(false)}
-          />
-        </Suspense>
-      )}
-
       {shortcutsOpen && <KeyboardShortcutsModal onClose={() => setShortcutsOpen(false)} />}
-
-      {shellQuickNote.open && dashboardData && (
-        <QuickNoteModal
-          educatorName={user.fullName}
-          students={dashboardData.students}
-          recentActivity={dashboardData.recentActivity}
-          initialStudentId={shellQuickNote.studentId}
-          onClose={() => setShellQuickNote({ open: false })}
-        />
-      )}
 
       {shellBoardViewOpen && dashboardData && (
         <BoardViewOverlay
@@ -1218,20 +1101,11 @@ export function EducatorShell({
       {/* Workspace-wide Apple Liquid Glass Quick Actions Dock (portaled to body for iPadOS fixed stability) */}
       <ClassroomQuickDock
         visible={activeTab !== 'whiteboard'}
-        smartboardMode={smartboardMode}
-        boardScale={boardScale}
         classroomCalmMode={classroomCalmMode}
-        canQuickNote={Boolean(dashboardData && dashboardData.students.length > 0)}
-        canQuickEntry={Boolean(
-          onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive),
-        )}
         canBoardView={Boolean(dashboardData)}
         onAssign={() => setAssignModal({ open: true })}
-        onQuickNote={() => setShellQuickNote({ open: true })}
         onWhiteboard={() => handleNavClick('whiteboard')}
-        onQuickEntry={handleOpenQuickEntry}
         onToggleCalm={handleToggleCalmMode}
-        onCycleBoardScale={handleCycleBoardScale}
         onBoardView={() => setShellBoardViewOpen(true)}
       />
     </div>

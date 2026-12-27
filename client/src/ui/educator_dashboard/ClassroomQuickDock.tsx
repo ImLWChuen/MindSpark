@@ -1,32 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  ChevronDown,
-  Ellipsis,
-  KeyRound,
-  Monitor,
-  PenTool,
-  Plus,
-  StickyNote,
-  Wind,
-  ZoomIn,
-} from 'lucide-react';
-import type { BoardScalePreset } from './EducatorShell.js';
+import { ChevronDown, Ellipsis, Monitor, PenTool, Plus, Wind } from 'lucide-react';
 
 interface ClassroomQuickDockProps {
   visible: boolean;
-  smartboardMode: boolean;
-  boardScale: BoardScalePreset;
   classroomCalmMode: boolean;
-  canQuickNote: boolean;
-  canQuickEntry: boolean;
   canBoardView: boolean;
   onAssign: () => void;
-  onQuickNote: () => void;
   onWhiteboard: () => void;
-  onQuickEntry: () => void;
   onToggleCalm: () => void;
-  onCycleBoardScale: () => void;
   onBoardView: () => void;
 }
 
@@ -45,18 +27,11 @@ const DOCK_COLLAPSED_KEY = 'ms_dock_collapsed';
 
 export function ClassroomQuickDock({
   visible,
-  smartboardMode,
-  boardScale,
   classroomCalmMode,
-  canQuickNote,
-  canQuickEntry,
   canBoardView,
   onAssign,
-  onQuickNote,
   onWhiteboard,
-  onQuickEntry,
   onToggleCalm,
-  onCycleBoardScale,
   onBoardView,
 }: ClassroomQuickDockProps) {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
@@ -94,9 +69,6 @@ export function ClassroomQuickDock({
     setHoveredId((prev) => (prev === id ? null : prev));
   }
 
-  const scaleLabel =
-    boardScale === '100' ? 'Smartboard' : boardScale === '115' ? 'Board 115%' : 'Large 125%';
-
   const actions: DockActionItem[] = [
     {
       id: 'assign',
@@ -106,29 +78,11 @@ export function ClassroomQuickDock({
       onClick: onAssign,
     },
     {
-      id: 'note',
-      label: 'Quick Note',
-      icon: <StickyNote size={19} strokeWidth={2} aria-hidden="true" />,
-      disabled: !canQuickNote,
-      onClick: onQuickNote,
-    },
-    {
       id: 'whiteboard',
       label: 'Whiteboard',
       icon: <PenTool size={19} strokeWidth={2} aria-hidden="true" />,
       onClick: onWhiteboard,
     },
-    ...(canQuickEntry
-      ? [
-          {
-            id: 'signin',
-            label: 'Sign-In',
-            ariaLabel: 'Learner Quick Sign-In',
-            icon: <KeyRound size={19} strokeWidth={2} aria-hidden="true" />,
-            onClick: onQuickEntry,
-          },
-        ]
-      : []),
     {
       id: 'calm',
       label: classroomCalmMode ? 'Calm On' : 'Calm',
@@ -137,15 +91,6 @@ export function ClassroomQuickDock({
       variant: classroomCalmMode ? 'active' : undefined,
       ariaPressed: classroomCalmMode,
       onClick: onToggleCalm,
-    },
-    {
-      id: 'scale',
-      label: scaleLabel,
-      ariaLabel: scaleLabel,
-      icon: <ZoomIn size={19} strokeWidth={2} aria-hidden="true" />,
-      variant: smartboardMode ? 'active' : undefined,
-      ariaPressed: smartboardMode,
-      onClick: onCycleBoardScale,
     },
     {
       id: 'board',
@@ -161,8 +106,6 @@ export function ClassroomQuickDock({
       className={`ms-smartboard-dock-wrap pr-no-print ${
         collapsed ? 'ms-smartboard-dock-wrap--collapsed' : ''
       }`}
-      data-smartboard-mode={smartboardMode ? 'true' : 'false'}
-      data-board-scale={boardScale}
       data-collapsed={collapsed ? 'true' : 'false'}
       data-testid="classroom-quick-dock"
     >

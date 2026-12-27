@@ -408,7 +408,7 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
     }
   });
 
-  it('cycles Smartboard scale, opens Keyboard Shortcuts modal, and clears Whiteboard drafts on Sign Out', async () => {
+  it('opens Keyboard Shortcuts modal and clears Whiteboard drafts on Sign Out', async () => {
     tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
     const eduDraftKey = buildWhiteboardDraftKey(EDUCATOR_USER.id, 'educator');
     const otherAcctDraftKey = buildWhiteboardDraftKey('other-edu', 'educator');
@@ -461,12 +461,10 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
     expect(window.sessionStorage.getItem(WHITEBOARD_DRAFT_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(eduDraftKey)).not.toBeNull();
 
-    // Cycle Smartboard scale: 100% -> 115% -> 125% -> 100%
-    const smartboardBtn = screen.getByRole('button', { name: /Smartboard/i });
-    fireEvent.click(smartboardBtn);
-    expect(screen.getByRole('button', { name: /Board 115%/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Board 115%/i }));
-    expect(screen.getByRole('button', { name: /Large 125%/i })).toBeTruthy();
+    // Removed bottom-bar items must not appear
+    expect(screen.queryByRole('button', { name: /Smartboard/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Quick Note/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Learner Quick Sign-In/i })).toBeNull();
 
     // Open Keyboard Shortcuts modal via '?' key
     fireEvent.keyDown(window, { key: '?' });
@@ -500,18 +498,11 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
       const { container } = render(
         <ClassroomQuickDock
           visible={true}
-          smartboardMode={true}
-          boardScale="100"
           classroomCalmMode={false}
-          canQuickNote={true}
-          canQuickEntry={true}
           canBoardView={true}
           onAssign={vi.fn()}
-          onQuickNote={vi.fn()}
           onWhiteboard={vi.fn()}
-          onQuickEntry={vi.fn()}
           onToggleCalm={vi.fn()}
-          onCycleBoardScale={vi.fn()}
           onBoardView={vi.fn()}
         />,
       );

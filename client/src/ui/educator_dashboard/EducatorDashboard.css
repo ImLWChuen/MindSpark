@@ -2613,7 +2613,7 @@
 .ms-crop-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 120;
   background: rgba(15, 23, 42, 0.52);
   display: flex;
   align-items: center;

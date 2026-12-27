@@ -9,7 +9,9 @@ import {
   Minus,
   Pencil,
   Plus,
+  Trash2,
   Unlock,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react';
@@ -51,9 +53,11 @@ import {
   GOOGLE_AVATAR_PRESETS,
   GOOGLE_PROFILE_COLORS,
   LearnerAvatar,
+  isUploadedAvatarImage,
   resolveAvatarPreset,
   type AvatarPresetCategory,
 } from '@ui/educator_dashboard/LearnerAvatar.js';
+import { ProfilePhotoCropModal } from '@ui/educator_dashboard/ProfilePhotoCropModal.js';
 import './ManagementPanels.css';
 
 const AVATAR_COLORS = [...GOOGLE_PROFILE_COLORS];
@@ -183,6 +187,8 @@ export function StudentManagementPanel({
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
   const [avatarEmoji, setAvatarEmoji] = useState<string>('fox');
   const [avatarCategory, setAvatarCategory] = useState<AvatarPresetCategory>('animal');
+  const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
+  const studentPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState<boolean>(false);
@@ -266,6 +272,7 @@ export function StudentManagementPanel({
     setAvatarColor(AVATAR_COLORS[0]);
     setAvatarEmoji('fox');
     setAvatarCategory('animal');
+    setPendingCropImage(null);
     setNotes('');
     setNameError(null);
     setProfileModalMode('create');
@@ -288,8 +295,11 @@ export function StudentManagementPanel({
     );
     setClassroomGroup(student.classroomGroup ?? '');
     setAvatarColor(student.avatarColor);
-    setAvatarEmoji(resolvedPreset.id);
+    setAvatarEmoji(
+      isUploadedAvatarImage(student.avatarEmoji) ? student.avatarEmoji : resolvedPreset.id,
+    );
     setAvatarCategory(resolvedPreset.category);
+    setPendingCropImage(null);
     setNotes(student.notes ?? '');
     setNameError(null);
     setProfileModalMode('edit');
@@ -299,6 +309,31 @@ export function StudentManagementPanel({
     setProfileModalMode(null);
     setEditingId(null);
     setNameError(null);
+    setPendingCropImage(null);
+  }
+
+  async function handleStudentPhotoSelected(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('Please select an image file (JPEG, PNG, or WebP).');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setErrorMsg('Image file must be under 8 MB.');
+      return;
+    }
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('Unable to read image file.'));
+        reader.readAsDataURL(file);
+      });
+      setErrorMsg(null);
+      setPendingCropImage(dataUrl);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to read image file.');
+    }
   }
 
   async function handleSaveStudent(e: FormEvent) {
@@ -1964,19 +1999,64 @@ export function StudentManagementPanel({
                   <span className="ms-mgmt-label">Profile Picture</span>
                   <div className="ms-avatar-picker-card">
                     <div className="ms-avatar-picker-preview">
-                      <LearnerAvatar
-                        studentId={editingId ?? 'new-learner'}
-                        displayName={displayName || 'Learner'}
-                        avatarColor={avatarColor}
-                        avatarPreset={avatarEmoji}
-                        size={60}
-                        shape="circle"
-                      />
-                      <div className="ms-avatar-picker-preview-meta">
-                        <strong>
-                          {GOOGLE_AVATAR_PRESETS.find((p) => p.id === avatarEmoji)?.label ?? 'Fox'}
-                        </strong>
-                        <span>Choose colour and graphic</span>
+                      <div className="ms-avatar-picker-preview-left">
+                        <LearnerAvatar
+                          studentId={editingId ?? 'new-learner'}
+                          displayName={displayName || 'Learner'}
+                          avatarColor={avatarColor}
+                          avatarPreset={avatarEmoji}
+                          size={60}
+                          shape="circle"
+                        />
+                        <div className="ms-avatar-picker-preview-meta">
+                          <strong>
+                            {isUploadedAvatarImage(avatarEmoji)
+                              ? 'Uploaded photo'
+                              : (GOOGLE_AVATAR_PRESETS.find((p) => p.id === avatarEmoji)?.label ??
+                                'Fox')}
+                          </strong>
+                          <span>Upload a photo or pick a colour and graphic</span>
+                        </div>
+                      </div>
+
+                      <div className="ms-avatar-upload-actions">
+                        <input
+                          ref={studentPhotoInputRef}
+                          type="file"
+                          accept="image/*"
+                          aria-label="Upload student photo"
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            void handleStudentPhotoSelected(file);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="ms-avatar-upload-btn"
+                          onClick={() => studentPhotoInputRef.current?.click()}
+                        >
+                          <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Upload photo</span>
+                        </button>
+                        {isUploadedAvatarImage(avatarEmoji) && (
+                          <button
+                            type="button"
+                            className="ms-avatar-remove-btn"
+                            onClick={() => {
+                              const fallback = resolveAvatarPreset(
+                                editingId ?? 'new-learner',
+                                avatarColor,
+                              );
+                              setAvatarEmoji(fallback.id);
+                              setAvatarCategory(fallback.category);
+                            }}
+                          >
+                            <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                            <span>Remove photo</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -2103,6 +2183,18 @@ export function StudentManagementPanel({
               setViewingStickerBookFor(updatedStudent);
             }}
             onClose={() => setViewingStickerBookFor(null)}
+          />
+        )}
+
+        {pendingCropImage && (
+          <ProfilePhotoCropModal
+            imageSrc={pendingCropImage}
+            isSaving={false}
+            onCancel={() => setPendingCropImage(null)}
+            onSave={(croppedDataUrl) => {
+              setAvatarEmoji(croppedDataUrl);
+              setPendingCropImage(null);
+            }}
           />
         )}
       </div>

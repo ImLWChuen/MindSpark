@@ -68,6 +68,16 @@ const accommodationsSchema = z
   })
   .strict();
 
+const SAFE_AVATAR_DATA_URI_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+const avatarValueSchema = z
+  .string()
+  .trim()
+  .refine(
+    (v) => v.length <= 12 || (v.length <= 1_500_000 && SAFE_AVATAR_DATA_URI_RE.test(v)),
+    'Invalid profile picture format or size.',
+  );
+
 const createStudentSchema = z
   .object({
     displayName: z.string().min(1).max(80),
@@ -77,7 +87,7 @@ const createStudentSchema = z
     audioCuesRequired: z.boolean().optional(),
     accommodations: accommodationsSchema.optional(),
     classroomGroup: z.string().max(80).optional(),
-    avatarEmoji: z.string().max(12).optional(),
+    avatarEmoji: avatarValueSchema.optional(),
     avatarColor: z
       .string()
       .regex(/^#[0-9A-Fa-f]{6}$/)
@@ -97,7 +107,7 @@ const updateStudentSchema = z
     audioCuesRequired: z.boolean().optional(),
     accommodations: accommodationsSchema.optional(),
     classroomGroup: z.string().max(80).nullable().optional(),
-    avatarEmoji: z.string().max(12).nullable().optional(),
+    avatarEmoji: avatarValueSchema.nullable().optional(),
     avatarColor: z
       .string()
       .regex(/^#[0-9A-Fa-f]{6}$/)
