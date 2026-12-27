@@ -8,6 +8,8 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "db:generate": "prisma generate",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "vercel:build": "node scripts/vercel-build.mjs",
     "db:push": "prisma db push",
     "db:bootstrap:prod": "tsx scripts/bootstrap-production.ts",
     "db:seed": "tsx prisma/seed.ts"
