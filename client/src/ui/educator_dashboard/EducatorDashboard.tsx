@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -19,8 +13,6 @@ import {
   MoreVertical,
   Play,
   Plus,
-  RotateCcw,
-  SlidersHorizontal,
   Smile,
   Star,
   User as UserIcon,
@@ -38,21 +30,6 @@ import { DashboardSkeleton, PullToRefresh, useToast } from '@ui/motion/index.js'
 import { QuickNoteModal } from './QuickNoteModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
 import { LearnerAvatar } from './LearnerAvatar.js';
-import {
-  clearDashboardLayout,
-  cloneDefaultDashboardLayout,
-  cycleWidgetColSpan,
-  isDefaultDashboardLayout,
-  loadDashboardLayout,
-  saveDashboardLayout,
-  snapColSpanFromDelta,
-  snapRowSpanFromDelta,
-  WIDGET_COL_OPTIONS,
-  type DashboardLayoutMap,
-  type DashboardWidgetId,
-  type WidgetColSpan,
-  type WidgetRowSpan,
-} from './dashboardLayout.js';
 
 interface EducatorDashboardProps {
   user: User;
@@ -172,157 +149,9 @@ export function EducatorDashboard({
     open: false,
   });
   const [boardViewOpen, setBoardViewOpen] = useState<boolean>(false);
-  const [editLayoutMode, setEditLayoutMode] = useState<boolean>(false);
-  const [layout, setLayout] = useState<DashboardLayoutMap>(() => loadDashboardLayout(user.id));
-  const [resizingWidgetId, setResizingWidgetId] = useState<DashboardWidgetId | null>(null);
 
-  const gridRef = useRef<HTMLDivElement | null>(null);
-  const resizeSessionRef = useRef<{
-    widgetId: DashboardWidgetId;
-    startX: number;
-    startY: number;
-    startCols: WidgetColSpan;
-    startRows: WidgetRowSpan;
-    colWidthPx: number;
-    pointerId: number;
-  } | null>(null);
   const rowMenuRef = useRef<HTMLDivElement | null>(null);
   const { pushToast, pushUndoToast } = useToast();
-
-  useEffect(() => {
-    setLayout(loadDashboardLayout(user.id));
-  }, [user.id]);
-
-  function updateWidgetSize(
-    widgetId: DashboardWidgetId,
-    nextSize: { cols: WidgetColSpan; rows: WidgetRowSpan },
-  ) {
-    setLayout((prev) => {
-      if (prev[widgetId].cols === nextSize.cols && prev[widgetId].rows === nextSize.rows) {
-        return prev;
-      }
-      const next = { ...prev, [widgetId]: nextSize };
-      saveDashboardLayout(user.id, next);
-      return next;
-    });
-  }
-
-  function handleResetLayout() {
-    const defaults = cloneDefaultDashboardLayout();
-    setLayout(defaults);
-    clearDashboardLayout(user.id);
-    pushToast({ title: 'Dashboard layout reset to default', tone: 'info' });
-  }
-
-  function handleResizePointerDown(
-    widgetId: DashboardWidgetId,
-    e: ReactPointerEvent<HTMLButtonElement>,
-  ) {
-    e.preventDefault();
-    e.stopPropagation();
-    const gridWidth = gridRef.current?.getBoundingClientRect().width ?? 960;
-    const colWidthPx = Math.max(48, gridWidth / 12);
-    const current = layout[widgetId];
-    resizeSessionRef.current = {
-      widgetId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startCols: current.cols,
-      startRows: current.rows,
-      colWidthPx,
-      pointerId: e.pointerId,
-    };
-    setResizingWidgetId(widgetId);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  }
-
-  function handleResizePointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
-    const session = resizeSessionRef.current;
-    if (!session || session.pointerId !== e.pointerId) return;
-    const deltaX = e.clientX - session.startX;
-    const deltaY = e.clientY - session.startY;
-    const nextCols = snapColSpanFromDelta(session.startCols, deltaX, session.colWidthPx);
-    const nextRows = snapRowSpanFromDelta(session.startRows, deltaY);
-    updateWidgetSize(session.widgetId, { cols: nextCols, rows: nextRows });
-  }
-
-  function handleResizePointerUp(e: ReactPointerEvent<HTMLButtonElement>) {
-    const session = resizeSessionRef.current;
-    if (!session || session.pointerId !== e.pointerId) return;
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    resizeSessionRef.current = null;
-    setResizingWidgetId(null);
-  }
-
-  function widgetClass(widgetId: DashboardWidgetId, extra: string): string {
-    const { cols, rows } = layout[widgetId];
-    const rowCls = rows === 2 ? 'ms-ref-row-2' : '';
-    const editCls = editLayoutMode ? 'ms-ref-widget--editing' : '';
-    const activeCls = resizingWidgetId === widgetId ? 'ms-ref-widget--resizing' : '';
-    return `ms-ref-widget ms-ref-col-${cols} ${rowCls} ${editCls} ${activeCls} ${extra}`.trim();
-  }
-
-  function renderResizeOverlay(widgetId: DashboardWidgetId, label: string) {
-    if (!editLayoutMode) return null;
-    const current = layout[widgetId];
-    return (
-      <>
-        <div className="ms-ref-widget-size-bar" role="group" aria-label={`Resize ${label} widget`}>
-          {WIDGET_COL_OPTIONS.map((colOpt) => {
-            const sizeTag = colOpt === 4 ? 'S' : colOpt === 6 ? 'M' : colOpt === 8 ? 'L' : 'XL';
-            const active = current.cols === colOpt;
-            return (
-              <button
-                key={colOpt}
-                type="button"
-                className={`ms-ref-size-pill ${active ? 'ms-ref-size-pill--active' : ''}`}
-                aria-pressed={active}
-                aria-label={`Set ${label} width to ${sizeTag}`}
-                onClick={() => updateWidgetSize(widgetId, { cols: colOpt, rows: current.rows })}
-              >
-                {sizeTag}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className={`ms-ref-size-pill ${current.rows === 2 ? 'ms-ref-size-pill--active' : ''}`}
-            aria-pressed={current.rows === 2}
-            aria-label={`Toggle ${label} tall height`}
-            onClick={() =>
-              updateWidgetSize(widgetId, {
-                cols: current.cols,
-                rows: current.rows === 2 ? 1 : 2,
-              })
-            }
-          >
-            {current.rows === 2 ? '2H' : '1H'}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="ms-ref-resize-handle"
-          aria-label={`Drag to resize ${label} widget`}
-          title="Drag corner to resize (or click to cycle width)"
-          onPointerDown={(e) => handleResizePointerDown(widgetId, e)}
-          onPointerMove={handleResizePointerMove}
-          onPointerUp={handleResizePointerUp}
-          onPointerCancel={handleResizePointerUp}
-          onClick={() =>
-            updateWidgetSize(widgetId, {
-              cols: cycleWidgetColSpan(current.cols),
-              rows: current.rows,
-            })
-          }
-        >
-          <span className="ms-ref-resize-arc" aria-hidden="true" />
-        </button>
-      </>
-    );
-  }
 
   const studentIdsKey = useMemo(
     () => (data?.students ?? []).map((s) => s.id).join(','),
@@ -637,41 +466,9 @@ export function EducatorDashboard({
     }
   }
 
-  const hasCustomLayout = !isDefaultDashboardLayout(layout);
-
   return (
     <PullToRefresh onRefresh={onRetry}>
-      <div className="ms-ref-toolbar">
-        <div className="ms-ref-toolbar-right">
-          {hasCustomLayout && (
-            <button
-              type="button"
-              className="ms-ref-layout-icon-btn"
-              aria-label="Reset dashboard layout to default"
-              title="Reset layout to default"
-              onClick={handleResetLayout}
-            >
-              <RotateCcw size={16} strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            className={`ms-ref-layout-toggle ${editLayoutMode ? 'ms-ref-layout-toggle--active' : ''}`}
-            aria-pressed={editLayoutMode}
-            onClick={() => setEditLayoutMode((prev) => !prev)}
-          >
-            <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
-            <span>{editLayoutMode ? 'Done' : 'Resize widgets'}</span>
-          </button>
-        </div>
-      </div>
-
-      <div
-        ref={gridRef}
-        className={`ms-ref-dashboard ms-handoff-reveal ${
-          editLayoutMode ? 'ms-ref-dashboard--editing' : ''
-        }`}
-      >
+      <div className="ms-ref-dashboard ms-handoff-reveal">
         {error && (
           <div
             role="alert"
@@ -691,11 +488,7 @@ export function EducatorDashboard({
         )}
 
         {/* ROW 1: Progress Gradient Banner + Educator Profile Summary */}
-        <section
-          className={widgetClass('banner', 'ms-ref-banner')}
-          aria-label="Weekly activity summary"
-        >
-          {renderResizeOverlay('banner', 'Weekly progress banner')}
+        <section className="ms-ref-banner ms-ref-col-8" aria-label="Weekly activity summary">
           <div className="ms-ref-banner-badge" aria-hidden="true">
             <img src="/assets/mindspark-logo-icon.svg" alt="" className="ms-ref-banner-logo" />
           </div>
@@ -730,11 +523,7 @@ export function EducatorDashboard({
           </div>
         </section>
 
-        <section
-          className={widgetClass('profile', 'ms-ref-profile-card')}
-          aria-label="Educator overview"
-        >
-          {renderResizeOverlay('profile', 'Educator profile')}
+        <section className="ms-ref-profile-card ms-ref-col-4" aria-label="Educator overview">
           <div className="ms-ref-profile-avatar-ring" aria-hidden="true">
             <div className="ms-ref-profile-avatar">
               {user.avatarUrl ? (
@@ -760,10 +549,9 @@ export function EducatorDashboard({
 
         {/* ROW 2: Learning Sessions Chart + Learner Pulse + Month Calendar */}
         <section
-          className={widgetClass('sessions', 'ms-ref-card ms-ref-sessions-card')}
+          className="ms-ref-card ms-ref-sessions-card ms-ref-col-4"
           aria-label="Learning sessions"
         >
-          {renderResizeOverlay('sessions', 'Learning sessions')}
           <div className="ms-ref-card-head">
             <h2 className="ms-ref-card-title">Learning sessions</h2>
           </div>
@@ -851,11 +639,7 @@ export function EducatorDashboard({
           </div>
         </section>
 
-        <section
-          className={widgetClass('pulse', 'ms-ref-card ms-ref-pulse-card')}
-          aria-label="Learner Pulse"
-        >
-          {renderResizeOverlay('pulse', 'Learner Pulse')}
+        <section className="ms-ref-card ms-ref-pulse-card ms-ref-col-4" aria-label="Learner Pulse">
           <div className="ms-ref-card-head">
             <h2 className="ms-ref-card-title">Learner Pulse</h2>
             <button type="button" className="ms-ref-pill-link" onClick={onGoToLearners}>
@@ -965,10 +749,9 @@ export function EducatorDashboard({
         </section>
 
         <section
-          className={widgetClass('calendar', 'ms-ref-card ms-ref-cal-card')}
+          className="ms-ref-card ms-ref-cal-card ms-ref-col-4"
           aria-label="Assignment calendar"
         >
-          {renderResizeOverlay('calendar', 'Assignment calendar')}
           <div className="ms-ref-cal-head">
             <button
               type="button"
@@ -1033,10 +816,9 @@ export function EducatorDashboard({
 
         {/* ROW 3: Assigned Activities Table + Upcoming Sessions */}
         <section
-          className={widgetClass('assignments', 'ms-ref-card ms-ref-table-card')}
+          className="ms-ref-card ms-ref-table-card ms-ref-col-8"
           aria-label="Assigned activities"
         >
-          {renderResizeOverlay('assignments', 'Assigned activities')}
           <div className="ms-ref-card-head">
             <h2 className="ms-ref-card-title">Assigned activities</h2>
             <div className="ms-ref-table-head-actions">
@@ -1262,10 +1044,9 @@ export function EducatorDashboard({
         </section>
 
         <section
-          className={widgetClass('agenda', 'ms-ref-card ms-ref-upcoming-card')}
+          className="ms-ref-card ms-ref-upcoming-card ms-ref-col-4"
           aria-label="Upcoming sessions"
         >
-          {renderResizeOverlay('agenda', 'Upcoming sessions')}
           <div className="ms-ref-card-head">
             <h2 className="ms-ref-card-title">Agenda · {formatShortDate(selectedDayKey)}</h2>
             <button

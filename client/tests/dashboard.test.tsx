@@ -227,15 +227,7 @@ describe('Educator Dashboard', () => {
     expect(screen.queryByRole('heading', { name: 'Recent learner activity' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Assigned activities' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Agenda ·/ })).toBeTruthy();
-
-    // iPhone-style widget resizing + Reset to default icon
-    fireEvent.click(screen.getByRole('button', { name: /Resize widgets/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Set Learning sessions width to XL' }));
-    const resetBtn = screen.getByRole('button', { name: 'Reset dashboard layout to default' });
-    expect(resetBtn).toBeTruthy();
-    fireEvent.click(resetBtn);
-    expect(screen.queryByRole('button', { name: 'Reset dashboard layout to default' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    expect(screen.queryByRole('button', { name: /Resize widgets/i })).toBeNull();
 
     // PPDK USM sidebar footer badge must be removed entirely
     expect(document.querySelector('.ms-sidebar-footer')).toBeNull();
