@@ -224,9 +224,18 @@ describe('Educator Dashboard', () => {
     expect(document.querySelector('img[src*="mindspark-logo-wordmark.svg"]')).toBeNull();
     expect(screen.getByText('1 active learner · 1 pending assignment')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Learning sessions' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Recent learner activity' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Recent learner activity' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Assigned activities' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Agenda ·/ })).toBeTruthy();
+
+    // iPhone-style widget resizing + Reset to default icon
+    fireEvent.click(screen.getByRole('button', { name: /Resize widgets/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set Learning sessions width to XL' }));
+    const resetBtn = screen.getByRole('button', { name: 'Reset dashboard layout to default' });
+    expect(resetBtn).toBeTruthy();
+    fireEvent.click(resetBtn);
+    expect(screen.queryByRole('button', { name: 'Reset dashboard layout to default' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
 
     // PPDK USM sidebar footer badge must be removed entirely
     expect(document.querySelector('.ms-sidebar-footer')).toBeNull();
@@ -289,7 +298,6 @@ describe('Educator Dashboard', () => {
     await waitFor(() => {
       expect(screen.getByText('No activities assigned yet')).toBeTruthy();
     });
-    expect(screen.getByText('No recent learner activity yet.')).toBeTruthy();
     expect(screen.getByLabelText('Select learner')).toBeTruthy();
   });
 

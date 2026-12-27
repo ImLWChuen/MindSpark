@@ -5172,14 +5172,185 @@
 }
 
 /* ==========================================================================
-   Reference-Aligned MindSpark Dashboard (3-Row Crisp Bento Grid)
+   Reference-Aligned MindSpark Dashboard (3-Row Crisp Bento Grid + iOS Resize)
    ========================================================================== */
+.ms-ref-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
+.ms-ref-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ms-ref-layout-icon-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #dbe4f0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+@media (hover: hover) {
+  .ms-ref-layout-icon-btn:hover {
+    background: #ffffff;
+    border-color: var(--action);
+    color: var(--action);
+  }
+}
+
+.ms-ref-layout-toggle {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #dbe4f0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink-muted);
+  font: 600 0.8rem/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ms-ref-layout-toggle--active {
+  background: var(--action);
+  border-color: var(--action);
+  color: #ffffff;
+}
+
+@media (hover: hover) {
+  .ms-ref-layout-toggle:not(.ms-ref-layout-toggle--active):hover {
+    background: #ffffff;
+    color: var(--ink);
+  }
+}
+
+.ms-ref-layout-icon-btn:focus-visible,
+.ms-ref-layout-toggle:focus-visible,
+.ms-ref-size-pill:focus-visible,
+.ms-ref-resize-handle:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
 .ms-ref-dashboard {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: dense;
   gap: 20px;
   align-items: stretch;
   font-family: var(--font-ui);
+}
+
+.ms-ref-widget {
+  position: relative;
+  transition:
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.ms-ref-widget--editing {
+  outline: 2px dashed rgba(0, 102, 204, 0.45);
+  outline-offset: 2px;
+}
+
+.ms-ref-widget--resizing {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+  z-index: 20;
+  user-select: none;
+}
+
+.ms-ref-widget-size-bar {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  box-shadow: 0 8px 20px rgba(23, 32, 51, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ms-ref-size-pill {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 700 0.7rem/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.ms-ref-size-pill--active {
+  background: var(--action);
+  color: #ffffff;
+}
+
+/* Iconic iOS 18 curved bottom-right corner resize grabber */
+.ms-ref-resize-handle {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 0 0 18px 0;
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 30;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.ms-ref-resize-arc {
+  width: 20px;
+  height: 20px;
+  margin: 0 4px 4px 0;
+  border-right: 4px solid var(--action);
+  border-bottom: 4px solid var(--action);
+  border-bottom-right-radius: 12px;
+  display: block;
+  opacity: 0.9;
+  transition: transform 140ms ease;
+}
+
+.ms-ref-banner .ms-ref-resize-arc {
+  border-color: #ffffff;
+}
+
+.ms-ref-resize-handle:hover .ms-ref-resize-arc,
+.ms-ref-widget--resizing .ms-ref-resize-arc {
+  transform: scale(1.12);
 }
 
 .ms-ref-col-12 {
@@ -5190,8 +5361,16 @@
   grid-column: span 8;
 }
 
+.ms-ref-col-6 {
+  grid-column: span 6;
+}
+
 .ms-ref-col-4 {
   grid-column: span 4;
+}
+
+.ms-ref-row-2 {
+  grid-row: span 2;
 }
 
 .ms-ref-card {
@@ -5330,28 +5509,41 @@
   outline-offset: 2px;
 }
 
-/* Row 1 Right: Educator Profile Summary Card */
+/* Row 1 Right: Educator Profile Summary (Borderless clean squircle style) */
 .ms-ref-profile-card {
+  display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
+  gap: 18px;
+  padding: 6px 8px;
+  border-radius: 22px;
+  background: transparent;
+  min-width: 0;
+}
+
+.ms-ref-profile-avatar-ring {
+  width: 88px;
+  height: 88px;
+  padding: 3px;
+  border-radius: 26px;
+  border: 2px solid #93b4e8;
+  background: #ffffff;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(23, 32, 51, 0.06);
 }
 
 .ms-ref-profile-avatar {
-  width: 68px;
-  height: 68px;
-  border-radius: 18px;
+  width: 100%;
+  height: 100%;
+  border-radius: 22px;
   overflow: hidden;
-  flex-shrink: 0;
   background: linear-gradient(135deg, var(--action) 0%, var(--apple-blue) 100%);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
+  font-size: 1.35rem;
   font-weight: 700;
-  border: 2px solid #e8f1ff;
 }
 
 .ms-ref-profile-img {
@@ -5365,11 +5557,11 @@
   flex: 1 1 auto;
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: 3px;
 }
 
 .ms-ref-profile-name {
-  font-size: 1rem;
+  font-size: 1.15rem;
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
@@ -5378,30 +5570,32 @@
 }
 
 .ms-ref-profile-email {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 500;
-  color: var(--ink-muted);
+  color: #7c8aa0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ms-ref-profile-stats {
-  margin-top: 4px;
-  padding: 7px 12px;
-  border-radius: 12px;
-  background: #f4f7fc;
-  display: flex;
+  margin-top: 8px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(226, 232, 240, 0.7);
+  display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  font-size: 0.8rem;
+  gap: 18px;
+  font-size: 0.82rem;
   color: var(--ink-muted);
 }
 
 .ms-ref-profile-stats strong {
-  color: var(--ink);
+  color: var(--action);
   font-weight: 700;
+  margin-left: 2px;
 }
 
 /* Shared Card Header & Soft Pill Link */
