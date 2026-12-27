@@ -967,3 +967,711 @@
     color: var(--ink);
   }
 }
+
+/* ==========================================================================
+   Apple-Inspired Teacher Workspace (Assigned Students + Preferences)
+   ========================================================================== */
+.ms-ws-root {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.ms-ws-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 34%) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.ms-ws-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  min-width: 0;
+}
+
+.ms-ws-students-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.ms-ws-prefs-panel {
+  display: grid;
+  gap: 22px;
+}
+
+.ms-ws-panel-head,
+.ms-ws-prefs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ms-ws-head-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ms-ws-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ms-ws-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #202532;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ms-ws-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #687180;
+  line-height: 1.45;
+}
+
+.ms-ws-count,
+.ms-ws-learner-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 10px;
+  min-height: 24px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: var(--action);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.ms-ws-meta-tag {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #687180;
+  background: #f1f5f9;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.ms-ws-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Student list (independently scrollable on desktop) */
+.ms-ws-student-list {
+  display: grid;
+  gap: 10px;
+  max-height: calc(100dvh - 260px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.ms-ws-student-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ms-ws-student-card--selected {
+  background: #f4f8ff;
+  border-color: var(--action);
+  box-shadow: inset 3px 0 0 var(--action);
+}
+
+.ms-ws-student-card--archived {
+  opacity: 0.76;
+}
+
+.ms-ws-student-select {
+  width: 100%;
+  min-height: 48px;
+  padding: 2px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  color: #202532;
+}
+
+.ms-ws-student-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.ms-ws-student-name {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #202532;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ms-ws-student-meta {
+  font-size: 0.8125rem;
+  color: #687180;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ms-ws-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.ms-ws-selected-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--action);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-ws-student-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #eef2f6;
+}
+
+.ms-ws-action-btn {
+  flex: 1 1 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: #202532;
+  font: 600 0.84rem/1 var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+@media (hover: hover) {
+  .ms-ws-action-btn:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+  }
+}
+
+/* Buttons */
+.ms-ws-btn {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font: 600 0.875rem/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ms-ws-btn--primary {
+  background: var(--action);
+  color: #ffffff;
+}
+
+.ms-ws-btn--subtle {
+  background: #f8fafc;
+  color: #202532;
+  border-color: #dbe4f0;
+}
+
+.ms-ws-btn--danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.ms-ws-sticker-btn {
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: var(--action);
+  font: 600 0.875rem/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .ms-ws-sticker-btn:hover {
+    background: #dbeafe;
+  }
+}
+
+.ms-ws-lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* Preference Sections */
+.ms-ws-section {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-ws-section-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #202532;
+}
+
+.ms-ws-sensory-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f5f7fa;
+  border: 1px solid #e2e8f0;
+}
+
+.ms-ws-group-card {
+  background: #f8fafc;
+  border: 1px solid #e6ebf2;
+  border-radius: 14px;
+  padding: 4px 18px;
+}
+
+.ms-ws-group-card--padded {
+  padding: 18px;
+}
+
+.ms-ws-stack-lg {
+  display: grid;
+  gap: 20px;
+}
+
+.ms-ws-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.ms-ws-setting-row:last-child {
+  border-bottom: none;
+}
+
+.ms-ws-setting-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ms-ws-setting-name {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #202532;
+}
+
+.ms-ws-setting-desc {
+  font-size: 0.8125rem;
+  color: #687180;
+  line-height: 1.4;
+}
+
+.ms-ws-switch-btn {
+  min-width: 56px;
+  min-height: 48px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ms-ws-switch-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ms-ws-control-head {
+  margin-bottom: 12px;
+}
+
+/* Segmented Controls */
+.ms-ws-segmented {
+  display: grid;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #eef2f6;
+}
+
+.ms-ws-segmented--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ms-ws-segmented--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ms-ws-segmented--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.ms-ws-segmented--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.ms-ws-seg-btn {
+  min-height: 48px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font: 600 0.85rem/1.2 var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.ms-ws-seg-btn--active {
+  background: var(--action);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 102, 204, 0.22);
+}
+
+.ms-ws-seg-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Font Scale Stepper */
+.ms-ws-inline-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ms-ws-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #dbe4f0;
+}
+
+.ms-ws-stepper-btn {
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 9px;
+  background: #f1f5f9;
+  color: #202532;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ms-ws-stepper-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ms-ws-stepper-val {
+  min-width: 54px;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #202532;
+}
+
+/* Visual Theme Selection Grid */
+.ms-ws-subblock {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-ws-value-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ms-ws-value-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: var(--action);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ms-ws-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ms-ws-theme-card {
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: #202532;
+  font: 600 0.82rem/1.25 var(--font-ui);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ms-ws-theme-card--active {
+  border-color: var(--action);
+  background: #f4f8ff;
+  box-shadow: 0 0 0 1px var(--action);
+}
+
+.ms-ws-theme-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ms-ws-theme-preview {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-ws-theme-preview-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.ms-ws-theme-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ms-ws-theme-check {
+  color: var(--action);
+  flex-shrink: 0;
+}
+
+.ms-ws-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ms-ws-confirm-modal {
+  max-width: 420px;
+}
+
+.ms-ws-confirm-actions {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Focus rings */
+.ms-ws-student-select:focus-visible,
+.ms-ws-action-btn:focus-visible,
+.ms-ws-btn:focus-visible,
+.ms-ws-sticker-btn:focus-visible,
+.ms-ws-switch-btn:focus-visible,
+.ms-ws-seg-btn:focus-visible,
+.ms-ws-stepper-btn:focus-visible,
+.ms-ws-theme-card:focus-visible,
+.ms-ws-mobile-picker:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+/* Mobile / Tablet Portrait Learner Picker */
+.ms-ws-mobile-bar {
+  display: none;
+}
+
+.ms-ws-mobile-picker {
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.ms-ws-mobile-picker-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ms-ws-mobile-picker-copy {
+  display: grid;
+  text-align: left;
+  min-width: 0;
+}
+
+.ms-ws-mobile-picker-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #687180;
+}
+
+.ms-ws-mobile-picker-name {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #202532;
+}
+
+.ms-ws-mobile-chevron {
+  color: #687180;
+  transition: transform 160ms ease;
+}
+
+.ms-ws-mobile-chevron--open {
+  transform: rotate(180deg);
+}
+
+/* Tablet Portrait & Mobile Breakpoints */
+@media (max-width: 960px) {
+  .ms-ws-mobile-bar {
+    display: block;
+  }
+
+  .ms-ws-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-ws-students-panel {
+    display: none;
+  }
+
+  .ms-ws-students-panel--open {
+    display: grid;
+  }
+
+  .ms-ws-student-list {
+    max-height: none;
+  }
+
+  .ms-ws-theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .ms-ws-panel {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .ms-ws-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-ws-segmented--5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ms-ws-segmented--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ms-ws-theme-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-ws-sticker-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

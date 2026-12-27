@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { BookOpen, Info, Lock, Pencil, Plus, Unlock, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { BookOpen, Check, ChevronDown, Lock, Minus, Pencil, Plus, Unlock, X } from 'lucide-react';
 import {
   buildDefaultSensoryConfigFromLegacy,
   DEVELOPMENTAL_TIERS,
@@ -10,6 +10,7 @@ import {
   TIER_EXPERIENCE_CONFIG,
   type DevelopmentalTier,
   type DifficultyLevel,
+  type Preference,
   type SensoryConfig,
   type Student,
   type UserRole,
@@ -19,7 +20,6 @@ import { StickerBookModal } from '@ui/rewards_feedback/index.js';
 import {
   InlineFieldError,
   MorphButton,
-  OptimisticToggle,
   PullToRefresh,
   SkeletonRowList,
   SwipeableRow,
@@ -33,51 +33,49 @@ import './ManagementPanels.css';
 
 const AVATAR_COLORS = [...GOOGLE_PROFILE_COLORS];
 
-const PREF_TOGGLE_ITEMS: ReadonlyArray<{
-  key:
-    | 'audioEnabled'
-    | 'animationEnabled'
-    | 'rewardsEnabled'
-    | 'celebrationSoundEnabled'
-    | 'visualHighContrast';
-  label: string;
-  description: string;
-}> = [
-  {
-    key: 'audioEnabled',
-    label: 'Audio Prompts',
-    description: 'Reads activity instructions and spoken cues aloud during supervised sessions.',
-  },
-  {
-    key: 'animationEnabled',
-    label: 'Gentle Animations',
-    description:
-      'Uses calm, predictable transitions for feedback without sudden or flashing motion.',
-  },
-  {
-    key: 'rewardsEnabled',
-    label: 'Show Stars & Rewards',
-    description: 'Displays earned stars and sticker progress after completed activities.',
-  },
-  {
-    key: 'celebrationSoundEnabled',
-    label: 'Celebration Sound',
-    description: 'Plays a soft chime when a learner finishes an activity.',
-  },
-  {
-    key: 'visualHighContrast',
-    label: 'High-Contrast Mode',
-    description: 'Increases text and border contrast to make lesson cards easier to read.',
-  },
-];
+const VOLUME_STEPS = [0, 25, 50, 75, 100] as const;
+const TAP_DELAY_STEPS = [300, 450, 600, 800] as const;
 
-const VISUAL_THEME_LABELS: Record<SensoryConfig['visual']['theme'], string> = {
-  soft_cream: 'Soft Cream',
-  dark_slate: 'Dark Slate',
-  high_contrast: 'High Contrast',
-  protanopia: 'Protanopia Safe',
-  deuteranopia: 'Deuteranopia Safe',
-  tritanopia: 'Tritanopia Safe',
+const VISUAL_THEME_META: Record<
+  SensoryConfig['visual']['theme'],
+  { label: string; bg: string; accent: string; border: string }
+> = {
+  soft_cream: {
+    label: 'Soft Cream',
+    bg: '#FDF8EF',
+    accent: '#0066CC',
+    border: '#E2D9C8',
+  },
+  dark_slate: {
+    label: 'Dark Slate',
+    bg: '#1E293B',
+    accent: '#60A5FA',
+    border: '#334155',
+  },
+  high_contrast: {
+    label: 'High Contrast',
+    bg: '#FFFFFF',
+    accent: '#000000',
+    border: '#0F172A',
+  },
+  protanopia: {
+    label: 'Protanopia Safe',
+    bg: '#F8FAFC',
+    accent: '#0057B8',
+    border: '#CBD5E1',
+  },
+  deuteranopia: {
+    label: 'Deuteranopia Safe',
+    bg: '#F8FAFC',
+    accent: '#2563EB',
+    border: '#CBD5E1',
+  },
+  tritanopia: {
+    label: 'Tritanopia Safe',
+    bg: '#F8FAFC',
+    accent: '#0F766E',
+    border: '#CBD5E1',
+  },
 };
 
 const TONE_PROFILE_LABELS: Record<SensoryConfig['audio']['toneProfile'], string> = {
@@ -96,19 +94,41 @@ const TIER_SHORT_LABELS: Record<DevelopmentalTier, string> = {
   TEEN: 'Teen',
 };
 
-const SENSORY_HELP_TEXT: Record<string, string> = {
-  difficulty: 'Sets the starting question difficulty for newly assigned activities.',
-  fontScale: 'Scales learning card text from 100% up to 200% for comfortable reading.',
-  tapDebounce: 'Ignores accidental rapid double-taps within the selected delay window.',
-  narrationVol: 'Controls spoken instruction volume independently of sound effects.',
-  sfxVol: 'Controls subtle interaction and feedback sound volume during lessons.',
-  visualTheme: 'Applies a low-glare or color-vision-friendly palette in the learner player.',
-  typography: 'Selects Atkinson Hyperlegible, OpenDyslexic, or system typography on lesson cards.',
-  toneProfile: 'Chooses between gentle audio chimes or completely silent cues.',
-  inputMode: 'Limits lessons to single-tap controls or enables optional drag interactions.',
-  reduceMotion: 'Turns off decorative movement in the learner player for sensory comfort.',
-  focusMode: 'Hides extra interface chrome during active cards to reduce visual distraction.',
-};
+function formatDifficulty(level: DifficultyLevel): string {
+  if (level === 'EASY') return 'Easy';
+  if (level === 'MEDIUM') return 'Medium';
+  return 'Hard';
+}
+
+function nearestStep<T extends number>(value: number, steps: readonly T[]): T {
+  let best = steps[0];
+  let bestDist = Math.abs(value - best);
+  for (const step of steps) {
+    const dist = Math.abs(value - step);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = step;
+    }
+  }
+  return best;
+}
+
+function resolveSensoryConfig(preferences: Preference): SensoryConfig {
+  const base = preferences.sensoryConfig ?? buildDefaultSensoryConfigFromLegacy(preferences);
+  const theme =
+    preferences.visualHighContrast && base.visual.theme !== 'high_contrast'
+      ? 'high_contrast'
+      : base.visual.theme;
+  const reduceMotion = base.visual.reduceMotion || !preferences.animationEnabled;
+  return {
+    ...base,
+    visual: {
+      ...base.visual,
+      theme,
+      reduceMotion,
+    },
+  };
+}
 
 interface StudentManagementPanelProps {
   initialStudentId?: string;
@@ -124,6 +144,8 @@ export function StudentManagementPanel({
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [profileModalMode, setProfileModalMode] = useState<'create' | 'edit' | null>(null);
+  const [archiveCandidate, setArchiveCandidate] = useState<Student | null>(null);
+  const [mobileListOpen, setMobileListOpen] = useState<boolean>(false);
   const [displayName, setDisplayName] = useState('');
   const [ageGroup, setAgeGroup] = useState('7-9');
   const [developmentalTier, setDevelopmentalTier] = useState<DevelopmentalTier>('PRIMARY');
@@ -132,16 +154,17 @@ export function StudentManagementPanel({
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState<boolean>(false);
-  const [openInfoKey, setOpenInfoKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<MorphState>('idle');
-  const [sensorySaving, setSensorySaving] = useState<boolean>(false);
+  const [lockSaving, setLockSaving] = useState<boolean>(false);
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushToast } = useToast();
+
+  const prefSeqByStudentRef = useRef<Record<string, number>>({});
 
   async function loadStudents() {
     setIsLoading(true);
@@ -160,7 +183,7 @@ export function StudentManagementPanel({
         setSelectedStudent(list[0]);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load students');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load assigned students.');
     } finally {
       setIsLoading(false);
     }
@@ -208,7 +231,7 @@ export function StudentManagementPanel({
     setNameError(null);
 
     if (!editingId && !isAdmin) {
-      setErrorMsg('Only administrators can add new student profiles.');
+      setErrorMsg('Only administrators can add new learners.');
       return;
     }
 
@@ -221,7 +244,7 @@ export function StudentManagementPanel({
       notes,
     });
     if (!parsed.success) {
-      const msg = parsed.error.issues[0]?.message ?? 'Invalid student details';
+      const msg = parsed.error.issues[0]?.message ?? 'Invalid learner details.';
       setNameError(msg);
       setErrorMsg(msg);
       triggerShake();
@@ -235,12 +258,12 @@ export function StudentManagementPanel({
           ...parsed.data,
           classroomGroup: classroomGroup.trim() ? classroomGroup.trim() : null,
         });
-        setStatusMsg(`Updated student "${updated.displayName}".`);
+        setStatusMsg(`Updated ${updated.displayName}.`);
         pushToast({ title: `Updated ${updated.displayName}`, tone: 'success' });
       } else {
         const created = await profileService.createStudent(parsed.data);
         setSelectedStudent(created);
-        setStatusMsg(`Created student "${created.displayName}" (no login required).`);
+        setStatusMsg(`Created learner profile for ${created.displayName}.`);
         pushToast({ title: `Created ${created.displayName}`, tone: 'success' });
       }
       setSaveState('success');
@@ -251,12 +274,12 @@ export function StudentManagementPanel({
     } catch (err) {
       setSaveState('error');
       window.setTimeout(() => setSaveState('idle'), 2000);
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save student');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save learner profile.');
       triggerShake();
     }
   }
 
-  async function handleToggleArchive(student: Student) {
+  async function performToggleArchive(student: Student) {
     setErrorMsg(null);
     setStatusMsg(null);
     const nextActive = !student.isActive;
@@ -267,157 +290,332 @@ export function StudentManagementPanel({
         setSelectedStudent(updated);
       }
       const message = nextActive
-        ? `Restored learner "${updated.displayName}".`
-        : `Archived learner "${updated.displayName}". You can restore them at any time.`;
+        ? `Restored ${updated.displayName}.`
+        : `Archived ${updated.displayName}. You can restore this profile at any time.`;
       setStatusMsg(message);
       pushToast({ title: message, tone: 'success' });
       window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update learner status');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to update learner status.');
+    } finally {
+      setArchiveCandidate(null);
     }
   }
 
-  async function handleTogglePref(
-    key:
-      | 'audioEnabled'
-      | 'animationEnabled'
-      | 'rewardsEnabled'
-      | 'celebrationSoundEnabled'
-      | 'visualHighContrast',
-    nextValue: boolean,
+  function applyLocalPreferences(studentId: string, prefs: Preference) {
+    setSelectedStudent((prev) => (prev?.id === studentId ? { ...prev, preferences: prefs } : prev));
+    setStudents((prev) => prev.map((s) => (s.id === studentId ? { ...s, preferences: prefs } : s)));
+  }
+
+  async function commitPreferences(
+    patch: Parameters<typeof profileService.updateStudentPreferences>[1],
+    optimisticNext: Preference,
+    confirmMessage: string,
   ) {
     if (!selectedStudent) return;
-    const targetStudentId = selectedStudent.id;
-    const targetStudentName = selectedStudent.displayName;
+    const studentId = selectedStudent.id;
+    const prevPrefs = selectedStudent.preferences;
+    const seq = (prefSeqByStudentRef.current[studentId] ?? 0) + 1;
+    prefSeqByStudentRef.current[studentId] = seq;
+
     setErrorMsg(null);
     setStatusMsg(null);
-    const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
-      [key]: nextValue,
-    });
-    setSelectedStudent((prev) =>
-      prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
-    );
-    setStudents((prev) =>
-      prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
-    );
-    setStatusMsg(`Saved sensory preference for ${targetStudentName}.`);
-    window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
+    applyLocalPreferences(studentId, optimisticNext);
+
+    try {
+      const saved = await profileService.updateStudentPreferences(studentId, patch);
+      if (prefSeqByStudentRef.current[studentId] === seq) {
+        applyLocalPreferences(studentId, saved);
+        setStatusMsg(confirmMessage);
+        window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
+      }
+    } catch (err) {
+      if (prefSeqByStudentRef.current[studentId] === seq) {
+        applyLocalPreferences(studentId, prevPrefs);
+        const msg = err instanceof Error ? err.message : 'Unable to save preference changes.';
+        setErrorMsg(msg);
+        pushToast({ title: 'Update failed', description: msg, tone: 'error' });
+      }
+    }
   }
 
-  async function handleUpdateSensoryConfig(nextConfig: SensoryConfig) {
-    if (!selectedStudent || sensorySaving) return;
-    const targetStudentId = selectedStudent.id;
-    const targetStudentName = selectedStudent.displayName;
-    const wasLocked = Boolean(selectedStudent.preferences.sensoryLocked);
-    setSensorySaving(true);
-    setErrorMsg(null);
-    setStatusMsg(null);
-    try {
-      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
-        sensoryConfig: nextConfig,
-        educatorOverride: wasLocked,
-      });
-      setSelectedStudent((prev) =>
-        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
-      );
-      setStudents((prev) =>
-        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
-      );
-      setStatusMsg(`Updated sensory profile for ${targetStudentName}.`);
-      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update sensory profile');
-    } finally {
-      setSensorySaving(false);
-    }
+  function handleSimpleToggle(
+    key: 'audioEnabled' | 'rewardsEnabled' | 'celebrationSoundEnabled',
+    label: string,
+  ) {
+    if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
+    const nextVal = !selectedStudent.preferences[key];
+    const optimisticNext: Preference = {
+      ...selectedStudent.preferences,
+      [key]: nextVal,
+    };
+    void commitPreferences(
+      { [key]: nextVal },
+      optimisticNext,
+      `Saved ${label} for ${selectedStudent.displayName}.`,
+    );
+  }
+
+  // Keep Gentle Animations and Reduce Motion mutually consistent (AC10)
+  function handleGentleAnimationsToggle() {
+    if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
+    const sc = resolveSensoryConfig(selectedStudent.preferences);
+    const nextGentle = !selectedStudent.preferences.animationEnabled;
+    const nextSensory: SensoryConfig = {
+      ...sc,
+      visual: {
+        ...sc.visual,
+        reduceMotion: !nextGentle,
+      },
+    };
+    const optimisticNext: Preference = {
+      ...selectedStudent.preferences,
+      animationEnabled: nextGentle,
+      sensoryConfig: nextSensory,
+    };
+    void commitPreferences(
+      { animationEnabled: nextGentle, sensoryConfig: nextSensory },
+      optimisticNext,
+      `Updated motion preferences for ${selectedStudent.displayName}.`,
+    );
+  }
+
+  function handleReduceMotionToggle() {
+    if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
+    const sc = resolveSensoryConfig(selectedStudent.preferences);
+    const nextReduceMotion = !sc.visual.reduceMotion;
+    const nextGentle = nextReduceMotion ? false : true;
+    const nextSensory: SensoryConfig = {
+      ...sc,
+      visual: {
+        ...sc.visual,
+        reduceMotion: nextReduceMotion,
+      },
+    };
+    const optimisticNext: Preference = {
+      ...selectedStudent.preferences,
+      animationEnabled: nextGentle,
+      sensoryConfig: nextSensory,
+    };
+    void commitPreferences(
+      { animationEnabled: nextGentle, sensoryConfig: nextSensory },
+      optimisticNext,
+      `Updated motion preferences for ${selectedStudent.displayName}.`,
+    );
+  }
+
+  function handleDifficultyChange(difficulty: DifficultyLevel) {
+    if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
+    if (selectedStudent.preferences.difficulty === difficulty) return;
+    const optimisticNext: Preference = {
+      ...selectedStudent.preferences,
+      difficulty,
+    };
+    void commitPreferences(
+      { difficulty },
+      optimisticNext,
+      `Set initial difficulty to ${formatDifficulty(difficulty)} for ${selectedStudent.displayName}.`,
+    );
+  }
+
+  // Single source of truth for High Contrast via Visual Theme (AC09)
+  function handleThemeChange(theme: SensoryConfig['visual']['theme']) {
+    if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
+    const sc = resolveSensoryConfig(selectedStudent.preferences);
+    const isHighContrast = theme === 'high_contrast';
+    const nextSensory: SensoryConfig = {
+      ...sc,
+      visual: {
+        ...sc.visual,
+        theme,
+      },
+    };
+    const optimisticNext: Preference = {
+      ...selectedStudent.preferences,
+      visualHighContrast: isHighContrast,
+      sensoryConfig: nextSensory,
+    };
+    void commitPreferences(
+      { visualHighContrast: isHighContrast, sensoryConfig: nextSensory },
+      optimisticNext,
+      `Set visual theme to ${VISUAL_THEME_META[theme].label} for ${selectedStudent.displayName}.`,
+    );
+  }
+
+  function handleSensoryUpdate(nextSensory: SensoryConfig, label: string) {
+    if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
+    const optimisticNext: Preference = {
+      ...selectedStudent.preferences,
+      sensoryConfig: nextSensory,
+    };
+    void commitPreferences(
+      { sensoryConfig: nextSensory },
+      optimisticNext,
+      `Updated ${label} for ${selectedStudent.displayName}.`,
+    );
   }
 
   async function handleToggleSensoryLock() {
-    if (!selectedStudent || sensorySaving) return;
-    const targetStudentId = selectedStudent.id;
-    const targetStudentName = selectedStudent.displayName;
+    if (!selectedStudent || lockSaving) return;
+    const studentId = selectedStudent.id;
+    const studentName = selectedStudent.displayName;
     const nextLocked = !selectedStudent.preferences.sensoryLocked;
-    setSensorySaving(true);
+    setLockSaving(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
+      const updatedPrefs = await profileService.updateStudentPreferences(studentId, {
         sensoryLocked: nextLocked,
         reason: nextLocked
           ? 'Educator locked sensory settings for consistent accommodation'
           : 'Educator unlocked sensory settings',
       });
-      setSelectedStudent((prev) =>
-        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
-      );
-      setStudents((prev) =>
-        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
-      );
+      applyLocalPreferences(studentId, updatedPrefs);
       setStatusMsg(
         nextLocked
-          ? `Locked sensory settings for ${targetStudentName}.`
-          : `Unlocked sensory settings for ${targetStudentName}.`,
+          ? `Locked settings for ${studentName}.`
+          : `Unlocked settings for ${studentName}.`,
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to toggle sensory lock');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to update lock state.');
     } finally {
-      setSensorySaving(false);
+      setLockSaving(false);
     }
-  }
-
-  async function handleDifficultyChange(difficulty: DifficultyLevel) {
-    if (!selectedStudent || sensorySaving) return;
-    const targetStudentId = selectedStudent.id;
-    const targetStudentName = selectedStudent.displayName;
-    setSensorySaving(true);
-    setErrorMsg(null);
-    setStatusMsg(null);
-    try {
-      const updatedPrefs = await profileService.updateStudentPreferences(targetStudentId, {
-        difficulty,
-      });
-      setSelectedStudent((prev) =>
-        prev?.id === targetStudentId ? { ...prev, preferences: updatedPrefs } : prev,
-      );
-      setStudents((prev) =>
-        prev.map((s) => (s.id === targetStudentId ? { ...s, preferences: updatedPrefs } : s)),
-      );
-      setStatusMsg(`Set initial difficulty to ${difficulty} for ${targetStudentName}.`);
-      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update difficulty');
-    } finally {
-      setSensorySaving(false);
-    }
-  }
-
-  function renderInfoToggle(infoKey: string, label: string, description: string) {
-    const isOpen = openInfoKey === infoKey;
-    return (
-      <div className="ms-pref-label-block">
-        <div className="ms-pref-label-row">
-          <span className="ms-pref-row-title">{label}</span>
-          <button
-            type="button"
-            className={`ms-pref-info-btn ${isOpen ? 'ms-pref-info-btn--active' : ''}`}
-            aria-label={`Info about ${label}`}
-            aria-expanded={isOpen}
-            onClick={() => setOpenInfoKey((prev) => (prev === infoKey ? null : infoKey))}
-          >
-            <Info size={14} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-        </div>
-        {isOpen && <p className="ms-pref-info-desc">{description}</p>}
-      </div>
-    );
   }
 
   const archivedCount = students.filter((s) => !s.isActive).length;
   const visibleStudents = showArchived ? students : students.filter((s) => s.isActive);
 
+  function renderStudentListItems() {
+    if (isLoading && students.length === 0) {
+      return <SkeletonRowList rows={4} label="Loading assigned learners" />;
+    }
+    if (!hasLoaded && students.length === 0) {
+      return (
+        <div className="ms-pref-empty-state">
+          <p className="ms-mgmt-subtitle">Unable to load assigned learners right now.</p>
+          <button
+            type="button"
+            className="ms-mgmt-btn ms-mgmt-btn--secondary"
+            onClick={() => void loadStudents()}
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    if (visibleStudents.length === 0) {
+      return (
+        <p className="ms-mgmt-subtitle">
+          {archivedCount > 0
+            ? 'All assigned learners are currently archived. Show archived profiles to restore one.'
+            : isAdmin
+              ? 'No learners added yet. Use Add Student to create a learner profile.'
+              : 'No learners assigned yet. Ask an administrator to assign learners to your account.'}
+        </p>
+      );
+    }
+
+    return (
+      <div className="ms-ws-student-list ms-handoff-reveal" role="list">
+        {visibleStudents.map((stu) => {
+          const isSelected = selectedStudent?.id === stu.id;
+          return (
+            <SwipeableRow
+              key={stu.id}
+              actions={[
+                {
+                  id: 'edit',
+                  label: 'Edit',
+                  tone: 'primary',
+                  icon: <Pencil size={14} strokeWidth={2} aria-hidden="true" />,
+                  onTrigger: () => startEdit(stu),
+                },
+              ]}
+            >
+              <div
+                role="listitem"
+                className={`ms-ws-student-card ${isSelected ? 'ms-ws-student-card--selected' : ''} ${
+                  !stu.isActive ? 'ms-ws-student-card--archived' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  className="ms-ws-student-select"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedStudent(stu);
+                    setMobileListOpen(false);
+                  }}
+                >
+                  <LearnerAvatar
+                    studentId={stu.id}
+                    displayName={stu.displayName}
+                    avatarColor={stu.avatarColor}
+                    size={40}
+                    shape="circle"
+                    className="ms-mgmt-avatar"
+                    style={viewTransitionStyle(`learner-avatar-${stu.id}`)}
+                  />
+                  <span className="ms-ws-student-info">
+                    <span className="ms-ws-student-name">
+                      <span>{stu.displayName}</span>
+                      {!stu.isActive && <span className="ms-ws-tag">Archived</span>}
+                    </span>
+                    <span className="ms-ws-student-meta">
+                      <span>{formatDifficulty(stu.preferences.difficulty)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{stu.preferences.audioEnabled ? 'Audio On' : 'Audio Muted'}</span>
+                    </span>
+                  </span>
+                  {isSelected && (
+                    <span className="ms-ws-selected-mark" aria-label="Selected learner">
+                      <Check size={15} strokeWidth={2.5} aria-hidden="true" />
+                    </span>
+                  )}
+                </button>
+
+                <div className="ms-ws-student-actions">
+                  <button
+                    type="button"
+                    className="ms-ws-action-btn"
+                    aria-label={`Edit ${stu.displayName}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      startEdit(stu);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="ms-ws-action-btn"
+                    aria-label={
+                      stu.isActive ? `Archive ${stu.displayName}` : `Restore ${stu.displayName}`
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (stu.isActive) {
+                        setArchiveCandidate(stu);
+                      } else {
+                        void performToggleArchive(stu);
+                      }
+                    }}
+                  >
+                    {stu.isActive ? 'Archive' : 'Restore'}
+                  </button>
+                </div>
+              </div>
+            </SwipeableRow>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <PullToRefresh onRefresh={loadStudents}>
-      <div className="ms-mgmt-stack">
+      <div className="ms-ws-root">
         {errorMsg && (
           <div role="alert" className="ms-alert-error">
             {errorMsg}
@@ -429,544 +627,690 @@ export function StudentManagementPanel({
           </div>
         )}
 
-        <div className="ms-mgmt-learners-grid">
-          {/* Left Column: Assigned Student List */}
-          <section aria-label="Assigned Students" className="ms-mgmt-card">
-            <div className="ms-mgmt-card-head">
-              <div>
-                <h3 className="ms-mgmt-title">
-                  Assigned Students
-                  <span className="ms-mgmt-count-pill">{visibleStudents.length}</span>
-                </h3>
-                <p className="ms-mgmt-subtitle">
-                  Select a learner to configure preferences, edit details, or archive.
-                </p>
+        {/* Compact Learner Switcher for Tablet Portrait & Mobile */}
+        <div className="ms-ws-mobile-bar">
+          <button
+            type="button"
+            className="ms-ws-mobile-picker"
+            aria-expanded={mobileListOpen}
+            aria-controls="ms-assigned-students-panel"
+            onClick={() => setMobileListOpen((prev) => !prev)}
+          >
+            <span className="ms-ws-mobile-picker-left">
+              {selectedStudent ? (
+                <LearnerAvatar
+                  studentId={selectedStudent.id}
+                  displayName={selectedStudent.displayName}
+                  avatarColor={selectedStudent.avatarColor}
+                  size={34}
+                  shape="circle"
+                />
+              ) : null}
+              <span className="ms-ws-mobile-picker-copy">
+                <span className="ms-ws-mobile-picker-label">
+                  Assigned Students ({visibleStudents.length})
+                </span>
+                <span className="ms-ws-mobile-picker-name">
+                  {selectedStudent ? selectedStudent.displayName : 'Choose a learner'}
+                </span>
+              </span>
+            </span>
+            <ChevronDown
+              size={18}
+              strokeWidth={2}
+              aria-hidden="true"
+              className={`ms-ws-mobile-chevron ${mobileListOpen ? 'ms-ws-mobile-chevron--open' : ''}`}
+            />
+          </button>
+        </div>
+
+        <div className="ms-ws-grid">
+          {/* LEFT PANEL: Assigned Students */}
+          <section
+            id="ms-assigned-students-panel"
+            aria-label="Assigned Students"
+            className={`ms-ws-panel ms-ws-students-panel ${
+              mobileListOpen ? 'ms-ws-students-panel--open' : ''
+            }`}
+          >
+            <div className="ms-ws-panel-head">
+              <div className="ms-ws-head-copy">
+                <h2 className="ms-ws-title">
+                  <span>Assigned Students</span>
+                  <span className="ms-ws-count ms-tabular">{visibleStudents.length}</span>
+                </h2>
+                <p className="ms-ws-desc">Select a learner to manage their preferences.</p>
               </div>
 
-              <div className="ms-mgmt-btn-row">
-                {isAdmin && (
-                  <button
-                    type="button"
-                    className="ms-mgmt-btn ms-mgmt-btn--primary"
-                    onClick={openCreateModal}
-                  >
-                    <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Add Student</span>
-                  </button>
-                )}
-                {archivedCount > 0 && (
-                  <button
-                    type="button"
-                    className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                    aria-pressed={showArchived}
-                    onClick={() => setShowArchived((prev) => !prev)}
-                  >
-                    {showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}
-                  </button>
-                )}
-              </div>
+              {(isAdmin || archivedCount > 0) && (
+                <div className="ms-ws-head-actions">
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="ms-ws-btn ms-ws-btn--primary"
+                      onClick={openCreateModal}
+                    >
+                      <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Add Student</span>
+                    </button>
+                  )}
+                  {archivedCount > 0 && (
+                    <button
+                      type="button"
+                      className="ms-ws-btn ms-ws-btn--subtle"
+                      aria-pressed={showArchived}
+                      onClick={() => setShowArchived((prev) => !prev)}
+                    >
+                      {showArchived ? 'Hide archived' : `Archived (${archivedCount})`}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
-            {isLoading && students.length === 0 ? (
-              <SkeletonRowList rows={4} label="Loading assigned learners" />
-            ) : !hasLoaded && students.length === 0 ? (
-              <div style={{ display: 'grid', gap: '10px' }}>
-                <p className="ms-mgmt-subtitle">Unable to load assigned learners right now.</p>
-                <button
-                  type="button"
-                  className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                  style={{ justifySelf: 'start' }}
-                  onClick={() => void loadStudents()}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : visibleStudents.length === 0 ? (
-              <p className="ms-mgmt-subtitle">
-                {archivedCount > 0
-                  ? 'All assigned learners are currently archived. Toggle "Show archived" to restore a profile.'
-                  : isAdmin
-                    ? 'No learners added yet. Use Add Student above to create a learner profile.'
-                    : 'No learners assigned yet. Ask an administrator to add and assign learners.'}
-              </p>
-            ) : (
-              <div className="ms-mgmt-list ms-handoff-reveal">
-                {visibleStudents.map((stu) => {
-                  const isSelected = selectedStudent?.id === stu.id;
-                  return (
-                    <SwipeableRow
-                      key={stu.id}
-                      actions={[
-                        {
-                          id: 'edit',
-                          label: 'Edit',
-                          tone: 'primary',
-                          icon: <Pencil size={14} strokeWidth={2} aria-hidden="true" />,
-                          onTrigger: () => startEdit(stu),
-                        },
-                      ]}
-                    >
-                      <div
-                        className={`ms-mgmt-row ${isSelected ? 'ms-mgmt-row--selected' : ''}`}
-                        style={stu.isActive ? undefined : { opacity: 0.78 }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedStudent(stu)}
-                          className="ms-mgmt-person-btn"
-                        >
-                          <LearnerAvatar
-                            studentId={stu.id}
-                            displayName={stu.displayName}
-                            avatarColor={stu.avatarColor}
-                            size={40}
-                            shape="circle"
-                            className="ms-mgmt-avatar"
-                            style={viewTransitionStyle(`learner-avatar-${stu.id}`)}
-                          />
-                          <span style={{ minWidth: 0 }}>
-                            <span className="ms-mgmt-person-name">
-                              {stu.displayName}
-                              {!stu.isActive && (
-                                <span className="ms-mgmt-pill ms-mgmt-pill--muted">Archived</span>
-                              )}
-                            </span>
-                            <span className="ms-mgmt-person-meta">
-                              <span className="ms-mgmt-pill ms-mgmt-pill--muted">
-                                {stu.preferences.difficulty}
-                              </span>
-                              <span>
-                                {stu.preferences.audioEnabled ? 'Audio On' : 'Audio Muted'}
-                              </span>
-                            </span>
-                          </span>
-                        </button>
-                        <div className="ms-mgmt-btn-row">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(stu)}
-                            className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleArchive(stu)}
-                            className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                            aria-label={
-                              stu.isActive
-                                ? `Archive ${stu.displayName}`
-                                : `Restore ${stu.displayName}`
-                            }
-                          >
-                            {stu.isActive ? 'Archive' : 'Restore'}
-                          </button>
-                        </div>
-                      </div>
-                    </SwipeableRow>
-                  );
-                })}
-              </div>
-            )}
+            {renderStudentListItems()}
           </section>
 
-          {/* Right Column: Learning & Sensory Preferences */}
-          <section aria-label="Learning Preferences" className="ms-mgmt-card ms-pref-panel">
+          {/* RIGHT PANEL: Learning & Sensory Preferences */}
+          <section aria-label="Learning Preferences" className="ms-ws-panel ms-ws-prefs-panel">
             {!selectedStudent ? (
-              <div className="ms-pref-empty">
-                <h3 className="ms-mgmt-title">Learning &amp; Sensory Preferences</h3>
-                <p className="ms-mgmt-subtitle">
-                  Select a learner on the left to adjust their sensory accommodations and learning
-                  preferences.
+              <div className="ms-pref-empty-state">
+                <h2 className="ms-ws-title">Learning &amp; Sensory Preferences</h2>
+                <p className="ms-ws-desc">
+                  Select a learner from Assigned Students to view and manage their preferences.
                 </p>
               </div>
             ) : (
-              <>
-                <div className="ms-mgmt-card-head">
-                  <div>
-                    <h3 className="ms-mgmt-title">
-                      Learning &amp; Sensory Preferences
-                      <span className="ms-mgmt-count-pill">{selectedStudent.displayName}</span>
-                    </h3>
-                    <p className="ms-mgmt-subtitle">
-                      Changes apply immediately to supervised learning sessions for{' '}
-                      {selectedStudent.displayName}.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setViewingStickerBookFor(selectedStudent)}
-                    className="ms-sticker-book-btn"
-                  >
-                    <BookOpen size={17} strokeWidth={2} aria-hidden="true" />
-                    <span>View Sticker Book</span>
-                  </button>
-                </div>
+              (() => {
+                const sc = resolveSensoryConfig(selectedStudent.preferences);
+                const locked = Boolean(selectedStudent.preferences.sensoryLocked);
+                const tierLabel = TIER_SHORT_LABELS[selectedStudent.developmentalTier ?? 'PRIMARY'];
+                const activeNarrationStep = nearestStep(sc.audio.narrationVol, VOLUME_STEPS);
+                const activeSfxStep = nearestStep(sc.audio.sfxVol, VOLUME_STEPS);
+                const activeDelayStep = nearestStep(sc.motor.tapDebounceMs, TAP_DELAY_STEPS);
+                const canDecreaseFont = sc.visual.fontScale > 1.01;
+                const canIncreaseFont = sc.visual.fontScale < 1.99;
 
-                {/* Section 1: Clean Toggle Switches */}
-                <div className="ms-pref-section">
-                  <div className="ms-pref-section-title">Learning &amp; Feedback</div>
-
-                  <div className="ms-pref-list">
-                    {PREF_TOGGLE_ITEMS.map(({ key, label, description }) => {
-                      const active = selectedStudent.preferences[key];
-                      return (
-                        <div key={key} className="ms-pref-row">
-                          {renderInfoToggle(key, label, description)}
-                          <OptimisticToggle
-                            checked={active}
-                            calmMode={!selectedStudent.preferences.animationEnabled}
-                            ariaLabel={label}
-                            onToggle={(nextVal) => handleTogglePref(key, nextVal)}
-                            onError={(err) => {
-                              const msg =
-                                err instanceof Error ? err.message : 'Failed to update preferences';
-                              setErrorMsg(msg);
-                              pushToast({
-                                title: 'Preference update failed',
-                                description: msg,
-                                tone: 'error',
-                              });
-                            }}
-                            className="ms-pref-switch-btn"
-                            activeClassName="ms-pref-switch-btn--on"
-                            style={{ minHeight: '64px' }}
-                          >
-                            {({ checked }) => (
-                              <span
-                                className={`ms-switch-track ${
-                                  checked ? 'ms-switch-track--on' : ''
-                                }`}
-                                aria-hidden="true"
-                              >
-                                <span className="ms-switch-thumb" />
-                              </span>
-                            )}
-                          </OptimisticToggle>
+                return (
+                  <>
+                    {/* Header */}
+                    <div className="ms-ws-prefs-head">
+                      <div className="ms-ws-head-copy">
+                        <div className="ms-ws-title-row">
+                          <h2 className="ms-ws-title">Learning &amp; Sensory Preferences</h2>
+                          <span className="ms-ws-learner-chip">{selectedStudent.displayName}</span>
                         </div>
-                      );
-                    })}
+                        <p className="ms-ws-desc">
+                          Changes apply immediately to supervised learning sessions.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="ms-ws-sticker-btn"
+                        onClick={() => setViewingStickerBookFor(selectedStudent)}
+                      >
+                        <BookOpen size={17} strokeWidth={2} aria-hidden="true" />
+                        <span>View Sticker Book</span>
+                      </button>
+                    </div>
 
-                    <div className="ms-pref-row ms-pref-row--wrap">
-                      {renderInfoToggle(
-                        'difficulty',
-                        'Initial Difficulty Level',
-                        SENSORY_HELP_TEXT.difficulty,
-                      )}
-                      <div className="ms-difficulty-segmented" role="group" aria-label="Difficulty">
-                        {(['EASY', 'MEDIUM', 'HARD'] as const).map((level) => {
-                          const isSelected = selectedStudent.preferences.difficulty === level;
-                          return (
-                            <button
-                              key={level}
-                              type="button"
-                              aria-pressed={isSelected}
-                              disabled={sensorySaving}
-                              onClick={() => void handleDifficultyChange(level)}
-                              className={`ms-seg-btn ${isSelected ? 'ms-seg-btn--active' : ''}`}
+                    {locked && (
+                      <div className="ms-ws-lock-banner" role="status">
+                        <Lock size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>
+                          Settings are locked for {selectedStudent.displayName}. Unlock settings in
+                          Sensory Profile to make changes.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Section A: Learning & Feedback */}
+                    <div className="ms-ws-section">
+                      <h3 className="ms-ws-section-title">Learning &amp; Feedback</h3>
+                      <div className="ms-ws-group-card">
+                        <div className="ms-ws-setting-row">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Audio Prompts</span>
+                            <span className="ms-ws-setting-desc">
+                              Reads activity instructions aloud during sessions.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={selectedStudent.preferences.audioEnabled}
+                            aria-label="Audio Prompts"
+                            disabled={locked}
+                            style={{ minHeight: '64px' }}
+                            className="ms-ws-switch-btn"
+                            onClick={() => handleSimpleToggle('audioEnabled', 'Audio Prompts')}
+                          >
+                            <span
+                              className={`ms-switch-track ${
+                                selectedStudent.preferences.audioEnabled
+                                  ? 'ms-switch-track--on'
+                                  : ''
+                              }`}
+                              aria-hidden="true"
                             >
-                              {level === 'EASY' ? 'Easy' : level === 'MEDIUM' ? 'Medium' : 'Hard'}
-                            </button>
-                          );
-                        })}
+                              <span className="ms-switch-thumb" />
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="ms-ws-setting-row">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Gentle Animations</span>
+                            <span className="ms-ws-setting-desc">
+                              Uses calm transitions for feedback. Turning this on disables Reduce
+                              Motion.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={selectedStudent.preferences.animationEnabled}
+                            aria-label="Gentle Animations"
+                            disabled={locked}
+                            style={{ minHeight: '64px' }}
+                            className="ms-ws-switch-btn"
+                            onClick={handleGentleAnimationsToggle}
+                          >
+                            <span
+                              className={`ms-switch-track ${
+                                selectedStudent.preferences.animationEnabled
+                                  ? 'ms-switch-track--on'
+                                  : ''
+                              }`}
+                              aria-hidden="true"
+                            >
+                              <span className="ms-switch-thumb" />
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="ms-ws-setting-row">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Show Stars &amp; Rewards</span>
+                            <span className="ms-ws-setting-desc">
+                              Displays earned stars and sticker progress after activities.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={selectedStudent.preferences.rewardsEnabled}
+                            aria-label="Show Stars & Rewards"
+                            disabled={locked}
+                            style={{ minHeight: '64px' }}
+                            className="ms-ws-switch-btn"
+                            onClick={() =>
+                              handleSimpleToggle('rewardsEnabled', 'Show Stars & Rewards')
+                            }
+                          >
+                            <span
+                              className={`ms-switch-track ${
+                                selectedStudent.preferences.rewardsEnabled
+                                  ? 'ms-switch-track--on'
+                                  : ''
+                              }`}
+                              aria-hidden="true"
+                            >
+                              <span className="ms-switch-thumb" />
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="ms-ws-setting-row">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Celebration Sound</span>
+                            <span className="ms-ws-setting-desc">
+                              Plays a soft chime when an activity is completed.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={selectedStudent.preferences.celebrationSoundEnabled}
+                            aria-label="Celebration Sound"
+                            disabled={locked}
+                            style={{ minHeight: '64px' }}
+                            className="ms-ws-switch-btn"
+                            onClick={() =>
+                              handleSimpleToggle('celebrationSoundEnabled', 'Celebration Sound')
+                            }
+                          >
+                            <span
+                              className={`ms-switch-track ${
+                                selectedStudent.preferences.celebrationSoundEnabled
+                                  ? 'ms-switch-track--on'
+                                  : ''
+                              }`}
+                              aria-hidden="true"
+                            >
+                              <span className="ms-switch-thumb" />
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* Section 2: Sensory Profile Engine Sliders & Controls */}
-                {(() => {
-                  const sc =
-                    selectedStudent.preferences.sensoryConfig ??
-                    buildDefaultSensoryConfigFromLegacy(selectedStudent.preferences);
-                  const locked = Boolean(selectedStudent.preferences.sensoryLocked);
-                  const tierLabel =
-                    TIER_SHORT_LABELS[selectedStudent.developmentalTier ?? 'PRIMARY'];
-
-                  return (
-                    <div className="ms-pref-section ms-pref-section--bordered">
-                      <div className="ms-pref-section-head">
-                        <div>
-                          <div className="ms-pref-section-title">
-                            Sensory Profile Engine (Schema v1, {tierLabel})
+                    {/* Section B: Learning Difficulty */}
+                    <div className="ms-ws-section">
+                      <h3 className="ms-ws-section-title">Learning Difficulty</h3>
+                      <div className="ms-ws-group-card ms-ws-group-card--padded">
+                        <div className="ms-ws-control-head">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Initial Difficulty Level</span>
+                            <span className="ms-ws-setting-desc">
+                              Applied to newly assigned learning activities.
+                            </span>
                           </div>
-                          <p className="ms-mgmt-subtitle">
-                            Fine-tune text size, tap timing, audio levels, and visual comfort.
-                          </p>
+                        </div>
+                        <div
+                          className="ms-ws-segmented ms-ws-segmented--3"
+                          role="group"
+                          aria-label="Initial Difficulty Level"
+                        >
+                          {(['EASY', 'MEDIUM', 'HARD'] as const).map((level) => {
+                            const active = selectedStudent.preferences.difficulty === level;
+                            return (
+                              <button
+                                key={level}
+                                type="button"
+                                aria-pressed={active}
+                                disabled={locked}
+                                className={`ms-ws-seg-btn ${active ? 'ms-ws-seg-btn--active' : ''}`}
+                                onClick={() => handleDifficultyChange(level)}
+                              >
+                                {formatDifficulty(level)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Section C: Sensory Profile Header & Lock */}
+                    <div className="ms-ws-section">
+                      <div className="ms-ws-sensory-banner">
+                        <div className="ms-ws-head-copy">
+                          <div className="ms-ws-title-row">
+                            <h3 className="ms-ws-section-title" style={{ margin: 0 }}>
+                              Sensory Profile
+                            </h3>
+                            <span className="ms-ws-meta-tag">Schema v1 · {tierLabel}</span>
+                          </div>
+                          <p className="ms-ws-desc">Adjust text, sound and touch settings.</p>
                         </div>
                         <button
                           type="button"
-                          className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                          className={`ms-ws-btn ${
+                            locked ? 'ms-ws-btn--primary' : 'ms-ws-btn--subtle'
+                          }`}
                           aria-pressed={locked}
-                          disabled={sensorySaving}
+                          disabled={lockSaving}
                           onClick={() => void handleToggleSensoryLock()}
                         >
                           {locked ? (
                             <>
-                              <Lock size={15} aria-hidden="true" />
-                              <span>Locked (Unlock)</span>
+                              <Unlock size={15} strokeWidth={2} aria-hidden="true" />
+                              <span>Unlock Settings</span>
                             </>
                           ) : (
                             <>
-                              <Unlock size={15} aria-hidden="true" />
+                              <Lock size={15} strokeWidth={2} aria-hidden="true" />
                               <span>Lock Settings</span>
                             </>
                           )}
                         </button>
                       </div>
+                    </div>
 
-                      <div className="ms-pref-list">
-                        {/* Sliders */}
-                        <div className="ms-pref-slider-row">
-                          <div className="ms-pref-slider-head">
-                            {renderInfoToggle(
-                              'fontScale',
-                              'Font Scale',
-                              SENSORY_HELP_TEXT.fontScale,
-                            )}
-                            <span className="ms-pref-slider-val ms-tabular">
+                    {/* Section D: Visual Comfort */}
+                    <div className="ms-ws-section">
+                      <h3 className="ms-ws-section-title">Visual Comfort</h3>
+                      <div className="ms-ws-group-card ms-ws-group-card--padded ms-ws-stack-lg">
+                        {/* Font Scale Stepper (no slider) */}
+                        <div className="ms-ws-inline-control">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Font Scale</span>
+                            <span className="ms-ws-setting-desc">
+                              Adjusts lesson text size between 1.0x and 2.0x.
+                            </span>
+                          </div>
+                          <div className="ms-ws-stepper" role="group" aria-label="Font Scale">
+                            <button
+                              type="button"
+                              className="ms-ws-stepper-btn"
+                              aria-label="Decrease text size"
+                              disabled={locked || !canDecreaseFont}
+                              onClick={() => {
+                                const nextScale = Math.max(
+                                  1.0,
+                                  Math.round((sc.visual.fontScale - 0.1) * 10) / 10,
+                                );
+                                handleSensoryUpdate(
+                                  { ...sc, visual: { ...sc.visual, fontScale: nextScale } },
+                                  'font scale',
+                                );
+                              }}
+                            >
+                              <Minus size={18} strokeWidth={2.2} aria-hidden="true" />
+                            </button>
+                            <span className="ms-ws-stepper-val ms-tabular" aria-live="polite">
                               {sc.visual.fontScale.toFixed(1)}x
                             </span>
+                            <button
+                              type="button"
+                              className="ms-ws-stepper-btn"
+                              aria-label="Increase text size"
+                              disabled={locked || !canIncreaseFont}
+                              onClick={() => {
+                                const nextScale = Math.min(
+                                  2.0,
+                                  Math.round((sc.visual.fontScale + 0.1) * 10) / 10,
+                                );
+                                handleSensoryUpdate(
+                                  { ...sc, visual: { ...sc.visual, fontScale: nextScale } },
+                                  'font scale',
+                                );
+                              }}
+                            >
+                              <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+                            </button>
                           </div>
-                          <input
-                            aria-label="Font Scale"
-                            type="range"
-                            className="ms-pref-slider"
-                            min={1.0}
-                            max={2.0}
-                            step={0.1}
-                            disabled={sensorySaving}
-                            value={sc.visual.fontScale}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                visual: { ...sc.visual, fontScale: Number(e.target.value) },
-                              })
-                            }
-                          />
                         </div>
 
-                        <div className="ms-pref-slider-row">
-                          <div className="ms-pref-slider-head">
-                            {renderInfoToggle(
-                              'tapDebounce',
-                              'Tap Debounce',
-                              SENSORY_HELP_TEXT.tapDebounce,
-                            )}
-                            <span className="ms-pref-slider-val ms-tabular">
-                              {sc.motor.tapDebounceMs} ms
+                        {/* Visual Theme Grid (single source of truth for High Contrast) */}
+                        <div className="ms-ws-subblock">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Visual Theme</span>
+                            <span className="ms-ws-setting-desc">
+                              Includes High Contrast and color-vision-safe palettes.
                             </span>
                           </div>
-                          <input
-                            aria-label="Tap Debounce"
-                            type="range"
-                            className="ms-pref-slider"
-                            min={300}
-                            max={800}
-                            step={50}
-                            disabled={sensorySaving}
-                            value={sc.motor.tapDebounceMs}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                motor: { ...sc.motor, tapDebounceMs: Number(e.target.value) },
-                              })
-                            }
-                          />
+                          <div className="ms-ws-theme-grid" role="group" aria-label="Visual Theme">
+                            {SENSORY_VISUAL_THEMES.map((themeKey) => {
+                              const meta = VISUAL_THEME_META[themeKey];
+                              const active = sc.visual.theme === themeKey;
+                              return (
+                                <button
+                                  key={themeKey}
+                                  type="button"
+                                  aria-pressed={active}
+                                  disabled={locked}
+                                  className={`ms-ws-theme-card ${
+                                    active ? 'ms-ws-theme-card--active' : ''
+                                  }`}
+                                  onClick={() => handleThemeChange(themeKey)}
+                                >
+                                  <span
+                                    className="ms-ws-theme-preview"
+                                    style={{
+                                      backgroundColor: meta.bg,
+                                      borderColor: meta.border,
+                                    }}
+                                    aria-hidden="true"
+                                  >
+                                    <span
+                                      className="ms-ws-theme-preview-dot"
+                                      style={{ backgroundColor: meta.accent }}
+                                    />
+                                  </span>
+                                  <span className="ms-ws-theme-label">{meta.label}</span>
+                                  {active && (
+                                    <Check
+                                      size={14}
+                                      strokeWidth={2.5}
+                                      className="ms-ws-theme-check"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
 
-                        <div className="ms-pref-slider-row">
-                          <div className="ms-pref-slider-head">
-                            {renderInfoToggle(
-                              'narrationVol',
-                              'Narration Volume',
-                              SENSORY_HELP_TEXT.narrationVol,
-                            )}
-                            <span className="ms-pref-slider-val ms-tabular">
+                        {/* Typography */}
+                        <div className="ms-ws-subblock">
+                          <span className="ms-ws-setting-name">Typography</span>
+                          <div
+                            className="ms-ws-segmented ms-ws-segmented--3"
+                            role="group"
+                            aria-label="Typography"
+                          >
+                            {SENSORY_FONT_FAMILIES.map((font) => {
+                              const active = sc.visual.fontFamily === font;
+                              return (
+                                <button
+                                  key={font}
+                                  type="button"
+                                  aria-pressed={active}
+                                  disabled={locked}
+                                  className={`ms-ws-seg-btn ${active ? 'ms-ws-seg-btn--active' : ''}`}
+                                  onClick={() =>
+                                    handleSensoryUpdate(
+                                      { ...sc, visual: { ...sc.visual, fontFamily: font } },
+                                      'typography',
+                                    )
+                                  }
+                                >
+                                  {font}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Section E: Audio & Interaction */}
+                    <div className="ms-ws-section">
+                      <h3 className="ms-ws-section-title">Audio &amp; Interaction</h3>
+                      <div className="ms-ws-group-card ms-ws-group-card--padded ms-ws-stack-lg">
+                        {/* Narration Volume (5-step) */}
+                        <div className="ms-ws-subblock">
+                          <div className="ms-ws-value-head">
+                            <span className="ms-ws-setting-name">Narration Volume</span>
+                            <span className="ms-ws-value-pill ms-tabular">
                               {sc.audio.narrationVol}%
                             </span>
                           </div>
-                          <input
+                          <div
+                            className="ms-ws-segmented ms-ws-segmented--5"
+                            role="group"
                             aria-label="Narration Volume"
-                            type="range"
-                            className="ms-pref-slider"
-                            min={0}
-                            max={100}
-                            step={5}
-                            disabled={sensorySaving}
-                            value={sc.audio.narrationVol}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                audio: { ...sc.audio, narrationVol: Number(e.target.value) },
-                              })
-                            }
-                          />
+                          >
+                            {VOLUME_STEPS.map((vol) => {
+                              const active = activeNarrationStep === vol;
+                              return (
+                                <button
+                                  key={vol}
+                                  type="button"
+                                  aria-pressed={active}
+                                  disabled={locked}
+                                  className={`ms-ws-seg-btn ms-tabular ${
+                                    active ? 'ms-ws-seg-btn--active' : ''
+                                  }`}
+                                  onClick={() =>
+                                    handleSensoryUpdate(
+                                      { ...sc, audio: { ...sc.audio, narrationVol: vol } },
+                                      'narration volume',
+                                    )
+                                  }
+                                >
+                                  {vol}%
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
 
-                        <div className="ms-pref-slider-row">
-                          <div className="ms-pref-slider-head">
-                            {renderInfoToggle('sfxVol', 'Effects Volume', SENSORY_HELP_TEXT.sfxVol)}
-                            <span className="ms-pref-slider-val ms-tabular">
-                              {sc.audio.sfxVol}%
+                        {/* Effects Volume (5-step) */}
+                        <div className="ms-ws-subblock">
+                          <div className="ms-ws-value-head">
+                            <span className="ms-ws-setting-name">Effects Volume</span>
+                            <span className="ms-ws-value-pill ms-tabular">{sc.audio.sfxVol}%</span>
+                          </div>
+                          <div
+                            className="ms-ws-segmented ms-ws-segmented--5"
+                            role="group"
+                            aria-label="Effects Volume"
+                          >
+                            {VOLUME_STEPS.map((vol) => {
+                              const active = activeSfxStep === vol;
+                              return (
+                                <button
+                                  key={vol}
+                                  type="button"
+                                  aria-pressed={active}
+                                  disabled={locked}
+                                  className={`ms-ws-seg-btn ms-tabular ${
+                                    active ? 'ms-ws-seg-btn--active' : ''
+                                  }`}
+                                  onClick={() =>
+                                    handleSensoryUpdate(
+                                      { ...sc, audio: { ...sc.audio, sfxVol: vol } },
+                                      'effects volume',
+                                    )
+                                  }
+                                >
+                                  {vol}%
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Audio Tone Profile & Motor Input Mode */}
+                        <div className="ms-ws-two-col">
+                          <div className="ms-ws-subblock">
+                            <span className="ms-ws-setting-name">Audio Tone Profile</span>
+                            <div
+                              className="ms-ws-segmented ms-ws-segmented--2"
+                              role="group"
+                              aria-label="Audio Tone Profile"
+                            >
+                              {SENSORY_TONE_PROFILES.map((tp) => {
+                                const active = sc.audio.toneProfile === tp;
+                                return (
+                                  <button
+                                    key={tp}
+                                    type="button"
+                                    aria-pressed={active}
+                                    disabled={locked}
+                                    className={`ms-ws-seg-btn ${
+                                      active ? 'ms-ws-seg-btn--active' : ''
+                                    }`}
+                                    onClick={() =>
+                                      handleSensoryUpdate(
+                                        { ...sc, audio: { ...sc.audio, toneProfile: tp } },
+                                        'audio tone profile',
+                                      )
+                                    }
+                                  >
+                                    {TONE_PROFILE_LABELS[tp]}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="ms-ws-subblock">
+                            <span className="ms-ws-setting-name">Motor Input Mode</span>
+                            <div
+                              className="ms-ws-segmented ms-ws-segmented--2"
+                              role="group"
+                              aria-label="Motor Input Mode"
+                            >
+                              {SENSORY_INPUT_MODES.map((mode) => {
+                                const active = sc.motor.inputMode === mode;
+                                return (
+                                  <button
+                                    key={mode}
+                                    type="button"
+                                    aria-pressed={active}
+                                    disabled={locked}
+                                    className={`ms-ws-seg-btn ${
+                                      active ? 'ms-ws-seg-btn--active' : ''
+                                    }`}
+                                    onClick={() =>
+                                      handleSensoryUpdate(
+                                        { ...sc, motor: { ...sc.motor, inputMode: mode } },
+                                        'motor input mode',
+                                      )
+                                    }
+                                  >
+                                    {INPUT_MODE_LABELS[mode]}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Tap Response Delay (replaces Tap Debounce slider) */}
+                        <div className="ms-ws-subblock">
+                          <div className="ms-ws-value-head">
+                            <div className="ms-ws-setting-copy">
+                              <span className="ms-ws-setting-name">Tap Response Delay</span>
+                              <span className="ms-ws-setting-desc">
+                                Prevents accidental repeated taps.
+                              </span>
+                            </div>
+                            <span className="ms-ws-value-pill ms-tabular">
+                              {sc.motor.tapDebounceMs} ms
                             </span>
                           </div>
-                          <input
-                            aria-label="Effects Volume"
-                            type="range"
-                            className="ms-pref-slider"
-                            min={0}
-                            max={100}
-                            step={5}
-                            disabled={sensorySaving}
-                            value={sc.audio.sfxVol}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                audio: { ...sc.audio, sfxVol: Number(e.target.value) },
-                              })
-                            }
-                          />
-                        </div>
-
-                        {/* Selects & Toggles */}
-                        <div className="ms-pref-row ms-pref-row--wrap">
-                          {renderInfoToggle(
-                            'visualTheme',
-                            'Visual Theme',
-                            SENSORY_HELP_TEXT.visualTheme,
-                          )}
-                          <select
-                            aria-label="Visual Theme"
-                            className="ms-pref-select"
-                            disabled={sensorySaving}
-                            value={sc.visual.theme}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                visual: {
-                                  ...sc.visual,
-                                  theme: e.target.value as SensoryConfig['visual']['theme'],
-                                },
-                              })
-                            }
+                          <div
+                            className="ms-ws-segmented ms-ws-segmented--4"
+                            role="group"
+                            aria-label="Tap Response Delay"
                           >
-                            {SENSORY_VISUAL_THEMES.map((t) => (
-                              <option key={t} value={t}>
-                                {VISUAL_THEME_LABELS[t]}
-                              </option>
-                            ))}
-                          </select>
+                            {TAP_DELAY_STEPS.map((ms) => {
+                              const active = activeDelayStep === ms;
+                              return (
+                                <button
+                                  key={ms}
+                                  type="button"
+                                  aria-pressed={active}
+                                  disabled={locked}
+                                  className={`ms-ws-seg-btn ms-tabular ${
+                                    active ? 'ms-ws-seg-btn--active' : ''
+                                  }`}
+                                  onClick={() =>
+                                    handleSensoryUpdate(
+                                      { ...sc, motor: { ...sc.motor, tapDebounceMs: ms } },
+                                      'tap response delay',
+                                    )
+                                  }
+                                >
+                                  {ms} ms
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
+                      </div>
+                    </div>
 
-                        <div className="ms-pref-row ms-pref-row--wrap">
-                          {renderInfoToggle(
-                            'typography',
-                            'Typography',
-                            SENSORY_HELP_TEXT.typography,
-                          )}
-                          <select
-                            aria-label="Typography"
-                            className="ms-pref-select"
-                            disabled={sensorySaving}
-                            value={sc.visual.fontFamily}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                visual: {
-                                  ...sc.visual,
-                                  fontFamily: e.target
-                                    .value as SensoryConfig['visual']['fontFamily'],
-                                },
-                              })
-                            }
-                          >
-                            {SENSORY_FONT_FAMILIES.map((f) => (
-                              <option key={f} value={f}>
-                                {f}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="ms-pref-row ms-pref-row--wrap">
-                          {renderInfoToggle(
-                            'toneProfile',
-                            'Audio Tone Profile',
-                            SENSORY_HELP_TEXT.toneProfile,
-                          )}
-                          <select
-                            aria-label="Audio Tone Profile"
-                            className="ms-pref-select"
-                            disabled={sensorySaving}
-                            value={sc.audio.toneProfile}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                audio: {
-                                  ...sc.audio,
-                                  toneProfile: e.target
-                                    .value as SensoryConfig['audio']['toneProfile'],
-                                },
-                              })
-                            }
-                          >
-                            {SENSORY_TONE_PROFILES.map((tp) => (
-                              <option key={tp} value={tp}>
-                                {TONE_PROFILE_LABELS[tp]}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="ms-pref-row ms-pref-row--wrap">
-                          {renderInfoToggle(
-                            'inputMode',
-                            'Motor Input Mode',
-                            SENSORY_HELP_TEXT.inputMode,
-                          )}
-                          <select
-                            aria-label="Motor Input Mode"
-                            className="ms-pref-select"
-                            disabled={sensorySaving}
-                            value={sc.motor.inputMode}
-                            onChange={(e) =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                motor: {
-                                  ...sc.motor,
-                                  inputMode: e.target.value as SensoryConfig['motor']['inputMode'],
-                                },
-                              })
-                            }
-                          >
-                            {SENSORY_INPUT_MODES.map((m) => (
-                              <option key={m} value={m}>
-                                {INPUT_MODE_LABELS[m]}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="ms-pref-row">
-                          {renderInfoToggle(
-                            'reduceMotion',
-                            'Reduce Motion',
-                            SENSORY_HELP_TEXT.reduceMotion,
-                          )}
+                    {/* Section F: Motion & Focus */}
+                    <div className="ms-ws-section">
+                      <h3 className="ms-ws-section-title">Motion &amp; Focus</h3>
+                      <div className="ms-ws-group-card">
+                        <div className="ms-ws-setting-row">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Reduce Motion</span>
+                            <span className="ms-ws-setting-desc">
+                              Disables non-essential animations across lessons.
+                            </span>
+                          </div>
                           <button
                             type="button"
                             role="switch"
                             aria-checked={sc.visual.reduceMotion}
                             aria-label="Reduce Motion"
-                            disabled={sensorySaving}
-                            className="ms-pref-switch-btn"
-                            onClick={() =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                visual: { ...sc.visual, reduceMotion: !sc.visual.reduceMotion },
-                              })
-                            }
+                            disabled={locked}
+                            className="ms-ws-switch-btn"
+                            onClick={handleReduceMotionToggle}
                           >
                             <span
                               className={`ms-switch-track ${
@@ -979,20 +1323,28 @@ export function StudentManagementPanel({
                           </button>
                         </div>
 
-                        <div className="ms-pref-row">
-                          {renderInfoToggle('focusMode', 'Focus Mode', SENSORY_HELP_TEXT.focusMode)}
+                        <div className="ms-ws-setting-row">
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">Focus Mode</span>
+                            <span className="ms-ws-setting-desc">
+                              Hides secondary interface elements during active cards.
+                            </span>
+                          </div>
                           <button
                             type="button"
                             role="switch"
                             aria-checked={sc.visual.focusMode}
                             aria-label="Focus Mode"
-                            disabled={sensorySaving}
-                            className="ms-pref-switch-btn"
+                            disabled={locked}
+                            className="ms-ws-switch-btn"
                             onClick={() =>
-                              void handleUpdateSensoryConfig({
-                                ...sc,
-                                visual: { ...sc.visual, focusMode: !sc.visual.focusMode },
-                              })
+                              handleSensoryUpdate(
+                                {
+                                  ...sc,
+                                  visual: { ...sc.visual, focusMode: !sc.visual.focusMode },
+                                },
+                                'focus mode',
+                              )
                             }
                           >
                             <span
@@ -1007,14 +1359,54 @@ export function StudentManagementPanel({
                         </div>
                       </div>
                     </div>
-                  );
-                })()}
-              </>
+                  </>
+                );
+              })()
             )}
           </section>
         </div>
 
-        {/* Edit Student Modal (all roles) / Add Student Modal (Admin only) */}
+        {/* Archive Confirmation Dialog */}
+        {archiveCandidate && (
+          <div
+            className="ms-mgmt-modal-backdrop"
+            role="presentation"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setArchiveCandidate(null);
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Archive ${archiveCandidate.displayName}`}
+              className="ms-mgmt-card ms-mgmt-modal ms-ws-confirm-modal"
+            >
+              <h3 className="ms-ws-title">Archive {archiveCandidate.displayName}?</h3>
+              <p className="ms-ws-desc" style={{ marginTop: '8px' }}>
+                This learner will be hidden from the active list. Their progress and preferences
+                remain saved and can be restored at any time.
+              </p>
+              <div className="ms-ws-confirm-actions">
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--subtle"
+                  onClick={() => setArchiveCandidate(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--danger"
+                  onClick={() => void performToggleArchive(archiveCandidate)}
+                >
+                  Archive learner
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* Edit Learner Modal (all roles) / Add Student Modal (Admin only) */}
         {profileModalMode && (profileModalMode === 'edit' || isAdmin) && (
           <div
             className="ms-mgmt-modal-backdrop"
@@ -1026,15 +1418,13 @@ export function StudentManagementPanel({
             <section
               role="dialog"
               aria-modal="true"
-              aria-label={
-                profileModalMode === 'edit' ? 'Edit Student Profile' : 'Add Student Profile'
-              }
+              aria-label={profileModalMode === 'edit' ? 'Edit learner' : 'Add Student Profile'}
               className="ms-mgmt-card ms-mgmt-modal"
             >
               <div className="ms-mgmt-card-head">
                 <div>
                   <h3 className="ms-mgmt-title">
-                    {profileModalMode === 'edit' ? 'Edit Student Profile' : 'Add Student Profile'}
+                    {profileModalMode === 'edit' ? 'Edit learner' : 'Add Student Profile'}
                   </h3>
                   <p className="ms-mgmt-subtitle">
                     Learner profiles do not use email addresses or passwords.
@@ -1150,7 +1540,7 @@ export function StudentManagementPanel({
                     rows={2}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Optional sensory cues, pacing notes, or preferred prompts..."
+                    placeholder="Optional sensory cues, pacing notes, or preferred prompts"
                     className="ms-mgmt-textarea"
                   />
                 </div>

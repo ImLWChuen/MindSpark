@@ -275,6 +275,16 @@ export class ProfileService {
       );
     }
 
+    if (
+      student.preferences.sensoryLocked &&
+      prefs.sensoryLocked !== false &&
+      !options?.educatorOverride
+    ) {
+      throw new ForbiddenError(
+        'Sensory settings are locked. Unlock settings before making changes.',
+      );
+    }
+
     if (prefs.sensoryConfig !== undefined) {
       const validation = validateStrictSensoryConfig(prefs.sensoryConfig);
       if (!validation.valid) {
