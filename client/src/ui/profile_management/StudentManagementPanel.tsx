@@ -10,11 +10,15 @@ import {
   Pencil,
   Plus,
   Unlock,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
   buildDefaultSensoryConfigFromLegacy,
+  DEFAULT_LEARNER_ACCOMMODATIONS,
   DEVELOPMENTAL_TIERS,
+  normalizeLearnerAccommodations,
+  SCHOOL_LEVELS,
   SENSORY_FONT_FAMILIES,
   SENSORY_INPUT_MODES,
   SENSORY_TONE_PROFILES,
@@ -22,6 +26,7 @@ import {
   TIER_EXPERIENCE_CONFIG,
   type DevelopmentalTier,
   type DifficultyLevel,
+  type LearnerAccommodations,
   type Preference,
   type SensoryConfig,
   type Student,
@@ -161,6 +166,11 @@ export function StudentManagementPanel({
   const [displayName, setDisplayName] = useState('');
   const [ageGroup, setAgeGroup] = useState('7-9');
   const [developmentalTier, setDevelopmentalTier] = useState<DevelopmentalTier>('PRIMARY');
+  const [schoolLevel, setSchoolLevel] = useState<string>('');
+  const [audioCuesRequired, setAudioCuesRequired] = useState<boolean>(false);
+  const [accommodations, setAccommodations] = useState<LearnerAccommodations>({
+    ...DEFAULT_LEARNER_ACCOMMODATIONS,
+  });
   const [classroomGroup, setClassroomGroup] = useState('');
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
   const [notes, setNotes] = useState('');
@@ -239,6 +249,9 @@ export function StudentManagementPanel({
     setDisplayName('');
     setAgeGroup('7-9');
     setDevelopmentalTier('PRIMARY');
+    setSchoolLevel('');
+    setAudioCuesRequired(false);
+    setAccommodations({ ...DEFAULT_LEARNER_ACCOMMODATIONS });
     setClassroomGroup('');
     setAvatarColor(AVATAR_COLORS[0]);
     setNotes('');
@@ -251,6 +264,11 @@ export function StudentManagementPanel({
     setDisplayName(student.displayName);
     setAgeGroup(student.ageGroup ?? '7-9');
     setDevelopmentalTier(student.developmentalTier ?? 'PRIMARY');
+    setSchoolLevel(student.schoolLevel ?? '');
+    setAudioCuesRequired(Boolean(student.audioCuesRequired));
+    setAccommodations(
+      normalizeLearnerAccommodations(student.accommodations, Boolean(student.audioCuesRequired)),
+    );
     setClassroomGroup(student.classroomGroup ?? '');
     setAvatarColor(student.avatarColor);
     setNotes(student.notes ?? '');
@@ -275,10 +293,18 @@ export function StudentManagementPanel({
       return;
     }
 
+    const normalizedAccommodations = normalizeLearnerAccommodations(
+      accommodations,
+      audioCuesRequired,
+    );
+
     const parsed = studentFormSchema.safeParse({
       displayName,
       ageGroup,
       developmentalTier,
+      schoolLevel: schoolLevel.trim() || undefined,
+      audioCuesRequired,
+      accommodations: normalizedAccommodations,
       classroomGroup: classroomGroup.trim() || undefined,
       avatarColor,
       notes,
@@ -296,6 +322,7 @@ export function StudentManagementPanel({
       if (editingId) {
         const updated = await profileService.updateStudent(editingId, {
           ...parsed.data,
+          schoolLevel: schoolLevel.trim() ? schoolLevel.trim() : null,
           classroomGroup: classroomGroup.trim() ? classroomGroup.trim() : null,
         });
         setStatusMsg(`Updated ${updated.displayName}.`);
@@ -384,6 +411,16 @@ export function StudentManagementPanel({
     label: string,
   ) {
     if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
+    if (
+      key === 'audioEnabled' &&
+      selectedStudent.audioCuesRequired &&
+      selectedStudent.preferences.audioEnabled
+    ) {
+      setErrorMsg(
+        'Audio Prompts cannot be disabled while Audio cues required is turned on for this learner.',
+      );
+      return;
+    }
     const nextVal = !selectedStudent.preferences[key];
     const optimisticNext: Preference = {
       ...selectedStudent.preferences,
@@ -624,12 +661,30 @@ export function StudentManagementPanel({
                   <span className="ms-ws-student-info">
                     <span className="ms-ws-student-name">
                       <span>{stu.displayName}</span>
+                      {stu.audioCuesRequired && (
+                        <span className="ms-ws-tag ms-ws-tag--audio ms-icon-inline">
+                          <Volume2 size={11} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Audio Required</span>
+                        </span>
+                      )}
                       {!stu.isActive && <span className="ms-ws-tag">Archived</span>}
                     </span>
                     <span className="ms-ws-student-meta">
                       <span>{formatDifficulty(stu.preferences.difficulty)}</span>
+                      {stu.schoolLevel && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{stu.schoolLevel}</span>
+                        </>
+                      )}
                       <span aria-hidden="true">·</span>
-                      <span>{stu.preferences.audioEnabled ? 'Audio On' : 'Audio Muted'}</span>
+                      <span>
+                        {stu.audioCuesRequired
+                          ? 'Audio Required'
+                          : stu.preferences.audioEnabled
+                            ? 'Audio On'
+                            : 'Audio Muted'}
+                      </span>
                     </span>
                   </span>
                   {isSelected && (
@@ -809,12 +864,29 @@ export function StudentManagementPanel({
                             shape="circle"
                           />
                           <div className="ms-ws-selected-banner-copy">
-                            <span className="ms-ws-selected-banner-name">
-                              {selectedStudent.displayName}
+                            <span
+                              className="ms-ws-selected-banner-name"
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <span>{selectedStudent.displayName}</span>
+                              {selectedStudent.audioCuesRequired && (
+                                <span className="ms-ws-tag ms-ws-tag--audio ms-icon-inline">
+                                  <Volume2 size={12} strokeWidth={2.2} aria-hidden="true" />
+                                  <span>Audio Required</span>
+                                </span>
+                              )}
                             </span>
                             <span className="ms-ws-selected-banner-meta">
                               {tierLabel} ·{' '}
                               {formatDifficulty(selectedStudent.preferences.difficulty)}
+                              {selectedStudent.schoolLevel
+                                ? ` · ${selectedStudent.schoolLevel}`
+                                : ''}
                             </span>
                           </div>
                         </div>
@@ -851,20 +923,27 @@ export function StudentManagementPanel({
                           <div className="ms-ws-setting-copy">
                             <span className="ms-ws-setting-name">Audio Prompts</span>
                             <span className="ms-ws-setting-desc">
-                              Reads activity instructions aloud during sessions.
+                              {selectedStudent.audioCuesRequired
+                                ? 'Locked on while Audio cues required is active on this profile.'
+                                : 'Reads activity instructions aloud during sessions.'}
                             </span>
                           </div>
                           <button
                             type="button"
-                            aria-pressed={selectedStudent.preferences.audioEnabled}
+                            aria-pressed={
+                              selectedStudent.audioCuesRequired
+                                ? true
+                                : selectedStudent.preferences.audioEnabled
+                            }
                             aria-label="Audio Prompts"
-                            disabled={locked}
+                            disabled={locked || Boolean(selectedStudent.audioCuesRequired)}
                             style={{ minHeight: '64px' }}
                             className="ms-ws-switch-btn"
                             onClick={() => handleSimpleToggle('audioEnabled', 'Audio Prompts')}
                           >
                             <span
                               className={`ms-switch-track ${
+                                selectedStudent.audioCuesRequired ||
                                 selectedStudent.preferences.audioEnabled
                                   ? 'ms-switch-track--on'
                                   : ''
@@ -1278,12 +1357,19 @@ export function StudentManagementPanel({
                           >
                             {VOLUME_STEPS.map((vol) => {
                               const active = activeNarrationStep === vol;
+                              const audioMuteBlocked =
+                                Boolean(selectedStudent.audioCuesRequired) && vol === 0;
                               return (
                                 <button
                                   key={vol}
                                   type="button"
                                   aria-pressed={active}
-                                  disabled={locked}
+                                  disabled={locked || audioMuteBlocked}
+                                  title={
+                                    audioMuteBlocked
+                                      ? 'Narration volume cannot be 0% while Audio cues required is enabled'
+                                      : undefined
+                                  }
                                   className={`ms-ws-seg-btn ms-tabular ${
                                     active ? 'ms-ws-seg-btn--active' : ''
                                   }`}
@@ -1653,6 +1739,188 @@ export function StudentManagementPanel({
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div className="ms-mgmt-field">
+                  <label htmlFor="stu-school-level" className="ms-mgmt-label">
+                    School Year or Level (Optional)
+                  </label>
+                  <select
+                    id="stu-school-level"
+                    value={schoolLevel}
+                    onChange={(e) => setSchoolLevel(e.target.value)}
+                    className="ms-mgmt-input"
+                  >
+                    <option value="">Not specified</option>
+                    {SCHOOL_LEVELS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="ms-mgmt-field">
+                  <div className="ms-audio-req-card">
+                    <div className="ms-audio-req-copy">
+                      <span className="ms-mgmt-label ms-icon-inline" style={{ marginBottom: 0 }}>
+                        <Volume2 size={16} strokeWidth={2.2} color="#0066CC" aria-hidden="true" />
+                        <span>Audio cues required</span>
+                      </span>
+                      <span className="ms-ws-setting-desc">
+                        This learner relies on spoken instructions during activities.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={audioCuesRequired}
+                      aria-label="Audio cues required"
+                      className="ms-ws-switch-btn"
+                      onClick={() => {
+                        const next = !audioCuesRequired;
+                        setAudioCuesRequired(next);
+                        if (next) {
+                          setAccommodations((prev) => ({
+                            ...prev,
+                            spokenInstructions: true,
+                          }));
+                        }
+                      }}
+                    >
+                      <span
+                        className={`ms-switch-track ${
+                          audioCuesRequired ? 'ms-switch-track--on' : ''
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <span className="ms-switch-thumb" />
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ms-mgmt-field">
+                  <span className="ms-mgmt-label">Individual Accommodations</span>
+                  <div className="ms-accom-grid">
+                    <label className="ms-accom-item">
+                      <input
+                        type="checkbox"
+                        checked={accommodations.visualPrompts}
+                        onChange={(e) =>
+                          setAccommodations((prev) => ({
+                            ...prev,
+                            visualPrompts: e.target.checked,
+                          }))
+                        }
+                      />
+                      <span>Visual prompts</span>
+                    </label>
+                    <label className="ms-accom-item">
+                      <input
+                        type="checkbox"
+                        checked={accommodations.repeatInstructions}
+                        onChange={(e) =>
+                          setAccommodations((prev) => ({
+                            ...prev,
+                            repeatInstructions: e.target.checked,
+                          }))
+                        }
+                      />
+                      <span>Repeat instructions</span>
+                    </label>
+                    <label className="ms-accom-item">
+                      <input
+                        type="checkbox"
+                        checked={accommodations.reducedAnswerChoices}
+                        onChange={(e) =>
+                          setAccommodations((prev) => ({
+                            ...prev,
+                            reducedAnswerChoices: e.target.checked,
+                          }))
+                        }
+                      />
+                      <span>Reduced answer choices</span>
+                    </label>
+                    <label className="ms-accom-item">
+                      <input
+                        type="checkbox"
+                        checked={accommodations.simplifiedWording}
+                        onChange={(e) =>
+                          setAccommodations((prev) => ({
+                            ...prev,
+                            simplifiedWording: e.target.checked,
+                          }))
+                        }
+                      />
+                      <span>Simplified wording</span>
+                    </label>
+                    <label className="ms-accom-item">
+                      <input
+                        type="checkbox"
+                        checked={accommodations.tapOnlyInteraction}
+                        onChange={(e) =>
+                          setAccommodations((prev) => ({
+                            ...prev,
+                            tapOnlyInteraction: e.target.checked,
+                            optionalDragInteraction: e.target.checked
+                              ? false
+                              : prev.optionalDragInteraction,
+                          }))
+                        }
+                      />
+                      <span>Tap-only interaction</span>
+                    </label>
+                    <label className="ms-accom-item">
+                      <input
+                        type="checkbox"
+                        disabled={accommodations.tapOnlyInteraction}
+                        checked={
+                          !accommodations.tapOnlyInteraction &&
+                          accommodations.optionalDragInteraction
+                        }
+                        onChange={(e) =>
+                          setAccommodations((prev) => ({
+                            ...prev,
+                            optionalDragInteraction: e.target.checked,
+                          }))
+                        }
+                      />
+                      <span>Optional drag interaction</span>
+                    </label>
+                  </div>
+                  <label
+                    htmlFor="stu-extra-time"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      marginTop: '8px',
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      color: '#334155',
+                    }}
+                  >
+                    <span>Additional response time</span>
+                    <select
+                      id="stu-extra-time"
+                      className="ms-mgmt-input"
+                      style={{ width: 'auto', minWidth: '140px', minHeight: '40px' }}
+                      value={accommodations.additionalResponseTimeMs}
+                      onChange={(e) =>
+                        setAccommodations((prev) => ({
+                          ...prev,
+                          additionalResponseTimeMs: Number(e.target.value) || 0,
+                        }))
+                      }
+                    >
+                      <option value={0}>Standard</option>
+                      <option value={3000}>+3 seconds</option>
+                      <option value={5000}>+5 seconds</option>
+                      <option value={10000}>+10 seconds</option>
+                    </select>
+                  </label>
                 </div>
 
                 <div className="ms-mgmt-field">

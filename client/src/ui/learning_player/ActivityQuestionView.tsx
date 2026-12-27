@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Circle, Lightbulb, Volume2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Circle, Lightbulb, RotateCcw, Volume2 } from 'lucide-react';
 import {
   TIER_EXPERIENCE_CONFIG,
   type ActivityQuestion,
   type ActivityType,
   type DevelopmentalTier,
+  type LearnerAccommodations,
 } from '@shared/models/index.js';
 import type { AnswerEvaluation } from '@service/learning_engine/index.js';
 import { speakPrompt, stopSpeech } from './audioPrompt.js';
@@ -13,78 +14,143 @@ export interface ActivityQuestionViewProps {
   activityType: ActivityType;
   question: ActivityQuestion;
   audioEnabled: boolean;
+  narrationVolume?: number;
   disabled: boolean;
   lastEvaluation: AnswerEvaluation | null;
   disabledOptionIds?: string[];
   developmentalTier?: DevelopmentalTier;
   zeroTextMode?: boolean;
+  accommodations?: LearnerAccommodations;
   liveTeacherHint?: string | null;
   onSelectOption: (optionId: string, hasOptionAudio?: boolean) => void;
 }
 
 const ACTIVITY_TYPE_BADGE: Record<ActivityType, string> = {
-  LITERACY: 'Literacy • Match the Letter or Word',
-  NUMERACY: 'Numeracy • Count & Compare',
-  VISUAL_MATCHING: 'Visual Matching • Pair the Picture',
+  LITERACY: 'Literacy · Match the Letter or Word',
+  NUMERACY: 'Numeracy · Count & Compare',
+  VISUAL_MATCHING: 'Visual Matching · Pair the Picture',
 };
+
+interface WordSpan {
+  word: string;
+  start: number;
+  end: number;
+}
+
+function buildWordSpans(text: string): WordSpan[] {
+  const spans: WordSpan[] = [];
+  const regex = /\S+/g;
+  let match: RegExpExecArray | null = regex.exec(text);
+  while (match !== null) {
+    spans.push({
+      word: match[0],
+      start: match.index,
+      end: match.index + match[0].length,
+    });
+    match = regex.exec(text);
+  }
+  return spans;
+}
 
 export function ActivityQuestionView({
   activityType,
   question,
   audioEnabled,
+  narrationVolume = 80,
   disabled,
   lastEvaluation,
   disabledOptionIds = [],
   developmentalTier = 'PRIMARY',
   zeroTextMode = false,
+  accommodations,
   liveTeacherHint = null,
   onSelectOption,
 }: ActivityQuestionViewProps) {
-  const spokenPrompt = question.promptAudioText ?? question.promptText;
+  const displayPromptText =
+    accommodations?.simplifiedWording && question.simplifiedPromptText
+      ? question.simplifiedPromptText
+      : question.promptText;
+  const spokenPrompt = question.promptAudioText ?? displayPromptText;
   const tierConfig = TIER_EXPERIENCE_CONFIG[developmentalTier];
-  const promptWords = question.promptText.split(/\s+/).filter(Boolean);
+  const wordSpans = useMemo(() => buildWordSpans(displayPromptText), [displayPromptText]);
   const [highlightedWordIdx, setHighlightedWordIdx] = useState<number>(-1);
+  const [playbackNotice, setPlaybackNotice] = useState<string | null>(null);
+  const [dragHoverDrop, setDragHoverDrop] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (audioEnabled) {
-      speakPrompt(spokenPrompt, true);
-    } else {
-      stopSpeech();
+  const shouldSpeakQuestion = audioEnabled && (accommodations?.spokenInstructions ?? true);
+
+  const visibleOptions = useMemo(() => {
+    if (!accommodations?.reducedAnswerChoices || question.options.length <= 2) {
+      return question.options;
     }
+    const correctOpt = question.options.find((o) => o.id === question.correctOptionId);
+    const firstDistractor = question.options.find((o) => o.id !== question.correctOptionId);
+    if (!correctOpt || !firstDistractor) return question.options.slice(0, 2);
+    // Preserve deterministic original sequence among the two kept options
+    return question.options.filter(
+      (opt) => opt.id === correctOpt.id || opt.id === firstDistractor.id,
+    );
+  }, [accommodations?.reducedAnswerChoices, question.correctOptionId, question.options]);
 
-    // Synchronized word highlighting for Primary tier while narration is active
-    let timer: number | undefined;
-    if (audioEnabled && tierConfig.wordHighlightingDefault && promptWords.length > 0) {
-      let idx = 0;
-      setHighlightedWordIdx(0);
-      timer = window.setInterval(() => {
-        idx += 1;
-        if (idx >= promptWords.length) {
-          setHighlightedWordIdx(-1);
-          if (timer) window.clearInterval(timer);
-        } else {
+  function triggerPromptSpeech() {
+    setPlaybackNotice(null);
+    setHighlightedWordIdx(-1);
+    const result = speakPrompt(spokenPrompt, true, true, {
+      volume: narrationVolume,
+      onWordBoundary: (charIndex) => {
+        if (!tierConfig.wordHighlightingDefault) return;
+        const idx = wordSpans.findIndex((span) => charIndex >= span.start && charIndex < span.end);
+        if (idx >= 0) {
           setHighlightedWordIdx(idx);
         }
-      }, 360);
-    } else {
-      setHighlightedWordIdx(-1);
+      },
+      onEnd: () => {
+        setHighlightedWordIdx(-1);
+      },
+      onError: () => {
+        setHighlightedWordIdx(-1);
+        setPlaybackNotice('Spoken audio unavailable right now. Text instructions stay visible.');
+      },
+    });
+    if (
+      !result.started &&
+      result.reason &&
+      result.reason !== 'disabled' &&
+      result.reason !== 'empty'
+    ) {
+      setPlaybackNotice('Spoken audio unavailable right now. Text instructions stay visible.');
     }
+  }
 
+  useEffect(() => {
+    setHighlightedWordIdx(-1);
+    setPlaybackNotice(null);
+    if (shouldSpeakQuestion) {
+      triggerPromptSpeech();
+    } else {
+      stopSpeech();
+    }
     return () => {
       stopSpeech();
-      if (timer) window.clearInterval(timer);
     };
-  }, [question.id, spokenPrompt, audioEnabled, tierConfig.wordHighlightingDefault]);
+  }, [
+    question.id,
+    spokenPrompt,
+    shouldSpeakQuestion,
+    narrationVolume,
+    tierConfig.wordHighlightingDefault,
+  ]);
 
   function handleReplayAudio() {
-    speakPrompt(spokenPrompt, audioEnabled);
+    if (!audioEnabled) return;
+    triggerPromptSpeech();
   }
 
   function handleOptionClick(optionId: string, optionAudio?: string) {
     if (disabled || disabledOptionIds.includes(optionId)) return;
     const hasOptionAudio = Boolean(audioEnabled && optionAudio);
     if (hasOptionAudio && optionAudio) {
-      speakPrompt(optionAudio, true, true);
+      speakPrompt(optionAudio, true, true, { volume: narrationVolume });
     }
     onSelectOption(optionId, hasOptionAudio);
   }
@@ -93,6 +159,11 @@ export function ActivityQuestionView({
     liveTeacherHint || (lastEvaluation?.showScaffoldedHint && question.hintText),
   );
   const hintCopy = liveTeacherHint || question.hintText || 'Look closely at the picture cue.';
+  const showRepeatButton = audioEnabled && (accommodations?.repeatInstructions ?? true);
+  const allowOptionalDrag =
+    !disabled &&
+    Boolean(accommodations?.optionalDragInteraction) &&
+    !accommodations?.tapOnlyInteraction;
 
   return (
     <section
@@ -102,7 +173,7 @@ export function ActivityQuestionView({
     >
       <div className="lp-question-meta lp-secondary-chrome">
         <span className="lp-type-pill">{ACTIVITY_TYPE_BADGE[activityType]}</span>
-        {audioEnabled && (
+        {showRepeatButton && (
           <button
             type="button"
             className="btn lp-audio-btn ms-icon-inline"
@@ -110,14 +181,20 @@ export function ActivityQuestionView({
             aria-label="Replay question audio"
           >
             <Volume2 size={18} strokeWidth={2} aria-hidden="true" />
-            <span>Listen Again</span>
+            <span>{accommodations?.repeatInstructions ? 'Listen Again' : 'Replay Audio'}</span>
           </button>
         )}
       </div>
 
+      {playbackNotice && (
+        <div role="status" className="lp-tts-fallback-note">
+          {playbackNotice}
+        </div>
+      )}
+
       {!zeroTextMode ? (
         <>
-          <h2 className="lp-prompt-text">{question.promptText}</h2>
+          <h2 className="lp-prompt-text">{displayPromptText}</h2>
           {tierConfig.wordHighlightingDefault && highlightedWordIdx >= 0 && (
             <div
               aria-hidden="true"
@@ -130,12 +207,12 @@ export function ActivityQuestionView({
                 fontSize: '0.95rem',
               }}
             >
-              {promptWords.map((word, idx) => (
+              {wordSpans.map((span, idx) => (
                 <span
-                  key={`${word}-${idx}`}
+                  key={`${span.word}-${idx}`}
                   className={idx === highlightedWordIdx ? 'lp-word-highlight' : undefined}
                 >
-                  {word}
+                  {span.word}
                 </span>
               ))}
             </div>
@@ -143,7 +220,7 @@ export function ActivityQuestionView({
         </>
       ) : (
         <div className="lp-prompt-text" style={{ fontSize: '0.95rem', color: 'var(--lp-muted)' }}>
-          <span className="pr-sr-only">{question.promptText}</span>
+          <span className="pr-sr-only">{displayPromptText}</span>
           {audioEnabled && (
             <button
               type="button"
@@ -158,7 +235,7 @@ export function ActivityQuestionView({
         </div>
       )}
 
-      {question.promptVisual && (
+      {question.promptVisual && accommodations?.visualPrompts !== false && (
         <div className={`lp-visual-cue lp-visual-${activityType.toLowerCase()}`} aria-hidden="true">
           {question.promptVisual}
         </div>
@@ -187,12 +264,35 @@ export function ActivityQuestionView({
         </div>
       )}
 
+      {allowOptionalDrag && (
+        <div
+          className={`lp-drag-drop-zone ${dragHoverDrop ? 'lp-drag-drop-zone--active' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragHoverDrop(true);
+          }}
+          onDragLeave={() => setDragHoverDrop(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragHoverDrop(false);
+            const droppedId = e.dataTransfer?.getData('text/plain');
+            if (droppedId) {
+              const found = visibleOptions.find((o) => o.id === droppedId);
+              if (found) handleOptionClick(found.id, found.audioText);
+            }
+          }}
+        >
+          <RotateCcw size={15} aria-hidden="true" />
+          <span>Tap an answer card below or drag your chosen card here</span>
+        </div>
+      )}
+
       <div
-        className={`lp-options-grid lp-options-count-${Math.min(question.options.length, 4)}`}
+        className={`lp-options-grid lp-options-count-${Math.min(visibleOptions.length, 4)}`}
         role="group"
         aria-label="Answer choices"
       >
-        {question.options.map((option) => {
+        {visibleOptions.map((option) => {
           const isSelected = lastEvaluation?.selectedOptionId === option.id;
           const isCorrectChoice =
             lastEvaluation?.shouldAdvance && option.id === question.correctOptionId;
@@ -209,12 +309,17 @@ export function ActivityQuestionView({
             <button
               key={option.id}
               type="button"
+              draggable={allowOptionalDrag && !isNeutralDisabled}
+              onDragStart={(e) => {
+                if (!allowOptionalDrag) return;
+                e.dataTransfer?.setData('text/plain', option.id);
+              }}
               className={`lp-option-card ${stateClass}`}
               disabled={disabled || isNeutralDisabled}
               onClick={() => handleOptionClick(option.id, option.audioText)}
               style={{
-                minHeight: `${tierConfig.minTouchTargetPx}px`,
-                minWidth: `${tierConfig.minTouchTargetPx}px`,
+                minHeight: `${Math.max(48, tierConfig.minTouchTargetPx)}px`,
+                minWidth: `${Math.max(48, tierConfig.minTouchTargetPx)}px`,
                 ...(activityType === 'VISUAL_MATCHING' && option.colorHex
                   ? { borderColor: option.colorHex }
                   : {}),

@@ -16,14 +16,17 @@ import {
   Shield,
   User as UserIcon,
   Users,
+  Volume2,
 } from 'lucide-react';
-import type {
-  Activity,
-  AssignmentStatus,
-  DevelopmentalTier,
-  DifficultyLevel,
-  Student,
-  User,
+import {
+  PROGRESSION_LEVEL_LABELS,
+  type Activity,
+  type AssignmentStatus,
+  type DevelopmentalTier,
+  type DifficultyLevel,
+  type ProgressionLevel,
+  type Student,
+  type User,
 } from '@shared/models/index.js';
 import type {
   DashboardAssignmentItem,
@@ -135,6 +138,7 @@ export interface LaunchLearningSessionPayload {
   student: Student;
   activity: Activity;
   difficulty: DifficultyLevel;
+  progressionLevel?: ProgressionLevel;
   assignmentId: string;
   assignmentStatus?: AssignmentStatus;
 }
@@ -486,6 +490,7 @@ export function EducatorShell({
           student: verifiedStudent,
           activity,
           difficulty: nextAssignment.difficulty,
+          progressionLevel: nextAssignment.progressionLevel,
           assignmentId: nextAssignment.id,
           assignmentStatus: nextAssignment.status,
         });
@@ -514,6 +519,7 @@ export function EducatorShell({
       student,
       activity,
       difficulty: item.difficulty,
+      progressionLevel: item.progressionLevel,
       assignmentId: item.id,
       assignmentStatus: item.status,
     });
@@ -987,39 +993,84 @@ export function EducatorShell({
               </p>
             ) : (
               <ul className="ms-next-list">
-                {dashboardData.assignments.map((item) => (
-                  <li key={item.id} className="ms-next-row">
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{item.activityTitle}</div>
-                      <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                        {item.studentName} · {item.difficulty} · Assigned{' '}
-                        {new Date(item.assignedAt).toLocaleDateString('en-GB', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
+                {dashboardData.assignments.map((item) => {
+                  const audioReq =
+                    Boolean(item.studentAudioCuesRequired) ||
+                    Boolean(
+                      dashboardData.students.find((s) => s.id === item.studentId)
+                        ?.audioCuesRequired,
+                    );
+                  const levelLabel = item.progressionLevel
+                    ? PROGRESSION_LEVEL_LABELS[item.progressionLevel]
+                    : item.difficulty;
+
+                  return (
+                    <li
+                      key={item.id}
+                      className="ms-next-row"
+                      style={{ flexWrap: 'wrap', gap: '10px' }}
+                    >
+                      <div style={{ minWidth: '180px', flex: '1 1 220px' }}>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span>{item.activityTitle}</span>
+                          {audioReq && (
+                            <span
+                              className="ms-icon-inline"
+                              style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: '#eff6ff',
+                                border: '1px solid #bfdbfe',
+                                color: '#1d4ed8',
+                              }}
+                            >
+                              <Volume2 size={12} strokeWidth={2.2} aria-hidden="true" />
+                              <span>Audio Required</span>
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
+                          {item.studentName} · {levelLabel} · Assigned{' '}
+                          {new Date(item.assignedAt).toLocaleDateString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </div>
                       </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      {onLaunchLearningSession && (
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        {onLaunchLearningSession && (
+                          <button
+                            type="button"
+                            className="btn btn-primary ms-open-btn"
+                            style={{ minHeight: '48px' }}
+                            onClick={() => handleStartAssignment(item)}
+                          >
+                            Start
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="btn btn-primary ms-open-btn"
-                          onClick={() => handleStartAssignment(item)}
+                          className="btn ms-open-btn"
+                          style={{ minHeight: '48px' }}
+                          onClick={() => onOpenLearner(item.studentId)}
                         >
-                          Start
+                          Open learner
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn ms-open-btn"
-                        onClick={() => onOpenLearner(item.studentId)}
-                      >
-                        Open learner
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

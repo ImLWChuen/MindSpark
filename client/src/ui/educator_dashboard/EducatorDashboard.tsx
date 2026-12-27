@@ -1238,6 +1238,19 @@ export function EducatorDashboard({
                     <div className="ms-ref-upcoming-title">{item.activityTitle}</div>
                     <div className="ms-ref-upcoming-sub">
                       <span>{item.studentName}</span>
+                      {(item.studentAudioCuesRequired ||
+                        students.find((s) => s.id === item.studentId)?.audioCuesRequired) && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className="ms-icon-inline"
+                            style={{ color: '#1D4ED8', fontWeight: 700 }}
+                          >
+                            <Volume2 size={11} strokeWidth={2.2} aria-hidden="true" />
+                            <span>Audio Required</span>
+                          </span>
+                        </>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span className="ms-icon-inline">
                         <Clock size={11} strokeWidth={2} aria-hidden="true" />

@@ -1,9 +1,11 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../database_adapter/index.js';
+import { ensurePredefinedActivitiesSeeded } from '../database_adapter/ensurePredefinedActivities.js';
 import {
   DEFAULT_PREFERENCES,
   buildDefaultSensoryConfigFromLegacy,
   deriveSuggestedTier,
+  normalizeLearnerAccommodations,
   normalizeSensoryConfig,
   type Activity,
   type ActivityQuestion,
@@ -18,7 +20,10 @@ import {
   type CreateUserInput,
   type DevelopmentalTier,
   type DifficultyLevel,
+  type LearnerAccommodations,
+  type LearningStage,
   type Preference,
+  type ProgressionLevel,
   type SensoryConfig,
   type Student,
   type UpdateStudentInput,
@@ -161,12 +166,32 @@ function parsePreferenceSensoryConfig(
   }
 }
 
+function parseLearnerAccommodations(
+  json: string | null | undefined,
+  audioCuesRequired: boolean,
+): LearnerAccommodations {
+  if (!json) {
+    return normalizeLearnerAccommodations(undefined, audioCuesRequired);
+  }
+  try {
+    return normalizeLearnerAccommodations(
+      JSON.parse(json) as Partial<LearnerAccommodations>,
+      audioCuesRequired,
+    );
+  } catch {
+    return normalizeLearnerAccommodations(undefined, audioCuesRequired);
+  }
+}
+
 function mapStudent(row: {
   id: string;
   displayName: string;
   ageGroup: string | null;
   developmentalTier?: string;
   tierOverridden?: boolean;
+  schoolLevel?: string | null;
+  audioCuesRequired?: boolean;
+  accommodationsJson?: string | null;
   classroomGroup?: string | null;
   avatarEmoji?: string | null;
   avatarColor: string;
@@ -190,12 +215,16 @@ function mapStudent(row: {
 }): Student {
   const tier =
     (row.developmentalTier as DevelopmentalTier | undefined) ?? deriveSuggestedTier(row.ageGroup);
+  const audioCuesRequired = row.audioCuesRequired ?? false;
   return {
     id: row.id,
     displayName: row.displayName,
     ageGroup: row.ageGroup ?? undefined,
     developmentalTier: tier,
     tierOverridden: row.tierOverridden ?? false,
+    schoolLevel: row.schoolLevel ?? undefined,
+    audioCuesRequired,
+    accommodations: parseLearnerAccommodations(row.accommodationsJson, audioCuesRequired),
     classroomGroup: row.classroomGroup ?? undefined,
     avatarEmoji: row.avatarEmoji ?? undefined,
     avatarColor: row.avatarColor,
@@ -632,6 +661,22 @@ export class PrismaStudentRepository implements IStudentRepository {
       : baseLegacy;
     const derivedTier = deriveSuggestedTier(input.ageGroup);
     const developmentalTier = input.developmentalTier ?? derivedTier;
+    const audioCuesRequired = Boolean(input.audioCuesRequired);
+    const accommodations = normalizeLearnerAccommodations(input.accommodations, audioCuesRequired);
+    const enforcedNarrationVol =
+      audioCuesRequired && sensoryConfig.audio.narrationVol === 0
+        ? 80
+        : sensoryConfig.audio.narrationVol;
+    const effectiveSensoryConfig: SensoryConfig = {
+      ...sensoryConfig,
+      audio: {
+        ...sensoryConfig.audio,
+        narrationVol: enforcedNarrationVol,
+      },
+    };
+    const effectiveLegacy = audioCuesRequired
+      ? { ...mergedLegacy, audioEnabled: true }
+      : mergedLegacy;
 
     const row = await prisma.student.create({
       data: {
@@ -639,14 +684,17 @@ export class PrismaStudentRepository implements IStudentRepository {
         ageGroup: input.ageGroup,
         developmentalTier,
         tierOverridden: Boolean(input.developmentalTier && input.developmentalTier !== derivedTier),
+        schoolLevel: input.schoolLevel,
+        audioCuesRequired,
+        accommodationsJson: JSON.stringify(accommodations),
         classroomGroup: input.classroomGroup,
         avatarEmoji: input.avatarEmoji,
         avatarColor: input.avatarColor ?? '#2563EB',
         notes: fieldEncryption.encryptNullable(input.notes),
         preferences: {
           create: {
-            ...mergedLegacy,
-            sensoryConfigJson: JSON.stringify(sensoryConfig),
+            ...effectiveLegacy,
+            sensoryConfigJson: JSON.stringify(effectiveSensoryConfig),
             sensorySchemaVersion: 1,
             sensoryLocked: input.preferences?.sensoryLocked ?? false,
           },
@@ -666,13 +714,33 @@ export class PrismaStudentRepository implements IStudentRepository {
     tierAudit?: { actorId: string; previousTier: DevelopmentalTier | null; reason?: string },
   ): Promise<Student> {
     const row = await prisma.$transaction(async (tx) => {
-      const existing = await tx.student.findUnique({ where: { id } });
+      const existing = await tx.student.findUnique({
+        where: { id },
+        include: { preferences: true },
+      });
       if (!existing) {
         throw new NotFoundError('Student not found');
       }
       const tierChanged = Boolean(
         input.developmentalTier && input.developmentalTier !== existing.developmentalTier,
       );
+      const nextAudioCuesRequired =
+        input.audioCuesRequired !== undefined
+          ? input.audioCuesRequired
+          : (existing.audioCuesRequired ?? false);
+      const prevAccommodations = parseLearnerAccommodations(
+        existing.accommodationsJson,
+        nextAudioCuesRequired,
+      );
+      const nextAccommodations = input.accommodations
+        ? normalizeLearnerAccommodations(
+            { ...prevAccommodations, ...input.accommodations },
+            nextAudioCuesRequired,
+          )
+        : nextAudioCuesRequired !== (existing.audioCuesRequired ?? false)
+          ? normalizeLearnerAccommodations(prevAccommodations, nextAudioCuesRequired)
+          : undefined;
+
       const updated = await tx.student.update({
         where: { id },
         data: {
@@ -680,6 +748,10 @@ export class PrismaStudentRepository implements IStudentRepository {
           ageGroup: input.ageGroup,
           developmentalTier: input.developmentalTier,
           ...(tierChanged ? { tierOverridden: true } : {}),
+          schoolLevel: input.schoolLevel === null ? null : (input.schoolLevel ?? undefined),
+          audioCuesRequired:
+            input.audioCuesRequired !== undefined ? input.audioCuesRequired : undefined,
+          ...(nextAccommodations ? { accommodationsJson: JSON.stringify(nextAccommodations) } : {}),
           classroomGroup: input.classroomGroup === null ? null : input.classroomGroup,
           avatarEmoji: input.avatarEmoji === null ? null : input.avatarEmoji,
           avatarColor: input.avatarColor,
@@ -689,6 +761,32 @@ export class PrismaStudentRepository implements IStudentRepository {
         },
         include: { preferences: true, educatorAccess: true },
       });
+
+      if (nextAudioCuesRequired && existing.preferences) {
+        const currentSensory = parsePreferenceSensoryConfig(existing.preferences);
+        if (!existing.preferences.audioEnabled || currentSensory.audio.narrationVol === 0) {
+          const fixedSensory: SensoryConfig = {
+            ...currentSensory,
+            audio: {
+              ...currentSensory.audio,
+              narrationVol:
+                currentSensory.audio.narrationVol === 0 ? 80 : currentSensory.audio.narrationVol,
+            },
+          };
+          await tx.preference.update({
+            where: { studentId: id },
+            data: {
+              audioEnabled: true,
+              sensoryConfigJson: JSON.stringify(fixedSensory),
+            },
+          });
+          updated.preferences = {
+            ...existing.preferences,
+            audioEnabled: true,
+            sensoryConfigJson: JSON.stringify(fixedSensory),
+          };
+        }
+      }
 
       if (tierChanged && input.developmentalTier && tierAudit) {
         await tx.studentTierAudit.create({
@@ -959,6 +1057,37 @@ export class PrismaAuditLogRepository implements IAuditLogRepository {
   }
 }
 
+function safeParseStringArray(json: string | null | undefined): string[] | undefined {
+  if (!json) return undefined;
+  try {
+    const parsed = JSON.parse(json);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function safeParseProgressionData(json: string | null | undefined): {
+  progressionLevels?: ProgressionLevel[];
+  questionsByProgression?: Partial<Record<ProgressionLevel, ActivityQuestion[]>>;
+} {
+  if (!json) return {};
+  try {
+    const parsed = JSON.parse(json) as {
+      progressionLevels?: ProgressionLevel[];
+      questionsByProgression?: Partial<Record<ProgressionLevel, ActivityQuestion[]>>;
+    };
+    return {
+      progressionLevels: parsed.progressionLevels,
+      questionsByProgression: parsed.questionsByProgression,
+    };
+  } catch {
+    return {};
+  }
+}
+
 function mapActivity(row: {
   id: string;
   code: string;
@@ -968,8 +1097,17 @@ function mapActivity(row: {
   supportedDifficulties: string;
   estimatedMinutes: number;
   questionsJson: string;
+  recommendedTier?: string | null;
+  learningStage?: string | null;
+  ageRange?: string | null;
+  subject?: string | null;
+  skillCategory?: string | null;
+  learningObjectivesJson?: string | null;
+  coverImageUrl?: string | null;
+  progressionJson?: string | null;
   isActive: boolean;
 }): Activity {
+  const prog = safeParseProgressionData(row.progressionJson);
   return {
     id: row.id,
     code: row.code,
@@ -982,6 +1120,15 @@ function mapActivity(row: {
       DifficultyLevel,
       ActivityQuestion[]
     >,
+    recommendedTier: (row.recommendedTier as DevelopmentalTier | null) ?? undefined,
+    learningStage: (row.learningStage as LearningStage | null) ?? undefined,
+    ageRange: row.ageRange ?? undefined,
+    subject: row.subject ?? undefined,
+    skillCategory: row.skillCategory ?? undefined,
+    learningObjectives: safeParseStringArray(row.learningObjectivesJson),
+    coverImageUrl: row.coverImageUrl ?? undefined,
+    progressionLevels: prog.progressionLevels,
+    questionsByProgression: prog.questionsByProgression,
     isActive: row.isActive,
   };
 }
@@ -992,6 +1139,7 @@ function mapAssignment(row: {
   activityId: string;
   assignedByEducatorId: string;
   difficulty: string;
+  progressionLevel?: string | null;
   status: string;
   queueOrder: number;
   assignedAt: Date;
@@ -1003,6 +1151,7 @@ function mapAssignment(row: {
     activityId: row.activityId,
     assignedByEducatorId: row.assignedByEducatorId,
     difficulty: row.difficulty as DifficultyLevel,
+    progressionLevel: (row.progressionLevel as ProgressionLevel | null) ?? undefined,
     status: row.status as AssignmentStatus,
     queueOrder: row.queueOrder,
     assignedAt: row.assignedAt.toISOString(),
@@ -1011,19 +1160,49 @@ function mapAssignment(row: {
 }
 
 export class PrismaActivityRepository implements IActivityRepository {
-  async list(filter?: { type?: ActivityType; difficulty?: DifficultyLevel }): Promise<Activity[]> {
+  async list(filter?: {
+    type?: ActivityType;
+    difficulty?: DifficultyLevel;
+    learningStage?: LearningStage;
+    subject?: string;
+    skillCategory?: string;
+    progressionLevel?: ProgressionLevel;
+  }): Promise<Activity[]> {
+    await ensurePredefinedActivitiesSeeded();
     const rows = await prisma.activity.findMany({
       where: {
         isActive: true,
         ...(filter?.type ? { type: filter.type } : {}),
+        ...(filter?.learningStage ? { learningStage: filter.learningStage } : {}),
       },
       orderBy: { code: 'asc' },
     });
-    const activities = rows.map(mapActivity);
+    let activities = rows.map(mapActivity);
     if (filter?.difficulty) {
-      return activities.filter((activity) =>
+      activities = activities.filter((activity) =>
         activity.supportedDifficulties.includes(filter.difficulty!),
       );
+    }
+    if (filter?.subject) {
+      const targetSubject = filter.subject.trim().toLowerCase();
+      activities = activities.filter(
+        (activity) => activity.subject?.trim().toLowerCase() === targetSubject,
+      );
+    }
+    if (filter?.skillCategory) {
+      const targetSkill = filter.skillCategory.trim().toLowerCase();
+      activities = activities.filter(
+        (activity) => activity.skillCategory?.trim().toLowerCase() === targetSkill,
+      );
+    }
+    if (filter?.progressionLevel) {
+      const targetProg = filter.progressionLevel;
+      activities = activities.filter((activity) => {
+        if (activity.progressionLevels && activity.progressionLevels.length > 0) {
+          return activity.progressionLevels.includes(targetProg);
+        }
+        return true;
+      });
     }
     return activities;
   }
@@ -1035,6 +1214,13 @@ export class PrismaActivityRepository implements IActivityRepository {
 
   async create(input: CreateActivityInput): Promise<Activity> {
     try {
+      const progressionPayload =
+        input.progressionLevels || input.questionsByProgression
+          ? JSON.stringify({
+              progressionLevels: input.progressionLevels,
+              questionsByProgression: input.questionsByProgression,
+            })
+          : null;
       const row = await prisma.activity.create({
         data: {
           code: input.code.trim().toUpperCase(),
@@ -1044,6 +1230,16 @@ export class PrismaActivityRepository implements IActivityRepository {
           supportedDifficulties: JSON.stringify(input.supportedDifficulties),
           estimatedMinutes: input.estimatedMinutes,
           questionsJson: JSON.stringify(input.questionsByDifficulty),
+          recommendedTier: input.recommendedTier,
+          learningStage: input.learningStage,
+          ageRange: input.ageRange,
+          subject: input.subject?.trim(),
+          skillCategory: input.skillCategory?.trim(),
+          learningObjectivesJson: input.learningObjectives
+            ? JSON.stringify(input.learningObjectives)
+            : null,
+          coverImageUrl: input.coverImageUrl?.trim(),
+          progressionJson: progressionPayload,
           isActive: true,
         },
       });
@@ -1057,6 +1253,13 @@ export class PrismaActivityRepository implements IActivityRepository {
   }
 
   async update(id: string, input: UpdateActivityInput): Promise<Activity> {
+    const progressionPayload =
+      input.progressionLevels !== undefined || input.questionsByProgression !== undefined
+        ? JSON.stringify({
+            progressionLevels: input.progressionLevels,
+            questionsByProgression: input.questionsByProgression,
+          })
+        : undefined;
     const row = await prisma.activity.update({
       where: { id },
       data: {
@@ -1070,6 +1273,17 @@ export class PrismaActivityRepository implements IActivityRepository {
         questionsJson: input.questionsByDifficulty
           ? JSON.stringify(input.questionsByDifficulty)
           : undefined,
+        recommendedTier: input.recommendedTier,
+        learningStage: input.learningStage,
+        ageRange: input.ageRange,
+        subject: input.subject?.trim(),
+        skillCategory: input.skillCategory?.trim(),
+        learningObjectivesJson:
+          input.learningObjectives !== undefined
+            ? JSON.stringify(input.learningObjectives)
+            : undefined,
+        coverImageUrl: input.coverImageUrl?.trim(),
+        progressionJson: progressionPayload,
         isActive: input.isActive,
       },
     });
@@ -1128,6 +1342,15 @@ export class PrismaActivityRepository implements IActivityRepository {
         }
       }
 
+      const progressionPayload =
+        input.progressionLevels !== undefined || input.questionsByProgression !== undefined
+          ? JSON.stringify({
+              progressionLevels: input.progressionLevels ?? existing.progressionLevels,
+              questionsByProgression:
+                input.questionsByProgression ?? existing.questionsByProgression,
+            })
+          : undefined;
+
       const updated = await tx.activity.update({
         where: { id },
         data: {
@@ -1141,6 +1364,17 @@ export class PrismaActivityRepository implements IActivityRepository {
           questionsJson: input.questionsByDifficulty
             ? JSON.stringify(input.questionsByDifficulty)
             : undefined,
+          recommendedTier: input.recommendedTier,
+          learningStage: input.learningStage,
+          ageRange: input.ageRange,
+          subject: input.subject?.trim(),
+          skillCategory: input.skillCategory?.trim(),
+          learningObjectivesJson:
+            input.learningObjectives !== undefined
+              ? JSON.stringify(input.learningObjectives)
+              : undefined,
+          coverImageUrl: input.coverImageUrl?.trim(),
+          progressionJson: progressionPayload,
           isActive: input.isActive,
         },
       });
@@ -1182,6 +1416,7 @@ export class PrismaAssignmentRepository implements IAssignmentRepository {
         activityId: input.activityId,
         assignedByEducatorId: educatorId,
         difficulty: input.difficulty,
+        progressionLevel: input.progressionLevel,
         status: 'PENDING',
         queueOrder: nextOrder,
       },
@@ -1226,12 +1461,15 @@ export interface ScopedAssignmentRow {
   studentId: string;
   studentName: string;
   studentAvatarColor: string;
+  studentAudioCuesRequired?: boolean;
   activityId: string;
   activityCode: string;
   activityTitle: string;
   activityType: ActivityType;
+  activityLearningStage?: LearningStage;
   estimatedMinutes: number;
   difficulty: DifficultyLevel;
+  progressionLevel?: ProgressionLevel;
   status: AssignmentStatus;
   queueOrder: number;
   assignedAt: string;
@@ -1263,9 +1501,23 @@ export class PrismaDashboardRepository {
     const rows = await prisma.assignment.findMany({
       where: { studentId: { in: studentIds } },
       include: {
-        student: { select: { id: true, displayName: true, avatarColor: true } },
+        student: {
+          select: {
+            id: true,
+            displayName: true,
+            avatarColor: true,
+            audioCuesRequired: true,
+          },
+        },
         activity: {
-          select: { id: true, code: true, title: true, type: true, estimatedMinutes: true },
+          select: {
+            id: true,
+            code: true,
+            title: true,
+            type: true,
+            learningStage: true,
+            estimatedMinutes: true,
+          },
         },
         attempts: {
           orderBy: { startedAt: 'desc' },
@@ -1285,12 +1537,15 @@ export class PrismaDashboardRepository {
         studentId: row.studentId,
         studentName: row.student.displayName,
         studentAvatarColor: row.student.avatarColor,
+        studentAudioCuesRequired: row.student.audioCuesRequired ?? false,
         activityId: row.activityId,
         activityCode: row.activity.code,
         activityTitle: row.activity.title,
         activityType: row.activity.type as ActivityType,
+        activityLearningStage: (row.activity.learningStage as LearningStage | null) ?? undefined,
         estimatedMinutes: row.activity.estimatedMinutes,
         difficulty: row.difficulty as DifficultyLevel,
+        progressionLevel: (row.progressionLevel as ProgressionLevel | null) ?? undefined,
         status: row.status as AssignmentStatus,
         queueOrder: row.queueOrder,
         assignedAt: row.assignedAt.toISOString(),

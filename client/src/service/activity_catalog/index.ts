@@ -7,6 +7,8 @@ import type {
   ActivityQuestion,
   ActivityType,
   DifficultyLevel,
+  LearningStage,
+  ProgressionLevel,
 } from '@shared/models/index.js';
 import { apiFetch } from '@infra/authentication/index.js';
 import { cacheActivities, getCachedActivities } from '@data/local_cache/index.js';
@@ -21,16 +23,32 @@ export interface CreateActivityPayload {
   supportedDifficulties: DifficultyLevel[];
   estimatedMinutes: number;
   questionsByDifficulty: Record<DifficultyLevel, ActivityQuestion[]>;
+  learningStage?: LearningStage;
+  ageRange?: string;
+  subject?: string;
+  skillCategory?: string;
+  learningObjectives?: string[];
+  coverImageUrl?: string;
+  progressionLevels?: ProgressionLevel[];
+  questionsByProgression?: Partial<Record<ProgressionLevel, ActivityQuestion[]>>;
 }
 
 export const activityCatalogService = {
   async listActivities(filter?: {
     type?: ActivityType;
     difficulty?: DifficultyLevel;
+    learningStage?: LearningStage;
+    subject?: string;
+    skillCategory?: string;
+    progressionLevel?: ProgressionLevel;
   }): Promise<Activity[]> {
     const params = new URLSearchParams();
     if (filter?.type) params.set('type', filter.type);
     if (filter?.difficulty) params.set('difficulty', filter.difficulty);
+    if (filter?.learningStage) params.set('learningStage', filter.learningStage);
+    if (filter?.subject) params.set('subject', filter.subject);
+    if (filter?.skillCategory) params.set('skillCategory', filter.skillCategory);
+    if (filter?.progressionLevel) params.set('progressionLevel', filter.progressionLevel);
     const qs = params.toString();
     try {
       const res = await apiFetch<{ activities: Activity[] }>(`/activities${qs ? `?${qs}` : ''}`);
@@ -45,6 +63,26 @@ export const activityCatalogService = {
         return cached.filter((a) => {
           if (filter?.type && a.type !== filter.type) return false;
           if (filter?.difficulty && !a.supportedDifficulties.includes(filter.difficulty)) {
+            return false;
+          }
+          if (filter?.learningStage && a.learningStage !== filter.learningStage) return false;
+          if (
+            filter?.subject &&
+            a.subject?.trim().toLowerCase() !== filter.subject.trim().toLowerCase()
+          ) {
+            return false;
+          }
+          if (
+            filter?.skillCategory &&
+            a.skillCategory?.trim().toLowerCase() !== filter.skillCategory.trim().toLowerCase()
+          ) {
+            return false;
+          }
+          if (
+            filter?.progressionLevel &&
+            a.progressionLevels &&
+            !a.progressionLevels.includes(filter.progressionLevel)
+          ) {
             return false;
           }
           return true;

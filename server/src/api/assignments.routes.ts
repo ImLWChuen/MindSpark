@@ -9,6 +9,8 @@ import {
 } from '@data/repositories/prisma.repositories.js';
 import { AssignmentService } from '@service/assignment_service/index.js';
 
+import { PROGRESSION_LEVELS, type ProgressionLevel } from '@shared/models/index.js';
+
 const assignmentService = new AssignmentService(
   new PrismaAssignmentRepository(),
   new PrismaStudentRepository(),
@@ -20,6 +22,9 @@ const createAssignmentSchema = z
     studentId: z.string().min(1, 'Learner is required.'),
     activityId: z.string().min(1, 'Activity is required.'),
     difficulty: z.enum(['EASY', 'MEDIUM', 'HARD']),
+    progressionLevel: z
+      .enum(PROGRESSION_LEVELS as unknown as [ProgressionLevel, ...ProgressionLevel[]])
+      .optional(),
   })
   .strict();
 

@@ -1,3 +1,4 @@
+import type { ProgressionLevel } from './activity.model.js';
 import type { DifficultyLevel } from './student.model.js';
 
 export type AssignmentStatus = 'PENDING' | 'COMPLETED' | 'INCOMPLETE';
@@ -8,6 +9,7 @@ export interface Assignment {
   activityId: string;
   assignedByEducatorId: string;
   difficulty: DifficultyLevel;
+  progressionLevel?: ProgressionLevel;
   status: AssignmentStatus;
   queueOrder: number;
   assignedAt: string;
@@ -18,4 +20,5 @@ export interface CreateAssignmentInput {
   studentId: string;
   activityId: string;
   difficulty: DifficultyLevel;
+  progressionLevel?: ProgressionLevel;
 }

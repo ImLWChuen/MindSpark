@@ -43,9 +43,14 @@ async function main() {
   });
 
   try {
-    // 1. Seed predefined activities without mutating existing production activity definitions
+    // 1. Seed predefined activities without mutating existing production activity titles/questions;
+    // fill missing inclusive stage/progression metadata only when unset.
     let insertedActivities = 0;
     for (const act of PREDEFINED_ACTIVITIES) {
+      const progressionJson = JSON.stringify({
+        progressionLevels: act.progressionLevels,
+        questionsByProgression: act.questionsByProgression,
+      });
       const existing = await prisma.activity.findUnique({ where: { code: act.code } });
       if (!existing) {
         await prisma.activity.create({
@@ -57,10 +62,33 @@ async function main() {
             supportedDifficulties: JSON.stringify(act.supportedDifficulties),
             estimatedMinutes: act.estimatedMinutes,
             questionsJson: JSON.stringify(act.questionsByDifficulty),
+            recommendedTier: act.recommendedTier,
+            learningStage: act.learningStage,
+            ageRange: act.ageRange,
+            subject: act.subject,
+            skillCategory: act.skillCategory,
+            learningObjectivesJson: JSON.stringify(act.learningObjectives),
+            coverImageUrl: act.coverImageUrl,
+            progressionJson,
             isActive: true,
           },
         });
         insertedActivities += 1;
+      } else if (!existing.learningStage || !existing.progressionJson) {
+        await prisma.activity.update({
+          where: { id: existing.id },
+          data: {
+            recommendedTier: existing.recommendedTier ?? act.recommendedTier,
+            learningStage: existing.learningStage ?? act.learningStage,
+            ageRange: existing.ageRange ?? act.ageRange,
+            subject: existing.subject ?? act.subject,
+            skillCategory: existing.skillCategory ?? act.skillCategory,
+            learningObjectivesJson:
+              existing.learningObjectivesJson ?? JSON.stringify(act.learningObjectives),
+            coverImageUrl: existing.coverImageUrl ?? act.coverImageUrl,
+            progressionJson: existing.progressionJson ?? progressionJson,
+          },
+        });
       }
     }
 

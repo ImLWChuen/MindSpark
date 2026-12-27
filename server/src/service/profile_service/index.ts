@@ -211,6 +211,18 @@ export class ProfileService {
     role: 'ADMIN' | 'EDUCATOR',
     input: CreateStudentInput,
   ): Promise<Student> {
+    if (input.audioCuesRequired) {
+      if (input.preferences?.audioEnabled === false) {
+        throw new ValidationError(
+          'Audio Prompts cannot be disabled when Audio cues required is enabled.',
+        );
+      }
+      if (input.preferences?.sensoryConfig?.audio.narrationVol === 0) {
+        throw new ValidationError(
+          'Narration volume cannot be 0% when Audio cues required is enabled.',
+        );
+      }
+    }
     const assignedEducatorId = role === 'EDUCATOR' ? actorUserId : undefined;
     const student = await this.studentRepo.create(input, assignedEducatorId);
     await recordAudit({
@@ -291,6 +303,19 @@ export class ProfileService {
         throw new ValidationError(validation.errors.join(' '));
       }
       prefs = { ...prefs, sensoryConfig: validation.config };
+    }
+
+    if (student.audioCuesRequired) {
+      if (prefs.audioEnabled === false) {
+        throw new ValidationError(
+          'Audio Prompts cannot be disabled while Audio cues required is turned on for this learner.',
+        );
+      }
+      if (prefs.sensoryConfig && prefs.sensoryConfig.audio.narrationVol === 0) {
+        throw new ValidationError(
+          'Narration volume cannot be set to 0% while Audio cues required is turned on for this learner.',
+        );
+      }
     }
 
     const auditAction: SensoryProfileAuditEntry['action'] | undefined =

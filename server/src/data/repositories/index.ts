@@ -17,7 +17,9 @@ import type {
   CreateUserInput,
   DifficultyLevel,
   EducatorNote,
+  LearningStage,
   Preference,
+  ProgressionLevel,
   RewardSummary,
   RewardTransaction,
   Session,
@@ -106,6 +108,15 @@ export interface CreateActivityInput {
   supportedDifficulties: DifficultyLevel[];
   estimatedMinutes: number;
   questionsByDifficulty: Record<DifficultyLevel, ActivityQuestion[]>;
+  recommendedTier?: 'KINDERGARTEN' | 'PRIMARY' | 'TEEN';
+  learningStage?: LearningStage;
+  ageRange?: string;
+  subject?: string;
+  skillCategory?: string;
+  learningObjectives?: string[];
+  coverImageUrl?: string;
+  progressionLevels?: ProgressionLevel[];
+  questionsByProgression?: Partial<Record<ProgressionLevel, ActivityQuestion[]>>;
 }
 
 export interface UpdateActivityInput {
@@ -115,11 +126,27 @@ export interface UpdateActivityInput {
   supportedDifficulties?: DifficultyLevel[];
   estimatedMinutes?: number;
   questionsByDifficulty?: Record<DifficultyLevel, ActivityQuestion[]>;
+  recommendedTier?: 'KINDERGARTEN' | 'PRIMARY' | 'TEEN';
+  learningStage?: LearningStage;
+  ageRange?: string;
+  subject?: string;
+  skillCategory?: string;
+  learningObjectives?: string[];
+  coverImageUrl?: string;
+  progressionLevels?: ProgressionLevel[];
+  questionsByProgression?: Partial<Record<ProgressionLevel, ActivityQuestion[]>>;
   isActive?: boolean;
 }
 
 export interface IActivityRepository {
-  list(filter?: { type?: ActivityType; difficulty?: DifficultyLevel }): Promise<Activity[]>;
+  list(filter?: {
+    type?: ActivityType;
+    difficulty?: DifficultyLevel;
+    learningStage?: LearningStage;
+    subject?: string;
+    skillCategory?: string;
+    progressionLevel?: ProgressionLevel;
+  }): Promise<Activity[]>;
   findById(id: string): Promise<Activity | null>;
   create(input: CreateActivityInput): Promise<Activity>;
   update(id: string, input: UpdateActivityInput): Promise<Activity>;

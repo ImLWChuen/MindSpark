@@ -1155,6 +1155,61 @@
   color: #475569;
 }
 
+.ms-ws-tag--audio {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+
+.ms-audio-req-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #dbe4f0;
+  background: #f8fafc;
+}
+
+.ms-audio-req-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.ms-accom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 540px) {
+  .ms-accom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ms-accom-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #202532;
+  cursor: pointer;
+}
+
+.ms-accom-item input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+}
+
 .ms-ws-selected-mark {
   width: 24px;
   height: 24px;

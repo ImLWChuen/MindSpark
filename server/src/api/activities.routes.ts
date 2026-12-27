@@ -5,11 +5,27 @@ import { requireRole } from '@infra/authorization/index.js';
 import { PrismaActivityRepository } from '@data/repositories/prisma.repositories.js';
 import { ActivityCatalogService } from '@service/activity_catalog/index.js';
 
+import {
+  LEARNING_STAGES,
+  PROGRESSION_LEVELS,
+  type LearningStage,
+  type ProgressionLevel,
+} from '@shared/models/index.js';
+
 const activityService = new ActivityCatalogService(new PrismaActivityRepository());
+
+const learningStageEnum = z.enum(LEARNING_STAGES as unknown as [LearningStage, ...LearningStage[]]);
+const progressionEnum = z.enum(
+  PROGRESSION_LEVELS as unknown as [ProgressionLevel, ...ProgressionLevel[]],
+);
 
 const filterQuerySchema = z.object({
   type: z.enum(['LITERACY', 'NUMERACY', 'VISUAL_MATCHING']).optional(),
   difficulty: z.enum(['EASY', 'MEDIUM', 'HARD']).optional(),
+  learningStage: learningStageEnum.optional(),
+  subject: z.string().max(60).optional(),
+  skillCategory: z.string().max(80).optional(),
+  progressionLevel: progressionEnum.optional(),
 });
 
 const optionSchema = z.object({
@@ -23,13 +39,24 @@ const optionSchema = z.object({
 const questionSchema = z.object({
   id: z.string().min(1),
   promptText: z.string().min(1),
+  simplifiedPromptText: z.string().optional(),
   promptAudioText: z.string().optional(),
   promptVisual: z.string().optional(),
   options: z.array(optionSchema).min(2),
   correctOptionId: z.string().min(1),
   hintText: z.string().optional(),
   maxRetries: z.number().int().min(1).max(5).default(2),
+  interactionHint: z.enum(['TAP', 'DRAG_OR_TAP', 'SEQUENCE', 'FILL_BLANK']).optional(),
 });
+
+const progressionQuestionsSchema = z
+  .object({
+    STARTING: z.array(questionSchema).optional(),
+    DEVELOPING: z.array(questionSchema).optional(),
+    APPLYING: z.array(questionSchema).optional(),
+    EXTENDING: z.array(questionSchema).optional(),
+  })
+  .optional();
 
 const createActivitySchema = z
   .object({
@@ -44,6 +71,15 @@ const createActivitySchema = z
       MEDIUM: z.array(questionSchema).default([]),
       HARD: z.array(questionSchema).default([]),
     }),
+    recommendedTier: z.enum(['KINDERGARTEN', 'PRIMARY', 'TEEN']).optional(),
+    learningStage: learningStageEnum.optional(),
+    ageRange: z.string().max(30).optional(),
+    subject: z.string().max(60).optional(),
+    skillCategory: z.string().max(80).optional(),
+    learningObjectives: z.array(z.string().min(1).max(200)).max(6).optional(),
+    coverImageUrl: z.string().max(500).optional(),
+    progressionLevels: z.array(progressionEnum).optional(),
+    questionsByProgression: progressionQuestionsSchema,
   })
   .strict();
 
@@ -64,6 +100,15 @@ const updateActivitySchema = z
         HARD: z.array(questionSchema).default([]),
       })
       .optional(),
+    recommendedTier: z.enum(['KINDERGARTEN', 'PRIMARY', 'TEEN']).optional(),
+    learningStage: learningStageEnum.optional(),
+    ageRange: z.string().max(30).optional(),
+    subject: z.string().max(60).optional(),
+    skillCategory: z.string().max(80).optional(),
+    learningObjectives: z.array(z.string().min(1).max(200)).max(6).optional(),
+    coverImageUrl: z.string().max(500).optional(),
+    progressionLevels: z.array(progressionEnum).optional(),
+    questionsByProgression: progressionQuestionsSchema,
     isActive: z.boolean().optional(),
   })
   .strict();

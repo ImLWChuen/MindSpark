@@ -68,8 +68,16 @@ const COVER_BY_TYPE: Record<ActivityType, ActivityCoverAsset> = {
 };
 
 export function resolveActivityCover(
-  activity: Pick<Activity, 'code' | 'type' | 'title'>,
+  activity: Pick<Activity, 'code' | 'type' | 'title' | 'coverImageUrl' | 'learningStage'>,
 ): ActivityCoverAsset {
+  if (activity.coverImageUrl) {
+    const byType = COVER_BY_TYPE[activity.type];
+    return {
+      ...byType,
+      src: activity.coverImageUrl,
+      alt: `${activity.title} cover image`,
+    };
+  }
   const byCode = COVER_BY_CODE[activity.code.trim().toUpperCase()];
   if (byCode) return byCode;
   const byType = COVER_BY_TYPE[activity.type];

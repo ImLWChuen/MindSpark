@@ -41,10 +41,24 @@ import type {
   StudentTierAuditEntry,
 } from '@shared/models/index.js';
 
+export const accommodationsSchema = z.object({
+  spokenInstructions: z.boolean().optional(),
+  visualPrompts: z.boolean().optional(),
+  repeatInstructions: z.boolean().optional(),
+  reducedAnswerChoices: z.boolean().optional(),
+  additionalResponseTimeMs: z.number().int().min(0).max(30000).optional(),
+  simplifiedWording: z.boolean().optional(),
+  tapOnlyInteraction: z.boolean().optional(),
+  optionalDragInteraction: z.boolean().optional(),
+});
+
 export const studentFormSchema = z.object({
   displayName: z.string().trim().min(1, 'Student name is required').max(80),
   ageGroup: z.string().trim().max(20).optional(),
   developmentalTier: z.enum(['KINDERGARTEN', 'PRIMARY', 'TEEN']).optional(),
+  schoolLevel: z.string().trim().max(40).optional(),
+  audioCuesRequired: z.boolean().optional(),
+  accommodations: accommodationsSchema.optional(),
   classroomGroup: z.string().trim().max(80).optional(),
   avatarEmoji: z.string().trim().max(12).optional(),
   avatarColor: z

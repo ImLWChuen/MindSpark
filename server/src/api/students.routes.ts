@@ -55,11 +55,27 @@ const preferencesSchema = z.object({
   reason: z.string().max(300).optional(),
 });
 
+const accommodationsSchema = z
+  .object({
+    spokenInstructions: z.boolean().optional(),
+    visualPrompts: z.boolean().optional(),
+    repeatInstructions: z.boolean().optional(),
+    reducedAnswerChoices: z.boolean().optional(),
+    additionalResponseTimeMs: z.number().int().min(0).max(30000).optional(),
+    simplifiedWording: z.boolean().optional(),
+    tapOnlyInteraction: z.boolean().optional(),
+    optionalDragInteraction: z.boolean().optional(),
+  })
+  .strict();
+
 const createStudentSchema = z
   .object({
     displayName: z.string().min(1).max(80),
     ageGroup: z.string().max(20).optional(),
     developmentalTier: z.enum(DEVELOPMENTAL_TIERS as unknown as [string, ...string[]]).optional(),
+    schoolLevel: z.string().max(40).optional(),
+    audioCuesRequired: z.boolean().optional(),
+    accommodations: accommodationsSchema.optional(),
     classroomGroup: z.string().max(80).optional(),
     avatarEmoji: z.string().max(12).optional(),
     avatarColor: z
@@ -77,6 +93,9 @@ const updateStudentSchema = z
     ageGroup: z.string().max(20).optional(),
     developmentalTier: z.enum(DEVELOPMENTAL_TIERS as unknown as [string, ...string[]]).optional(),
     tierOverrideReason: z.string().max(300).optional(),
+    schoolLevel: z.string().max(40).nullable().optional(),
+    audioCuesRequired: z.boolean().optional(),
+    accommodations: accommodationsSchema.optional(),
     classroomGroup: z.string().max(80).nullable().optional(),
     avatarEmoji: z.string().max(12).nullable().optional(),
     avatarColor: z

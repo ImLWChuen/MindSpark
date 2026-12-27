@@ -120,6 +120,9 @@ model Student {
   ageGroup          String?
   developmentalTier String   @default("PRIMARY") // "KINDERGARTEN" | "PRIMARY" | "TEEN"
   tierOverridden    Boolean  @default(false)
+  schoolLevel       String?  @map("school_level")
+  audioCuesRequired Boolean  @default(false) @map("audio_cues_required")
+  accommodationsJson String? @db.Text @map("accommodations_json")
   classroomGroup    String?
   avatarEmoji       String?
   quickPinHash      String?
@@ -221,16 +224,23 @@ model EducatorStudentAccess {
 }
 
 model Activity {
-  id                    String   @id @default(cuid())
-  code                  String   @unique
-  title                 String
-  description           String   @db.Text
-  type                  String // "LITERACY" | "NUMERACY" | "VISUAL_MATCHING"
-  supportedDifficulties String   @db.Text // JSON array of DifficultyLevel
-  estimatedMinutes      Int      @default(5)
-  questionsJson         String   @db.Text // JSON Record<DifficultyLevel, ActivityQuestion[]>
-  recommendedTier       String? // Optional "KINDERGARTEN" | "PRIMARY" | "TEEN"
-  isActive              Boolean  @default(true)
+  id                     String   @id @default(cuid())
+  code                   String   @unique
+  title                  String
+  description            String   @db.Text
+  type                   String // "LITERACY" | "NUMERACY" | "VISUAL_MATCHING"
+  supportedDifficulties  String   @db.Text // JSON array of DifficultyLevel
+  estimatedMinutes       Int      @default(5)
+  questionsJson          String   @db.Text // JSON Record<DifficultyLevel, ActivityQuestion[]>
+  recommendedTier        String? // Optional "KINDERGARTEN" | "PRIMARY" | "TEEN"
+  learningStage          String?  @map("learning_stage") // "EARLY_YEARS" | "PRIMARY" | "SECONDARY"
+  ageRange               String?  @map("age_range")
+  subject                String?
+  skillCategory          String?  @map("skill_category")
+  learningObjectivesJson String?  @db.Text @map("learning_objectives_json")
+  coverImageUrl          String?  @map("cover_image_url")
+  progressionJson        String?  @db.Text @map("progression_json")
+  isActive               Boolean  @default(true)
   createdAt             DateTime @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime @updatedAt @db.Timestamptz(3)
 
@@ -249,6 +259,7 @@ model Assignment {
   activityId           String
   assignedByEducatorId String
   difficulty           String // "EASY" | "MEDIUM" | "HARD"
+  progressionLevel     String?   @map("progression_level") // "STARTING" | "DEVELOPING" | "APPLYING" | "EXTENDING"
   status               String    @default("PENDING") // "PENDING" | "COMPLETED" | "INCOMPLETE"
   queueOrder           Int       @default(0)
   assignedAt           DateTime  @default(now()) @db.Timestamptz(3)

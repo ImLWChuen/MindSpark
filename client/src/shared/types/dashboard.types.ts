@@ -1,4 +1,9 @@
-import type { Activity, ActivityType } from '../models/activity.model.js';
+import type {
+  Activity,
+  ActivityType,
+  LearningStage,
+  ProgressionLevel,
+} from '../models/activity.model.js';
 import type { AssignmentStatus } from '../models/assignment.model.js';
 import type { AttemptStatus } from '../models/attempt.model.js';
 import type { DifficultyLevel, Student } from '../models/student.model.js';
@@ -8,12 +13,15 @@ export interface DashboardAssignmentItem {
   studentId: string;
   studentName: string;
   studentAvatarColor: string;
+  studentAudioCuesRequired?: boolean;
   activityId: string;
   activityCode: string;
   activityTitle: string;
   activityType: ActivityType;
+  activityLearningStage?: LearningStage;
   estimatedMinutes: number;
   difficulty: DifficultyLevel;
+  progressionLevel?: ProgressionLevel;
   status: AssignmentStatus;
   queueOrder: number;
   assignedAt: string;

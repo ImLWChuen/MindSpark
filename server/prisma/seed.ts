@@ -22,9 +22,13 @@ async function main() {
   const educatorAmina = { id: aminaId, username: 'cikgu_amina' };
   const educatorFarid = { id: faridId, username: 'cikgu_farid' };
 
-  // Seed 6 predefined activities idempotently via upsert
+  // Seed predefined inclusive activities idempotently via upsert
   const createdActivities: Array<{ id: string; code: string }> = [];
   for (const act of PREDEFINED_ACTIVITIES) {
+    const progressionJson = JSON.stringify({
+      progressionLevels: act.progressionLevels,
+      questionsByProgression: act.questionsByProgression,
+    });
     const record = await prisma.activity.upsert({
       where: { code: act.code },
       update: {
@@ -34,6 +38,14 @@ async function main() {
         supportedDifficulties: JSON.stringify(act.supportedDifficulties),
         estimatedMinutes: act.estimatedMinutes,
         questionsJson: JSON.stringify(act.questionsByDifficulty),
+        recommendedTier: act.recommendedTier,
+        learningStage: act.learningStage,
+        ageRange: act.ageRange,
+        subject: act.subject,
+        skillCategory: act.skillCategory,
+        learningObjectivesJson: JSON.stringify(act.learningObjectives),
+        coverImageUrl: act.coverImageUrl,
+        progressionJson,
       },
       create: {
         code: act.code,
@@ -43,6 +55,14 @@ async function main() {
         supportedDifficulties: JSON.stringify(act.supportedDifficulties),
         estimatedMinutes: act.estimatedMinutes,
         questionsJson: JSON.stringify(act.questionsByDifficulty),
+        recommendedTier: act.recommendedTier,
+        learningStage: act.learningStage,
+        ageRange: act.ageRange,
+        subject: act.subject,
+        skillCategory: act.skillCategory,
+        learningObjectivesJson: JSON.stringify(act.learningObjectives),
+        coverImageUrl: act.coverImageUrl,
+        progressionJson,
       },
     });
     createdActivities.push({ id: record.id, code: record.code });

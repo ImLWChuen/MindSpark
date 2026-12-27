@@ -53,7 +53,7 @@ function getStudentEpoch(studentId: string): number {
   return summaryEpochByStudent.get(studentId) ?? 0;
 }
 
-export type LearnerMood = 'HAPPY' | 'CALM' | 'TIRED';
+export type LearnerMood = 'HAPPY' | 'CALM' | 'TIRED' | 'FRUSTRATED' | 'NEED_A_BREAK';
 
 export interface MoodCheckInEntry {
   studentId: string;
@@ -66,6 +66,8 @@ export interface MoodWellbeingInsight {
   happyCount: number;
   calmCount: number;
   tiredCount: number;
+  frustratedCount: number;
+  needBreakCount: number;
   recentFatigueAlert: boolean;
   pacingTip: string | null;
 }
@@ -376,19 +378,25 @@ export const feedbackService = {
     const happyCount = history.filter((m) => m.mood === 'HAPPY').length;
     const calmCount = history.filter((m) => m.mood === 'CALM').length;
     const tiredCount = history.filter((m) => m.mood === 'TIRED').length;
+    const frustratedCount = history.filter((m) => m.mood === 'FRUSTRATED').length;
+    const needBreakCount = history.filter((m) => m.mood === 'NEED_A_BREAK').length;
 
     const recentThree = history.slice(-3);
-    const recentTired = recentThree.filter((m) => m.mood === 'TIRED').length;
-    const recentFatigueAlert = recentThree.length >= 2 && recentTired >= 2;
+    const recentNeedsSupport = recentThree.filter(
+      (m) => m.mood === 'TIRED' || m.mood === 'FRUSTRATED' || m.mood === 'NEED_A_BREAK',
+    ).length;
+    const recentFatigueAlert = recentThree.length >= 2 && recentNeedsSupport >= 2;
 
     return {
       totalCheckIns: history.length,
       happyCount,
       calmCount,
       tiredCount,
+      frustratedCount,
+      needBreakCount,
       recentFatigueAlert,
       pacingTip: recentFatigueAlert
-        ? 'Learner reported feeling tired in recent sessions — consider shorter activities or a sensory break.'
+        ? 'Learner reported feeling tired or needing a break in recent sessions. Consider shorter activities or a sensory break.'
         : null,
     };
   },
@@ -413,8 +421,12 @@ export const feedbackService = {
         : moodEntry?.mood === 'CALM'
           ? '😌 Calm'
           : moodEntry?.mood === 'TIRED'
-            ? '😮‍💨 Ready for a gentle rest'
-            : '🌟 Engaged';
+            ? '😴 Tired'
+            : moodEntry?.mood === 'FRUSTRATED'
+              ? '😣 Frustrated'
+              : moodEntry?.mood === 'NEED_A_BREAK'
+                ? '⏸️ Need a break'
+                : '🌟 Engaged';
 
     const lines = [
       `🌟 MindSpark PPDK Home-School Update for ${studentName}`,

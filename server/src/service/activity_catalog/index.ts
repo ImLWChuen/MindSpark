@@ -2,7 +2,13 @@
 - server/src/service/activity_catalog
 - Responsibility: Predefined literacy, numeracy, and visual matching activity catalog (UC-07).
  */
-import type { Activity, ActivityType, DifficultyLevel } from '@shared/models/index.js';
+import type {
+  Activity,
+  ActivityType,
+  DifficultyLevel,
+  LearningStage,
+  ProgressionLevel,
+} from '@shared/models/index.js';
 import type {
   CreateActivityInput,
   IActivityRepository,
@@ -19,6 +25,10 @@ export class ActivityCatalogService {
   async listActivities(filter?: {
     type?: ActivityType;
     difficulty?: DifficultyLevel;
+    learningStage?: LearningStage;
+    subject?: string;
+    skillCategory?: string;
+    progressionLevel?: ProgressionLevel;
   }): Promise<Activity[]> {
     return this.activityRepo.list(filter);
   }

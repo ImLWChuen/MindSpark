@@ -1,16 +1,28 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Heart, PenTool, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Heart,
+  Lock,
+  PenTool,
+  RotateCw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {
   buildDefaultSensoryConfigFromLegacy,
   deriveSuggestedTier,
   detectRapidTap,
   normalizeSensoryConfig,
+  PROGRESSION_LEVEL_LABELS,
+  resolveQuestionsForProgression,
   type Activity,
   type AssignmentStatus,
   type Attempt,
   type ClassroomCommandRecord,
   type DifficultyLevel,
   type LearningEventType,
+  type ProgressionLevel,
   type SensoryConfig,
   type Student,
   type SubmitAttemptInput,
@@ -41,7 +53,7 @@ import { useDialogFocus } from '@ui/motion/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
 import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
-import { speakPrompt, stopSpeech } from './audioPrompt.js';
+import { isSpeechSynthesisSupported, speakPrompt, stopSpeech } from './audioPrompt.js';
 import './LearningPlayer.css';
 
 const WhiteboardView = lazy(() =>
@@ -61,6 +73,7 @@ export interface LearningPlayerProps {
   student: Student;
   activity: Activity;
   difficulty: DifficultyLevel;
+  progressionLevel?: ProgressionLevel;
   assignmentId?: string;
   /** Authenticated account ID for scoping/isolating any in-session whiteboard drafts */
   ownerAccountId?: string;
@@ -117,6 +130,7 @@ export function LearningPlayer({
   student,
   activity,
   difficulty,
+  progressionLevel,
   assignmentId,
   ownerAccountId = 'session',
   initialAssignmentStatus,
@@ -124,14 +138,29 @@ export function LearningPlayer({
   onExit,
   defaultShowLatencyBadge = false,
 }: LearningPlayerProps) {
+  const effectiveActivity = useMemo(() => {
+    if (!progressionLevel) return activity;
+    const progQuestions = resolveQuestionsForProgression(activity, progressionLevel);
+    if (progQuestions.length === 0) return activity;
+    return {
+      ...activity,
+      questionsByDifficulty: {
+        ...activity.questionsByDifficulty,
+        [difficulty]: progQuestions,
+      },
+    };
+  }, [activity, difficulty, progressionLevel]);
+
+  const audioCuesRequired = Boolean(student.audioCuesRequired);
+
   const [pendingCheckpoint, setPendingCheckpoint] = useState<PausedSessionCheckpoint | null>(() => {
     const saved = getPausedSessionCheckpoint({
       studentId: student.id,
-      activityId: activity.id,
+      activityId: effectiveActivity.id,
       difficulty,
       assignmentId,
     });
-    const total = (activity.questionsByDifficulty[difficulty] ?? []).length;
+    const total = (effectiveActivity.questionsByDifficulty[difficulty] ?? []).length;
     if (
       saved &&
       saved.responses.length > 0 &&
@@ -146,18 +175,27 @@ export function LearningPlayer({
     () =>
       !pendingCheckpoint &&
       initialAssignmentStatus === 'INCOMPLETE' &&
-      (activity.questionsByDifficulty[difficulty] ?? []).length > 1,
+      (effectiveActivity.questionsByDifficulty[difficulty] ?? []).length > 1,
   );
   const [savedResumeQuestionNumber, setSavedResumeQuestionNumber] = useState<number | null>(null);
   const [sessionState, setSessionState] = useState<LearningSessionState>(() =>
     createLearningSessionState({
-      activity,
+      activity: effectiveActivity,
       difficulty,
       studentId: student.id,
       assignmentId,
     }),
   );
-  const [audioEnabled, setAudioEnabled] = useState<boolean>(student.preferences.audioEnabled);
+  const [audioEnabled, setAudioEnabled] = useState<boolean>(
+    () => audioCuesRequired || student.preferences.audioEnabled,
+  );
+  const [audioGateConfirmed, setAudioGateConfirmed] = useState<boolean>(() => !audioCuesRequired);
+  const [audioTestStatus, setAudioTestStatus] = useState<'idle' | 'testing' | 'played' | 'failed'>(
+    'idle',
+  );
+  const [audioTestError, setAudioTestError] = useState<string | null>(null);
+  const [showDeviceSoundChecklist, setShowDeviceSoundChecklist] = useState<boolean>(false);
+  const [audioFallbackMode, setAudioFallbackMode] = useState<boolean>(false);
   const [showLatencyBadge, setShowLatencyBadge] = useState<boolean>(defaultShowLatencyBadge);
   const [confirmingExit, setConfirmingExit] = useState<boolean>(false);
   const [calmCornerOpen, setCalmCornerOpen] = useState<boolean>(false);
@@ -262,10 +300,48 @@ export function LearningPlayer({
       });
   }
 
-  // Sync audio setting if the student's preferences prop updates
+  // Sync audio setting if the student's preferences or audioCuesRequired updates
   useEffect(() => {
-    setAudioEnabled(student.preferences.audioEnabled);
-  }, [student.preferences.audioEnabled]);
+    setAudioEnabled(audioCuesRequired || student.preferences.audioEnabled);
+  }, [audioCuesRequired, student.preferences.audioEnabled]);
+
+  const effectiveNarrationVolume = audioCuesRequired
+    ? Math.max(activeSensoryConfig.audio.narrationVol, 80)
+    : activeSensoryConfig.audio.narrationVol;
+
+  function handleRunAudioTest() {
+    setAudioTestError(null);
+    setAudioTestStatus('testing');
+    if (!isSpeechSynthesisSupported()) {
+      setAudioTestStatus('failed');
+      setAudioTestError(
+        'This browser does not support spoken synthesis. Check device sound or continue with visual text fallback.',
+      );
+      return;
+    }
+    const result = speakPrompt(
+      `Audio check for ${student.displayName}. Spoken instructions are ready.`,
+      true,
+      true,
+      {
+        volume: effectiveNarrationVolume,
+        onEnd: () => {
+          setAudioTestStatus('played');
+          setAudioTestError(null);
+        },
+        onError: (msg) => {
+          setAudioTestStatus('failed');
+          setAudioTestError(msg);
+        },
+      },
+    );
+    if (!result.started) {
+      setAudioTestStatus('failed');
+      setAudioTestError(
+        'Spoken audio could not start. Check the iPad volume slider and Silent Mode switch.',
+      );
+    }
+  }
 
   // If assignment is INCOMPLETE in DB (e.g., paused earlier or on another device), recover progress for Continue/Restart
   useEffect(() => {
@@ -448,7 +524,9 @@ export function LearningPlayer({
     }
 
     if (audioEnabled && nextState.lastEvaluation) {
-      speakPrompt(nextState.lastEvaluation.feedbackMessage, true, !hasOptionAudio);
+      speakPrompt(nextState.lastEvaluation.feedbackMessage, true, !hasOptionAudio, {
+        volume: effectiveNarrationVolume,
+      });
     }
   }
 
@@ -506,7 +584,7 @@ export function LearningPlayer({
     setSessionState(
       resumeLearningSessionState(
         {
-          activity,
+          activity: effectiveActivity,
           difficulty,
           studentId: student.id,
           assignmentId,
@@ -520,13 +598,13 @@ export function LearningPlayer({
   function handleRestartFromBeginning() {
     clearPausedSessionCheckpoint({
       studentId: student.id,
-      activityId: activity.id,
+      activityId: effectiveActivity.id,
       difficulty,
       assignmentId,
     });
     setSessionState(
       createLearningSessionState({
-        activity,
+        activity: effectiveActivity,
         difficulty,
         studentId: student.id,
         assignmentId,
@@ -615,10 +693,11 @@ export function LearningPlayer({
     }
   }
 
-  // Emit card_shown telemetry whenever a new card is displayed
+  // Emit card_shown telemetry whenever a new card is displayed and audio gate is cleared
   useEffect(() => {
     if (
       sessionState.status === 'IN_PROGRESS' &&
+      audioGateConfirmed &&
       !pendingCheckpoint &&
       !checkingSavedProgress &&
       currentQuestion
@@ -628,7 +707,13 @@ export function LearningPlayer({
         attemptNumber: sessionState.currentRetryCount + 1,
       });
     }
-  }, [currentQuestion?.id, sessionState.status, pendingCheckpoint, checkingSavedProgress]);
+  }, [
+    currentQuestion?.id,
+    sessionState.status,
+    audioGateConfirmed,
+    pendingCheckpoint,
+    checkingSavedProgress,
+  ]);
 
   // Poll active classroom live commands (Global Pause "Eyes on Teacher", Send Hint, Unlock Module)
   useEffect(() => {
@@ -746,9 +831,21 @@ export function LearningPlayer({
             {student.displayName.slice(0, 1).toUpperCase()}
           </span>
           <div>
-            <div className="lp-learner-name">{student.displayName}</div>
+            <div
+              className="lp-learner-name"
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}
+            >
+              <span>{student.displayName}</span>
+              {audioCuesRequired && (
+                <span className="lp-audio-required-badge">
+                  <Volume2 size={13} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Audio Required</span>
+                </span>
+              )}
+            </div>
             <div className="lp-activity-title">
-              {activity.title} • {difficulty}
+              {activity.title} ·{' '}
+              {progressionLevel ? PROGRESSION_LEVEL_LABELS[progressionLevel] : difficulty}
             </div>
           </div>
         </div>
@@ -756,6 +853,7 @@ export function LearningPlayer({
         <div className="lp-topbar-actions">
           {!checkingSavedProgress &&
             !pendingCheckpoint &&
+            audioGateConfirmed &&
             sessionState.status === 'IN_PROGRESS' && (
               <>
                 <button
@@ -790,33 +888,37 @@ export function LearningPlayer({
             </button>
           )}
 
-          <button
-            type="button"
-            className="btn lp-dev-toggle ms-icon-inline"
-            onClick={() => setAudioEnabled((prev) => !prev)}
-            aria-pressed={audioEnabled}
-          >
-            {audioEnabled ? (
-              <>
-                <Volume2 size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Audio: On</span>
-              </>
-            ) : (
-              <>
-                <VolumeX size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Audio: Off</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className="btn lp-dev-toggle"
-            onClick={() => setShowLatencyBadge((prev) => !prev)}
-            aria-pressed={showLatencyBadge}
-          >
-            {showLatencyBadge ? 'Hide Latency' : 'Latency Info'}
-          </button>
+          {audioCuesRequired ? (
+            <button
+              type="button"
+              className="btn lp-dev-toggle ms-icon-inline"
+              disabled
+              aria-disabled="true"
+              title="Audio prompts are required for this learner profile"
+            >
+              <Lock size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Audio: Required</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn lp-dev-toggle ms-icon-inline"
+              onClick={() => setAudioEnabled((prev) => !prev)}
+              aria-pressed={audioEnabled}
+            >
+              {audioEnabled ? (
+                <>
+                  <Volume2 size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>Audio: On</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>Audio: Off</span>
+                </>
+              )}
+            </button>
+          )}
 
           {!checkingSavedProgress &&
             !pendingCheckpoint &&
@@ -957,8 +1059,142 @@ export function LearningPlayer({
               Back to Dashboard
             </button>
           </section>
+        ) : !audioGateConfirmed && sessionState.status === 'IN_PROGRESS' ? (
+          <section
+            className="lp-summary-card lp-audio-gate-card"
+            aria-label="Pre-session audio readiness check"
+            data-testid="audio-readiness-gate"
+          >
+            <div className="lp-audio-gate-head">
+              <span className="lp-audio-gate-icon" aria-hidden="true">
+                <Volume2 size={24} strokeWidth={2} />
+              </span>
+              <div>
+                <span className="lp-audio-required-badge">Audio Required</span>
+                <h2 style={{ margin: '6px 0 4px' }}>Audio is required for this learner.</h2>
+                <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
+                  Check the iPad volume and audio output before starting.
+                </p>
+              </div>
+            </div>
+
+            <div className="lp-audio-gate-actions">
+              <button
+                type="button"
+                className="btn btn-primary ms-icon-inline"
+                style={{ minHeight: '48px' }}
+                onClick={handleRunAudioTest}
+              >
+                <Volume2 size={18} strokeWidth={2} aria-hidden="true" />
+                <span>Test Audio</span>
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ minHeight: '48px' }}
+                aria-expanded={showDeviceSoundChecklist}
+                onClick={() => setShowDeviceSoundChecklist((prev) => !prev)}
+              >
+                Check Device Sound
+              </button>
+            </div>
+
+            <div
+              role="status"
+              aria-live="polite"
+              className={`lp-audio-status-box lp-audio-status--${audioTestStatus}`}
+            >
+              {audioTestStatus === 'idle' && (
+                <span>Not tested yet. Tap Test Audio to play a sample prompt.</span>
+              )}
+              {audioTestStatus === 'testing' && (
+                <span>Playing spoken test prompt. Listen to confirm clarity.</span>
+              )}
+              {audioTestStatus === 'played' && (
+                <span>
+                  Test prompt played. Tap Confirm Audio Heard below if spoken instructions were
+                  audible.
+                </span>
+              )}
+              {audioTestStatus === 'failed' && (
+                <span className="ms-icon-inline">
+                  <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>
+                    {audioTestError ??
+                      'Audio playback could not be confirmed. Check device volume and audio output.'}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            {showDeviceSoundChecklist && (
+              <div className="lp-device-sound-guide">
+                <strong>Device Sound Check for iPad and Tablets</strong>
+                <ol style={{ margin: '6px 0 0', paddingLeft: '20px' }}>
+                  <li>Raise media volume using the side buttons or Control Centre slider.</li>
+                  <li>Check that Silent Mode is turned off on iPad or tablet.</li>
+                  <li>Confirm speakers or learner headphones are connected cleanly.</li>
+                </ol>
+              </div>
+            )}
+
+            <div className="lp-summary-actions" style={{ marginTop: '14px' }}>
+              <button
+                type="button"
+                className="btn btn-primary lp-next-btn ms-icon-inline"
+                disabled={audioTestStatus !== 'played'}
+                onClick={() => {
+                  setAudioFallbackMode(false);
+                  setAudioGateConfirmed(true);
+                }}
+              >
+                <Check size={18} strokeWidth={2.2} aria-hidden="true" />
+                <span>Confirm Audio Heard and Start</span>
+              </button>
+              {audioTestStatus === 'failed' && (
+                <button
+                  type="button"
+                  className="btn lp-next-btn"
+                  onClick={() => {
+                    setAudioFallbackMode(true);
+                    setAudioGateConfirmed(true);
+                  }}
+                >
+                  Start with Visual Text Fallback
+                </button>
+              )}
+              <button type="button" className="btn" style={{ minHeight: '48px' }} onClick={onExit}>
+                Back to Dashboard
+              </button>
+            </div>
+          </section>
         ) : sessionState.status === 'IN_PROGRESS' && currentQuestion ? (
           <>
+            {audioFallbackMode && (
+              <div className="lp-confirm-bar" role="status">
+                <span>
+                  Spoken audio could not be verified on this device. Visual text instructions remain
+                  active.
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ minHeight: '48px' }}
+                  onClick={() => setAudioGateConfirmed(false)}
+                >
+                  Retest Audio
+                </button>
+              </div>
+            )}
+
+            {student.accommodations && student.accommodations.additionalResponseTimeMs > 0 && (
+              <div className="lp-pacing-chip" role="note">
+                Extra response time active (
+                {Math.round(student.accommodations.additionalResponseTimeMs / 1000)}s unhurried
+                pacing)
+              </div>
+            )}
+
             {unlockedModuleNotice && (
               <div
                 role="status"
@@ -977,6 +1213,7 @@ export function LearningPlayer({
               activityType={activity.type}
               question={currentQuestion}
               audioEnabled={audioEnabled}
+              narrationVolume={effectiveNarrationVolume}
               disabled={
                 sessionState.awaitingAdvance || calmCornerOpen || Boolean(activePauseCommand)
               }
@@ -984,6 +1221,7 @@ export function LearningPlayer({
               disabledOptionIds={sessionState.disabledOptionIds}
               developmentalTier={developmentalTier}
               zeroTextMode={zeroTextMode}
+              accommodations={student.accommodations}
               liveTeacherHint={liveTeacherHint}
               onSelectOption={handleSelectOption}
             />
@@ -1119,6 +1357,18 @@ export function LearningPlayer({
           </section>
         )}
       </main>
+
+      <footer className="lp-teacher-diagnostics" aria-label="Teacher session diagnostics">
+        <span>Educator Diagnostics</span>
+        <button
+          type="button"
+          className="btn lp-diag-btn"
+          onClick={() => setShowLatencyBadge((prev) => !prev)}
+          aria-pressed={showLatencyBadge}
+        >
+          {showLatencyBadge ? 'Hide Latency' : 'Latency Info'}
+        </button>
+      </footer>
 
       {calmCornerOpen && (
         <CalmCornerModal

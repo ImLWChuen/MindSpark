@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Activity, DifficultyLevel, Student } from '@shared/models/index.js';
+import {
+  LEARNING_STAGE_CONFIG,
+  mapDifficultyToProgression,
+  mapProgressionToDifficulty,
+  PROGRESSION_LEVELS,
+  PROGRESSION_LEVEL_LABELS,
+  resolveActivityLearningStage,
+  type Activity,
+  type DifficultyLevel,
+  type ProgressionLevel,
+  type Student,
+} from '@shared/models/index.js';
 import { assignmentService } from '@service/assignment_service/index.js';
 import { useDialogFocus } from '@ui/motion/index.js';
 
@@ -48,6 +59,11 @@ export function AssignActivityModal({
     }
     return supportedDifficulties[0] ?? 'EASY';
   });
+  const [progressionLevel, setProgressionLevel] = useState<ProgressionLevel>(() =>
+    mapDifficultyToProgression(
+      selectedStudent?.preferences?.difficulty ?? supportedDifficulties[0] ?? 'EASY',
+    ),
+  );
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -65,8 +81,11 @@ export function AssignActivityModal({
     const supported = act?.supportedDifficulties ?? ['EASY', 'MEDIUM', 'HARD'];
     if (studentPref && supported.includes(studentPref)) {
       setDifficulty(studentPref);
+      setProgressionLevel(mapDifficultyToProgression(studentPref));
     } else if (!supported.includes(difficulty)) {
-      setDifficulty(supported[0] ?? 'EASY');
+      const nextDiff = supported[0] ?? 'EASY';
+      setDifficulty(nextDiff);
+      setProgressionLevel(mapDifficultyToProgression(nextDiff));
     }
   }, [studentId, activityId, students, activities]);
 
@@ -90,6 +109,7 @@ export function AssignActivityModal({
         studentId,
         activityId,
         difficulty,
+        progressionLevel,
       });
       await onAssigned();
       onClose();
@@ -169,32 +189,82 @@ export function AssignActivityModal({
                   <option key={student.id} value={student.id}>
                     {student.displayName}
                     {student.ageGroup ? ` (${student.ageGroup})` : ''}
+                    {student.audioCuesRequired ? ' [Audio Required]' : ''}
                   </option>
                 ))}
               </select>
             </label>
 
+            {selectedStudent?.audioCuesRequired && (
+              <div
+                role="note"
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  background: '#EFF6FF',
+                  border: '1px solid #BFDBFE',
+                  color: '#1D4ED8',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                }}
+              >
+                Audio Required: Spoken instructions will be checked before starting this
+                learner&apos;s session.
+              </div>
+            )}
+
             <label style={{ display: 'grid', gap: '6px', fontWeight: 600 }}>
-              <span>Activity</span>
+              <span>Activity (all stages available regardless of age)</span>
               <select
                 className="ms-input"
                 value={activityId}
                 onChange={(e) => setActivityId(e.target.value)}
               >
-                {activities.map((activity) => (
-                  <option key={activity.id} value={activity.id}>
-                    {activity.code} — {activity.title} ({activity.estimatedMinutes} min)
+                {activities.map((activity) => {
+                  const stageLabel =
+                    LEARNING_STAGE_CONFIG[resolveActivityLearningStage(activity)].label;
+                  return (
+                    <option key={activity.id} value={activity.id}>
+                      {activity.code} · {activity.title} ({stageLabel}, {activity.estimatedMinutes}{' '}
+                      min)
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+
+            <label style={{ display: 'grid', gap: '6px', fontWeight: 600 }}>
+              <span>Progression Level</span>
+              <select
+                className="ms-input"
+                value={progressionLevel}
+                onChange={(e) => {
+                  const nextProg = e.target.value as ProgressionLevel;
+                  setProgressionLevel(nextProg);
+                  const mappedDiff = mapProgressionToDifficulty(nextProg);
+                  if (supportedDifficulties.includes(mappedDiff)) {
+                    setDifficulty(mappedDiff);
+                  }
+                }}
+              >
+                {PROGRESSION_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {PROGRESSION_LEVEL_LABELS[lvl]}
                   </option>
                 ))}
               </select>
             </label>
 
             <label style={{ display: 'grid', gap: '6px', fontWeight: 600 }}>
-              <span>Difficulty</span>
+              <span>Difficulty Compatibility Level</span>
               <select
                 className="ms-input"
                 value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
+                onChange={(e) => {
+                  const nextDiff = e.target.value as DifficultyLevel;
+                  setDifficulty(nextDiff);
+                  setProgressionLevel(mapDifficultyToProgression(nextDiff));
+                }}
               >
                 {supportedDifficulties.map((level) => (
                   <option key={level} value={level}>

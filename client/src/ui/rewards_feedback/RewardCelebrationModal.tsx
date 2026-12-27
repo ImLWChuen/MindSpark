@@ -6,10 +6,12 @@ import {
   BatteryLow,
   BookOpen,
   Check,
+  CloudRain,
   Crown,
   Flame,
   Gift,
   Hand,
+  PauseCircle,
   Smile,
   Sparkles,
   Star,
@@ -52,7 +54,7 @@ const MOOD_OPTIONS: Array<{
   {
     mood: 'HAPPY',
     label: 'Happy',
-    response: 'Yay! Learning feels great when you go at your own pace!',
+    response: 'Yay! Learning feels great when you go at your own pace.',
   },
   {
     mood: 'CALM',
@@ -62,15 +64,29 @@ const MOOD_OPTIONS: Array<{
   {
     mood: 'TIRED',
     label: 'Tired',
-    response: "It's okay to feel tired. Take one slow breath with the circle below.",
+    response: 'It is okay to feel tired. Take one slow breath with the circle below.',
+  },
+  {
+    mood: 'FRUSTRATED',
+    label: 'Frustrated',
+    response: 'Thank you for sharing honestly. You worked hard and can take a gentle breather.',
+  },
+  {
+    mood: 'NEED_A_BREAK',
+    label: 'Need a break',
+    response: 'Good idea! Take a restful break in Calm Corner whenever you are ready.',
   },
 ];
 
 function MoodVectorIcon({ mood }: { mood: LearnerMood }) {
   if (mood === 'HAPPY')
-    return <Smile size={26} strokeWidth={2} color="#15803D" aria-hidden="true" />;
-  if (mood === 'CALM') return <Wind size={26} strokeWidth={2} color="#1D4ED8" aria-hidden="true" />;
-  return <BatteryLow size={26} strokeWidth={2} color="#B45309" aria-hidden="true" />;
+    return <Smile size={24} strokeWidth={2} color="#15803D" aria-hidden="true" />;
+  if (mood === 'CALM') return <Wind size={24} strokeWidth={2} color="#1D4ED8" aria-hidden="true" />;
+  if (mood === 'FRUSTRATED')
+    return <CloudRain size={24} strokeWidth={2} color="#9333EA" aria-hidden="true" />;
+  if (mood === 'NEED_A_BREAK')
+    return <PauseCircle size={24} strokeWidth={2} color="#0369A1" aria-hidden="true" />;
+  return <BatteryLow size={24} strokeWidth={2} color="#B45309" aria-hidden="true" />;
 }
 
 export function RewardCelebrationModal({
@@ -209,7 +225,10 @@ export function RewardCelebrationModal({
     setShowMoodNudge(false);
     sensorySound.playGentleTap(shouldSpeak);
     if (shouldSpeak) {
-      speakPrompt('How do you feel after finishing? Tap Happy, Calm, or Tired.', true);
+      speakPrompt(
+        'How do you feel after finishing? Choose Happy, Calm, Tired, Frustrated, or Need a break, or skip.',
+        true,
+      );
     }
   }
 
@@ -683,9 +702,10 @@ export function RewardCelebrationModal({
             >
               <div
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: '0.6rem',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'center',
+                  gap: '0.55rem',
                 }}
               >
                 {MOOD_OPTIONS.map((opt, index) => {
@@ -698,14 +718,16 @@ export function RewardCelebrationModal({
                       aria-pressed={active}
                       onClick={() => handleSelectMood(opt)}
                       style={{
-                        minHeight: '66px',
-                        padding: '0.45rem',
+                        minHeight: '64px',
+                        minWidth: '96px',
+                        flex: '1 1 30%',
+                        padding: '0.45rem 0.55rem',
                         borderRadius: '16px',
                         border: active ? '2.5px solid #2563EB' : '1.5px solid #CBD5E1',
                         backgroundColor: active ? '#DBEAFE' : '#FFFFFF',
                         color: '#0F172A',
-                        fontSize: '0.95rem',
-                        fontWeight: 800,
+                        fontSize: '0.88rem',
+                        fontWeight: 700,
                         cursor: 'pointer',
                         display: 'flex',
                         flexDirection: 'column',
@@ -752,7 +774,9 @@ export function RewardCelebrationModal({
                   }}
                 >
                   <div>{activeMoodObj.response}</div>
-                  {selectedMood === 'TIRED' && (
+                  {(selectedMood === 'TIRED' ||
+                    selectedMood === 'FRUSTRATED' ||
+                    selectedMood === 'NEED_A_BREAK') && (
                     <div
                       style={{
                         marginTop: '0.45rem',
@@ -1075,34 +1099,53 @@ export function RewardCelebrationModal({
               )}
             </div>
 
-            {/* Step 2 Primary Action */}
-            <button
-              type="button"
-              aria-disabled={!selectedMood}
-              aria-label={selectedMood ? 'Continue ✓' : undefined}
-              onClick={handleStep2Continue}
-              className="ms-icon-inline"
-              style={{
-                width: '100%',
-                minHeight: '62px',
-                borderRadius: '16px',
-                border: selectedMood ? 'none' : '2px solid #93C5FD',
-                backgroundColor: selectedMood ? '#2563EB' : '#EFF6FF',
-                color: selectedMood ? '#FFFFFF' : '#1E40AF',
-                fontSize: '1.05rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              {selectedMood ? (
-                <>
-                  <span>Continue</span>
-                  <Check size={18} strokeWidth={2.6} aria-hidden="true" />
-                </>
-              ) : (
-                'Tap How You Feel Above to Continue'
-              )}
-            </button>
+            {/* Step 2 Primary & Skip Actions */}
+            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'stretch' }}>
+              <button
+                type="button"
+                onClick={onClose}
+                style={{
+                  minHeight: '58px',
+                  padding: '0 1rem',
+                  borderRadius: '16px',
+                  border: '1.5px solid #CBD5E1',
+                  backgroundColor: '#FFFFFF',
+                  color: '#334155',
+                  fontSize: '0.94rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                aria-disabled={!selectedMood}
+                aria-label={selectedMood ? 'Continue ✓' : undefined}
+                onClick={handleStep2Continue}
+                className="ms-icon-inline"
+                style={{
+                  flex: 1,
+                  minHeight: '58px',
+                  borderRadius: '16px',
+                  border: selectedMood ? 'none' : '2px solid #93C5FD',
+                  backgroundColor: selectedMood ? '#2563EB' : '#EFF6FF',
+                  color: selectedMood ? '#FFFFFF' : '#1E40AF',
+                  fontSize: '1rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {selectedMood ? (
+                  <>
+                    <span>Continue</span>
+                    <Check size={18} strokeWidth={2.6} aria-hidden="true" />
+                  </>
+                ) : (
+                  'Tap How You Feel Above to Continue'
+                )}
+              </button>
+            </div>
           </>
         )}
       </div>

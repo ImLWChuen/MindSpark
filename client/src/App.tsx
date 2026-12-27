@@ -339,6 +339,7 @@ export function App() {
             student={sessionSnapshot.student}
             activity={sessionSnapshot.activity}
             difficulty={sessionSnapshot.difficulty}
+            progressionLevel={sessionSnapshot.progressionLevel}
             assignmentId={sessionSnapshot.assignmentId}
             ownerAccountId={user.id}
             initialAssignmentStatus={sessionSnapshot.assignmentStatus}
