@@ -141,14 +141,15 @@ describe('ActivitiesCatalogPanel', () => {
         .disabled,
     ).toBe(true);
 
-    // Filter by category via custom accessible dropdown
+    // Open unified filter menu and filter by category
+    fireEvent.click(screen.getByRole('button', { name: 'Filter activities' }));
     fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
     fireEvent.click(screen.getByRole('option', { name: 'Numeracy' }));
     expect(screen.getByText('1 of 2 activities shown')).toBeTruthy();
 
-    // Reset category filter and open Preview modal
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by category' }));
-    fireEvent.click(screen.getByRole('option', { name: 'All Categories' }));
+    // Reset filters and open Preview modal
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter activities' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Preview' })[0]);
     expect(screen.getByRole('dialog')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]);

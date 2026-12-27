@@ -346,6 +346,105 @@
   border: 1px solid #e2e8f0;
 }
 
+.ms-cat-filter-anchor {
+  position: relative;
+}
+
+.ms-cat-filter-trigger--active {
+  border-color: var(--action);
+  background: #eff6ff;
+  color: var(--action);
+}
+
+.ms-cat-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--action);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.ms-cat-filter-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 45;
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.14);
+  display: grid;
+  gap: 12px;
+}
+
+.ms-cat-filter-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-cat-filter-popover-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #202532;
+}
+
+.ms-cat-filter-reset {
+  border: 0;
+  background: transparent;
+  color: var(--action);
+  font: 600 0.82rem/1 var(--font-ui);
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ms-cat-filter-popover-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-cat-filter-field {
+  display: grid;
+  gap: 5px;
+}
+
+.ms-cat-filter-field-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.ms-cat-duration-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.ms-cat-skill-chip {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
 .ms-cat-audio-pill {
   padding: 3px 10px;
   border-radius: 999px;

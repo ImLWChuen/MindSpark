@@ -14,13 +14,13 @@ import {
   Calculator,
   Check,
   ChevronDown,
-  Filter,
+  Clock,
+  Eye,
   GraduationCap,
   Layers,
   Plus,
   Shapes,
   SlidersHorizontal,
-  Sparkles,
   Tag,
   Trash2,
   User as UserIcon,
@@ -29,17 +29,13 @@ import {
 import {
   LEARNING_STAGES,
   LEARNING_STAGE_CONFIG,
-  PROGRESSION_LEVELS,
-  PROGRESSION_LEVEL_LABELS,
   resolveActivityLearningStage,
-  resolveQuestionsForProgression,
   type Activity,
   type ActivityQuestion,
   type ActivityType,
   type Assignment,
   type DifficultyLevel,
   type LearningStage,
-  type ProgressionLevel,
   type Student,
 } from '@shared/models/index.js';
 import type { DashboardAssignmentItem } from '@shared/types/dashboard.types.js';
@@ -210,14 +206,6 @@ const STAGE_OPTIONS: FilterOption<'ALL' | LearningStage>[] = [
   })),
 ];
 
-const PROGRESSION_OPTIONS: FilterOption<'ALL' | ProgressionLevel>[] = [
-  { value: 'ALL', label: 'All Levels' },
-  ...PROGRESSION_LEVELS.map((lvl) => ({
-    value: lvl,
-    label: PROGRESSION_LEVEL_LABELS[lvl],
-  })),
-];
-
 const CATEGORY_OPTIONS: FilterOption<'ALL' | ActivityType>[] = [
   { value: 'ALL', label: 'All Categories' },
   { value: 'LITERACY', label: 'Literacy' },
@@ -242,23 +230,40 @@ export function ActivitiesCatalogPanel({
   onRefresh,
   onAssignActivity,
 }: ActivitiesCatalogPanelProps) {
-  // Catalogue filters
+  // Catalogue filters (unified into 1 filter menu)
   const [stageFilter, setStageFilter] = useState<'ALL' | LearningStage>('ALL');
-  const [progressionFilter, setProgressionFilter] = useState<'ALL' | ProgressionLevel>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | ActivityType>('ALL');
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [skillFilter, setSkillFilter] = useState<string>('ALL');
   const [difficultyFilter, setDifficultyFilter] = useState<'ALL' | DifficultyLevel>('ALL');
-  const [filtersExpanded, setFiltersExpanded] = useState<boolean>(false);
+  const [filterMenuOpen, setFilterMenuOpen] = useState<boolean>(false);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
   const [failedCoverIds, setFailedCoverIds] = useState<Set<string>>(() => new Set());
 
   // Activity Preview modal state
   const [previewActivity, setPreviewActivity] = useState<Activity | null>(null);
   const [previewDifficulty, setPreviewDifficulty] = useState<DifficultyLevel>('EASY');
-  const [previewProgression, setPreviewProgression] = useState<ProgressionLevel>('STARTING');
 
   // Add Question Set modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!filterMenuOpen) return;
+    function onOutside(e: MouseEvent) {
+      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target as Node)) {
+        setFilterMenuOpen(false);
+      }
+    }
+    function onEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') setFilterMenuOpen(false);
+    }
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [filterMenuOpen]);
 
   useEffect(() => {
     if (!previewActivity && !addModalOpen) return;
@@ -377,30 +382,16 @@ export function ActivitiesCatalogPanel({
       ) {
         return false;
       }
-      if (
-        progressionFilter !== 'ALL' &&
-        act.progressionLevels &&
-        act.progressionLevels.length > 0 &&
-        !act.progressionLevels.includes(progressionFilter)
-      ) {
-        return false;
-      }
       if (difficultyFilter !== 'ALL' && !act.supportedDifficulties.includes(difficultyFilter)) {
         return false;
       }
       return true;
     });
-  }, [
-    activities,
-    typeFilter,
-    stageFilter,
-    subjectFilter,
-    skillFilter,
-    progressionFilter,
-    difficultyFilter,
-  ]);
+  }, [activities, typeFilter, stageFilter, subjectFilter, skillFilter, difficultyFilter]);
 
-  const activeExtraFilterCount =
+  const activeFilterCount =
+    (stageFilter !== 'ALL' ? 1 : 0) +
+    (typeFilter !== 'ALL' ? 1 : 0) +
     (subjectFilter !== 'ALL' ? 1 : 0) +
     (skillFilter !== 'ALL' ? 1 : 0) +
     (difficultyFilter !== 'ALL' ? 1 : 0);
@@ -433,12 +424,7 @@ export function ActivitiesCatalogPanel({
       difficultyFilter !== 'ALL' && activity.supportedDifficulties.includes(difficultyFilter)
         ? difficultyFilter
         : (activity.supportedDifficulties[0] ?? 'EASY');
-    const initialProg =
-      progressionFilter !== 'ALL'
-        ? progressionFilter
-        : (activity.progressionLevels?.[0] ?? 'STARTING');
     setPreviewDifficulty(initialDiff);
-    setPreviewProgression(initialProg);
     setPreviewActivity(activity);
   }
 
@@ -594,14 +580,8 @@ export function ActivitiesCatalogPanel({
     );
   }
 
-  const previewHasProgression = Boolean(
-    previewActivity?.questionsByProgression &&
-    Object.values(previewActivity.questionsByProgression).some((arr) => arr && arr.length > 0),
-  );
   const previewQuestions = previewActivity
-    ? previewHasProgression
-      ? resolveQuestionsForProgression(previewActivity, previewProgression)
-      : (previewActivity.questionsByDifficulty[previewDifficulty] ?? [])
+    ? (previewActivity.questionsByDifficulty[previewDifficulty] ?? [])
     : [];
 
   return (
@@ -618,43 +598,126 @@ export function ActivitiesCatalogPanel({
           </div>
 
           <div className="ms-cat-controls">
-            <FilterDropdown
-              ariaLabel="Filter by learning stage"
-              icon={<GraduationCap size={16} strokeWidth={2} />}
-              value={stageFilter}
-              options={STAGE_OPTIONS}
-              onChange={setStageFilter}
-            />
+            <div className="ms-cat-filter-anchor" ref={filterMenuRef}>
+              <button
+                type="button"
+                className={`ms-cat-btn ms-cat-btn--secondary ${
+                  activeFilterCount > 0 ? 'ms-cat-filter-trigger--active' : ''
+                }`}
+                aria-label="Filter activities"
+                aria-expanded={filterMenuOpen}
+                onClick={() => setFilterMenuOpen((prev) => !prev)}
+              >
+                <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="ms-cat-filter-badge ms-tabular">{activeFilterCount}</span>
+                )}
+                <ChevronDown
+                  size={15}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className={`ms-cat-dropdown-chevron ${
+                    filterMenuOpen ? 'ms-cat-dropdown-chevron--open' : ''
+                  }`}
+                />
+              </button>
 
-            <FilterDropdown
-              ariaLabel="Filter by category"
-              icon={<Layers size={16} strokeWidth={2} />}
-              value={typeFilter}
-              options={CATEGORY_OPTIONS}
-              onChange={setTypeFilter}
-            />
+              {filterMenuOpen && (
+                <div className="ms-cat-filter-popover" role="region" aria-label="Catalogue filters">
+                  <div className="ms-cat-filter-popover-head">
+                    <span className="ms-cat-filter-popover-title">Filter Activities</span>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        className="ms-cat-filter-reset"
+                        onClick={() => {
+                          setStageFilter('ALL');
+                          setTypeFilter('ALL');
+                          setSubjectFilter('ALL');
+                          setSkillFilter('ALL');
+                          setDifficultyFilter('ALL');
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
 
-            <FilterDropdown
-              ariaLabel="Filter by progression level"
-              icon={<Sparkles size={16} strokeWidth={2} />}
-              value={progressionFilter}
-              options={PROGRESSION_OPTIONS}
-              onChange={setProgressionFilter}
-            />
+                  <div className="ms-cat-filter-popover-fields">
+                    <label className="ms-cat-filter-field">
+                      <span className="ms-cat-filter-field-label ms-icon-inline">
+                        <GraduationCap size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Stage</span>
+                      </span>
+                      <FilterDropdown
+                        ariaLabel="Filter by learning stage"
+                        icon={<GraduationCap size={15} strokeWidth={2} />}
+                        value={stageFilter}
+                        options={STAGE_OPTIONS}
+                        onChange={setStageFilter}
+                      />
+                    </label>
 
-            <button
-              type="button"
-              className="ms-cat-btn ms-cat-btn--secondary"
-              aria-expanded={filtersExpanded}
-              onClick={() => setFiltersExpanded((prev) => !prev)}
-            >
-              <Filter size={16} strokeWidth={2} aria-hidden="true" />
-              <span>
-                {activeExtraFilterCount > 0
-                  ? `More Filters (${activeExtraFilterCount})`
-                  : 'More Filters'}
-              </span>
-            </button>
+                    <label className="ms-cat-filter-field">
+                      <span className="ms-cat-filter-field-label ms-icon-inline">
+                        <Layers size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Category</span>
+                      </span>
+                      <FilterDropdown
+                        ariaLabel="Filter by category"
+                        icon={<Layers size={15} strokeWidth={2} />}
+                        value={typeFilter}
+                        options={CATEGORY_OPTIONS}
+                        onChange={setTypeFilter}
+                      />
+                    </label>
+
+                    <label className="ms-cat-filter-field">
+                      <span className="ms-cat-filter-field-label ms-icon-inline">
+                        <BookOpen size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Subject</span>
+                      </span>
+                      <FilterDropdown
+                        ariaLabel="Filter by subject"
+                        icon={<BookOpen size={15} strokeWidth={2} />}
+                        value={subjectFilter}
+                        options={subjectOptions}
+                        onChange={setSubjectFilter}
+                      />
+                    </label>
+
+                    <label className="ms-cat-filter-field">
+                      <span className="ms-cat-filter-field-label ms-icon-inline">
+                        <Tag size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Skill</span>
+                      </span>
+                      <FilterDropdown
+                        ariaLabel="Filter by skill category"
+                        icon={<Tag size={15} strokeWidth={2} />}
+                        value={skillFilter}
+                        options={skillOptions}
+                        onChange={setSkillFilter}
+                      />
+                    </label>
+
+                    <label className="ms-cat-filter-field">
+                      <span className="ms-cat-filter-field-label ms-icon-inline">
+                        <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Difficulty</span>
+                      </span>
+                      <FilterDropdown
+                        ariaLabel="Filter by difficulty"
+                        icon={<SlidersHorizontal size={15} strokeWidth={2} />}
+                        value={difficultyFilter}
+                        options={DIFFICULTY_OPTIONS}
+                        onChange={setDifficultyFilter}
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button type="button" className="ms-cat-btn ms-cat-btn--primary" onClick={openAddModal}>
               <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
@@ -662,57 +725,6 @@ export function ActivitiesCatalogPanel({
             </button>
           </div>
         </div>
-
-        {filtersExpanded && (
-          <div
-            className="ms-cat-expanded-filters"
-            role="region"
-            aria-label="Additional catalogue filters"
-          >
-            <FilterDropdown
-              ariaLabel="Filter by subject"
-              icon={<BookOpen size={16} strokeWidth={2} />}
-              value={subjectFilter}
-              options={subjectOptions}
-              onChange={setSubjectFilter}
-            />
-            <FilterDropdown
-              ariaLabel="Filter by skill category"
-              icon={<Tag size={16} strokeWidth={2} />}
-              value={skillFilter}
-              options={skillOptions}
-              onChange={setSkillFilter}
-            />
-            <FilterDropdown
-              ariaLabel="Filter by difficulty"
-              icon={<SlidersHorizontal size={16} strokeWidth={2} />}
-              value={difficultyFilter}
-              options={DIFFICULTY_OPTIONS}
-              onChange={setDifficultyFilter}
-            />
-            {(stageFilter !== 'ALL' ||
-              progressionFilter !== 'ALL' ||
-              typeFilter !== 'ALL' ||
-              subjectFilter !== 'ALL' ||
-              skillFilter !== 'ALL' ||
-              difficultyFilter !== 'ALL') && (
-              <button
-                type="button"
-                className="ms-cat-btn ms-cat-btn--secondary"
-                onClick={() => {
-                  setStageFilter('ALL');
-                  setProgressionFilter('ALL');
-                  setTypeFilter('ALL');
-                  setSubjectFilter('ALL');
-                  setSkillFilter('ALL');
-                  setDifficultyFilter('ALL');
-                }}
-              >
-                Reset Filters
-              </button>
-            )}
-          </div>
-        )}
 
         {filteredActivities.length === 0 ? (
           <p style={{ margin: 0, color: '#687180' }}>No activities match the selected filters.</p>
@@ -724,10 +736,6 @@ export function ActivitiesCatalogPanel({
               const stage = resolveActivityLearningStage(activity);
               const stageDef = LEARNING_STAGE_CONFIG[stage];
               const ageLabel = activity.ageRange ?? stageDef.defaultAgeRange;
-              const progressionBadges =
-                activity.progressionLevels && activity.progressionLevels.length > 0
-                  ? activity.progressionLevels
-                  : null;
 
               return (
                 <article key={activity.id} className="ms-cat-card">
@@ -764,39 +772,39 @@ export function ActivitiesCatalogPanel({
                   <div className="ms-cat-card-body">
                     <div className="ms-cat-card-meta-row">
                       <span className="ms-cat-code-tag">{activity.code}</span>
-                      <span className="ms-cat-stage-pill">
-                        {stageDef.label} · Ages {ageLabel}
+                      <span className="ms-cat-stage-pill ms-icon-inline">
+                        <GraduationCap size={12} strokeWidth={2.1} aria-hidden="true" />
+                        <span>
+                          {stageDef.label} · {ageLabel}
+                        </span>
+                      </span>
+                      <span className="ms-cat-duration-pill ms-icon-inline ms-tabular">
+                        <Clock size={12} strokeWidth={2.1} aria-hidden="true" />
+                        <span>{activity.estimatedMinutes}m</span>
                       </span>
                     </div>
 
                     <h3 className="ms-cat-card-title">{activity.title}</h3>
                     <p className="ms-cat-card-desc">{activity.description}</p>
 
-                    <div className="ms-cat-subject-line ms-tabular">
-                      <span>{activity.subject ?? formatTypeLabel(activity.type)}</span>
-                      {activity.skillCategory && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{activity.skillCategory}</span>
-                        </>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      <span>{activity.estimatedMinutes} min</span>
+                    <div className="ms-cat-subject-line">
+                      <span className="ms-cat-skill-chip ms-icon-inline">
+                        <Tag size={12} strokeWidth={2.1} aria-hidden="true" />
+                        <span>
+                          {activity.skillCategory ??
+                            activity.subject ??
+                            formatTypeLabel(activity.type)}
+                        </span>
+                      </span>
                     </div>
 
                     <div className="ms-cat-diff-list">
-                      {progressionBadges
-                        ? progressionBadges.map((lvl) => (
-                            <span key={lvl} className="ms-cat-diff-chip">
-                              {PROGRESSION_LEVEL_LABELS[lvl]}
-                            </span>
-                          ))
-                        : activity.supportedDifficulties.map((level) => (
-                            <span key={level} className="ms-cat-diff-chip ms-tabular">
-                              {formatDifficultyLabel(level)} (
-                              {activity.questionsByDifficulty[level]?.length ?? 0} Q)
-                            </span>
-                          ))}
+                      {activity.supportedDifficulties.map((level) => (
+                        <span key={level} className="ms-cat-diff-chip ms-tabular">
+                          {formatDifficultyLabel(level)} (
+                          {activity.questionsByDifficulty[level]?.length ?? 0} Q)
+                        </span>
+                      ))}
                     </div>
                   </div>
 
@@ -806,14 +814,16 @@ export function ActivitiesCatalogPanel({
                       className="ms-cat-btn ms-cat-btn--secondary"
                       onClick={() => openPreview(activity)}
                     >
-                      Preview
+                      <Eye size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>Preview</span>
                     </button>
                     <button
                       type="button"
                       className="ms-cat-btn ms-cat-btn--primary"
                       onClick={() => onAssignActivity(activity.id, effectiveStudentId || undefined)}
                     >
-                      Assign
+                      <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Assign</span>
                     </button>
                   </div>
                 </article>
@@ -912,11 +922,7 @@ export function ActivitiesCatalogPanel({
                         </span>
                       </div>
                       <div className="ms-cat-queue-meta ms-tabular">
-                        <span>
-                          {item.progressionLevel
-                            ? PROGRESSION_LEVEL_LABELS[item.progressionLevel]
-                            : formatDifficultyLabel(item.difficulty)}
-                        </span>
+                        <span>{formatDifficultyLabel(item.difficulty)}</span>
                         <span aria-hidden="true">·</span>
                         <span>{formatStatusLabel(item.status)}</span>
                         {act && (
@@ -1030,43 +1036,26 @@ export function ActivitiesCatalogPanel({
               </button>
             </div>
 
-            {/* Progression or Difficulty selector tabs */}
+            {/* Difficulty selector tabs */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
-              {previewHasProgression
-                ? PROGRESSION_LEVELS.map((lvl) => {
-                    const active = previewProgression === lvl;
-                    const count = resolveQuestionsForProgression(previewActivity, lvl).length;
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        className={`ms-cat-btn ${
-                          active ? 'ms-cat-btn--primary' : 'ms-cat-btn--secondary'
-                        }`}
-                        onClick={() => setPreviewProgression(lvl)}
-                      >
-                        {PROGRESSION_LEVEL_LABELS[lvl]} ({count})
-                      </button>
-                    );
-                  })
-                : ALL_DIFFICULTIES.map((level) => {
-                    const supported = previewActivity.supportedDifficulties.includes(level);
-                    const active = previewDifficulty === level;
-                    return (
-                      <button
-                        key={level}
-                        type="button"
-                        className={`ms-cat-btn ${
-                          active ? 'ms-cat-btn--primary' : 'ms-cat-btn--secondary'
-                        }`}
-                        disabled={!supported}
-                        onClick={() => setPreviewDifficulty(level)}
-                      >
-                        {formatDifficultyLabel(level)} (
-                        {previewActivity.questionsByDifficulty[level]?.length ?? 0})
-                      </button>
-                    );
-                  })}
+              {ALL_DIFFICULTIES.map((level) => {
+                const supported = previewActivity.supportedDifficulties.includes(level);
+                const active = previewDifficulty === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    className={`ms-cat-btn ${
+                      active ? 'ms-cat-btn--primary' : 'ms-cat-btn--secondary'
+                    }`}
+                    disabled={!supported}
+                    onClick={() => setPreviewDifficulty(level)}
+                  >
+                    {formatDifficultyLabel(level)} (
+                    {previewActivity.questionsByDifficulty[level]?.length ?? 0})
+                  </button>
+                );
+              })}
             </div>
 
             {/* Questions List */}

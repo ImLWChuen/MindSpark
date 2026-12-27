@@ -14,7 +14,6 @@ import {
   deriveSuggestedTier,
   detectRapidTap,
   normalizeSensoryConfig,
-  PROGRESSION_LEVEL_LABELS,
   resolveQuestionsForProgression,
   type Activity,
   type AssignmentStatus,
@@ -844,8 +843,7 @@ export function LearningPlayer({
               )}
             </div>
             <div className="lp-activity-title">
-              {activity.title} ·{' '}
-              {progressionLevel ? PROGRESSION_LEVEL_LABELS[progressionLevel] : difficulty}
+              {activity.title} · {difficulty}
             </div>
           </div>
         </div>

@@ -18,15 +18,14 @@ import {
   Users,
   Volume2,
 } from 'lucide-react';
-import {
-  PROGRESSION_LEVEL_LABELS,
-  type Activity,
-  type AssignmentStatus,
-  type DevelopmentalTier,
-  type DifficultyLevel,
-  type ProgressionLevel,
-  type Student,
-  type User,
+import type {
+  Activity,
+  AssignmentStatus,
+  DevelopmentalTier,
+  DifficultyLevel,
+  ProgressionLevel,
+  Student,
+  User,
 } from '@shared/models/index.js';
 import type {
   DashboardAssignmentItem,
@@ -1000,9 +999,7 @@ export function EducatorShell({
                       dashboardData.students.find((s) => s.id === item.studentId)
                         ?.audioCuesRequired,
                     );
-                  const levelLabel = item.progressionLevel
-                    ? PROGRESSION_LEVEL_LABELS[item.progressionLevel]
-                    : item.difficulty;
+                  const levelLabel = item.difficulty;
 
                   return (
                     <li
