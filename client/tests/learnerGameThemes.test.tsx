@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_PREFERENCES,
   DEFAULT_SENSORY_CONFIG,
   type Activity,
   type SensoryVisualTheme,
@@ -8,7 +9,8 @@ import {
   type SubmitAttemptInput,
 } from '@shared/models/index.js';
 import { feedbackService } from '@service/feedback_service/index.js';
-import { LearningPlayer } from '@ui/learning_player/index.js';
+import { learningEngineService } from '@service/learning_engine/index.js';
+import { LearningPlayer, resolveLearnerTheme } from '@ui/learning_player/index.js';
 import { RewardCelebrationModal, StickerBookModal } from '@ui/rewards_feedback/index.js';
 
 const ALL_VISUAL_THEMES: SensoryVisualTheme[] = [
@@ -246,5 +248,91 @@ describe('Learner Game Experience & Automatic Visual Themes', () => {
     // Correct option gets explicit "Correct" badge
     fireEvent.click(screen.getByRole('button', { name: /Apple/i }));
     expect(screen.getByText('Correct')).toBeTruthy();
+  });
+
+  it('uses MindSpark white-blue-purple soft_cream defaults when legacy visualHighContrast is false', () => {
+    const defaultStudent = makeStudent('soft_cream', {
+      preferences: { ...DEFAULT_PREFERENCES },
+    });
+    delete defaultStudent.preferences.sensoryConfig;
+
+    const resolved = resolveLearnerTheme(defaultStudent);
+    expect(resolved.theme).toBe('soft_cream');
+  });
+
+  it('shows rewarding completion summary on success, hides Retry Saving, and never double-awards for the same clientId', async () => {
+    vi.spyOn(learningEngineService, 'startSession').mockRejectedValue(new Error('offline'));
+    vi.spyOn(learningEngineService, 'submitAttempt').mockResolvedValue({ queuedOffline: true });
+
+    const student = makeStudent('soft_cream');
+    const onComplete = vi.fn();
+
+    render(
+      <LearningPlayer
+        student={student}
+        activity={sampleActivity}
+        difficulty="EASY"
+        onComplete={onComplete}
+        onExit={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Apple/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish Activity/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('completion-summary-card')).toBeTruthy();
+    });
+
+    const card = screen.getByTestId('completion-summary-card');
+    expect(card.querySelector('[data-artwork="celebration-spark-companion"]')).not.toBeNull();
+    expect(screen.getByText(/Well done, Danial!/i)).toBeTruthy();
+    expect(screen.getByText(/\+2 Stars Earned/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Retry Saving/i })).toBeNull();
+    expect(screen.queryByText(/All questions in the activity must be answered/i)).toBeNull();
+
+    await waitFor(() => {
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    });
+
+    const completedPayload = onComplete.mock.calls[0][0];
+    const firstAward = feedbackService.processCompletionOptimistically(
+      student.id,
+      completedPayload,
+    )!;
+    const revisitAward = feedbackService.processCompletionOptimistically(
+      student.id,
+      completedPayload,
+    )!;
+    expect(revisitAward.summary.totalStars).toBe(firstAward.summary.totalStars);
+  });
+
+  it('keeps Retry Saving strictly for genuine save failures without showing the incomplete attempt error text', async () => {
+    vi.spyOn(learningEngineService, 'startSession').mockRejectedValue(new Error('offline'));
+    vi.spyOn(learningEngineService, 'submitAttempt').mockRejectedValue(
+      new Error(
+        'All questions in the activity must be answered before marking an attempt as COMPLETED.',
+      ),
+    );
+
+    const student = makeStudent('soft_cream');
+
+    render(
+      <LearningPlayer
+        student={student}
+        activity={sampleActivity}
+        difficulty="EASY"
+        onComplete={vi.fn()}
+        onExit={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Apple/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish Activity/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Retry Saving/i })).toBeTruthy();
+    });
+    expect(screen.queryByText(/All questions in the activity must be answered/i)).toBeNull();
   });
 });

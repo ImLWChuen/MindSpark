@@ -352,9 +352,9 @@ export function RewardCelebrationModal({
         {/* ==================== STEP 1: CELEBRATE EFFORT & REWARDS ==================== */}
         {step === 1 && (
           <>
-            <div className="rf-hero">
+            <div className="rf-hero-banner">
               <div className="rf-hero-art">
-                <CelebrationHeroArtwork tier={resolvedTheme.tier} size={86} />
+                <CelebrationHeroArtwork tier={resolvedTheme.tier} size={112} />
               </div>
 
               {favoriteBuddy && (
@@ -376,7 +376,7 @@ export function RewardCelebrationModal({
                 <div className="rf-sticker-unlock-row">
                   {unlockedItems.map((sticker) => (
                     <span key={sticker.code} className="rf-sticker-unlock-chip">
-                      <StickerArtwork code={sticker.code} size={52} />
+                      <StickerArtwork code={sticker.code} size={56} />
                       <span>{sticker.name}</span>
                     </span>
                   ))}
@@ -392,42 +392,49 @@ export function RewardCelebrationModal({
                   title="Tap to chime your stars"
                   className={`rf-star-card ${starBounce ? 'rf-star-card--bounce' : ''}`}
                 >
-                  <div className="rf-star-icons" aria-hidden="true">
-                    {Array.from({ length: celebration.starsEarned }).map((_, starIdx) => (
-                      <Star
-                        key={starIdx}
-                        size={30}
-                        strokeWidth={2}
-                        fill="var(--lp-gold-star, #eab308)"
-                        color="var(--lp-gold-ink, #713f12)"
-                      />
-                    ))}
+                  <div className="rf-star-left">
+                    <div className="rf-star-icons" aria-hidden="true">
+                      {Array.from({ length: celebration.starsEarned }).map((_, starIdx) => (
+                        <Star
+                          key={starIdx}
+                          size={28}
+                          strokeWidth={2}
+                          fill="var(--lp-gold-star, #f59e0b)"
+                          color="var(--lp-gold-star, #f59e0b)"
+                        />
+                      ))}
+                    </div>
+                    <div>
+                      <div className="rf-star-earned">
+                        +{celebration.starsEarned}{' '}
+                        {celebration.starsEarned === 1 ? 'Star' : 'Stars'} Earned!
+                      </div>
+                      <div className="rf-star-total">
+                        Your Personal Total: <strong>{celebration.summary.totalStars} Stars</strong>
+                      </div>
+                    </div>
                   </div>
-                  <div className="rf-star-earned">
-                    +{celebration.starsEarned} {celebration.starsEarned === 1 ? 'Star' : 'Stars'}{' '}
-                    Earned!
-                  </div>
-                  <div className="rf-star-total">
-                    Your Personal Total: <strong>{celebration.summary.totalStars} Stars</strong>
-                  </div>
+                  <span className="rf-star-total-pill ms-tabular">
+                    {celebration.summary.totalStars} Total
+                  </span>
                 </button>
               )}
 
-              <div className="rf-achievement-head">
+              <div className="rf-achievement-card">
                 <div className="rf-award-icon" aria-hidden="true">
                   <Award size={22} strokeWidth={2.2} />
                 </div>
                 <div className="rf-achievement-title">{celebration.feedback.title}</div>
                 <p className="rf-achievement-msg">{celebration.feedback.message}</p>
-              </div>
 
-              <div className="rf-badge-list">
-                {celebration.feedback.effortBadges.map((badge) => (
-                  <span key={badge.label} className="rf-effort-badge">
-                    <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
-                    <span>{badge.label}</span>
-                  </span>
-                ))}
+                <div className="rf-badge-list">
+                  {celebration.feedback.effortBadges.map((badge) => (
+                    <span key={badge.label} className="rf-effort-badge">
+                      <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
+                      <span>{badge.label}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -471,14 +478,16 @@ export function RewardCelebrationModal({
                       type="button"
                       aria-pressed={active}
                       onClick={() => handleSelectMood(opt)}
-                      className={`rf-mood-card ${active ? 'rf-mood-card--selected' : ''}`}
+                      className={`rf-mood-card rf-mood-card--${opt.mood.toLowerCase()} ${
+                        active ? 'rf-mood-card--selected' : ''
+                      }`}
                     >
                       {active && (
                         <span className="rf-mood-check" aria-hidden="true">
                           <Check size={13} strokeWidth={3} />
                         </span>
                       )}
-                      <EmotionArtwork mood={opt.mood} size={52} />
+                      <EmotionArtwork mood={opt.mood} size={58} />
                       <span>{opt.label}</span>
                     </button>
                   );

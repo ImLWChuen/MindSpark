@@ -87,7 +87,7 @@ export const DEFAULT_PREFERENCES: Preference = {
   difficulty: 'EASY',
   rewardsEnabled: true,
   celebrationSoundEnabled: false,
-  visualHighContrast: true,
+  visualHighContrast: false,
 };
 
 /**

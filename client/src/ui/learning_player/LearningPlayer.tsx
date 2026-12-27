@@ -2,16 +2,20 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import {
   AlertTriangle,
   ArrowRight,
+  Award,
   Check,
   CheckCircle2,
+  CloudOff,
   Heart,
   Image as ImageIcon,
   Lock,
   LogOut,
   MoreHorizontal,
+  PauseCircle,
   PenTool,
   RotateCw,
   Sparkles,
+  Star,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -49,11 +53,13 @@ import {
 } from '@service/learning_engine/index.js';
 import { offlineSyncManager } from '@service/sync_manager/index.js';
 import { classroomService } from '@service/classroom_service/index.js';
+import { evaluateAdaptiveReward } from '@service/feedback_service/index.js';
 import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { useDialogFocus } from '@ui/motion/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
 import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
+import { CelebrationHeroArtwork } from './artwork/index.js';
 import { isSpeechSynthesisSupported, speakPrompt, stopSpeech } from './audioPrompt.js';
 import { resolveLearnerTheme } from './learnerTheme.js';
 import './LearningPlayer.css';
@@ -141,7 +147,8 @@ export function LearningPlayer({
   defaultShowLatencyBadge = false,
 }: LearningPlayerProps) {
   const effectiveActivity = useMemo(() => {
-    if (!progressionLevel) return activity;
+    const diffQuestions = activity.questionsByDifficulty[difficulty] ?? [];
+    if (diffQuestions.length > 0 || !progressionLevel) return activity;
     const progQuestions = resolveQuestionsForProgression(activity, progressionLevel);
     if (progQuestions.length === 0) return activity;
     return {
@@ -805,6 +812,22 @@ export function LearningPlayer({
   }, [student.id, sessionState.status, pendingCheckpoint, checkingSavedProgress]);
 
   const summary = computeAttemptSummary(sessionState);
+  const completionRewardPreview = useMemo(() => {
+    if (sessionState.status !== 'COMPLETED' || !student.preferences.rewardsEnabled) {
+      return null;
+    }
+    const evaluated = evaluateAdaptiveReward({
+      accuracy: summary.accuracy,
+      retries: summary.retries,
+      status: 'COMPLETED',
+      history: [],
+    });
+    const starsEarned = summary.accuracy >= 100 ? 2 : 1;
+    return {
+      ...evaluated,
+      starsEarned,
+    };
+  }, [sessionState.status, student.preferences.rewardsEnabled, summary.accuracy, summary.retries]);
   const totalQuestions = sessionState.questions.length;
   const completedCount = sessionState.responses.length;
   const progressPct =
@@ -1334,39 +1357,198 @@ export function LearningPlayer({
               </div>
             )}
           </>
+        ) : sessionState.status === 'COMPLETED' ? (
+          <section
+            className={`lp-summary-card ${
+              persistenceStatus === 'failed'
+                ? 'lp-summary-card--error'
+                : 'lp-summary-card--completed'
+            }`}
+            aria-label="Session summary"
+            data-testid="completion-summary-card"
+          >
+            {persistenceStatus === 'failed' ? (
+              <>
+                <div className="lp-completion-hero lp-completion-hero--warn">
+                  <div className="lp-state-emblem lp-state-emblem--warn" aria-hidden="true">
+                    <AlertTriangle size={34} strokeWidth={2.2} />
+                  </div>
+                  <h2 className="lp-completion-title">
+                    Save interrupted for {student.displayName}
+                  </h2>
+                  <p className="lp-completion-subtitle">
+                    You finished <strong>{activity.title}</strong>, and your answers are still right
+                    here. Tap Retry Saving to sync them.
+                  </p>
+                </div>
+
+                <div className="lp-summary-stats">
+                  <div className="lp-stat-box lp-stat-box--correct">
+                    <span className="lp-stat-value ms-tabular">
+                      {summary.correctCount}/{summary.totalQuestions}
+                    </span>
+                    <span className="lp-stat-label">Correct</span>
+                  </div>
+                  <div className="lp-stat-box lp-stat-box--accuracy">
+                    <span className="lp-stat-value ms-tabular">
+                      {Math.round(summary.accuracy)}%
+                    </span>
+                    <span className="lp-stat-label">Accuracy</span>
+                  </div>
+                  <div className="lp-stat-box lp-stat-box--retries">
+                    <span className="lp-stat-value ms-tabular">{summary.retries}</span>
+                    <span className="lp-stat-label">Retries</span>
+                  </div>
+                </div>
+
+                <p className="lp-sync-pill lp-sync-pill--warn" role="status">
+                  <AlertTriangle size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>
+                    {persistError &&
+                    !persistError.includes('All questions in the activity must be answered')
+                      ? persistError
+                      : 'Could not save session results right now. Please try saving again.'}
+                  </span>
+                </p>
+
+                <div className="lp-summary-actions">
+                  <button
+                    type="button"
+                    className="btn lp-next-btn"
+                    onClick={() => void persistOutcome(sessionState)}
+                  >
+                    Retry Saving
+                  </button>
+                  <button type="button" className="btn btn-primary lp-next-btn" onClick={onExit}>
+                    Back to Dashboard
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="lp-completion-hero">
+                  <div className="lp-completion-art">
+                    <CelebrationHeroArtwork tier={developmentalTier} size={114} />
+                  </div>
+                  <span className="lp-completion-activity-pill">{activity.title}</span>
+                  <h2 className="lp-completion-title">Well done, {student.displayName}!</h2>
+                  <p className="lp-completion-subtitle">
+                    You finished {activity.title} at your own calm pace.
+                  </p>
+                </div>
+
+                <div className="lp-summary-stats">
+                  <div className="lp-stat-box lp-stat-box--correct">
+                    <span className="lp-stat-value ms-tabular">
+                      {summary.correctCount}/{summary.totalQuestions}
+                    </span>
+                    <span className="lp-stat-label">Correct</span>
+                  </div>
+                  <div className="lp-stat-box lp-stat-box--accuracy">
+                    <span className="lp-stat-value ms-tabular">
+                      {Math.round(summary.accuracy)}%
+                    </span>
+                    <span className="lp-stat-label">Accuracy</span>
+                  </div>
+                  <div className="lp-stat-box lp-stat-box--retries">
+                    <span className="lp-stat-value ms-tabular">{summary.retries}</span>
+                    <span className="lp-stat-label">Retries</span>
+                  </div>
+                </div>
+
+                {completionRewardPreview && (
+                  <div className="lp-completion-reward-strip">
+                    <div className="lp-completion-reward-item">
+                      <span className="lp-completion-reward-icon lp-completion-reward-icon--star">
+                        <Star size={18} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <div className="lp-completion-reward-val ms-tabular">
+                          +{completionRewardPreview.starsEarned}{' '}
+                          {completionRewardPreview.starsEarned === 1 ? 'Star' : 'Stars'} Earned
+                        </div>
+                        <div className="lp-completion-reward-sub">Added to your Sticker Book</div>
+                      </div>
+                    </div>
+
+                    <div className="lp-completion-reward-item">
+                      <span className="lp-completion-reward-icon lp-completion-reward-icon--award">
+                        <Award size={18} strokeWidth={2.2} aria-hidden="true" />
+                      </span>
+                      <div>
+                        <div className="lp-completion-reward-val">
+                          {completionRewardPreview.title}
+                        </div>
+                        <div className="lp-completion-reward-sub">
+                          {completionRewardPreview.effortBadges[0]?.label ?? 'Activity Completed'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <p className="lp-sync-pill" role="status">
+                  {persistenceStatus === 'offline_queued' ? (
+                    <CloudOff size={15} strokeWidth={2.2} aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 size={15} strokeWidth={2.2} aria-hidden="true" />
+                  )}
+                  <span>
+                    {persistenceStatus === 'saving' && 'Saving session results…'}
+                    {persistenceStatus === 'saved' && 'Results saved to MindSpark.'}
+                    {persistenceStatus === 'offline_queued' &&
+                      'Offline mode: progress kept locally and queued for sync.'}
+                    {persistenceStatus === 'idle' && 'Session completed.'}
+                  </span>
+                </p>
+
+                <div className="lp-summary-actions">
+                  <button type="button" className="btn btn-primary lp-next-btn" onClick={onExit}>
+                    Back to Dashboard
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
         ) : (
-          <section className="lp-summary-card" aria-label="Session summary">
-            <h2>
-              {sessionState.status === 'COMPLETED'
-                ? `Well done, ${student.displayName}!`
-                : `Progress saved for ${student.displayName}`}
-            </h2>
-            <p className="lp-activity-title">
-              {sessionState.status === 'COMPLETED'
-                ? `You finished ${activity.title}.`
-                : savedResumeQuestionNumber
+          <section
+            className="lp-summary-card lp-summary-card--incomplete"
+            aria-label="Session summary"
+            data-testid="incomplete-summary-card"
+          >
+            <div className="lp-completion-hero lp-completion-hero--paused">
+              <div className="lp-state-emblem" aria-hidden="true">
+                <PauseCircle size={34} strokeWidth={2.2} />
+              </div>
+              <h2 className="lp-completion-title">Progress saved for {student.displayName}</h2>
+              <p className="lp-completion-subtitle">
+                {savedResumeQuestionNumber
                   ? `You paused ${activity.title}. Next time you click Start, you can continue from Question ${savedResumeQuestionNumber} or restart from Question 1.`
                   : `You paused ${activity.title}. You can continue again anytime.`}
-            </p>
+              </p>
+            </div>
 
             <div className="lp-summary-stats">
-              <div className="lp-stat-box">
-                <span className="lp-stat-value">
+              <div className="lp-stat-box lp-stat-box--correct">
+                <span className="lp-stat-value ms-tabular">
                   {summary.correctCount}/{summary.totalQuestions}
                 </span>
                 <span className="lp-stat-label">Correct</span>
               </div>
-              <div className="lp-stat-box">
-                <span className="lp-stat-value">{Math.round(summary.accuracy)}%</span>
+              <div className="lp-stat-box lp-stat-box--accuracy">
+                <span className="lp-stat-value ms-tabular">{Math.round(summary.accuracy)}%</span>
                 <span className="lp-stat-label">Accuracy</span>
               </div>
-              <div className="lp-stat-box">
-                <span className="lp-stat-value">{summary.retries}</span>
+              <div className="lp-stat-box lp-stat-box--retries">
+                <span className="lp-stat-value ms-tabular">{summary.retries}</span>
                 <span className="lp-stat-label">Retries</span>
               </div>
             </div>
 
-            <p className="lp-sync-note" role="status">
+            <p
+              className={`lp-sync-pill ${persistenceStatus === 'failed' ? 'lp-sync-pill--warn' : ''}`}
+              role="status"
+            >
               {persistenceStatus === 'saving' && 'Saving session results…'}
               {persistenceStatus === 'saved' && 'Results saved to MindSpark.'}
               {persistenceStatus === 'offline_queued' &&

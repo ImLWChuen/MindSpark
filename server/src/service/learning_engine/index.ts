@@ -5,6 +5,9 @@
  */
 import {
   deriveAssistanceClassification,
+  resolveQuestionsForProgression,
+  type ActivityQuestion,
+  type Assignment,
   type Attempt,
   type Response,
   type Session,
@@ -156,6 +159,7 @@ export class LearningEngineService {
       }
     }
 
+    let linkedAssignment: Assignment | null = null;
     if (input.assignmentId) {
       const assignment = await this.assignmentRepo.findById(input.assignmentId);
       if (!assignment) {
@@ -170,10 +174,24 @@ export class LearningEngineService {
           'Assignment does not match the specified learner, activity, or difficulty.',
         );
       }
+      linkedAssignment = assignment;
     }
 
-    // Authoritative server-side scoring against activity questions
-    const questions = activity.questionsByDifficulty[input.difficulty] ?? [];
+    // Authoritative server-side scoring against activity questions.
+    // Supports full difficulty banks as well as assignments scoped to a single progression level.
+    const difficultyQuestions = activity.questionsByDifficulty[input.difficulty] ?? [];
+    const progressionQuestions = linkedAssignment?.progressionLevel
+      ? resolveQuestionsForProgression(activity, linkedAssignment.progressionLevel)
+      : [];
+    const matchesProgressionSet =
+      progressionQuestions.length > 0 &&
+      input.responses.length > 0 &&
+      input.responses.every((r) => progressionQuestions.some((q) => q.id === r.questionId)) &&
+      (input.status !== 'COMPLETED' || input.responses.length === progressionQuestions.length);
+
+    const questions: ActivityQuestion[] = matchesProgressionSet
+      ? progressionQuestions
+      : difficultyQuestions;
     const questionById = new Map(questions.map((q) => [q.id, q]));
 
     const seenQuestionIds = new Set<string>();

@@ -11,8 +11,8 @@ export interface StickerArtworkProps {
  * render crisply offline at any DPI without relying on raw system emojis.
  */
 export function StickerArtwork({ code, size = 56, locked = false }: StickerArtworkProps) {
-  const opacity = locked ? 0.38 : 1;
-  const filterStyle = locked ? { filter: 'grayscale(0.95)', opacity } : undefined;
+  const opacity = locked ? 0.42 : 1;
+  const filterStyle = locked ? { filter: 'grayscale(0.9)', opacity } : undefined;
 
   if (code === 'DINO_BUDDY') {
     return (
@@ -25,11 +25,12 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         style={filterStyle}
         data-artwork="sticker-dino"
       >
-        <circle cx="32" cy="32" r="29" fill="#DCFCE7" stroke="#10B981" strokeWidth="2.5" />
+        <circle cx="32" cy="32" r="29" fill="#E6FBF3" stroke="#6EE7B7" strokeWidth="1.5" />
         <path
           d="M22 45V30C22 22 27 17 33 17C38 17 41 20 41 25C41 29 38 31 35 31H33V36H42C46 36 49 39 49 43V45H22Z"
           fill="#10B981"
         />
+        <ellipse cx="32" cy="22" rx="4" ry="2.2" fill="#34D399" opacity="0.65" />
         <circle cx="34.5" cy="23.5" r="2.1" fill="#064E3B" />
         <path
           d="M36 27.5C37.5 27.5 39 26.8 39.5 25.8"
@@ -61,11 +62,11 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         style={filterStyle}
         data-artwork="sticker-lion"
       >
-        <circle cx="32" cy="32" r="29" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="2.5" />
-        <circle cx="32" cy="33" r="19" fill="#D97706" />
-        <circle cx="20" cy="21" r="5" fill="#F59E0B" />
-        <circle cx="44" cy="21" r="5" fill="#F59E0B" />
-        <circle cx="32" cy="33" r="14" fill="#FBBF24" />
+        <circle cx="32" cy="32" r="29" fill="#FEF5DC" stroke="#FCD34D" strokeWidth="1.5" />
+        <circle cx="32" cy="33" r="19" fill="#F59E0B" />
+        <circle cx="20" cy="21" r="5" fill="#FBBF24" />
+        <circle cx="44" cy="21" r="5" fill="#FBBF24" />
+        <circle cx="32" cy="33" r="14" fill="#FCD34D" />
         <circle cx="27" cy="31" r="2.1" fill="#78350F" />
         <circle cx="37" cy="31" r="2.1" fill="#78350F" />
         <polygon points="32,34 29,37 35,37" fill="#92400E" />
@@ -90,15 +91,15 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         style={filterStyle}
         data-artwork="sticker-firetruck"
       >
-        <circle cx="32" cy="32" r="29" fill="#FEE2E2" stroke="#EF4444" strokeWidth="2.5" />
-        <rect x="13" y="27" width="38" height="17" rx="5" fill="#EF4444" />
-        <rect x="37" y="30" width="10" height="7" rx="2" fill="#E0F2FE" />
-        <rect x="16" y="22" width="24" height="3.5" rx="1.75" fill="#F59E0B" />
+        <circle cx="32" cy="32" r="29" fill="#FFF0F2" stroke="#FDA4AF" strokeWidth="1.5" />
+        <rect x="13" y="27" width="38" height="17" rx="6" fill="#F43F5E" />
+        <rect x="37" y="30" width="10" height="7" rx="2.5" fill="#E0F2FE" />
+        <rect x="16" y="22" width="24" height="3.5" rx="1.75" fill="#FBBF24" />
         <rect x="40" y="23" width="5" height="4" rx="2" fill="#3B82F6" />
-        <circle cx="22" cy="45" r="5" fill="#1E293B" />
-        <circle cx="22" cy="45" r="2" fill="#CBD5E1" />
-        <circle cx="43" cy="45" r="5" fill="#1E293B" />
-        <circle cx="43" cy="45" r="2" fill="#CBD5E1" />
+        <circle cx="22" cy="45" r="5" fill="#334155" />
+        <circle cx="22" cy="45" r="2" fill="#E2E8F0" />
+        <circle cx="43" cy="45" r="5" fill="#334155" />
+        <circle cx="43" cy="45" r="2" fill="#E2E8F0" />
       </svg>
     );
   }
@@ -114,11 +115,11 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         style={filterStyle}
         data-artwork="sticker-rocket"
       >
-        <circle cx="32" cy="32" r="29" fill="#DBEAFE" stroke="#3B82F6" strokeWidth="2.5" />
+        <circle cx="32" cy="32" r="29" fill="#EAF2FF" stroke="#93C5FD" strokeWidth="1.5" />
         <path d="M32 13C38.5 19 41 27 41 37H23C23 27 25.5 19 32 13Z" fill="#2563EB" />
-        <path d="M23 33L16 40L23 41V33Z" fill="#F97316" />
-        <path d="M41 33L48 40L41 41V33Z" fill="#F97316" />
-        <circle cx="32" cy="27" r="4.5" fill="#E0F2FE" stroke="#1E40AF" strokeWidth="2" />
+        <path d="M23 33L16 40L23 41V33Z" fill="#7C3AED" />
+        <path d="M41 33L48 40L41 41V33Z" fill="#7C3AED" />
+        <circle cx="32" cy="27" r="4.5" fill="#E0F2FE" stroke="#1E40AF" strokeWidth="1.8" />
         <path d="M28 41C29 46 31 49 32 51C33 49 35 46 36 41H28Z" fill="#FBBF24" />
       </svg>
     );
@@ -135,20 +136,62 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         style={filterStyle}
         data-artwork="sticker-rainbow"
       >
-        <circle cx="32" cy="32" r="29" fill="#F3E8FF" stroke="#8B5CF6" strokeWidth="2.5" />
-        <path d="M16 41A16 16 0 0 1 48 41" stroke="#EF4444" strokeWidth="4" strokeLinecap="round" />
-        <path d="M20 41A12 12 0 0 1 44 41" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" />
-        <path d="M24 41A8 8 0 0 1 40 41" stroke="#10B981" strokeWidth="4" strokeLinecap="round" />
-        <path d="M28 41A4 4 0 0 1 36 41" stroke="#3B82F6" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="32" cy="32" r="29" fill="#F3EEFF" stroke="#C4B5FD" strokeWidth="1.5" />
         <path
-          d="M32 14L34.2 18.8L39.5 19.4L35.5 23L36.6 28.2L32 25.5L27.4 28.2L28.5 23L24.5 19.4L29.8 18.8L32 14Z"
+          d="M14 40C14 29 22 21 32 21C42 21 50 29 50 40"
+          stroke="#2563EB"
+          strokeWidth="4.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M19 40C19 32 24.8 26 32 26C39.2 26 45 32 45 40"
+          stroke="#7C3AED"
+          strokeWidth="4.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M24 40C24 35 27.6 31 32 31C36.4 31 40 35 40 40"
+          stroke="#F59E0B"
+          strokeWidth="4.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M32 36L34.4 41.2L40 41.8L35.8 45.6L37 51L32 48L27 51L28.2 45.6L24 41.8L29.6 41.2L32 36Z"
           fill="#FACC15"
+          stroke="#D97706"
+          strokeWidth="1.4"
         />
       </svg>
     );
   }
 
-  // OCEAN_DOLPHIN & fallback medallion
+  if (code === 'OCEAN_DOLPHIN') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 64 64"
+        fill="none"
+        aria-hidden="true"
+        style={filterStyle}
+        data-artwork="sticker-dolphin"
+      >
+        <circle cx="32" cy="32" r="29" fill="#E6F4FF" stroke="#7DD3FC" strokeWidth="1.5" />
+        <path
+          d="M17 38C18 27 27 19 37 21C43 22 47 26 48 31C44 31 41 33 40 37C35 35 30 36 27 40L21 43L23 37C20 37 18 37.5 17 38Z"
+          fill="#0284C7"
+        />
+        <circle cx="40.5" cy="26.5" r="1.8" fill="#FFFFFF" />
+        <path
+          d="M14 45C18 43 22 43 26 45C30 47 34 47 38 45C42 43 46 43 50 45"
+          stroke="#38BDF8"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg
       width={size}
@@ -157,19 +200,15 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
       fill="none"
       aria-hidden="true"
       style={filterStyle}
-      data-artwork="sticker-dolphin"
+      data-artwork="sticker-default"
     >
-      <circle cx="32" cy="32" r="29" fill="#CFFAFE" stroke="#06B6D4" strokeWidth="2.5" />
+      <circle cx="32" cy="32" r="29" fill="#F3EEFF" stroke="#C4B5FD" strokeWidth="1.5" />
       <path
-        d="M17 38C19 25 30 18 42 22C46 23.5 49 27 49 30C45 30 42 31 40 34C38 37 33 41 25 41L20 45L21 39L17 38Z"
-        fill="#0891B2"
-      />
-      <circle cx="39" cy="26" r="1.8" fill="#ECFEFF" />
-      <path
-        d="M16 46C21 43 27 43 32 46C37 49 43 49 48 46"
-        stroke="#22D3EE"
-        strokeWidth="2.5"
-        strokeLinecap="round"
+        d="M32 16L36.8 26.2L48 27.6L39.8 35.4L41.9 46.5L32 41.1L22.1 46.5L24.2 35.4L16 27.6L27.2 26.2L32 16Z"
+        fill="#FACC15"
+        stroke="#D97706"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -181,41 +220,43 @@ export interface CelebrationHeroArtworkProps {
 }
 
 /**
- * Original MindSpark completion celebration illustration.
- * Uses a warm Spark Star companion for Early Years/Primary and a modern
- * geometric achievement crest for Secondary/Teen learners.
+ * Original MindSpark Blue + Purple completion celebration artwork.
+ * Early Years & Primary feature the MindSpark Spark Buddy holding a golden trophy
+ * over a royal purple-and-blue star ribbon; Secondary/Teen renders a clean geometric
+ * blue-violet achievement crest and trophy shield.
  */
 export function CelebrationHeroArtwork({
   tier = 'PRIMARY',
-  size = 92,
+  size = 108,
 }: CelebrationHeroArtworkProps) {
   if (tier === 'TEEN') {
     return (
       <svg
         width={size}
         height={size}
-        viewBox="0 0 96 96"
+        viewBox="0 0 120 120"
         fill="none"
         aria-hidden="true"
         data-artwork="celebration-crest-teen"
       >
-        <circle cx="48" cy="48" r="42" fill="var(--lp-accent-soft, #EAF2FF)" />
+        <circle cx="60" cy="60" r="54" fill="var(--lp-purple-soft, #F3EEFF)" />
+        <circle cx="60" cy="60" r="42" fill="var(--lp-accent-soft, #E8F0FF)" />
         <path
-          d="M48 16L74 26V48C74 64 62.5 75.5 48 81C33.5 75.5 22 64 22 48V26L48 16Z"
+          d="M60 20L91 32V59C91 78.5 77.5 92.5 60 99C42.5 92.5 29 78.5 29 59V32L60 20Z"
           fill="var(--lp-accent, #2563EB)"
         />
         <path
-          d="M48 22L68 30V47.5C68 60 58.8 69.2 48 73.8C37.2 69.2 28 60 28 47.5V30L48 22Z"
-          fill="#60A5FA"
-          opacity="0.35"
+          d="M60 26L84 35.5V58C84 74 73 85.2 60 90.8C47 85.2 36 74 36 58V35.5L60 26Z"
+          fill="var(--lp-purple, #7C3AED)"
+          opacity="0.78"
         />
         <path
-          d="M48 31L52.8 41.2L64 42.6L55.8 50.4L57.9 61.5L48 56.1L38.1 61.5L40.2 50.4L32 42.6L43.2 41.2L48 31Z"
+          d="M60 39L65.4 50.6L78 52.2L68.8 61L71.2 73.5L60 67.4L48.8 73.5L51.2 61L42 52.2L54.6 50.6L60 39Z"
           fill="#FACC15"
-          stroke="#FEF08A"
-          strokeWidth="2"
-          strokeLinejoin="round"
         />
+        <circle cx="23" cy="30" r="4" fill="var(--lp-purple, #7C3AED)" opacity="0.55" />
+        <circle cx="97" cy="29" r="3.5" fill="var(--lp-accent, #2563EB)" opacity="0.6" />
+        <circle cx="96" cy="84" r="4" fill="#FBBF24" />
       </svg>
     );
   }
@@ -224,38 +265,72 @@ export function CelebrationHeroArtwork({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 96 96"
+      viewBox="0 0 128 128"
       fill="none"
       aria-hidden="true"
       data-artwork="celebration-spark-companion"
     >
-      <circle cx="48" cy="48" r="42" fill="var(--lp-accent-soft, #EAF2FF)" />
-      <ellipse cx="48" cy="77" rx="22" ry="5" fill="var(--lp-border, #CBD5E1)" opacity="0.55" />
+      {/* Layered soft purple & blue halo */}
+      <circle cx="64" cy="62" r="56" fill="var(--lp-purple-soft, #F3EEFF)" />
+      <circle cx="64" cy="62" r="44" fill="var(--lp-accent-soft, #E8F0FF)" />
+      {/* Subtle festive confetti ribbons */}
+      <path d="M22 36C26 30 31 32 33 27" stroke="#38BDF8" strokeWidth="3.5" strokeLinecap="round" />
       <path
-        d="M48 14L56.8 31.8L76.4 34.6L62.2 48.4L65.6 68L48 58.7L30.4 68L33.8 48.4L19.6 34.6L39.2 31.8L48 14Z"
-        fill="#FBBF24"
-        stroke="#D97706"
-        strokeWidth="2.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M48 20L54 32.5L67.8 34.5L57.8 44.2L60.2 58L48 51.5L35.8 58L38.2 44.2L28.2 34.5L42 32.5L48 20Z"
-        fill="#FDE047"
-        opacity="0.7"
-      />
-      <circle cx="41.5" cy="43.5" r="3" fill="#78350F" />
-      <circle cx="54.5" cy="43.5" r="3" fill="#78350F" />
-      <circle cx="42.5" cy="42.5" r="1" fill="#FFFFFF" />
-      <circle cx="55.5" cy="42.5" r="1" fill="#FFFFFF" />
-      <path
-        d="M42.5 50.5C44.8 53.8 51.2 53.8 53.5 50.5"
-        stroke="#78350F"
-        strokeWidth="2.6"
+        d="M104 34C100 28 95 30 93 25"
+        stroke="#A78BFA"
+        strokeWidth="3.5"
         strokeLinecap="round"
       />
-      <circle cx="21" cy="22" r="3.5" fill="var(--lp-accent, #2563EB)" />
-      <circle cx="77" cy="24" r="2.8" fill="#10B981" />
-      <circle cx="76" cy="64" r="3.2" fill="#F97316" />
+      <rect x="25" y="64" width="7" height="7" rx="2" transform="rotate(24 25 64)" fill="#FBBF24" />
+      <circle cx="103" cy="60" r="4" fill="#3B82F6" opacity="0.7" />
+      <circle cx="64" cy="14" r="3.5" fill="#F59E0B" />
+      {/* Original MindSpark Purple Sprite Buddy */}
+      <path
+        d="M39 76C39 51 48 34 64 34C80 34 89 51 89 76C89 85 82 90 64 90C46 90 39 85 39 76Z"
+        fill="var(--lp-purple, #7C3AED)"
+      />
+      <ellipse cx="56" cy="46" rx="11" ry="6" fill="#A78BFA" opacity="0.45" />
+      {/* Raised cheering arm */}
+      <path
+        d="M41 64C34 59 30 51 32 45"
+        stroke="var(--lp-purple, #7C3AED)"
+        strokeWidth="8"
+        strokeLinecap="round"
+      />
+      {/* Sparkling eyes & cheerful smile */}
+      <circle cx="57" cy="57" r="3.5" fill="#FFFFFF" />
+      <circle cx="71" cy="57" r="3.5" fill="#FFFFFF" />
+      <circle cx="57.8" cy="57.5" r="1.6" fill="#1E1B4B" />
+      <circle cx="71.8" cy="57.5" r="1.6" fill="#1E1B4B" />
+      <path
+        d="M57 65C59.5 69.5 68.5 69.5 71 65"
+        stroke="#FFFFFF"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      {/* Golden mini trophy held at right */}
+      <path d="M78 55H94L92 67C91.5 71 89 74 86 74C83 74 80.5 71 80 67L78 55Z" fill="#FACC15" />
+      <rect x="84.5" y="74" width="3" height="5" fill="#D97706" />
+      <rect x="80" y="79" width="12" height="4" rx="2" fill="#F59E0B" />
+      {/* MindSpark Blue & Purple Ribbon Banner */}
+      <path
+        d="M28 84L37 89L33 99L46 95H82L95 99L91 89L100 84H28Z"
+        fill="var(--lp-accent, #2563EB)"
+      />
+      <rect x="36" y="81" width="56" height="14" rx="7" fill="var(--lp-purple, #7C3AED)" />
+      {/* Three glowing stars along the ribbon */}
+      <path
+        d="M48 82L49.7 85.8L53.8 86.3L50.8 89.2L51.5 93.2L48 91.2L44.5 93.2L45.2 89.2L42.2 86.3L46.3 85.8L48 82Z"
+        fill="#FDE047"
+      />
+      <path
+        d="M64 78.5L66.3 83.4L71.7 84.1L67.8 87.9L68.7 93.2L64 90.6L59.3 93.2L60.2 87.9L56.3 84.1L61.7 83.4L64 78.5Z"
+        fill="#FACC15"
+      />
+      <path
+        d="M80 82L81.7 85.8L85.8 86.3L82.8 89.2L83.5 93.2L80 91.2L76.5 93.2L77.2 89.2L74.2 86.3L78.3 85.8L80 82Z"
+        fill="#FDE047"
+      />
     </svg>
   );
 }

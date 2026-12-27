@@ -27,6 +27,8 @@ const MOOD_HISTORY_PREFIX = 'ppdk_mood_history_';
 const PRACTICE_DAYS_PREFIX = 'ppdk_brave_days_';
 const FAVORITE_BUDDY_PREFIX = 'ppdk_favorite_buddy_';
 
+const processedCelebrations = new Map<string, InstantCelebrationData>();
+
 const summaryEpochByStudent = new Map<string, number>();
 let inMemoryPendingQueue: PendingRewardItem[] = [];
 
@@ -297,6 +299,7 @@ export const feedbackService = {
 
   clearOfflineRewards(): void {
     inMemoryPendingQueue = [];
+    processedCelebrations.clear();
     safeStorageRemove(PENDING_REWARDS_KEY);
   },
 
@@ -562,6 +565,12 @@ export const feedbackService = {
     studentId: string,
     payload: CompletedAttemptPayload,
   ): InstantCelebrationData | null {
+    const attemptKey = `${studentId}:${payload.attemptInput.clientId}`;
+    const alreadyProcessed = processedCelebrations.get(attemptKey);
+    if (alreadyProcessed) {
+      return alreadyProcessed;
+    }
+
     const current = readCachedSummary(studentId);
     const priorHistory = readAttemptHistory(studentId);
     const isCompleted = payload.attemptInput.status === 'COMPLETED';
@@ -641,7 +650,7 @@ export const feedbackService = {
       });
     }
 
-    return {
+    const celebrationResult: InstantCelebrationData = {
       studentId,
       starsEarned,
       pointsEarned,
@@ -653,6 +662,8 @@ export const feedbackService = {
       practiceStreak,
       favoriteBuddyCode,
     };
+    processedCelebrations.set(attemptKey, celebrationResult);
+    return celebrationResult;
   },
 
   async syncAwardToServer(input: {
