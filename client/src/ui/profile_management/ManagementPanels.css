@@ -193,9 +193,17 @@
 .ms-mgmt-input:focus,
 .ms-mgmt-select:focus,
 .ms-mgmt-textarea:focus {
-  outline: none;
   border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.ms-mgmt-input:focus-visible,
+.ms-mgmt-select:focus-visible,
+.ms-mgmt-textarea:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 1px;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
 }
 
 /* Primary, soft, and danger buttons matching Sign-In */

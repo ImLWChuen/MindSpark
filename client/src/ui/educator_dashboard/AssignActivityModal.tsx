@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Activity, DifficultyLevel, Student } from '@shared/models/index.js';
 import { assignmentService } from '@service/assignment_service/index.js';
+import { useDialogFocus } from '@ui/motion/index.js';
 
 interface AssignActivityModalProps {
   students: Student[];
@@ -49,6 +50,14 @@ export function AssignActivityModal({
   });
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogFocus({
+    containerRef: dialogRef,
+    onClose,
+    closeDisabled: isSubmitting,
+    initialFocusSelector: 'select, button',
+  });
 
   useEffect(() => {
     const studentPref = students.find((s) => s.id === studentId)?.preferences?.difficulty;
@@ -60,16 +69,6 @@ export function AssignActivityModal({
       setDifficulty(supported[0] ?? 'EASY');
     }
   }, [studentId, activityId, students, activities]);
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !isSubmitting) {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSubmitting, onClose]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -111,7 +110,7 @@ export function AssignActivityModal({
         if (e.target === e.currentTarget && !isSubmitting) onClose();
       }}
     >
-      <div className="ms-legal-modal" style={{ maxWidth: '480px' }}>
+      <div className="ms-legal-modal" ref={dialogRef} tabIndex={-1} style={{ maxWidth: '480px' }}>
         <div
           style={{
             display: 'flex',
@@ -212,7 +211,7 @@ export function AssignActivityModal({
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-                {isSubmitting ? 'Assigning...' : 'Assign activity'}
+                {isSubmitting ? 'Assigning…' : 'Assign activity'}
               </button>
             </div>
           </form>

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { StickyNote, X } from 'lucide-react';
 import type { AssistanceLevel, Student } from '@shared/models/index.js';
 import type { DashboardRecentActivityItem } from '@shared/types/dashboard.types.js';
 import { progressService } from '@service/progress_service/index.js';
 import { feedbackService } from '@service/feedback_service/index.js';
-import { MorphButton, useToast, type MorphState } from '@ui/motion/index.js';
+import { MorphButton, useDialogFocus, useToast, type MorphState } from '@ui/motion/index.js';
 
 interface QuickNoteModalProps {
   educatorName: string;
@@ -36,23 +36,11 @@ export function QuickNoteModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const { pushToast } = useToast();
 
-  useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const container = dialogRef.current;
-    container?.querySelector<HTMLElement>('textarea, select, button')?.focus();
-
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      previouslyFocused?.focus?.();
-    };
-  }, [onClose]);
+  useDialogFocus({
+    containerRef: dialogRef,
+    onClose,
+    initialFocusSelector: 'textarea, select, button',
+  });
 
   const latestAttemptForStudent = recentActivity.find((item) => item.studentId === studentId);
   const selectedStudent = students.find((s) => s.id === studentId);

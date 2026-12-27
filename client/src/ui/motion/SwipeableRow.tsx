@@ -48,6 +48,10 @@ export function SwipeableRow({
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Prevent stylus/pen taps or direct taps on inner buttons/controls from hijacking as swipe
+    if (e.pointerType === 'pen') return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, a, input, select, textarea, canvas')) return;
     startXRef.current = e.clientX;
     startYRef.current = e.clientY;
     baseOffsetRef.current = offsetXRef.current;

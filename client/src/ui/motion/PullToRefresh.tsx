@@ -53,6 +53,10 @@ export function PullToRefresh({
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
     if (isRefreshing || !isAtScrollTop()) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Stylus/pen strokes and interactions on form controls/canvases must not trigger pull-to-refresh
+    if (e.pointerType === 'pen') return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('canvas, input, textarea, select, [data-no-ptr="true"]')) return;
     startYRef.current = e.clientY;
   }
 

@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import {
   AlertCircle,
   BatteryLow,
@@ -10,8 +16,8 @@ import {
   ChevronRight,
   Clock,
   Eye,
-  KeyRound,
   Monitor,
+  PenTool,
   Play,
   Plus,
   Smile,
@@ -49,6 +55,7 @@ interface EducatorDashboardProps {
   classroomCalmMode?: boolean;
   onToggleCalmMode?: () => void;
   onOpenQuickEntry?: () => void;
+  onOpenWhiteboard?: () => void;
   onRetry: () => void;
   onOpenAssignModal: (studentId?: string, activityId?: string) => void;
   onOpenLearner: (studentId: string) => void;
@@ -191,8 +198,7 @@ export function EducatorDashboard({
   isLoading,
   error,
   classroomCalmMode = false,
-  onToggleCalmMode,
-  onOpenQuickEntry,
+  onOpenWhiteboard,
   onRetry,
   onOpenAssignModal,
   onOpenLearner,
@@ -218,7 +224,29 @@ export function EducatorDashboard({
   const [moodOverridesByStudentId, setMoodOverridesByStudentId] = useState<
     Record<string, LearnerMood>
   >({});
-  const [markedDoneIds, setMarkedDoneIds] = useState<Set<string>>(() => new Set());
+  const doneStorageKey = `ms_dashboard_done_${user.id}`;
+  const [markedDoneIds, setMarkedDoneIds] = useState<Set<string>>(() => {
+    try {
+      const raw = globalThis.sessionStorage?.getItem(doneStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.filter((v): v is string => typeof v === 'string'));
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return new Set();
+  });
+
+  useEffect(() => {
+    try {
+      globalThis.sessionStorage?.setItem(doneStorageKey, JSON.stringify(Array.from(markedDoneIds)));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [doneStorageKey, markedDoneIds]);
   const [quickNoteModal, setQuickNoteModal] = useState<{ open: boolean; studentId?: string }>({
     open: false,
   });
@@ -545,6 +573,20 @@ export function EducatorDashboard({
     pulseSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   }
 
+  function handleWeekKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const currentIdx = weekDays.findIndex((d) => d.key === selectedDayKey);
+    if (currentIdx === -1) return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = weekDays[(currentIdx + 1) % weekDays.length];
+      if (next) setSelectedDayKey(next.key);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const prev = weekDays[(currentIdx - 1 + weekDays.length) % weekDays.length];
+      if (prev) setSelectedDayKey(prev.key);
+    }
+  }
+
   return (
     <PullToRefresh onRefresh={onRetry}>
       <div className="ms-bento-grid ms-handoff-reveal">
@@ -570,9 +612,9 @@ export function EducatorDashboard({
         <section className="ms-hero-banner ms-bento-col-8" aria-label="Weekly activity summary">
           <div className="ms-hero-banner-copy">
             <div className="ms-hero-top-meta">
-              <span className="ms-hero-eyebrow">
-                {getTimeGreeting(today)}, {educatorFirstName} · Today&apos;s Focus
-              </span>
+              <p className="ms-hero-greeting">
+                {getTimeGreeting(today)}, {educatorFirstName}
+              </p>
               {classroomCalmMode && (
                 <span className="ms-hero-calm-tag">
                   <Wind size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -661,6 +703,12 @@ export function EducatorDashboard({
                 <Monitor size={17} strokeWidth={2} aria-hidden="true" />
                 <span>Board View</span>
               </button>
+              {onOpenWhiteboard && (
+                <button type="button" className="btn ms-hero-cta-ghost" onClick={onOpenWhiteboard}>
+                  <PenTool size={17} strokeWidth={2} aria-hidden="true" />
+                  <span>Whiteboard</span>
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -725,8 +773,13 @@ export function EducatorDashboard({
             </div>
           </div>
 
-          {/* Embedded 7-day tappable week strip */}
-          <div className="ms-week-strip" role="group" aria-label="Week schedule days">
+          {/* Embedded 7-day tappable week strip (ArrowLeft / ArrowRight supported) */}
+          <div
+            className="ms-week-strip"
+            role="group"
+            aria-label="Week schedule days"
+            onKeyDown={handleWeekKeyDown}
+          >
             {weekDays.map((wd) => {
               const isSelected = wd.key === selectedDayKey;
               const hasItems = assignmentDateMap.has(wd.key);
@@ -1360,62 +1413,6 @@ export function EducatorDashboard({
             )}
           </div>
         </section>
-
-        {/* Tablet & Smartboard Floating Reachability Dock */}
-        <nav className="ms-smartboard-dock pr-no-print" aria-label="Classroom quick actions">
-          <button
-            type="button"
-            className="ms-dock-btn ms-dock-btn--primary"
-            onClick={() =>
-              onOpenAssignModal(
-                learnerFilterId !== 'ALL'
-                  ? learnerFilterId
-                  : effectiveSelectedLearnerId || undefined,
-              )
-            }
-          >
-            <Plus size={18} strokeWidth={2.4} aria-hidden="true" />
-            <span>Assign</span>
-          </button>
-          <button
-            type="button"
-            className="ms-dock-btn"
-            onClick={() =>
-              setQuickNoteModal({
-                open: true,
-                studentId:
-                  learnerFilterId !== 'ALL'
-                    ? learnerFilterId
-                    : effectiveSelectedLearnerId || undefined,
-              })
-            }
-          >
-            <StickyNote size={18} strokeWidth={2} aria-hidden="true" />
-            <span>Quick Note</span>
-          </button>
-          {onOpenQuickEntry && (
-            <button type="button" className="ms-dock-btn" onClick={onOpenQuickEntry}>
-              <KeyRound size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Sign-In</span>
-            </button>
-          )}
-          {onToggleCalmMode && (
-            <button
-              type="button"
-              className={`ms-dock-btn ${classroomCalmMode ? 'ms-dock-btn--active' : ''}`}
-              aria-label="Toggle Classroom Calm mode"
-              aria-pressed={classroomCalmMode}
-              onClick={onToggleCalmMode}
-            >
-              <Wind size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Calm</span>
-            </button>
-          )}
-          <button type="button" className="ms-dock-btn" onClick={() => setBoardViewOpen(true)}>
-            <Monitor size={18} strokeWidth={2} aria-hidden="true" />
-            <span>Board View</span>
-          </button>
-        </nav>
       </div>
 
       {quickNoteModal.open && (
@@ -1437,6 +1434,7 @@ export function EducatorDashboard({
           studentsById={studentsById}
           classroomCalmMode={classroomCalmMode}
           onStartSession={onStartSession}
+          onOpenWhiteboard={onOpenWhiteboard}
           onClose={() => setBoardViewOpen(false)}
         />
       )}

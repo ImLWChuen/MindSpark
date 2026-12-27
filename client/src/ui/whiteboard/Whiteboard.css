@@ -1,0 +1,384 @@
+/* MindSpark Sensory-Safe Classroom Whiteboard */
+
+.ms-wb-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: calc(100vh - 180px);
+  padding: 18px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #dbe4f0;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
+}
+
+.ms-wb-shell--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 920;
+  min-height: 100vh;
+  border-radius: 0;
+  border: none;
+  background: #eef3fb;
+  padding: 16px 20px;
+}
+
+.ms-wb-shell--drawer {
+  width: min(1080px, 100%);
+  height: min(86vh, 760px);
+  min-height: 0;
+  background: #ffffff;
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+
+.ms-wb-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(15, 23, 42, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overscroll-behavior: contain;
+}
+
+.ms-wb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ms-wb-title-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ms-wb-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.ms-wb-context-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ms-wb-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ms-wb-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: #f4f7fc;
+  border: 1px solid #e2e8f0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ms-wb-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ms-wb-divider {
+  width: 1px;
+  height: 30px;
+  background: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.ms-wb-tool-btn,
+.ms-wb-size-btn,
+.ms-wb-tpl-btn,
+.ms-wb-action-btn,
+.ms-wb-toggle-pill,
+.ms-wb-icon-btn {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--ink);
+  font: 600 0.875rem/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.ms-wb-icon-btn {
+  padding: 0;
+}
+
+.ms-wb-tool-btn:active:enabled,
+.ms-wb-size-btn:active:enabled,
+.ms-wb-tpl-btn:active:enabled,
+.ms-wb-action-btn:active:enabled,
+.ms-wb-toggle-pill:active:enabled,
+.ms-wb-icon-btn:active:enabled {
+  transform: scale(0.97);
+}
+
+.ms-wb-tool-btn--active,
+.ms-wb-size-btn--active,
+.ms-wb-tpl-btn--active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.ms-wb-toggle-pill--active {
+  background: #d1fae5;
+  border-color: #059669;
+  color: #065f46;
+}
+
+.ms-wb-action-btn--primary {
+  background: var(--action);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.ms-wb-icon-btn:disabled,
+.ms-wb-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ms-wb-tool-btn:focus-visible,
+.ms-wb-size-btn:focus-visible,
+.ms-wb-tpl-btn:focus-visible,
+.ms-wb-action-btn:focus-visible,
+.ms-wb-toggle-pill:focus-visible,
+.ms-wb-icon-btn:focus-visible,
+.ms-wb-swatch:focus-visible,
+.ms-wb-tip-dismiss:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-wb-tool-btn:hover:not(.ms-wb-tool-btn--active),
+  .ms-wb-size-btn:hover:not(.ms-wb-size-btn--active),
+  .ms-wb-tpl-btn:hover:not(.ms-wb-tpl-btn--active),
+  .ms-wb-action-btn:hover:enabled:not(.ms-wb-action-btn--primary),
+  .ms-wb-toggle-pill:hover:not(.ms-wb-toggle-pill--active),
+  .ms-wb-icon-btn:hover:enabled {
+    background: #eff6ff;
+    border-color: #93c5fd;
+  }
+
+  .ms-wb-action-btn--primary:hover:enabled {
+    background: var(--action-hover);
+  }
+}
+
+.ms-wb-swatches {
+  gap: 8px;
+}
+
+.ms-wb-swatch {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 140ms var(--ease-out),
+    border-color 140ms var(--ease-out);
+}
+
+.ms-wb-swatch--active {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px #ffffff inset;
+  transform: scale(1.06);
+}
+
+.ms-wb-swatch-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: block;
+}
+
+.ms-wb-size-dot {
+  border-radius: 999px;
+  background: currentColor;
+  display: inline-block;
+}
+
+.ms-wb-size-dot--fine {
+  width: 5px;
+  height: 5px;
+}
+
+.ms-wb-size-dot--medium {
+  width: 9px;
+  height: 9px;
+}
+
+.ms-wb-size-dot--thick {
+  width: 14px;
+  height: 14px;
+}
+
+.ms-wb-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 420px;
+  border-radius: 18px;
+  border: 1px solid #cbd5e1;
+  background: #fafbfd;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ms-wb-stage--eraser {
+  cursor: none;
+}
+
+.ms-wb-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+
+.ms-wb-stage--eraser .ms-wb-canvas {
+  cursor: none;
+}
+
+.ms-wb-empty-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: #64748b;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 20px;
+}
+
+.ms-wb-eraser-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  border: 2px solid #0f172a;
+  background: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ms-wb-tip-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.ms-wb-tip-dismiss {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .ms-wb-shell {
+    padding: 12px;
+  }
+
+  .ms-wb-divider {
+    display: none;
+  }
+
+  .ms-wb-stage {
+    min-height: 340px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ms-wb-shell {
+    background: #ffffff;
+  }
+}
+
+@media print {
+  .ms-wb-header,
+  .ms-wb-toolbar,
+  .ms-wb-tip-bar {
+    display: none !important;
+  }
+
+  .ms-wb-shell {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background: #ffffff;
+  }
+}

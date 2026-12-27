@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Heart, PenTool, RotateCw, Volume2, VolumeX } from 'lucide-react';
 import {
   buildDefaultSensoryConfigFromLegacy,
   deriveSuggestedTier,
@@ -41,6 +41,12 @@ import { CalmCornerModal } from './CalmCornerModal.js';
 import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
 import { speakPrompt, stopSpeech } from './audioPrompt.js';
 import './LearningPlayer.css';
+
+const WhiteboardView = lazy(() =>
+  import('@ui/whiteboard/WhiteboardView.js').then((m) => ({
+    default: m.WhiteboardView,
+  })),
+);
 
 export interface LearningCompletionPayload {
   attemptInput: SubmitAttemptInput;
@@ -119,6 +125,7 @@ export function LearningPlayer({
   const [showLatencyBadge, setShowLatencyBadge] = useState<boolean>(defaultShowLatencyBadge);
   const [confirmingExit, setConfirmingExit] = useState<boolean>(false);
   const [calmCornerOpen, setCalmCornerOpen] = useState<boolean>(false);
+  const [whiteboardOpen, setWhiteboardOpen] = useState<boolean>(false);
   const [activePauseCommand, setActivePauseCommand] = useState<ClassroomCommandRecord | null>(null);
   const [liveTeacherHint, setLiveTeacherHint] = useState<string | null>(null);
   const [unlockedModuleNotice, setUnlockedModuleNotice] = useState<string | null>(null);
@@ -714,15 +721,26 @@ export function LearningPlayer({
           {!checkingSavedProgress &&
             !pendingCheckpoint &&
             sessionState.status === 'IN_PROGRESS' && (
-              <button
-                type="button"
-                className="btn ms-icon-inline"
-                onClick={handleOpenCalmCorner}
-                aria-label="Open Calm Corner"
-              >
-                <Heart size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Calm Corner</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn ms-icon-inline"
+                  onClick={() => setWhiteboardOpen(true)}
+                  aria-label="Open quick whiteboard"
+                >
+                  <PenTool size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>Whiteboard</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn ms-icon-inline"
+                  onClick={handleOpenCalmCorner}
+                  aria-label="Open Calm Corner"
+                >
+                  <Heart size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>Calm Corner</span>
+                </button>
+              </>
             )}
 
           {developmentalTier === 'KINDERGARTEN' && (
@@ -1079,6 +1097,32 @@ export function LearningPlayer({
           command={activePauseCommand}
           onEducatorResume={() => void handleEducatorResumePause()}
         />
+      )}
+
+      {whiteboardOpen && (
+        <div
+          className="ms-wb-drawer-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Session Whiteboard"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setWhiteboardOpen(false);
+          }}
+        >
+          <Suspense
+            fallback={
+              <div className="ms-card" role="status" style={{ padding: '24px' }}>
+                Loading whiteboard…
+              </div>
+            }
+          >
+            <WhiteboardView
+              mode="drawer"
+              contextLabel={`${student.displayName} · ${activity.title}`}
+              onCloseDrawer={() => setWhiteboardOpen(false)}
+            />
+          </Suspense>
+        </div>
       )}
     </div>
   );

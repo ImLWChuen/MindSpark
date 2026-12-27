@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
-import { ArrowRight, Clock, Eye, Monitor, Play, Volume2, Wind, X } from 'lucide-react';
+import { useRef } from 'react';
+import { ArrowRight, Clock, Eye, Monitor, PenTool, Play, Volume2, Wind, X } from 'lucide-react';
 import type { Student } from '@shared/models/index.js';
 import type { DashboardAssignmentItem } from '@shared/types/dashboard.types.js';
+import { useDialogFocus } from '@ui/motion/index.js';
 
 interface BoardViewOverlayProps {
   selectedLearner: Student | null;
@@ -9,6 +10,7 @@ interface BoardViewOverlayProps {
   studentsById: Map<string, Student>;
   classroomCalmMode: boolean;
   onStartSession?: (item: DashboardAssignmentItem) => void;
+  onOpenWhiteboard?: () => void;
   onClose: () => void;
 }
 
@@ -18,18 +20,11 @@ export function BoardViewOverlay({
   studentsById,
   classroomCalmMode,
   onStartSession,
+  onOpenWhiteboard,
   onClose,
 }: BoardViewOverlayProps) {
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus({ containerRef: overlayRef, onClose });
 
   const nowItem = queue[0] ?? null;
   const nextItems = queue.slice(1, 4);
@@ -42,7 +37,7 @@ export function BoardViewOverlay({
       aria-label="Classroom Now and Next Board View"
       data-testid="board-view-overlay"
     >
-      <div className="ms-board-shell">
+      <div className="ms-board-shell" ref={overlayRef} tabIndex={-1}>
         <header className="ms-board-header">
           <div className="ms-board-heading">
             <span className="ms-board-pill">
@@ -60,6 +55,19 @@ export function BoardViewOverlay({
                 <Wind size={16} strokeWidth={2} aria-hidden="true" />
                 <span>Calm Mode Active</span>
               </span>
+            )}
+            {onOpenWhiteboard && (
+              <button
+                type="button"
+                className="btn ms-board-exit-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenWhiteboard();
+                }}
+              >
+                <PenTool size={18} strokeWidth={2} aria-hidden="true" />
+                <span>Whiteboard</span>
+              </button>
             )}
             <button type="button" className="btn ms-board-exit-btn" onClick={onClose}>
               <X size={20} strokeWidth={2.2} aria-hidden="true" />

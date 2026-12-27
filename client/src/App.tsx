@@ -92,6 +92,21 @@ function getInitialPublicRoute(): {
   return { route: 'login', resetToken: '', oauthCode: '' };
 }
 
+function clearSharedDeviceSessionDrafts(): void {
+  try {
+    window.sessionStorage.removeItem('ms_chunk_reload_attempted');
+    window.sessionStorage.removeItem('ms_whiteboard_draft_v1');
+    for (let i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith('ms_dashboard_done_')) {
+        window.sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(() => profileService.getCurrentUser());
   const initialPublic = getInitialPublicRoute();
@@ -149,6 +164,7 @@ export function App() {
   useEffect(() => {
     function handleAuthExpired() {
       sessionGenerationRef.current += 1;
+      clearSharedDeviceSessionDrafts();
       setUser(null);
       setActiveLearningSession(null);
       setCelebrationData(null);
@@ -207,11 +223,7 @@ export function App() {
     setStickerBookOpen(false);
     setPermissionNotice(null);
     setPublicRoute('login');
-    try {
-      window.sessionStorage.removeItem('ms_chunk_reload_attempted');
-    } catch {
-      // Ignore storage restriction
-    }
+    clearSharedDeviceSessionDrafts();
     if (window.location.hash === '#/admin/create-educator') {
       window.location.hash = '';
     }

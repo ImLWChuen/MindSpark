@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QrCode } from 'lucide-react';
 import {
+  deriveSuggestedTier,
   TIER_EXPERIENCE_CONFIG,
   type DevelopmentalTier,
   type Student,
@@ -29,8 +30,13 @@ export function LearnerQuickEntryModal({
   onVerified,
   onClose,
 }: LearnerQuickEntryModalProps) {
-  const tierConfig = TIER_EXPERIENCE_CONFIG[tier];
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id ?? '');
+  const selectedStudent = students.find((s) => s.id === selectedStudentId) ?? null;
+  // Derive tier dynamically from the currently selected learner so mixed-tier classes work accurately
+  const activeTier: DevelopmentalTier = selectedStudent
+    ? (selectedStudent.developmentalTier ?? deriveSuggestedTier(selectedStudent.ageGroup))
+    : tier;
+  const tierConfig = TIER_EXPERIENCE_CONFIG[activeTier];
   const [emojiSequence, setEmojiSequence] = useState<string[]>([]);
   const [numericPin, setNumericPin] = useState<string>('');
   const [teenUsername, setTeenUsername] = useState<string>('');
@@ -100,7 +106,7 @@ export function LearnerQuickEntryModal({
         onVerified(stu);
         return;
       }
-      if (tier === 'KINDERGARTEN') {
+      if (activeTier === 'KINDERGARTEN') {
         if (emojiSequence.length < 2) {
           setError('Tap 2 or 3 picture cards to enter.');
           return;
@@ -112,7 +118,7 @@ export function LearnerQuickEntryModal({
         onVerified(stu);
         return;
       }
-      if (tier === 'PRIMARY') {
+      if (activeTier === 'PRIMARY') {
         if (numericPin.length !== 4) {
           setError('Enter your 4-digit PIN.');
           return;
@@ -142,7 +148,7 @@ export function LearnerQuickEntryModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="learner-quick-entry-title"
-      data-dev-tier={tier}
+      data-dev-tier={activeTier}
     >
       <div className="ms-calm-dialog" ref={dialogRef} tabIndex={-1}>
         <div
@@ -192,7 +198,7 @@ export function LearnerQuickEntryModal({
               placeholder="Paste QR token from educator card"
             />
           </div>
-        ) : tier === 'KINDERGARTEN' ? (
+        ) : activeTier === 'KINDERGARTEN' ? (
           <div style={{ marginTop: '14px', display: 'grid', gap: '12px' }}>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {students.map((s) => (
@@ -200,8 +206,14 @@ export function LearnerQuickEntryModal({
                   key={s.id}
                   type="button"
                   className={`btn ${selectedStudentId === s.id ? 'btn-primary' : ''}`}
+                  aria-pressed={selectedStudentId === s.id}
                   style={{ minHeight: '64px', minWidth: '64px' }}
-                  onClick={() => setSelectedStudentId(s.id)}
+                  onClick={() => {
+                    setSelectedStudentId(s.id);
+                    setEmojiSequence([]);
+                    setNumericPin('');
+                    setError(null);
+                  }}
                 >
                   <span>{s.avatarEmoji ?? '🌟'}</span>
                   <span>{s.displayName}</span>
@@ -237,7 +249,7 @@ export function LearnerQuickEntryModal({
               Clear Pictures
             </button>
           </div>
-        ) : tier === 'PRIMARY' ? (
+        ) : activeTier === 'PRIMARY' ? (
           <div style={{ marginTop: '14px', display: 'grid', gap: '12px' }}>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {students.map((s) => (
@@ -245,8 +257,14 @@ export function LearnerQuickEntryModal({
                   key={s.id}
                   type="button"
                   className={`btn ${selectedStudentId === s.id ? 'btn-primary' : ''}`}
+                  aria-pressed={selectedStudentId === s.id}
                   style={{ minHeight: '48px' }}
-                  onClick={() => setSelectedStudentId(s.id)}
+                  onClick={() => {
+                    setSelectedStudentId(s.id);
+                    setEmojiSequence([]);
+                    setNumericPin('');
+                    setError(null);
+                  }}
                 >
                   <span>{s.avatarEmoji ?? '🧑'}</span>
                   <span>{s.displayName}</span>
