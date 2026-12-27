@@ -231,8 +231,7 @@ describe('Educator Dashboard', () => {
     // PPDK USM sidebar footer badge must be removed entirely
     expect(document.querySelector('.ms-sidebar-footer')).toBeNull();
 
-    // Open Full Month calendar popover inside Upcoming Schedule and pick day 10
-    fireEvent.click(screen.getByRole('button', { name: /Full Month/i }));
+    // Pick day 10 directly from the embedded Month Calendar card
     fireEvent.click(screen.getByRole('button', { name: /^10 \(/ }));
     expect(screen.getByRole('heading', { name: /Agenda · 10 / })).toBeTruthy();
 
