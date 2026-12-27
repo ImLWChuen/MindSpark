@@ -27,9 +27,10 @@ import {
   viewTransitionStyle,
   type MorphState,
 } from '@ui/motion/index.js';
+import { GOOGLE_PROFILE_COLORS, LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import './ManagementPanels.css';
 
-const AVATAR_COLORS = ['#2563EB', '#0D9488', '#D97706', '#7C3AED', '#DB2777'];
+const AVATAR_COLORS = [...GOOGLE_PROFILE_COLORS];
 
 export function StudentManagementPanel({ initialStudentId }: { initialStudentId?: string } = {}) {
   const [students, setStudents] = useState<Student[]>([]);
@@ -362,17 +363,15 @@ export function StudentManagementPanel({ initialStudentId }: { initialStudentId?
                           onClick={() => setSelectedStudent(stu)}
                           className="ms-mgmt-person-btn"
                         >
-                          <span
+                          <LearnerAvatar
+                            studentId={stu.id}
+                            displayName={stu.displayName}
+                            avatarColor={stu.avatarColor}
+                            size={40}
+                            shape="circle"
                             className="ms-mgmt-avatar"
-                            style={{
-                              backgroundColor: stu.avatarColor,
-                              color: '#ffffff',
-                              ...viewTransitionStyle(`learner-avatar-${stu.id}`),
-                            }}
-                            aria-hidden="true"
-                          >
-                            {stu.displayName.charAt(0).toUpperCase()}
-                          </span>
+                            style={viewTransitionStyle(`learner-avatar-${stu.id}`)}
+                          />
                           <span style={{ minWidth: 0 }}>
                             <span className="ms-mgmt-person-name">
                               {stu.displayName}

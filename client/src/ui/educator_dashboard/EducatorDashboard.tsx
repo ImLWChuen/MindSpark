@@ -14,7 +14,6 @@ import {
   Play,
   Plus,
   Smile,
-  Sparkles,
   Star,
   User as UserIcon,
   Volume2,
@@ -30,6 +29,7 @@ import { feedbackService, type LearnerMood } from '@service/feedback_service/ind
 import { DashboardSkeleton, PullToRefresh, useToast } from '@ui/motion/index.js';
 import { QuickNoteModal } from './QuickNoteModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
+import { LearnerAvatar } from './LearnerAvatar.js';
 
 interface EducatorDashboardProps {
   user: User;
@@ -490,7 +490,7 @@ export function EducatorDashboard({
         {/* ROW 1: Progress Gradient Banner (8 cols) + Educator Profile Summary Card (4 cols) */}
         <section className="ms-ref-banner ms-ref-col-8" aria-label="Weekly activity summary">
           <div className="ms-ref-banner-badge" aria-hidden="true">
-            <Sparkles size={26} strokeWidth={2} />
+            <img src="/assets/mindspark-logo-icon.svg" alt="" className="ms-ref-banner-logo" />
           </div>
           <div className="ms-ref-banner-copy">
             <h2 className="ms-ref-banner-title">
@@ -668,11 +668,16 @@ export function EducatorDashboard({
                     <button
                       type="button"
                       className="ms-ref-group-avatar"
-                      style={{ backgroundColor: student.avatarColor || 'var(--action)' }}
                       aria-label={`Open ${student.displayName} profile`}
                       onClick={() => onOpenLearner(student.id)}
                     >
-                      {getInitials(student.displayName)}
+                      <LearnerAvatar
+                        studentId={student.id}
+                        displayName={student.displayName}
+                        avatarColor={student.avatarColor}
+                        size={44}
+                        shape="rounded"
+                      />
                     </button>
 
                     <div className="ms-ref-group-mid">
@@ -939,13 +944,13 @@ export function EducatorDashboard({
                             className="ms-ref-table-learner"
                             onClick={() => onOpenLearner(row.studentId)}
                           >
-                            <span
-                              className="ms-ref-mini-avatar"
-                              style={{ backgroundColor: row.studentAvatarColor || '#0066CC' }}
-                              aria-hidden="true"
-                            >
-                              {getInitials(row.studentName)}
-                            </span>
+                            <LearnerAvatar
+                              studentId={row.studentId}
+                              displayName={row.studentName}
+                              avatarColor={row.studentAvatarColor}
+                              size={30}
+                              shape="circle"
+                            />
                             <span>{row.studentName}</span>
                           </button>
                         </td>

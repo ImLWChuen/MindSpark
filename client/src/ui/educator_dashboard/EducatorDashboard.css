@@ -5235,15 +5235,22 @@
   width: 56px;
   height: 56px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fde68a;
   flex-shrink: 0;
   position: relative;
   z-index: 1;
+}
+
+.ms-ref-banner-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  display: block;
 }
 
 .ms-ref-banner-copy {
@@ -5603,10 +5610,10 @@
 .ms-ref-group-avatar {
   width: 44px;
   height: 44px;
+  padding: 0;
   border-radius: 13px;
   border: none;
-  color: #ffffff;
-  font: 700 0.85rem/1 var(--font-ui);
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
