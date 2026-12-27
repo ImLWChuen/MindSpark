@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Circle, Lightbulb, RotateCcw, Volume2 } from 'lucide-react';
+import {
+  BookOpen,
+  Calculator,
+  CheckCircle2,
+  Circle,
+  Lightbulb,
+  RotateCcw,
+  Shapes,
+  Volume2,
+} from 'lucide-react';
 import {
   TIER_EXPERIENCE_CONFIG,
   type ActivityQuestion,
@@ -8,6 +17,7 @@ import {
   type LearnerAccommodations,
 } from '@shared/models/index.js';
 import type { AnswerEvaluation } from '@service/learning_engine/index.js';
+import { OptionArtwork, PromptVisualStage } from './artwork/index.js';
 import { speakPrompt, stopSpeech } from './audioPrompt.js';
 
 export interface ActivityQuestionViewProps {
@@ -25,11 +35,17 @@ export interface ActivityQuestionViewProps {
   onSelectOption: (optionId: string, hasOptionAudio?: boolean) => void;
 }
 
-const ACTIVITY_TYPE_BADGE: Record<ActivityType, string> = {
-  LITERACY: 'Literacy · Match the Letter or Word',
-  NUMERACY: 'Numeracy · Count & Compare',
-  VISUAL_MATCHING: 'Visual Matching · Pair the Picture',
+const ACTIVITY_TYPE_META: Record<ActivityType, { label: string; category: string }> = {
+  LITERACY: { label: 'Literacy', category: 'Match the Letter or Word' },
+  NUMERACY: { label: 'Numeracy', category: 'Count and Compare' },
+  VISUAL_MATCHING: { label: 'Visual Matching', category: 'Pair the Picture' },
 };
+
+function CategoryIcon({ type }: { type: ActivityType }) {
+  if (type === 'LITERACY') return <BookOpen size={15} strokeWidth={2.2} aria-hidden="true" />;
+  if (type === 'NUMERACY') return <Calculator size={15} strokeWidth={2.2} aria-hidden="true" />;
+  return <Shapes size={15} strokeWidth={2.2} aria-hidden="true" />;
+}
 
 interface WordSpan {
   word: string;
@@ -86,7 +102,6 @@ export function ActivityQuestionView({
     const correctOpt = question.options.find((o) => o.id === question.correctOptionId);
     const firstDistractor = question.options.find((o) => o.id !== question.correctOptionId);
     if (!correctOpt || !firstDistractor) return question.options.slice(0, 2);
-    // Preserve deterministic original sequence among the two kept options
     return question.options.filter(
       (opt) => opt.id === correctOpt.id || opt.id === firstDistractor.id,
     );
@@ -164,6 +179,7 @@ export function ActivityQuestionView({
     !disabled &&
     Boolean(accommodations?.optionalDragInteraction) &&
     !accommodations?.tapOnlyInteraction;
+  const typeMeta = ACTIVITY_TYPE_META[activityType];
 
   return (
     <section
@@ -172,7 +188,12 @@ export function ActivityQuestionView({
       data-dev-tier={developmentalTier}
     >
       <div className="lp-question-meta lp-secondary-chrome">
-        <span className="lp-type-pill">{ACTIVITY_TYPE_BADGE[activityType]}</span>
+        <span className="lp-type-pill ms-icon-inline">
+          <CategoryIcon type={activityType} />
+          <span>
+            {typeMeta.label} · {typeMeta.category}
+          </span>
+        </span>
         {showRepeatButton && (
           <button
             type="button"
@@ -180,7 +201,7 @@ export function ActivityQuestionView({
             onClick={handleReplayAudio}
             aria-label="Replay question audio"
           >
-            <Volume2 size={18} strokeWidth={2} aria-hidden="true" />
+            <Volume2 size={18} strokeWidth={2.2} aria-hidden="true" />
             <span>{accommodations?.repeatInstructions ? 'Listen Again' : 'Replay Audio'}</span>
           </button>
         )}
@@ -196,17 +217,7 @@ export function ActivityQuestionView({
         <>
           <h2 className="lp-prompt-text">{displayPromptText}</h2>
           {tierConfig.wordHighlightingDefault && highlightedWordIdx >= 0 && (
-            <div
-              aria-hidden="true"
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'center',
-                gap: '6px',
-                marginBottom: '10px',
-                fontSize: '0.95rem',
-              }}
-            >
+            <div className="lp-word-sync-bar" aria-hidden="true">
               {wordSpans.map((span, idx) => (
                 <span
                   key={`${span.word}-${idx}`}
@@ -219,26 +230,27 @@ export function ActivityQuestionView({
           )}
         </>
       ) : (
-        <div className="lp-prompt-text" style={{ fontSize: '0.95rem', color: 'var(--lp-muted)' }}>
+        <div className="lp-prompt-text lp-zero-text-prompt">
           <span className="pr-sr-only">{displayPromptText}</span>
           {audioEnabled && (
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary lp-zero-text-audio-btn"
               onClick={handleReplayAudio}
               aria-label="Replay question audio"
-              style={{ minHeight: '64px', minWidth: '64px' }}
             >
-              <Volume2 size={24} aria-hidden="true" />
+              <Volume2 size={28} aria-hidden="true" />
             </button>
           )}
         </div>
       )}
 
       {question.promptVisual && accommodations?.visualPrompts !== false && (
-        <div className={`lp-visual-cue lp-visual-${activityType.toLowerCase()}`} aria-hidden="true">
-          {question.promptVisual}
-        </div>
+        <PromptVisualStage
+          promptVisual={question.promptVisual}
+          activityType={activityType}
+          tier={developmentalTier}
+        />
       )}
 
       {showScaffoldHint && (
@@ -246,20 +258,11 @@ export function ActivityQuestionView({
           role="note"
           aria-live="polite"
           data-testid="scaffolded-hint-banner"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 14px',
-            borderRadius: '12px',
-            background: '#E8F9FF',
-            border: '1px solid #0066CC',
-            color: '#172033',
-            marginBottom: '12px',
-            fontWeight: 600,
-          }}
+          className="lp-hint-banner"
         >
-          <Lightbulb size={18} aria-hidden="true" />
+          <span className="lp-hint-icon" aria-hidden="true">
+            <Lightbulb size={18} strokeWidth={2.2} />
+          </span>
           <span>{liveTeacherHint ? `Teacher hint: ${hintCopy}` : `Helpful hint: ${hintCopy}`}</span>
         </div>
       )}
@@ -303,7 +306,11 @@ export function ActivityQuestionView({
             stateClass = 'lp-option-correct';
           } else if (isNeutralDisabled) {
             stateClass = 'lp-option-neutral-disabled';
+          } else if (isSelected) {
+            stateClass = 'lp-option-selected';
           }
+
+          const hasIllustration = Boolean(option.visualSymbol || option.colorHex);
 
           return (
             <button
@@ -320,22 +327,33 @@ export function ActivityQuestionView({
               style={{
                 minHeight: `${Math.max(48, tierConfig.minTouchTargetPx)}px`,
                 minWidth: `${Math.max(48, tierConfig.minTouchTargetPx)}px`,
-                ...(activityType === 'VISUAL_MATCHING' && option.colorHex
-                  ? { borderColor: option.colorHex }
-                  : {}),
               }}
               aria-label={zeroTextMode && option.visualSymbol ? option.label : undefined}
               aria-pressed={isSelected}
               aria-disabled={disabled || isNeutralDisabled}
             >
-              {option.visualSymbol && (
-                <span className="lp-option-symbol" aria-hidden="true">
-                  {option.visualSymbol}
+              {hasIllustration && (
+                <span className="lp-option-artwork-wrap" aria-hidden="true">
+                  <OptionArtwork
+                    visualSymbol={option.visualSymbol}
+                    label={option.label}
+                    colorHex={option.colorHex}
+                    size={developmentalTier === 'KINDERGARTEN' ? 66 : 58}
+                  />
                 </span>
               )}
+
               {(!zeroTextMode || !option.visualSymbol) && (
                 <span className="lp-option-label">{option.label}</span>
               )}
+
+              {isCorrectChoice && (
+                <span className="lp-option-status-badge lp-option-status-badge--correct ms-icon-inline">
+                  <CheckCircle2 size={14} strokeWidth={2.4} aria-hidden="true" />
+                  <span>Correct</span>
+                </span>
+              )}
+
               {isNeutralDisabled && (
                 <span className="lp-option-neutral-badge ms-icon-inline" aria-label="Already tried">
                   <Circle size={12} strokeWidth={2.2} aria-hidden="true" />

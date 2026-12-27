@@ -1,6 +1,9 @@
 /*
- * MindSpark Sensory Profile Engine — Visual Themes, Typography, Focus Mode & Tier Targets
- * Preserves the MindSpark design palette while adding WCAG AA compliant sensory modes.
+ * MindSpark Learner Visual Theme System & Sensory Profile Engine
+ * Applies the selected learner's persisted Visual Theme automatically across all
+ * learner-facing experiences: Question Screen, Header, Progress, Answer Cards,
+ * Completion & Rewards, Emotional Check-In, Sticker Book, Calm Corner, and
+ * in-session Whiteboard controls.
  */
 
 /* Font family tokens */
@@ -28,7 +31,7 @@
 }
 
 [data-dev-tier='TEEN'] {
-  --ms-tier-target: 44px;
+  --ms-tier-target: 48px;
 }
 
 .ms-sensory-root {
@@ -41,105 +44,342 @@
 .ms-sensory-root .lp-option-card {
   font-family: var(--ms-sensory-font, var(--font-ui));
   min-height: var(--ms-tier-target, 48px);
-  min-width: var(--ms-tier-target, 48px);
 }
 
 .ms-sensory-root .lp-prompt-text {
-  font-size: calc(clamp(1.4rem, 3vw, 2rem) * var(--ms-font-scale, 1));
+  font-size: calc(clamp(1.38rem, 2.8vw, 1.95rem) * var(--ms-font-scale, 1));
 }
 
 .ms-sensory-root .lp-option-label {
-  font-size: calc(clamp(1.25rem, 2.5vw, 1.65rem) * var(--ms-font-scale, 1));
+  font-size: calc(clamp(1.12rem, 2.1vw, 1.42rem) * var(--ms-font-scale, 1));
 }
 
-/* Theme 1: Soft Cream (low stimulation default for Kindergarten & sensory comfort) */
+/* ==========================================================================
+   Theme 1: Soft Cream — Warm, gentle low-glare educational game palette
+   ========================================================================== */
 [data-sensory-theme='soft_cream'] {
-  --lp-bg: #fdf8ef;
-  --lp-surface: #fffdf9;
-  --lp-ink: #172033;
-  --lp-muted: #485569;
-  --lp-border: #d8cfc0;
-  --lp-accent: #0066cc;
-  --lp-accent-soft: #e8f9ff;
+  --lp-bg: #f8f4eb;
+  --lp-bg-accent: #f0e9db;
+  --lp-surface: #ffffff;
+  --lp-surface-2: #fdfaf3;
+  --lp-surface-hover: #f2f7ff;
+  --lp-ink: #1b2435;
+  --lp-muted: #526075;
+  --lp-border: #e4dccb;
+  --lp-border-strong: #cfc4ae;
+  --lp-card-border-width: 2px;
+  --lp-card-lip-width: 4px;
+  --lp-card-shadow: 0 6px 20px rgba(42, 34, 18, 0.06);
+  --lp-accent: #2563eb;
+  --lp-accent-hover: #1d4ed8;
+  --lp-accent-lip: #1e40af;
+  --lp-accent-ink: #ffffff;
+  --lp-accent-soft: #eaf2ff;
+  --lp-accent-soft-ink: #1e40af;
+  --lp-success-bg: #ecfdf5;
+  --lp-success-border: #10b981;
+  --lp-success-lip: #059669;
+  --lp-success-ink: #065f46;
+  --lp-warn-bg: #fffbeb;
+  --lp-warn-border: #f59e0b;
+  --lp-warn-lip: #d97706;
+  --lp-warn-ink: #92400e;
+  --lp-gold-bg: #fef9c3;
+  --lp-gold-border: #eab308;
+  --lp-gold-ink: #713f12;
+  --lp-gold-star: #eab308;
+  --lp-progress-track: #e8e0cf;
+  --lp-progress-fill: #22c55e;
+  --lp-progress-shine: rgba(255, 255, 255, 0.35);
+  --lp-focus-ring: #2563eb;
+  --lp-overlay: rgba(23, 32, 51, 0.62);
+  --lp-disabled-bg: #f3efe6;
+  --lp-disabled-border: #d5cbb8;
+  --lp-disabled-ink: #6b7280;
 }
 
-/* Theme 2: Dark Slate (modern, calm option for Teens & light sensitivity) */
+/* ==========================================================================
+   Theme 2: Dark Slate — Calm deep navy-slate for light sensitivity & Teens
+   ========================================================================== */
 [data-sensory-theme='dark_slate'] {
   --lp-bg: #0f172a;
+  --lp-bg-accent: #162036;
   --lp-surface: #1e293b;
+  --lp-surface-2: #253349;
+  --lp-surface-hover: #2d3e58;
   --lp-ink: #f8fafc;
   --lp-muted: #cbd5e1;
-  --lp-border: #475569;
-  --lp-accent: #60a5fa;
+  --lp-border: #334155;
+  --lp-border-strong: #475569;
+  --lp-card-border-width: 2px;
+  --lp-card-lip-width: 4px;
+  --lp-card-shadow: 0 10px 28px rgba(2, 6, 23, 0.42);
+  --lp-accent: #3b82f6;
+  --lp-accent-hover: #60a5fa;
+  --lp-accent-lip: #1d4ed8;
+  --lp-accent-ink: #ffffff;
   --lp-accent-soft: #1e3a5f;
+  --lp-accent-soft-ink: #bfdbfe;
+  --lp-success-bg: #064e3b;
+  --lp-success-border: #34d399;
+  --lp-success-lip: #10b981;
+  --lp-success-ink: #d1fae5;
+  --lp-warn-bg: #451a03;
+  --lp-warn-border: #fbbf24;
+  --lp-warn-lip: #d97706;
+  --lp-warn-ink: #fef3c7;
+  --lp-gold-bg: #422006;
+  --lp-gold-border: #facc15;
+  --lp-gold-ink: #fef08a;
+  --lp-gold-star: #facc15;
+  --lp-progress-track: #334155;
+  --lp-progress-fill: #34d399;
+  --lp-progress-shine: rgba(255, 255, 255, 0.2);
+  --lp-focus-ring: #93c5fd;
+  --lp-overlay: rgba(2, 6, 23, 0.78);
+  --lp-disabled-bg: #172033;
+  --lp-disabled-border: #334155;
+  --lp-disabled-ink: #94a3b8;
 }
 
-/* Theme 3: High Contrast (WCAG AAA-oriented ink/border clarity) */
+/* ==========================================================================
+   Theme 3: High Contrast — WCAG AAA ink & crisp structured borders
+   ========================================================================== */
 [data-sensory-theme='high_contrast'] {
   --lp-bg: #ffffff;
+  --lp-bg-accent: #f5f5f5;
   --lp-surface: #ffffff;
+  --lp-surface-2: #f8fafc;
+  --lp-surface-hover: #e6f0ff;
   --lp-ink: #000000;
   --lp-muted: #1e293b;
-  --lp-border: #000000;
+  --lp-border: #0f172a;
+  --lp-border-strong: #000000;
+  --lp-card-border-width: 2.5px;
+  --lp-card-lip-width: 4px;
+  --lp-card-shadow: none;
   --lp-accent: #004499;
-  --lp-accent-soft: #e8f4ff;
+  --lp-accent-hover: #003377;
+  --lp-accent-lip: #001f4d;
+  --lp-accent-ink: #ffffff;
+  --lp-accent-soft: #e0efff;
+  --lp-accent-soft-ink: #002b66;
+  --lp-success-bg: #e6f9ef;
+  --lp-success-border: #006633;
+  --lp-success-lip: #004d26;
+  --lp-success-ink: #003d1f;
+  --lp-warn-bg: #fff6db;
+  --lp-warn-border: #8a5200;
+  --lp-warn-lip: #663d00;
+  --lp-warn-ink: #4d2e00;
+  --lp-gold-bg: #fff4cc;
+  --lp-gold-border: #7a5200;
+  --lp-gold-ink: #3d2900;
+  --lp-gold-star: #a16207;
+  --lp-progress-track: #d4dbe4;
+  --lp-progress-fill: #004499;
+  --lp-progress-shine: rgba(255, 255, 255, 0.2);
+  --lp-focus-ring: #000000;
+  --lp-overlay: rgba(0, 0, 0, 0.72);
+  --lp-disabled-bg: #eef2f6;
+  --lp-disabled-border: #475569;
+  --lp-disabled-ink: #334155;
 }
 
-/* Theme 4: Protanopia (red-weak safe blue/amber contrast palette) */
+/* ==========================================================================
+   Theme 4: Protanopia Safe — Red-weak safe (Royal Blue + Golden Amber)
+   ========================================================================== */
 [data-sensory-theme='protanopia'] {
-  --lp-bg: #fafaf7;
+  --lp-bg: #f6f8fc;
+  --lp-bg-accent: #ebf0f8;
   --lp-surface: #ffffff;
-  --lp-ink: #14213d;
-  --lp-muted: #3d4b63;
-  --lp-border: #5c7091;
+  --lp-surface-2: #f8fafd;
+  --lp-surface-hover: #e8f1ff;
+  --lp-ink: #13213c;
+  --lp-muted: #3d4d68;
+  --lp-border: #c5d3e6;
+  --lp-border-strong: #90a7c7;
+  --lp-card-border-width: 2px;
+  --lp-card-lip-width: 4px;
+  --lp-card-shadow: 0 6px 20px rgba(19, 33, 60, 0.07);
   --lp-accent: #0057b8;
+  --lp-accent-hover: #004494;
+  --lp-accent-lip: #003370;
+  --lp-accent-ink: #ffffff;
   --lp-accent-soft: #e6f0ff;
+  --lp-accent-soft-ink: #003d82;
+  --lp-success-bg: #e6f2ff;
+  --lp-success-border: #0066cc;
+  --lp-success-lip: #004a99;
+  --lp-success-ink: #00356e;
+  --lp-warn-bg: #fef7e0;
+  --lp-warn-border: #c48800;
+  --lp-warn-lip: #966700;
+  --lp-warn-ink: #694700;
+  --lp-gold-bg: #fef7dc;
+  --lp-gold-border: #c48800;
+  --lp-gold-ink: #5e3f00;
+  --lp-gold-star: #c48800;
+  --lp-progress-track: #d9e3f0;
+  --lp-progress-fill: #0057b8;
+  --lp-progress-shine: rgba(255, 255, 255, 0.3);
+  --lp-focus-ring: #0057b8;
+  --lp-overlay: rgba(19, 33, 60, 0.65);
+  --lp-disabled-bg: #edf1f7;
+  --lp-disabled-border: #b4c2d6;
+  --lp-disabled-ink: #4e5e78;
 }
 
-/* Theme 5: Deuteranopia (green-weak safe blue/gold contrast palette) */
+/* ==========================================================================
+   Theme 5: Deuteranopia Safe — Green-weak safe (Cobalt Blue + Deep Gold)
+   ========================================================================== */
 [data-sensory-theme='deuteranopia'] {
-  --lp-bg: #f9fafc;
+  --lp-bg: #f5f7fb;
+  --lp-bg-accent: #e9eef7;
   --lp-surface: #ffffff;
-  --lp-ink: #172033;
-  --lp-muted: #475569;
-  --lp-border: #64748b;
+  --lp-surface-2: #f8faff;
+  --lp-surface-hover: #e7f0ff;
+  --lp-ink: #162033;
+  --lp-muted: #45536b;
+  --lp-border: #c8d4e6;
+  --lp-border-strong: #8fa2bf;
+  --lp-card-border-width: 2px;
+  --lp-card-lip-width: 4px;
+  --lp-card-shadow: 0 6px 20px rgba(22, 32, 51, 0.07);
   --lp-accent: #1d4ed8;
-  --lp-accent-soft: #eff6ff;
+  --lp-accent-hover: #1e40af;
+  --lp-accent-lip: #1e3a8a;
+  --lp-accent-ink: #ffffff;
+  --lp-accent-soft: #e8f0ff;
+  --lp-accent-soft-ink: #1e3a8a;
+  --lp-success-bg: #e7f0ff;
+  --lp-success-border: #1d4ed8;
+  --lp-success-lip: #1e3a8a;
+  --lp-success-ink: #172554;
+  --lp-warn-bg: #fef6d8;
+  --lp-warn-border: #b87e00;
+  --lp-warn-lip: #8c5f00;
+  --lp-warn-ink: #664400;
+  --lp-gold-bg: #fef6d8;
+  --lp-gold-border: #b87e00;
+  --lp-gold-ink: #5c3d00;
+  --lp-gold-star: #c28500;
+  --lp-progress-track: #dae2ef;
+  --lp-progress-fill: #1d4ed8;
+  --lp-progress-shine: rgba(255, 255, 255, 0.3);
+  --lp-focus-ring: #1d4ed8;
+  --lp-overlay: rgba(22, 32, 51, 0.65);
+  --lp-disabled-bg: #eef2f8;
+  --lp-disabled-border: #b6c3d8;
+  --lp-disabled-ink: #526078;
 }
 
-/* Theme 6: Tritanopia (blue-yellow safe teal/magenta-slate contrast palette) */
+/* ==========================================================================
+   Theme 6: Tritanopia Safe — Blue-yellow safe (Deep Teal + Warm Coral-Plum)
+   ========================================================================== */
 [data-sensory-theme='tritanopia'] {
-  --lp-bg: #fbfbfd;
+  --lp-bg: #f8f7fa;
+  --lp-bg-accent: #efedf4;
   --lp-surface: #ffffff;
+  --lp-surface-2: #faf9fc;
+  --lp-surface-hover: #eaf7f5;
   --lp-ink: #1c1917;
-  --lp-muted: #44403c;
-  --lp-border: #57534e;
+  --lp-muted: #4b4643;
+  --lp-border: #d5d0dc;
+  --lp-border-strong: #9f98a8;
+  --lp-card-border-width: 2px;
+  --lp-card-lip-width: 4px;
+  --lp-card-shadow: 0 6px 20px rgba(28, 25, 23, 0.06);
   --lp-accent: #0f766e;
-  --lp-accent-soft: #ecfdf5;
+  --lp-accent-hover: #115e59;
+  --lp-accent-lip: #134e4a;
+  --lp-accent-ink: #ffffff;
+  --lp-accent-soft: #e6f6f4;
+  --lp-accent-soft-ink: #115e59;
+  --lp-success-bg: #e6f7f5;
+  --lp-success-border: #0f766e;
+  --lp-success-lip: #115e59;
+  --lp-success-ink: #0f4c46;
+  --lp-warn-bg: #fdf2f4;
+  --lp-warn-border: #be123c;
+  --lp-warn-lip: #9f1239;
+  --lp-warn-ink: #881337;
+  --lp-gold-bg: #fdf2f4;
+  --lp-gold-border: #be123c;
+  --lp-gold-ink: #881337;
+  --lp-gold-star: #be123c;
+  --lp-progress-track: #dfdbe6;
+  --lp-progress-fill: #0f766e;
+  --lp-progress-shine: rgba(255, 255, 255, 0.3);
+  --lp-focus-ring: #0f766e;
+  --lp-overlay: rgba(28, 25, 23, 0.65);
+  --lp-disabled-bg: #f1eff4;
+  --lp-disabled-border: #c4becd;
+  --lp-disabled-ink: #57534e;
 }
 
+/* ==========================================================================
+   Global Learner Surface Mapping inside .ms-sensory-root[data-sensory-theme]
+   ========================================================================== */
 .ms-sensory-root[data-sensory-theme] {
   background-color: var(--lp-bg);
   color: var(--lp-ink);
 }
 
-.ms-sensory-root[data-sensory-theme] .lp-question-stage,
-.ms-sensory-root[data-sensory-theme] .lp-summary-card,
-.ms-sensory-root[data-sensory-theme] .lp-topbar {
+.ms-sensory-root[data-sensory-theme] .btn {
   background-color: var(--lp-surface);
   color: var(--lp-ink);
   border-color: var(--lp-border);
 }
 
-.ms-sensory-root[data-sensory-theme='dark_slate'] .lp-option-card {
-  background-color: #1e293b;
-  color: #f8fafc;
-  border-color: #475569;
+.ms-sensory-root[data-sensory-theme] .btn-primary {
+  background-color: var(--lp-accent);
+  color: var(--lp-accent-ink);
+  border-color: var(--lp-accent-lip);
 }
 
-.ms-sensory-root[data-sensory-theme='dark_slate'] .lp-activity-title,
-.ms-sensory-root[data-sensory-theme='dark_slate'] .lp-progress-header {
-  color: #cbd5e1;
+.ms-sensory-root[data-sensory-theme] .btn:focus-visible,
+.ms-sensory-root[data-sensory-theme] button:focus-visible {
+  outline: 3px solid var(--lp-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Learner Whiteboard Drawer inherits active learner theme cleanly */
+.ms-sensory-root[data-sensory-theme] .ms-wb-drawer-backdrop {
+  background: var(--lp-overlay);
+}
+
+.ms-sensory-root[data-sensory-theme] .ms-wb-shell--drawer {
+  background: var(--lp-surface);
+  border: var(--lp-card-border-width, 2px) solid var(--lp-border);
+  color: var(--lp-ink);
+}
+
+.ms-sensory-root[data-sensory-theme] .ms-wb-title {
+  color: var(--lp-ink);
+}
+
+.ms-sensory-root[data-sensory-theme] .ms-wb-context-pill {
+  background: var(--lp-accent-soft);
+  border-color: var(--lp-border);
+  color: var(--lp-accent-soft-ink);
+}
+
+.ms-sensory-root[data-sensory-theme] .ms-wb-toolbar {
+  background: var(--lp-surface-2);
+  border-color: var(--lp-border);
+}
+
+.ms-sensory-root[data-sensory-theme] .ms-wb-btn {
+  background: var(--lp-surface);
+  border-color: var(--lp-border);
+  color: var(--lp-ink);
+}
+
+.ms-sensory-root[data-sensory-theme] .ms-wb-btn--active {
+  background: var(--lp-accent);
+  border-color: var(--lp-accent-lip);
+  color: var(--lp-accent-ink);
 }
 
 /* Reduced motion override */
@@ -156,16 +396,18 @@
   display: none !important;
 }
 
-/* Non-punitive disabled wrong choice: neutral styling, 0.4 opacity, no red/shake */
+/* Non-punitive disabled wrong choice: neutral styling, 0.45 opacity, no red/shake */
 .lp-option-card.lp-option-neutral-disabled {
-  opacity: 0.4;
-  background-color: #f1f5f9;
+  opacity: 0.45;
+  background-color: var(--lp-disabled-bg, #f1f5f9);
   border-style: dashed;
-  border-color: #94a3b8;
-  color: #475569;
+  border-color: var(--lp-disabled-border, #94a3b8);
+  border-bottom-width: 2px;
+  color: var(--lp-disabled-ink, #475569);
   cursor: not-allowed;
   transform: none !important;
   animation: none !important;
+  box-shadow: none !important;
 }
 
 .lp-option-neutral-badge {
@@ -173,17 +415,18 @@
   align-items: center;
   gap: 4px;
   font-size: 0.78rem;
-  font-weight: 600;
-  color: #475569;
-  margin-top: 4px;
+  font-weight: 700;
+  color: var(--lp-disabled-ink, #475569);
+  margin-top: 2px;
 }
 
-/* Synchronized word highlighting for Primary tier */
+/* Synchronized word highlighting when TTS boundary events fire */
 .lp-word-highlight {
-  background: #c4d9ff;
-  color: #172033;
+  background: var(--lp-accent-soft, #dbeafe);
+  color: var(--lp-accent-soft-ink, #1e3a8a);
   border-radius: 6px;
-  padding: 0 4px;
+  padding: 0 5px;
+  font-weight: 700;
 }
 
 /* Calm Corner & Global Pause Overlays */
@@ -195,39 +438,42 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, 0.78);
+  padding: 16px;
+  background: var(--lp-overlay, rgba(15, 23, 42, 0.72));
 }
 
 .ms-calm-dialog,
 .ms-pause-dialog {
   width: 100%;
   max-width: 620px;
+  max-height: 92vh;
+  overflow-y: auto;
   background: var(--lp-surface, #ffffff);
   color: var(--lp-ink, #172033);
-  border: 2px solid var(--lp-border, #cbd5e1);
-  border-radius: 20px;
+  border: var(--lp-card-border-width, 2px) solid var(--lp-border, #cbd5e1);
+  border-bottom-width: var(--lp-card-lip-width, 4px);
+  border-radius: 24px;
   padding: 24px;
-  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.28);
+  box-shadow: var(--lp-card-shadow, 0 18px 48px rgba(15, 23, 42, 0.24));
 }
 
 .ms-breathing-circle {
-  width: 132px;
-  height: 132px;
-  margin: 16px auto;
+  width: 142px;
+  height: 142px;
+  margin: 18px auto;
   border-radius: 50%;
-  background: #e8f9ff;
-  border: 3px solid #0066cc;
+  background: var(--lp-accent-soft, #e8f9ff);
+  border: 3px solid var(--lp-accent, #2563eb);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  color: #172033;
+  font-weight: 800;
+  color: var(--lp-accent-soft-ink, #172033);
   transition: transform 3.8s ease-in-out;
 }
 
 .ms-breathing-circle--inhale {
-  transform: scale(1.16);
+  transform: scale(1.14);
 }
 
 .ms-breathing-circle--exhale {
@@ -246,15 +492,18 @@
   min-height: 60px;
   min-width: 60px;
   border-radius: 50%;
-  border: 2px solid #0066cc;
-  background: #e8f9ff;
-  color: #172033;
-  font-weight: 700;
+  border: 2px solid var(--lp-accent, #2563eb);
+  border-bottom-width: 4px;
+  background: var(--lp-accent-soft, #e8f9ff);
+  color: var(--lp-accent-soft-ink, #172033);
+  font-weight: 800;
   cursor: pointer;
 }
 
 .ms-bubble-btn--popped {
-  background: #c5baff;
-  border-style: dashed;
-  opacity: 0.55;
+  background: var(--lp-success-bg, #ecfdf5);
+  border-color: var(--lp-success-border, #10b981);
+  border-bottom-width: 2px;
+  color: var(--lp-success-ink, #065f46);
+  transform: scale(0.94);
 }

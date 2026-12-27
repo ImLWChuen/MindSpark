@@ -1,19 +1,22 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
+  CheckCircle2,
   Heart,
+  Image as ImageIcon,
   Lock,
+  LogOut,
+  MoreHorizontal,
   PenTool,
   RotateCw,
+  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import {
-  buildDefaultSensoryConfigFromLegacy,
-  deriveSuggestedTier,
   detectRapidTap,
-  normalizeSensoryConfig,
   resolveQuestionsForProgression,
   type Activity,
   type AssignmentStatus,
@@ -22,7 +25,6 @@ import {
   type DifficultyLevel,
   type LearningEventType,
   type ProgressionLevel,
-  type SensoryConfig,
   type Student,
   type SubmitAttemptInput,
 } from '@shared/models/index.js';
@@ -53,6 +55,7 @@ import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
 import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
 import { isSpeechSynthesisSupported, speakPrompt, stopSpeech } from './audioPrompt.js';
+import { resolveLearnerTheme } from './learnerTheme.js';
 import './LearningPlayer.css';
 
 const WhiteboardView = lazy(() =>
@@ -199,26 +202,36 @@ export function LearningPlayer({
   const [confirmingExit, setConfirmingExit] = useState<boolean>(false);
   const [calmCornerOpen, setCalmCornerOpen] = useState<boolean>(false);
   const [whiteboardOpen, setWhiteboardOpen] = useState<boolean>(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [activePauseCommand, setActivePauseCommand] = useState<ClassroomCommandRecord | null>(null);
   const [liveTeacherHint, setLiveTeacherHint] = useState<string | null>(null);
   const [unlockedModuleNotice, setUnlockedModuleNotice] = useState<string | null>(null);
   const [zeroTextMode, setZeroTextMode] = useState<boolean>(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>('idle');
   const [persistError, setPersistError] = useState<string | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const developmentalTier = student.developmentalTier ?? deriveSuggestedTier(student.ageGroup);
+  const resolvedTheme = useMemo(() => resolveLearnerTheme(student), [student]);
+  const developmentalTier = resolvedTheme.tier;
+  const activeSensoryConfig = resolvedTheme.sensoryConfig;
 
-  const activeSensoryConfig: SensoryConfig = useMemo(() => {
-    if (student.preferences.sensoryConfig) {
-      return normalizeSensoryConfig(student.preferences.sensoryConfig);
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    function onOutside(e: MouseEvent) {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
     }
-    return buildDefaultSensoryConfigFromLegacy({
-      audioEnabled: student.preferences.audioEnabled,
-      animationEnabled: student.preferences.animationEnabled,
-      celebrationSoundEnabled: student.preferences.celebrationSoundEnabled,
-      visualHighContrast: student.preferences.visualHighContrast,
-    });
-  }, [student.preferences]);
+    function onEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    }
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [moreMenuOpen]);
 
   const hasQuestions = sessionState.questions.length > 0;
   const sessionIdRef = useRef<string | undefined>(undefined);
@@ -801,24 +814,31 @@ export function LearningPlayer({
   const shellClasses = [
     'lp-shell',
     'ms-sensory-root',
-    student.preferences.visualHighContrast ? 'lp-high-contrast' : '',
-    student.preferences.animationEnabled ? 'lp-animated' : '',
+    !resolvedTheme.isReducedMotion ? 'lp-animated' : '',
   ]
     .filter(Boolean)
     .join(' ');
+
+  const displayProgressPct =
+    pendingCheckpoint && totalQuestions > 0
+      ? Math.min(100, Math.round((pendingCheckpoint.responses.length / totalQuestions) * 100))
+      : progressPct;
+
+  const difficultyLabel =
+    difficulty === 'EASY' ? 'Easy' : difficulty === 'MEDIUM' ? 'Medium' : 'Hard';
+
+  const showSessionTools =
+    !checkingSavedProgress &&
+    !pendingCheckpoint &&
+    audioGateConfirmed &&
+    sessionState.status === 'IN_PROGRESS';
 
   return (
     <div
       className={shellClasses}
       data-testid="learning-player"
-      data-sensory-theme={activeSensoryConfig.visual.theme}
-      data-sensory-font={activeSensoryConfig.visual.fontFamily}
-      data-reduce-motion={String(activeSensoryConfig.visual.reduceMotion)}
-      data-focus-mode={String(activeSensoryConfig.visual.focusMode)}
-      data-dev-tier={developmentalTier}
-      style={
-        { '--ms-font-scale': String(activeSensoryConfig.visual.fontScale) } as React.CSSProperties
-      }
+      {...resolvedTheme.dataAttributes}
+      style={resolvedTheme.cssVars}
     >
       <header className="lp-topbar">
         <div className="lp-learner-chip">
@@ -829,67 +849,92 @@ export function LearningPlayer({
           >
             {student.displayName.slice(0, 1).toUpperCase()}
           </span>
-          <div>
-            <div
-              className="lp-learner-name"
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}
-            >
-              <span>{student.displayName}</span>
+          <div className="lp-learner-meta">
+            <div className="lp-learner-name-row">
+              <span className="lp-learner-name">{student.displayName}</span>
               {audioCuesRequired && (
                 <span className="lp-audio-required-badge">
-                  <Volume2 size={13} strokeWidth={2.2} aria-hidden="true" />
+                  <Volume2 size={12} strokeWidth={2.2} aria-hidden="true" />
                   <span>Audio Required</span>
                 </span>
               )}
             </div>
             <div className="lp-activity-title">
-              {activity.title} · {difficulty}
+              <span>{activity.title}</span>
+              <span aria-hidden="true">·</span>
+              <span className="lp-difficulty-pill">{difficultyLabel}</span>
             </div>
           </div>
         </div>
 
         <div className="lp-topbar-actions">
-          {!checkingSavedProgress &&
-            !pendingCheckpoint &&
-            audioGateConfirmed &&
-            sessionState.status === 'IN_PROGRESS' && (
-              <>
-                <button
-                  type="button"
-                  className="btn ms-icon-inline"
-                  onClick={() => setWhiteboardOpen(true)}
-                  aria-label="Open quick whiteboard"
-                >
-                  <PenTool size={16} strokeWidth={2} aria-hidden="true" />
-                  <span>Whiteboard</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn ms-icon-inline"
-                  onClick={handleOpenCalmCorner}
-                  aria-label="Open Calm Corner"
-                >
-                  <Heart size={16} strokeWidth={2} aria-hidden="true" />
-                  <span>Calm Corner</span>
-                </button>
-              </>
-            )}
+          {(showSessionTools || developmentalTier === 'KINDERGARTEN') && (
+            <div className="lp-utility-menu-wrap" ref={moreMenuRef}>
+              <button
+                type="button"
+                className="btn lp-more-btn ms-icon-inline"
+                aria-label="More session tools"
+                aria-expanded={moreMenuOpen}
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+              >
+                <MoreHorizontal size={18} strokeWidth={2.2} aria-hidden="true" />
+                <span>More</span>
+              </button>
 
-          {developmentalTier === 'KINDERGARTEN' && (
-            <button
-              type="button"
-              className="btn lp-dev-toggle"
-              aria-pressed={zeroTextMode}
-              onClick={() => setZeroTextMode((prev) => !prev)}
-            >
-              {zeroTextMode ? 'Picture Mode: On' : 'Picture Mode'}
-            </button>
+              <div
+                className={`lp-utility-cluster ${moreMenuOpen ? 'lp-utility-cluster--open' : ''}`}
+              >
+                {showSessionTools && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn lp-tool-btn ms-icon-inline"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setWhiteboardOpen(true);
+                      }}
+                      aria-label="Open quick whiteboard"
+                    >
+                      <PenTool size={16} strokeWidth={2} aria-hidden="true" />
+                      <span>Whiteboard</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn lp-tool-btn ms-icon-inline"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        handleOpenCalmCorner();
+                      }}
+                      aria-label="Open Calm Corner"
+                    >
+                      <Heart size={16} strokeWidth={2} aria-hidden="true" />
+                      <span>Calm Corner</span>
+                    </button>
+                  </>
+                )}
+
+                {developmentalTier === 'KINDERGARTEN' && (
+                  <button
+                    type="button"
+                    className="btn lp-tool-btn ms-icon-inline"
+                    aria-pressed={zeroTextMode}
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setZeroTextMode((prev) => !prev);
+                    }}
+                  >
+                    <ImageIcon size={16} strokeWidth={2} aria-hidden="true" />
+                    <span>{zeroTextMode ? 'Picture Mode: On' : 'Picture Mode'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
           )}
 
           {audioCuesRequired ? (
             <button
               type="button"
-              className="btn lp-dev-toggle ms-icon-inline"
+              className="btn lp-audio-pill ms-icon-inline"
               disabled
               aria-disabled="true"
               title="Audio prompts are required for this learner profile"
@@ -900,7 +945,7 @@ export function LearningPlayer({
           ) : (
             <button
               type="button"
-              className="btn lp-dev-toggle ms-icon-inline"
+              className={`btn lp-audio-pill ms-icon-inline ${audioEnabled ? 'lp-audio-pill--on' : ''}`}
               onClick={() => setAudioEnabled((prev) => !prev)}
               aria-pressed={audioEnabled}
             >
@@ -923,10 +968,11 @@ export function LearningPlayer({
             sessionState.status === 'IN_PROGRESS' && (
               <button
                 type="button"
-                className="btn lp-exit-btn"
+                className="btn lp-exit-btn ms-icon-inline"
                 onClick={() => setConfirmingExit((prev) => !prev)}
               >
-                Pause &amp; Exit
+                <LogOut size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Pause &amp; Exit</span>
               </button>
             )}
         </div>
@@ -934,7 +980,7 @@ export function LearningPlayer({
 
       <div className="lp-progress-wrap">
         <div className="lp-progress-header">
-          <span>
+          <span className="lp-progress-step-label ms-tabular">
             {pendingCheckpoint
               ? `Paused at Question ${pendingCheckpoint.currentQuestionIndex + 1} of ${totalQuestions}`
               : sessionState.status === 'IN_PROGRESS'
@@ -943,39 +989,16 @@ export function LearningPlayer({
                   ? 'Activity Complete'
                   : 'Session Paused'}
           </span>
-          <span>
-            {pendingCheckpoint && totalQuestions > 0
-              ? `${Math.min(100, Math.round((pendingCheckpoint.responses.length / totalQuestions) * 100))}%`
-              : `${progressPct}%`}
-          </span>
+          <span className="lp-progress-pct-pill ms-tabular">{displayProgressPct}%</span>
         </div>
         <div
           className="lp-progress-track"
           role="progressbar"
-          aria-valuenow={
-            pendingCheckpoint && totalQuestions > 0
-              ? Math.min(
-                  100,
-                  Math.round((pendingCheckpoint.responses.length / totalQuestions) * 100),
-                )
-              : progressPct
-          }
+          aria-valuenow={displayProgressPct}
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <div
-            className="lp-progress-fill"
-            style={{
-              width: `${
-                pendingCheckpoint && totalQuestions > 0
-                  ? Math.min(
-                      100,
-                      Math.round((pendingCheckpoint.responses.length / totalQuestions) * 100),
-                    )
-                  : progressPct
-              }%`,
-            }}
-          />
+          <div className="lp-progress-fill" style={{ width: `${displayProgressPct}%` }} />
         </div>
       </div>
 
@@ -1242,39 +1265,53 @@ export function LearningPlayer({
                 role="status"
                 aria-live="polite"
               >
-                <div>
-                  <p className="lp-feedback-text">{sessionState.lastEvaluation.feedbackMessage}</p>
-                  {sessionState.lastEvaluation.outcome === 'CORRECTIVE_RETRY' && (
-                    <p className="lp-feedback-sub">
-                      {sessionState.lastEvaluation.retriesRemaining === 1
-                        ? '1 try left on this question.'
-                        : `${sessionState.lastEvaluation.retriesRemaining} tries left on this question.`}
+                <div className="lp-feedback-lead">
+                  <span className="lp-feedback-icon" aria-hidden="true">
+                    {sessionState.lastEvaluation.outcome === 'POSITIVE' ? (
+                      <CheckCircle2 size={24} strokeWidth={2.4} />
+                    ) : (
+                      <Sparkles size={22} strokeWidth={2.2} />
+                    )}
+                  </span>
+                  <div>
+                    <p className="lp-feedback-text">
+                      {sessionState.lastEvaluation.feedbackMessage}
                     </p>
-                  )}
+                    {sessionState.lastEvaluation.outcome === 'CORRECTIVE_RETRY' && (
+                      <p className="lp-feedback-sub">
+                        {sessionState.lastEvaluation.retriesRemaining === 1
+                          ? '1 try left on this question.'
+                          : `${sessionState.lastEvaluation.retriesRemaining} tries left on this question.`}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                {!sessionState.awaitingAdvance &&
-                  sessionState.lastEvaluation.outcome === 'CORRECTIVE_RETRY' &&
-                  sessionState.questions.length > 1 && (
+                <div className="lp-feedback-actions">
+                  {!sessionState.awaitingAdvance &&
+                    sessionState.lastEvaluation.outcome === 'CORRECTIVE_RETRY' &&
+                    sessionState.questions.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn ms-icon-inline"
+                        onClick={handleRequeueCard}
+                      >
+                        <RotateCw size={15} aria-hidden="true" />
+                        <span>Try Later</span>
+                      </button>
+                    )}
+
+                  {sessionState.awaitingAdvance && (
                     <button
                       type="button"
-                      className="btn ms-icon-inline"
-                      onClick={handleRequeueCard}
+                      className="btn btn-primary lp-next-btn ms-icon-inline"
+                      onClick={handleAdvance}
                     >
-                      <RotateCw size={15} aria-hidden="true" />
-                      <span>Try Later</span>
+                      <span>{isLastQuestion ? 'Finish Activity' : 'Next Question'}</span>
+                      <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
                     </button>
                   )}
-
-                {sessionState.awaitingAdvance && (
-                  <button
-                    type="button"
-                    className="btn btn-primary lp-next-btn"
-                    onClick={handleAdvance}
-                  >
-                    {isLastQuestion ? 'Finish Activity' : 'Next Question →'}
-                  </button>
-                )}
+                </div>
               </div>
             )}
 

@@ -13,3 +13,4 @@ export {
   type LearnerQuickEntryModalProps,
 } from './LearnerQuickEntryModal.js';
 export { speakPrompt, stopSpeech } from './audioPrompt.js';
+export { resolveLearnerTheme, type ResolvedLearnerTheme } from './learnerTheme.js';

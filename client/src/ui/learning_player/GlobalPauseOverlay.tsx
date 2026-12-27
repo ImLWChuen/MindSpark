@@ -12,7 +12,7 @@ export function GlobalPauseOverlay({ command, onEducatorResume }: GlobalPauseOve
   const customMessage =
     typeof command.payload?.message === 'string' && command.payload.message.trim()
       ? command.payload.message.trim()
-      : 'Eyes on Teacher — your lesson progress is safely paused.';
+      : 'Eyes on Teacher. Your lesson progress is safely paused.';
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -73,12 +73,12 @@ export function GlobalPauseOverlay({ command, onEducatorResume }: GlobalPauseOve
             height: '68px',
             margin: '0 auto 14px',
             borderRadius: '50%',
-            background: '#E8F9FF',
-            border: '3px solid #0066CC',
+            background: 'var(--lp-accent-soft, #eaf2ff)',
+            border: '3px solid var(--lp-accent, #2563eb)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#0066CC',
+            color: 'var(--lp-accent, #2563eb)',
           }}
           aria-hidden="true"
         >

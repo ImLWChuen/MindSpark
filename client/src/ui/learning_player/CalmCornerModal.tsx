@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Heart, RotateCcw, Sparkles, Wind } from 'lucide-react';
+import { Check, Circle, Heart, RotateCcw, Sparkles, Wind } from 'lucide-react';
 import type { SensoryConfig } from '@shared/models/index.js';
 
 export interface CalmCornerModalProps {
@@ -202,7 +202,7 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
             </div>
             <p style={{ margin: '8px 0 0', color: 'var(--lp-muted, #485569)', fontSize: '0.9rem' }}>
               {reduceMotion
-                ? 'Reduced motion is active — follow the calm text rhythm at your own pace.'
+                ? 'Reduced motion is active. Follow the calm text rhythm at your own pace.'
                 : 'Follow the gentle circle: breathe in for 4, hold for 4, breathe out for 4.'}
             </p>
           </div>
@@ -220,7 +220,11 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
                     aria-label={`Bubble ${idx + 1}${popped ? ', popped' : ''}`}
                     onClick={() => toggleBubble(idx)}
                   >
-                    {popped ? '✓' : '○'}
+                    {popped ? (
+                      <Check size={20} strokeWidth={2.8} aria-hidden="true" />
+                    ) : (
+                      <Circle size={20} strokeWidth={2} aria-hidden="true" />
+                    )}
                   </button>
                 );
               })}
@@ -249,7 +253,7 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
         >
           <span style={{ fontSize: '0.85rem', color: 'var(--lp-muted, #485569)' }}>
             {secondsLeft === 0
-              ? 'Countdown complete — resume whenever you feel ready.'
+              ? 'Countdown complete. Resume whenever you feel ready.'
               : `Break time: ${elapsedSeconds}s`}
           </span>
           <button
