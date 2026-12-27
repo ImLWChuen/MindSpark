@@ -433,7 +433,7 @@ export function App() {
         renderLearnersView={() => (
           <SectionErrorBoundary sectionName="Learners" resetKey={selectedLearnerId ?? 'all'}>
             <Suspense fallback={<LazyViewFallback label="learners" />}>
-              <StudentManagementPanel initialStudentId={selectedLearnerId} />
+              <StudentManagementPanel initialStudentId={selectedLearnerId} userRole={user.role} />
             </Suspense>
           </SectionErrorBoundary>
         )}

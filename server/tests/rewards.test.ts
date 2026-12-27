@@ -11,18 +11,31 @@ describe('Module 4 — Rewards & Feedback API (Atomic Idempotency)', () => {
   let easyQuestions: Array<{ id: string; correctOptionId: string }> = [];
 
   beforeAll(async () => {
+    const adminLoginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'admin', password: 'admin123' });
+    expect(adminLoginRes.status).toBe(200);
+    const adminToken = adminLoginRes.body.token as string;
+
     const loginRes = await request(app)
       .post('/api/auth/login')
       .send({ username: 'cikgu_amina', password: 'educator123' });
     expect(loginRes.status).toBe(200);
     aminaToken = loginRes.body.token as string;
+    const aminaId = loginRes.body.user.id as string;
 
     const createStu = await request(app)
       .post('/api/students')
-      .set('Authorization', `Bearer ${aminaToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ displayName: `Reward Test ${Date.now()}` });
     expect(createStu.status).toBe(201);
     studentId = createStu.body.student.id as string;
+
+    const assignRes = await request(app)
+      .post('/api/admin/permissions/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ educatorId: aminaId, studentId });
+    expect(assignRes.status).toBe(200);
 
     const actRes = await request(app)
       .get('/api/activities')

@@ -120,8 +120,8 @@ studentsRouter.get('/', async (req, res, next) => {
   }
 });
 
-// UC-02: Create student profile (no email/password; auto-assigned to creating educator)
-studentsRouter.post('/', async (req, res, next) => {
+// UC-02: Create student profile (Admin only; no email/password)
+studentsRouter.post('/', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const input = createStudentSchema.parse(req.body);
     const student = await profileService.createStudent(

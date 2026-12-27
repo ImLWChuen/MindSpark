@@ -68,10 +68,18 @@ describe('Profile Management Module (UC-02, UC-03, UC-05, UC-06)', () => {
     expect(studentsRes.body.students[0].id).toBe(arifId);
   });
 
-  it('rejects student creation with email or password fields via strict Zod validation', async () => {
+  it('forbids educators from creating student profiles (admin only)', async () => {
     const res = await request(app)
       .post('/api/students')
       .set('Authorization', `Bearer ${aminaToken}`)
+      .send({ displayName: 'Unauthorized Learner' });
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects student creation with email or password fields via strict Zod validation', async () => {
+    const res = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
         displayName: 'Zara',
         email: 'zara@example.com',
@@ -83,11 +91,19 @@ describe('Profile Management Module (UC-02, UC-03, UC-05, UC-06)', () => {
   it('persists learning preference changes and returns them via Preference Lookup', async () => {
     const createStuRes = await request(app)
       .post('/api/students')
-      .set('Authorization', `Bearer ${aminaToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ displayName: 'Nadia', ageGroup: '7-9' });
     expect(createStuRes.status).toBe(201);
     const nadiaId = createStuRes.body.student.id as string;
     expect(createStuRes.body.student.email).toBeUndefined();
+
+    const aminaUser = await prisma.user.findFirst({ where: { username: 'cikgu_amina' } });
+    expect(aminaUser).toBeTruthy();
+    const assignNadiaRes = await request(app)
+      .post('/api/admin/permissions/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ educatorId: aminaUser!.id, studentId: nadiaId });
+    expect(assignNadiaRes.status).toBe(200);
 
     const updatePrefsRes = await request(app)
       .put(`/api/students/${nadiaId}/preferences`)
