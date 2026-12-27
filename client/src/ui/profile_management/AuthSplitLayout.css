@@ -46,8 +46,19 @@
 .ms-wordmark-icon-img {
   width: 32px;
   height: 32px;
+  flex-shrink: 0;
   display: block;
   object-fit: contain;
+}
+
+.ms-wordmark-text {
+  font-family: var(--font-ui);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #1a2e35;
+  white-space: nowrap;
 }
 
 .ms-wordmark-spark {

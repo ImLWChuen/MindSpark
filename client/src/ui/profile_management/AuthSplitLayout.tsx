@@ -12,19 +12,13 @@ interface AuthSplitLayoutProps {
 export function MindSparkWordmark({ iconOnly = false }: { iconOnly?: boolean } = {}) {
   return (
     <div className="ms-wordmark">
-      {iconOnly ? (
-        <img
-          src="/assets/mindspark-logo-icon.svg"
-          alt="MindSpark"
-          className="ms-wordmark-icon-img"
-        />
-      ) : (
-        <img
-          src="/assets/mindspark-logo-wordmark.svg"
-          alt="MindSpark"
-          className="ms-wordmark-img"
-        />
-      )}
+      <img
+        src="/assets/mindspark-logo-icon.svg"
+        alt={iconOnly ? 'MindSpark' : ''}
+        aria-hidden={iconOnly ? undefined : true}
+        className="ms-wordmark-icon-img"
+      />
+      {!iconOnly && <span className="ms-wordmark-text">MindSpark</span>}
     </div>
   );
 }

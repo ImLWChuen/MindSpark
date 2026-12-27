@@ -298,11 +298,15 @@ export function LearnerReport({
         {/* Structured print-only header (hidden on screen, rendered cleanly on printed pages) */}
         <header className="pr-print-header" aria-hidden="true">
           <div className="pr-print-brand-row">
-            <img
-              src="/assets/mindspark-logo-wordmark.svg"
-              alt="MindSpark"
-              className="pr-print-logo"
-            />
+            <div className="ms-wordmark pr-print-logo">
+              <img
+                src="/assets/mindspark-logo-icon.svg"
+                alt=""
+                aria-hidden="true"
+                className="ms-wordmark-icon-img"
+              />
+              <span className="ms-wordmark-text">MindSpark</span>
+            </div>
             <span className="pr-print-centre">PPDK USM · Student Progress Report</span>
           </div>
           <div className="pr-print-meta-grid">

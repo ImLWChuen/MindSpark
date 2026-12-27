@@ -204,20 +204,24 @@ describe('Educator Dashboard', () => {
       expect(screen.getByText('2 activities completed this week')).toBeTruthy();
     });
 
-    // Topbar has search bar only on the left (no Welcome back banner) and profile + settings in sidebar bottom
+    // Topbar has search bar only on the left (no Welcome back banner) and single profile button in sidebar bottom
     expect(screen.queryByRole('heading', { name: /Welcome back,/ })).toBeNull();
     expect(
       screen.getByRole('combobox', { name: 'Search learners, activities, notes, and reports' }),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
     const accountMenuBtn = screen.getByRole('button', {
       name: 'Account menu for Cikgu Amina Binti Razak',
     });
     expect(accountMenuBtn).toBeTruthy();
+    expect(document.querySelector('.ms-sidebar-account-menu-btn')).toBeNull();
     fireEvent.click(accountMenuBtn);
     expect(screen.getByRole('menuitem', { name: 'Profile & Settings' })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeTruthy();
     fireEvent.click(accountMenuBtn);
+    // MindSpark logo renders real HTML Montserrat text (not SVG text <img>) for iPadOS Safari
+    const wordmarkText = document.querySelector('.ms-wordmark-text');
+    expect(wordmarkText?.textContent).toBe('MindSpark');
+    expect(document.querySelector('img[src*="mindspark-logo-wordmark.svg"]')).toBeNull();
     expect(screen.getByText('1 active learner · 1 pending assignment')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Learning sessions' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Recent learner activity' })).toBeTruthy();
@@ -254,12 +258,10 @@ describe('Educator Dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Exit Board View/i }));
     expect(screen.queryByTestId('board-view-overlay')).toBeNull();
 
-    // Clicking the collapse arrow collapses the sidebar to icons only, clicking again expands it
+    // Sidebar collapse/expand toggle button is removed
     expect(screen.getByText('Dashboard')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
-    expect(screen.queryByText('Dashboard')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
-    expect(screen.getByText('Dashboard')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Expand sidebar' })).toBeNull();
 
     // Open Assign activity modal and submit
     fireEvent.click(screen.getAllByRole('button', { name: 'Assign activity' })[0]);

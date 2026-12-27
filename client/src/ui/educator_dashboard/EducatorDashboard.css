@@ -7,11 +7,6 @@
     radial-gradient(circle at 92% 14%, rgba(224, 242, 254, 0.65) 0%, transparent 40%), #eef3fb;
   color: var(--ink);
   font-family: var(--font-ui);
-  transition: grid-template-columns 180ms ease;
-}
-
-.ms-shell--collapsed {
-  grid-template-columns: 80px minmax(0, 1fr);
 }
 
 .ms-shell--calm {
@@ -48,72 +43,32 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 2px;
-}
-
-.ms-shell--collapsed .ms-sidebar {
-  padding: 18px 12px 14px;
+  overflow-x: hidden;
+  padding-right: 0;
 }
 
 .ms-sidebar-brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
-  padding: 0 4px 0 8px;
-  margin-bottom: 24px;
+  padding: 2px 10px;
+  margin-bottom: 20px;
   min-height: 44px;
 }
 
 .ms-sidebar .ms-wordmark {
-  font-size: 1.125rem;
   gap: 10px;
   min-width: 0;
 }
 
-.ms-sidebar .ms-wordmark-img {
+.ms-sidebar .ms-wordmark-icon-img {
+  width: 30px;
   height: 30px;
 }
 
-.ms-shell--collapsed .ms-sidebar-brand {
-  flex-direction: column;
-  justify-content: center;
-  padding: 0;
-  gap: 10px;
-}
-
-.ms-brand-toggle {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid rgba(203, 213, 225, 0.72);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--ink);
-  box-shadow: 0 4px 12px rgba(23, 32, 51, 0.08);
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    transform 140ms ease;
-}
-
-@media (hover: hover) {
-  .ms-brand-toggle:hover {
-    background: #ffffff;
-    border-color: var(--apple-blue);
-    transform: scale(1.04);
-  }
-}
-
-.ms-brand-toggle:focus-visible {
-  outline: 3px solid var(--apple-blue);
-  outline-offset: 2px;
+.ms-sidebar .ms-wordmark-text {
+  font-size: 1.15rem;
 }
 
 .ms-nav-list {
@@ -152,16 +107,6 @@
   color: inherit;
 }
 
-.ms-shell--collapsed .ms-nav-btn {
-  width: 46px;
-  min-height: 46px;
-  height: 46px;
-  margin: 0 auto;
-  justify-content: center;
-  padding: 0;
-  border-radius: 999px;
-}
-
 @media (hover: hover) {
   .ms-nav-btn:hover {
     background: rgba(196, 217, 255, 0.36);
@@ -193,7 +138,6 @@
 .ms-nav-btn:focus-visible,
 .ms-sidebar-assign-btn:focus-visible,
 .ms-sidebar-profile-btn:focus-visible,
-.ms-sidebar-account-menu-btn:focus-visible,
 .ms-cal-day:focus-visible,
 .ms-cal-chevron:focus-visible,
 .ms-recent-item:focus-visible {
@@ -223,14 +167,6 @@
     transform 140ms var(--ease-out);
 }
 
-.ms-shell--collapsed .ms-sidebar-assign-btn {
-  width: 44px;
-  height: 44px;
-  margin: 0 auto;
-  padding: 0;
-  border-radius: 999px;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .ms-sidebar-assign-btn:hover {
     background: var(--action-hover);
@@ -246,10 +182,7 @@
   padding-top: 12px;
   display: grid;
   gap: 10px;
-}
-
-.ms-shell--collapsed .ms-sidebar-bottom {
-  justify-items: center;
+  min-width: 0;
 }
 
 .ms-sidebar-footer {
@@ -264,24 +197,28 @@
   gap: 6px;
 }
 
-/* Modern floating capsule Profile & Settings dock at bottom of left sidebar */
+/* Profile card at bottom of left sidebar */
 .ms-sidebar-account {
   position: relative;
   width: 100%;
+  min-width: 0;
 }
 
 .ms-sidebar-account-pill {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 8px 6px 6px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
+  padding: 6px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.94);
   box-shadow:
-    0 8px 22px rgba(23, 32, 51, 0.08),
+    0 8px 22px rgba(23, 32, 51, 0.07),
     0 2px 6px rgba(23, 32, 51, 0.04),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  overflow: hidden;
   transition:
     background-color 150ms ease,
     border-color 150ms ease,
@@ -297,19 +234,20 @@
 }
 
 .ms-sidebar-profile-btn {
-  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 2px 4px;
+  padding: 4px 6px;
   border: none;
-  border-radius: 999px;
+  border-radius: 13px;
   background: transparent;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
   transition: background-color 140ms ease;
 }
 
@@ -325,26 +263,12 @@
   flex-shrink: 0;
 }
 
-.ms-sidebar-avatar-gear {
-  position: absolute;
-  right: -3px;
-  bottom: -2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid #cbd5e1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
-}
-
 .ms-sidebar-profile-meta {
   display: grid;
-  gap: 1px;
+  gap: 2px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .ms-sidebar-profile-name {
@@ -352,8 +276,9 @@
   font-weight: 700;
   line-height: 1.25;
   color: var(--ink);
-  white-space: normal;
-  overflow-wrap: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ms-sidebar-profile-sub {
@@ -366,66 +291,7 @@
   text-overflow: ellipsis;
 }
 
-.ms-sidebar-account-menu-btn {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 160ms ease;
-}
-
-.ms-sidebar-account-menu-btn--open {
-  transform: rotate(180deg);
-  color: var(--ink);
-}
-
-@media (hover: hover) {
-  .ms-sidebar-account-menu-btn:hover {
-    background: rgba(196, 217, 255, 0.42);
-    color: var(--ink);
-  }
-}
-
-.ms-shell--collapsed .ms-sidebar-account {
-  display: grid;
-  justify-items: center;
-}
-
-.ms-shell--collapsed .ms-sidebar-account-pill {
-  flex-direction: column;
-  border-radius: 22px;
-  padding: 6px;
-  gap: 4px;
-  width: auto;
-}
-
-.ms-shell--collapsed .ms-sidebar-profile-btn {
-  padding: 0;
-  min-height: 40px;
-  width: 40px;
-  justify-content: center;
-}
-
-.ms-shell--collapsed .ms-sidebar-account-menu-btn {
-  width: 34px;
-  height: 26px;
-  min-height: 26px;
-}
-
-/* Crisp floating upward popover card (ScholarPal reference style in MindSpark glass) */
+/* Crisp floating upward popover card */
 .ms-sidebar-account-popover {
   position: absolute;
   left: 0;
@@ -441,13 +307,6 @@
   z-index: 70;
   display: grid;
   gap: 8px;
-}
-
-.ms-shell--collapsed .ms-sidebar-account-popover {
-  left: calc(100% + 12px);
-  right: auto;
-  bottom: 0;
-  min-width: 240px;
 }
 
 .ms-sidebar-account-popover-head {
@@ -1604,8 +1463,7 @@
 }
 
 @media (max-width: 767px) {
-  .ms-shell,
-  .ms-shell--collapsed {
+  .ms-shell {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -4781,7 +4639,7 @@
 
 /* Tablet Landscape (1024px - 1279px) & Touch Smartboard Ergonomics */
 @media (max-width: 1279px) and (min-width: 768px) {
-  .ms-shell:not(.ms-shell--collapsed) {
+  .ms-shell {
     grid-template-columns: 224px minmax(0, 1fr);
   }
 
@@ -5154,8 +5012,6 @@
 
 /* Coarse-pointer touch target floor across secondary controls */
 @media (pointer: coarse) {
-  .ms-brand-toggle,
-  .ms-sidebar-account-menu-btn,
   .ms-month-popover-trigger,
   .ms-kpi-pill-btn,
   .ms-search-clear-btn {

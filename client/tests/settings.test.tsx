@@ -98,14 +98,19 @@ describe('Educator Settings Page', () => {
     const view = render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Account menu for Cikgu Amina Binti Razak' }),
+      ).toBeTruthy();
     });
     expect(screen.queryByRole('heading', { name: /Welcome back,/ })).toBeNull();
 
-    // Open Settings from combined sidebar profile & settings dock
-    const settingsBtn = screen.getByRole('button', { name: 'Settings' });
-    fireEvent.click(settingsBtn);
-    expect(settingsBtn.getAttribute('aria-current')).toBe('page');
+    // Open Settings from sidebar profile card menu
+    const profileBtn = screen.getByRole('button', {
+      name: 'Account menu for Cikgu Amina Binti Razak',
+    });
+    fireEvent.click(profileBtn);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profile & Settings' }));
+    expect(profileBtn.getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Profile' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('amina.binti.razak.long.address@ppdk.usm.my')).toBeTruthy();
@@ -240,10 +245,15 @@ describe('Educator Settings Page', () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Account menu for Cikgu Amina Binti Razak' }),
+      ).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Account menu for Cikgu Amina Binti Razak' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profile & Settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Organization' }));
     expect(screen.getByRole('heading', { name: 'Centre location' })).toBeTruthy();
     expect(screen.getByText('Bangunan H41, Universiti Sains Malaysia')).toBeTruthy();
@@ -352,10 +362,15 @@ describe('Educator Settings Page', () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Account menu for Cikgu Amina Binti Razak' }),
+      ).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Account menu for Cikgu Amina Binti Razak' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profile & Settings' }));
 
     // Connected accounts card displays uploaded Google & Apple logos
     expect(screen.getByRole('heading', { name: 'Connected accounts' })).toBeTruthy();
