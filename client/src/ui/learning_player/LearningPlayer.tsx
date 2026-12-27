@@ -454,6 +454,14 @@ export function LearningPlayer({
 
     try {
       const res = await learningEngineService.submitAttempt(attemptInput);
+      if (finalState.status === 'COMPLETED') {
+        clearPausedSessionCheckpoint({
+          studentId: student.id,
+          activityId: activity.id,
+          difficulty,
+          assignmentId,
+        });
+      }
       if (res.queuedOffline) {
         setPersistenceStatus('offline_queued');
         onComplete?.({
@@ -638,16 +646,6 @@ export function LearningPlayer({
     stopSpeech();
     const nextState = advanceQuestion(sessionState);
     setSessionState(nextState);
-
-    if (nextState.status === 'COMPLETED') {
-      clearPausedSessionCheckpoint({
-        studentId: student.id,
-        activityId: activity.id,
-        difficulty,
-        assignmentId,
-      });
-      void persistOutcome(nextState);
-    }
   }
 
   function handleConfirmEarlyExit() {
@@ -1489,25 +1487,30 @@ export function LearningPlayer({
                   </div>
                 )}
 
-                <p className="lp-sync-pill" role="status">
-                  {persistenceStatus === 'offline_queued' ? (
+                {persistenceStatus === 'offline_queued' && (
+                  <p className="lp-sync-pill" role="status">
                     <CloudOff size={15} strokeWidth={2.2} aria-hidden="true" />
-                  ) : (
-                    <CheckCircle2 size={15} strokeWidth={2.2} aria-hidden="true" />
-                  )}
-                  <span>
-                    {persistenceStatus === 'saving' && 'Saving session results…'}
-                    {persistenceStatus === 'saved' && 'Results saved to MindSpark.'}
-                    {persistenceStatus === 'offline_queued' &&
-                      'Offline mode: progress kept locally and queued for sync.'}
-                    {persistenceStatus === 'idle' && 'Session completed.'}
-                  </span>
-                </p>
+                    <span>Offline mode: progress kept locally and queued for sync.</span>
+                  </p>
+                )}
 
                 <div className="lp-summary-actions">
-                  <button type="button" className="btn btn-primary lp-next-btn" onClick={onExit}>
-                    Back to Dashboard
-                  </button>
+                  {persistenceStatus === 'idle' || persistenceStatus === 'saving' ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary lp-next-btn"
+                      onClick={() => void persistOutcome(sessionState)}
+                      disabled={persistenceStatus === 'saving'}
+                    >
+                      {student.preferences.rewardsEnabled
+                        ? 'Finalize & Continue'
+                        : 'Finalize Session'}
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-primary lp-next-btn" onClick={onExit}>
+                      Back to Dashboard
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -1547,17 +1550,17 @@ export function LearningPlayer({
               </div>
             </div>
 
-            <p
-              className={`lp-sync-pill ${persistenceStatus === 'failed' ? 'lp-sync-pill--warn' : ''}`}
-              role="status"
-            >
-              {persistenceStatus === 'saving' && 'Saving session results…'}
-              {persistenceStatus === 'saved' && 'Results saved to MindSpark.'}
-              {persistenceStatus === 'offline_queued' &&
-                'Offline mode: progress kept locally and queued for sync.'}
-              {persistenceStatus === 'failed' &&
-                (persistError ?? 'Could not save results. Please retry.')}
-            </p>
+            {(persistenceStatus === 'offline_queued' || persistenceStatus === 'failed') && (
+              <p
+                className={`lp-sync-pill ${persistenceStatus === 'failed' ? 'lp-sync-pill--warn' : ''}`}
+                role="status"
+              >
+                {persistenceStatus === 'offline_queued' &&
+                  'Offline mode: progress kept locally and queued for sync.'}
+                {persistenceStatus === 'failed' &&
+                  (persistError ?? 'Could not save results. Please retry.')}
+              </p>
+            )}
 
             <div className="lp-summary-actions">
               {persistenceStatus === 'failed' && (

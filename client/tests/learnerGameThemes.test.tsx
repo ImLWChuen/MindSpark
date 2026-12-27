@@ -288,8 +288,12 @@ describe('Learner Game Experience & Automatic Visual Themes', () => {
     expect(card.querySelector('[data-artwork="celebration-spark-companion"]')).not.toBeNull();
     expect(screen.getByText(/Well done, Danial!/i)).toBeTruthy();
     expect(screen.getByText(/\+2 Stars Earned/i)).toBeTruthy();
+    expect(screen.queryByText(/Saving session results/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Retry Saving/i })).toBeNull();
     expect(screen.queryByText(/All questions in the activity must be answered/i)).toBeNull();
+    expect(onComplete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Finalize & Continue/i }));
 
     await waitFor(() => {
       expect(onComplete).toHaveBeenCalledTimes(1);
@@ -329,6 +333,7 @@ describe('Learner Game Experience & Automatic Visual Themes', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Apple/i }));
     fireEvent.click(screen.getByRole('button', { name: /Finish Activity/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Finalize & Continue/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Retry Saving/i })).toBeTruthy();

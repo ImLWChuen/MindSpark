@@ -7,22 +7,17 @@ import {
   Check,
   Crown,
   Flame,
-  Gift,
   Hand,
   Sparkles,
   Star,
-  Target,
-  Trophy,
   Volume2,
 } from 'lucide-react';
 import type { Student } from '@shared/models/student.model.js';
 import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import {
   feedbackService,
-  PRESET_TOKEN_GOALS,
   type InstantCelebrationData,
   type LearnerMood,
-  type TokenBoardState,
 } from '@service/feedback_service/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
@@ -51,33 +46,12 @@ function getRequiredStars(sticker: Record<string, unknown>): number {
 const MOOD_OPTIONS: Array<{
   mood: LearnerMood;
   label: string;
-  response: string;
 }> = [
-  {
-    mood: 'HAPPY',
-    label: 'Happy',
-    response: 'Great to hear! Learning feels good when you go at your own pace.',
-  },
-  {
-    mood: 'CALM',
-    label: 'Calm',
-    response: 'Calm and steady! Your peaceful focus is wonderful.',
-  },
-  {
-    mood: 'TIRED',
-    label: 'Tired',
-    response: 'It is okay to feel tired. Take one slow breath with the circle below.',
-  },
-  {
-    mood: 'FRUSTRATED',
-    label: 'Frustrated',
-    response: 'Thank you for sharing honestly. You worked hard and can take a gentle breather.',
-  },
-  {
-    mood: 'NEED_A_BREAK',
-    label: 'Need a break',
-    response: 'Good idea! Take a restful break in Calm Corner whenever you are ready.',
-  },
+  { mood: 'HAPPY', label: 'Happy' },
+  { mood: 'CALM', label: 'Calm' },
+  { mood: 'TIRED', label: 'Tired' },
+  { mood: 'FRUSTRATED', label: 'Frustrated' },
+  { mood: 'NEED_A_BREAK', label: 'Need a break' },
 ];
 
 export function RewardCelebrationModal({
@@ -101,8 +75,6 @@ export function RewardCelebrationModal({
   const [selectedMood, setSelectedMood] = useState<LearnerMood | null>(null);
   const [showMoodNudge, setShowMoodNudge] = useState(false);
   const [breathPhase, setBreathPhase] = useState<'INHALE' | 'EXHALE'>('INHALE');
-  const [tokenBoard, setTokenBoard] = useState<TokenBoardState>(celebration.tokenBoard);
-  const [justClaimedReward, setJustClaimedReward] = useState(false);
 
   const spokenFullText = (() => {
     const starText =
@@ -230,19 +202,6 @@ export function RewardCelebrationModal({
     setSelectedMood(option.mood);
     setShowMoodNudge(false);
     sensorySound.playGentleTap(shouldSpeak);
-    if (shouldSpeak) {
-      speakPrompt(option.response, true);
-    }
-  }
-
-  function handleClaimTokenReward(nextGoal?: string) {
-    const updated = feedbackService.claimTokenBoardReward(student.id, nextGoal);
-    setTokenBoard(updated);
-    setJustClaimedReward(true);
-    sensorySound.playStickerUnlockChime(shouldSpeak);
-    if (shouldSpeak) {
-      speakPrompt(`Reward claimed! Enjoy ${tokenBoard.goalLabel}!`, true);
-    }
   }
 
   function handleStep2Continue() {
@@ -289,11 +248,6 @@ export function RewardCelebrationModal({
     : goldenProgressRatio;
 
   const { practiceStreak } = celebration;
-  const latestBoard = feedbackService.getTokenBoard(student.id);
-  const effectiveTokenBoard =
-    latestBoard.tokensEarned !== tokenBoard.tokensEarned ? latestBoard : tokenBoard;
-  const goalCompleted = effectiveTokenBoard.tokensEarned >= effectiveTokenBoard.targetTokens;
-  const activeMoodObj = MOOD_OPTIONS.find((m) => m.mood === selectedMood) ?? null;
 
   return (
     <div
@@ -460,11 +414,10 @@ export function RewardCelebrationModal({
           </>
         )}
 
-        {/* ==================== STEP 2: CALM EMOTIONAL CHECK-IN & NEXT JOURNEY ==================== */}
+        {/* ==================== STEP 2: CALM EMOTIONAL CHECK-IN & NEXT STICKER ==================== */}
         {step === 2 && (
           <>
-            <h2 className="rf-title">How Do You Feel, {student.displayName}?</h2>
-            <p className="rf-subtitle">Tap how you feel or skip when ready</p>
+            <h2 className="rf-title rf-title--checkin">How Do You Feel, {student.displayName}?</h2>
 
             {/* Part A: Illustrated Emotional Check-In Cards */}
             <div className={`rf-mood-box ${showMoodNudge ? 'rf-mood-box--nudge' : ''}`}>
@@ -501,138 +454,31 @@ export function RewardCelebrationModal({
                 </div>
               )}
 
-              {activeMoodObj && (
+              {(selectedMood === 'TIRED' ||
+                selectedMood === 'FRUSTRATED' ||
+                selectedMood === 'NEED_A_BREAK') && (
                 <div className="rf-mood-response">
-                  <div>{activeMoodObj.response}</div>
-                  {(selectedMood === 'TIRED' ||
-                    selectedMood === 'FRUSTRATED' ||
-                    selectedMood === 'NEED_A_BREAK') && (
-                    <div className="rf-breath-pill">
-                      <span
-                        aria-hidden="true"
-                        className={`rf-breath-orb ${
-                          !isReducedMotion && breathPhase === 'INHALE'
-                            ? 'rf-breath-orb--inhale'
-                            : 'rf-breath-orb--exhale'
-                        }`}
-                      />
-                      <span>
-                        {breathPhase === 'INHALE'
-                          ? 'Breathe In Slowly (4s)...'
-                          : 'Breathe Out Gently (4s)...'}
-                      </span>
-                    </div>
-                  )}
+                  <div className="rf-breath-pill">
+                    <span
+                      aria-hidden="true"
+                      className={`rf-breath-orb ${
+                        !isReducedMotion && breathPhase === 'INHALE'
+                          ? 'rf-breath-orb--inhale'
+                          : 'rf-breath-orb--exhale'
+                      }`}
+                    />
+                    <span>
+                      {breathPhase === 'INHALE'
+                        ? 'Breathe In Slowly (4s)...'
+                        : 'Breathe Out Gently (4s)...'}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Part B: Compact Next Journey Progress & Token Goal */}
-            <div className={`rf-journey-card ${goalCompleted ? 'rf-journey-card--complete' : ''}`}>
-              <div className="rf-journey-head">
-                <span className="ms-icon-inline">
-                  <Target size={14} strokeWidth={2.2} aria-hidden="true" />
-                  <span>What&apos;s Next on Your Journey</span>
-                </span>
-                {effectiveTokenBoard.goalsCompletedCount > 0 && (
-                  <span className="ms-icon-inline">
-                    <Trophy size={14} strokeWidth={2.2} aria-hidden="true" />
-                    <span>{effectiveTokenBoard.goalsCompletedCount} Goals Claimed</span>
-                  </span>
-                )}
-              </div>
-
-              {celebration.starsEarned > 0 && (
-                <div>
-                  <div className="rf-token-header">
-                    <span className="ms-icon-inline">
-                      {goalCompleted && <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />}
-                      <span>
-                        {goalCompleted
-                          ? `${effectiveTokenBoard.targetTokens}/${effectiveTokenBoard.targetTokens} Tokens Full! ${effectiveTokenBoard.goalLabel}`
-                          : `First-Then: ${effectiveTokenBoard.goalLabel}`}
-                      </span>
-                    </span>
-                    <span className="ms-tabular">
-                      {effectiveTokenBoard.tokensEarned} / {effectiveTokenBoard.targetTokens}
-                    </span>
-                  </div>
-
-                  <div className="rf-token-row">
-                    {Array.from({ length: effectiveTokenBoard.targetTokens }).map((_, idx) => {
-                      const filled = idx < effectiveTokenBoard.tokensEarned;
-                      return (
-                        <span
-                          key={idx}
-                          aria-hidden="true"
-                          className={`rf-token-dot ${
-                            filled
-                              ? goalCompleted
-                                ? 'rf-token-dot--done'
-                                : 'rf-token-dot--filled'
-                              : ''
-                          }`}
-                        >
-                          {filled ? (
-                            <Star size={14} strokeWidth={2.2} fill="currentColor" />
-                          ) : (
-                            idx + 1
-                          )}
-                        </span>
-                      );
-                    })}
-
-                    {goalCompleted && (
-                      <button
-                        type="button"
-                        onClick={() => handleClaimTokenReward()}
-                        className="rf-btn rf-btn--success"
-                        style={{ marginLeft: 'auto' }}
-                      >
-                        <Gift size={15} strokeWidth={2.2} aria-hidden="true" />
-                        <span>Claim My Reward!</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {justClaimedReward && (
-                    <div style={{ marginTop: '0.6rem' }}>
-                      <div
-                        className="ms-icon-inline"
-                        style={{
-                          fontSize: '0.8rem',
-                          fontWeight: 800,
-                          marginBottom: '0.35rem',
-                        }}
-                      >
-                        <Sparkles size={14} strokeWidth={2.2} aria-hidden="true" />
-                        <span>Reward Claimed! Pick your next goal:</span>
-                      </div>
-                      <div className="rf-chip-row">
-                        {PRESET_TOKEN_GOALS.map((g) => (
-                          <button
-                            key={g}
-                            type="button"
-                            onClick={() => {
-                              const next = feedbackService.updateTokenBoardGoal(
-                                student.id,
-                                g,
-                                false,
-                              );
-                              setTokenBoard(next);
-                              setJustClaimedReward(false);
-                            }}
-                            className="rf-chip-btn"
-                          >
-                            {g}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
+            {/* Part B: Compact Next Sticker Progress */}
+            <div className="rf-journey-card">
               {nextSticker ? (
                 <div className="rf-next-sticker">
                   <StickerArtwork code={nextSticker.code} size={44} locked />

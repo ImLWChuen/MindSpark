@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, type Student } from '../src/shared/models/student.model.js';
+import { ProfilePhotoCropModal } from '../src/ui/educator_dashboard/ProfilePhotoCropModal.js';
 import { StudentManagementPanel } from '../src/ui/profile_management/StudentManagementPanel.js';
 
 const MOCK_STUDENTS: Student[] = [
@@ -303,5 +304,144 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
     expect(screen.queryByRole('button', { name: 'Remove photo' })).toBeNull();
+  });
+});
+
+describe('ProfilePhotoCropModal (mobile touch & pinch-to-zoom)', () => {
+  const origPointerEvent = window.PointerEvent;
+
+  class FakePointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'touch';
+    }
+  }
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      value: FakePointerEvent,
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      value: origPointerEvent,
+    });
+  });
+
+  function triggerImageLoad(width = 800, height = 600) {
+    const previewImg = screen.getByAltText('Profile crop preview') as HTMLImageElement;
+    Object.defineProperty(previewImg, 'naturalWidth', { configurable: true, value: width });
+    Object.defineProperty(previewImg, 'naturalHeight', { configurable: true, value: height });
+    fireEvent.load(previewImg);
+    return previewImg;
+  }
+
+  it('supports touch drag, two-finger pinch-to-zoom, stepper buttons, reset, and saving cropped JPEG', () => {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+
+    const mockCtx = {
+      fillStyle: '',
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockCtx);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
+      'data:image/jpeg;base64,croppedTest123',
+    );
+
+    render(
+      <ProfilePhotoCropModal
+        imageSrc="data:image/png;base64,rawTest"
+        isSaving={false}
+        onCancel={onCancel}
+        onSave={onSave}
+      />,
+    );
+
+    const previewImg = triggerImageLoad(800, 600);
+    const stage = screen.getByRole('application', { name: /Photo crop area/i });
+
+    // Initial zoom label and disabled zoom out / reset
+    expect(screen.getByText('Zoom (1.0×)')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Zoom out' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole('button', { name: 'Reset' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    // Zoom in with + button so horizontal & vertical pan bounds open up
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.getByText('Zoom (1.2×)')).toBeTruthy();
+
+    // Two-finger pinch-to-zoom gesture on the stage (distance doubles: 50px -> 100px => 2.4x)
+    fireEvent.pointerDown(stage, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 100,
+      clientY: 120,
+    });
+    fireEvent.pointerDown(stage, {
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 150,
+      clientY: 120,
+    });
+    fireEvent.pointerMove(stage, {
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 200,
+      clientY: 120,
+    });
+    expect(screen.getByText('Zoom (2.4×)')).toBeTruthy();
+
+    // Release second finger and pan with remaining first finger
+    fireEvent.pointerUp(stage, { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 120 });
+    fireEvent.pointerMove(stage, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 125,
+      clientY: 140,
+    });
+    fireEvent.pointerUp(stage, { pointerId: 1, pointerType: 'touch', clientX: 125, clientY: 140 });
+    expect(previewImg.style.transform).not.toBe('translate(calc(-50% + 0px), calc(-50% + 0px))');
+
+    // Reset returns to 1.0x centered
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByText('Zoom (1.0×)')).toBeTruthy();
+    expect(previewImg.style.transform).toBe('translate(calc(-50% + 0px), calc(-50% + 0px))');
+
+    // Save emits cropped JPEG data URL
+    fireEvent.click(screen.getByRole('button', { name: 'Save photo' }));
+    expect(onSave).toHaveBeenCalledWith('data:image/jpeg;base64,croppedTest123');
+  });
+
+  it('scales crop stage down cleanly for narrow mobile viewports (320px)', () => {
+    const origInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 320 });
+
+    render(
+      <ProfilePhotoCropModal
+        imageSrc="data:image/png;base64,rawTest"
+        isSaving={false}
+        onCancel={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const stage = screen.getByRole('application', { name: /Photo crop area/i }) as HTMLElement;
+    expect(stage.style.width).toBe('232px');
+    expect(stage.style.height).toBe('232px');
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
   });
 });

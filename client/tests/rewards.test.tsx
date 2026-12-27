@@ -118,12 +118,16 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
 
     // Step 2 soft validation blocks premature continue until a mood is picked
     expect(screen.getByText(/How Do You Feel, Aina\?/i)).toBeTruthy();
+    expect(screen.queryByText(/Tap how you feel or skip when ready/i)).toBeNull();
+    expect(screen.queryByText(/What's Next on Your Journey/i)).toBeNull();
+    expect(screen.queryByText(/First-Then:/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Tap How You Feel Above to Continue/i }));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('status').textContent).toMatch(/Please tap Happy, Calm, or Tired/i);
 
-    // Selecting a mood records check-in and unlocks Continue
+    // Selecting a mood records check-in without verbose response banner and unlocks Continue
     fireEvent.click(screen.getByRole('button', { name: /Happy/i }));
+    expect(screen.queryByText(/Great to hear!/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Continue ✓/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(feedbackService.getLatestMood(baseStudent.id)?.mood).toBe('HAPPY');

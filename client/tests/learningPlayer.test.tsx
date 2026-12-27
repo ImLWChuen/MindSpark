@@ -154,9 +154,16 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
     expect(screen.getByText(/great job/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /next question/i }));
 
-    // Question 2: correct answer -> Finish Activity
+    // Question 2: correct answer -> Finish Activity opens completion review and waits for teacher input
     fireEvent.click(screen.getByRole('button', { name: /ball/i }));
     fireEvent.click(screen.getByRole('button', { name: /finish activity/i }));
+
+    expect(screen.getByTestId('completion-summary-card')).toBeTruthy();
+    expect(screen.queryByText(/saving session results/i)).toBeNull();
+    expect(submitSpy).not.toHaveBeenCalled();
+    expect(onComplete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /finalize & continue/i }));
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(1);
@@ -327,6 +334,7 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
     fireEvent.click(screen.getByRole('button', { name: /next question/i }));
     fireEvent.click(screen.getByRole('button', { name: /ball/i }));
     fireEvent.click(screen.getByRole('button', { name: /finish activity/i }));
+    fireEvent.click(screen.getByRole('button', { name: /finalize & continue/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/validation failed/i)).toBeTruthy();
@@ -336,7 +344,7 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry saving/i }));
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(2);
-      expect(screen.getByText(/results saved to mindspark/i)).toBeTruthy();
+      expect(screen.getByRole('button', { name: /back to dashboard/i })).toBeTruthy();
     });
   });
 
@@ -390,9 +398,10 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
     expect(screen.getByText(/which picture starts with b\?/i)).toBeTruthy();
     expect(startSpy).toHaveBeenCalledTimes(1);
 
-    // Finish Question 2 -> combines Q1 + Q2 into a COMPLETED attempt
+    // Finish Question 2 -> awaits teacher finalization before submitting COMPLETED attempt
     fireEvent.click(screen.getByRole('button', { name: /ball/i }));
     fireEvent.click(screen.getByRole('button', { name: /finish activity/i }));
+    fireEvent.click(screen.getByRole('button', { name: /finalize & continue/i }));
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(2);
