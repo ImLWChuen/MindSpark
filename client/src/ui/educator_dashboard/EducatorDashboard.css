@@ -4357,6 +4357,17 @@
   border-radius: 999px;
   justify-content: center;
   overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(196, 217, 255, 0.92) 48%,
+    rgba(197, 186, 255, 0.94) 100%
+  );
+  box-shadow:
+    0 12px 28px rgba(79, 70, 229, 0.24),
+    0 4px 12px rgba(0, 102, 204, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .ms-dock-orb-btn {
@@ -4368,7 +4379,7 @@
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: var(--ink);
+  color: #172033;
   display: inline-flex;
   align-items: center;
   justify-content: center;
