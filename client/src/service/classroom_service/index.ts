@@ -6,6 +6,7 @@
  */
 import type {
   ActivityCurriculumMapRecord,
+  AssistanceLevel,
   ClassroomCommandAckRecord,
   ClassroomCommandRecord,
   ClassroomCommandType,
@@ -19,6 +20,7 @@ import type {
   SchoolSettingRecord,
   VisualScheduleRecord,
 } from '@shared/models/index.js';
+import type { LearningGoalStatus } from '@shared/types/report.types.js';
 import { apiFetch } from '@infra/authentication/index.js';
 
 export interface LiveMonitorResponse {
@@ -108,14 +110,58 @@ export const classroomService = {
       standardId?: string;
       title: string;
       description: string;
+      domain?: string;
+      baselinePct?: number | null;
+      requiredIndependenceLevel?: AssistanceLevel;
+      requiredIndependencePct?: number | null;
+      measurementMethod?: string;
+      observationFrequency?: string;
+      masteryCriterion?: string;
+      minSessionsRequired?: number;
+      minObservationsRequired?: number;
       targetMasteryPct?: number;
       targetDate?: string;
+      parentSharingApproved?: boolean;
+      instructionalChangeNote?: string;
     },
   ): Promise<IepGoal> {
     const res = await apiFetch<{ goal: IepGoal }>(
       `/curriculum/students/${encodeURIComponent(studentId)}/iep-goals`,
       {
         method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.goal;
+  },
+
+  async updateIepGoal(
+    studentId: string,
+    goalId: string,
+    input: {
+      title?: string;
+      description?: string;
+      domain?: string;
+      baselinePct?: number | null;
+      requiredIndependenceLevel?: AssistanceLevel;
+      requiredIndependencePct?: number | null;
+      measurementMethod?: string;
+      observationFrequency?: string;
+      masteryCriterion?: string;
+      minSessionsRequired?: number;
+      minObservationsRequired?: number;
+      manualStatus?: LearningGoalStatus | null;
+      targetMasteryPct?: number;
+      targetDate?: string | null;
+      status?: 'ACTIVE' | 'ACHIEVED' | 'PAUSED' | 'ARCHIVED';
+      parentSharingApproved?: boolean;
+      instructionalChangeNote?: string;
+    },
+  ): Promise<IepGoal> {
+    const res = await apiFetch<{ goal: IepGoal }>(
+      `/curriculum/students/${encodeURIComponent(studentId)}/iep-goals/${encodeURIComponent(goalId)}`,
+      {
+        method: 'PATCH',
         body: JSON.stringify(input),
       },
     );

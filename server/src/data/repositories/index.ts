@@ -9,6 +9,7 @@ import type {
   ActivityType,
   Assignment,
   AssignmentStatus,
+  AssistanceLevel,
   Attempt,
   AuditLog,
   CreateAssignmentInput,
@@ -212,6 +213,8 @@ export interface ReportAttemptRow {
   activityCode: string;
   activityTitle: string;
   activityType: ActivityType;
+  skillCategory?: string;
+  subject?: string;
   difficulty: DifficultyLevel;
   status: Attempt['status'];
   accuracy: number;
@@ -221,17 +224,22 @@ export interface ReportAttemptRow {
   startedAt: string;
   completedAt?: string;
   educatorNotes: EducatorNote[];
+  responsesSummary?: import('@shared/utils/reportingMetrics.js').ReportResponseSummaryInput;
 }
 
 /** Lightweight attempt stats used for the multi-learner overview. */
 export interface OverviewAttemptRow {
   id: string;
+  sessionId?: string;
   studentId: string;
   status: Attempt['status'];
   accuracy: number;
+  correctCount: number;
+  totalQuestions: number;
   startedAt: string;
   completedAt?: string;
   notesCount: number;
+  lastNoteAt?: string;
 }
 
 export interface ReportDateWindow {
@@ -249,6 +257,10 @@ export interface IProgressRepository {
   listNotesByAttempt(attemptId: string): Promise<EducatorNote[]>;
   findNoteById(noteId: string): Promise<EducatorNote | null>;
   findNoteByClientId(clientId: string): Promise<EducatorNote | null>;
+  updateEducatorNote?(
+    noteId: string,
+    input: { assistanceLevel?: AssistanceLevel; text?: string },
+  ): Promise<EducatorNote>;
   deleteNote(noteId: string): Promise<void>;
   findAttemptOwner(attemptId: string): Promise<{ id: string; studentId: string } | null>;
   listReportAttempts(

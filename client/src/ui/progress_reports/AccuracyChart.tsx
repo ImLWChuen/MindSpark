@@ -17,6 +17,10 @@ interface AccuracyChartProps {
   /** Accessible description of what the chart shows. */
   ariaLabel: string;
   height?: number;
+  /** Optional baseline percentage reference line (0-100). */
+  baselinePct?: number | null;
+  /** Optional teacher-defined target goal percentage line (0-100). */
+  targetPct?: number | null;
 }
 
 const PAD = { top: 18, right: 44, bottom: 30, left: 44 };
@@ -27,7 +31,13 @@ const GRID = [0, 50, 100];
  * 10px markers with a surface ring, a direct label on the latest point only, and a
  * hover/focus tooltip. The data is also listed in a table elsewhere on the page.
  */
-export function AccuracyChart({ points, ariaLabel, height = 220 }: AccuracyChartProps) {
+export function AccuracyChart({
+  points,
+  ariaLabel,
+  height = 220,
+  baselinePct,
+  targetPct,
+}: AccuracyChartProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -118,6 +128,41 @@ export function AccuracyChart({ points, ariaLabel, height = 220 }: AccuracyChart
         )}
 
         {coords.length > 1 && <path d={path} className="pr-chart-line" />}
+
+        {typeof baselinePct === 'number' && Number.isFinite(baselinePct) && (
+          <g>
+            <line
+              x1={PAD.left}
+              x2={PAD.left + plotW}
+              y1={yFor(baselinePct)}
+              y2={yFor(baselinePct)}
+              className="pr-chart-ref-baseline"
+            />
+            <text x={PAD.left + 4} y={yFor(baselinePct) - 5} className="pr-chart-ref-label">
+              Baseline {Math.round(baselinePct)}%
+            </text>
+          </g>
+        )}
+
+        {typeof targetPct === 'number' && Number.isFinite(targetPct) && (
+          <g>
+            <line
+              x1={PAD.left}
+              x2={PAD.left + plotW}
+              y1={yFor(targetPct)}
+              y2={yFor(targetPct)}
+              className="pr-chart-ref-target"
+            />
+            <text
+              x={PAD.left + plotW - 4}
+              y={yFor(targetPct) - 5}
+              textAnchor="end"
+              className="pr-chart-ref-label pr-chart-ref-label--target"
+            >
+              Target {Math.round(targetPct)}%
+            </text>
+          </g>
+        )}
 
         {active && (
           <line

@@ -33,6 +33,19 @@ import {
   resolveReportWindow,
 } from '@shared/utils/reportWindow.js';
 import { notificationService } from '@service/notification_service/index.js';
+import {
+  REPORT_SHARING_GOAL_SENTINEL,
+  buildDeterministicNarrativeSummary,
+  buildHomePracticeRecommendations,
+  computeAssistanceBreakdown,
+  countDistinctSessions,
+  evaluateLearningGoals,
+  parseReportSharingEnvelope,
+  serializeReportSharingEnvelope,
+  summarizeSkillDomains,
+  summarizeStudentAccommodations,
+  weightedPct,
+} from '@shared/utils/reportingMetrics.js';
 import type {
   IActivityRepository,
   IProgressRepository,
@@ -40,6 +53,10 @@ import type {
   OverviewAttemptRow,
   ReportAttemptRow,
 } from '@data/repositories/index.js';
+import type {
+  PrismaCatalogRepository,
+  PrismaCurriculumRepository,
+} from '@data/repositories/classroom.repositories.js';
 import type { PrismaDashboardRepository } from '@data/repositories/prisma.repositories.js';
 import { config } from '@infra/configuration/index.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '@infra/error_handling/index.js';
@@ -192,11 +209,6 @@ function round1(value: number): number {
   return Number(value.toFixed(1));
 }
 
-function mean(values: number[]): number {
-  if (values.length === 0) return 0;
-  return round1(values.reduce((sum, v) => sum + v, 0) / values.length);
-}
-
 function occurredAt(row: Pick<ReportAttemptRow, 'startedAt' | 'completedAt'>): string {
   return row.completedAt ?? row.startedAt;
 }
@@ -213,6 +225,8 @@ export function toComparisonEntry(row: ReportAttemptRow): SessionComparisonEntry
     activityCode: row.activityCode,
     activityTitle: row.activityTitle,
     activityType: row.activityType,
+    skillCategory: row.skillCategory,
+    subject: row.subject,
     difficulty: row.difficulty,
     status: row.status,
     accuracy: row.accuracy,
@@ -248,11 +262,15 @@ export function summariseByActivity(rows: ReportAttemptRow[]): ActivityProgressS
     const chronological = [...list].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
     const latest = chronological[chronological.length - 1];
     const completed = chronological.filter((a) => a.status === 'COMPLETED');
+    const totalCorrect = completed.reduce((sum, a) => sum + a.correctCount, 0);
+    const totalQuestions = completed.reduce((sum, a) => sum + a.totalQuestions, 0);
+    const weighted = weightedPct(totalCorrect, totalQuestions);
     summaries.push({
       activityId: latest.activityId,
       activityCode: latest.activityCode,
       activityTitle: latest.activityTitle,
       activityType: latest.activityType,
+      skillCategory: latest.skillCategory,
       difficulty: latest.difficulty,
       attemptsCount: chronological.length,
       completedCount: completed.length,
@@ -262,7 +280,9 @@ export function summariseByActivity(rows: ReportAttemptRow[]): ActivityProgressS
       latestTotalQuestions: latest.totalQuestions,
       latestAssistanceLevel: latestAssistance(latest.educatorNotes),
       bestAccuracy: completed.length > 0 ? Math.max(...completed.map((a) => a.accuracy)) : 0,
-      averageAccuracy: mean(completed.map((a) => a.accuracy)),
+      averageAccuracy: weighted ?? 0,
+      totalCorrect,
+      totalQuestions,
       accuracyTrendDelta: accuracyTrend(chronological),
       lastAttemptAt: occurredAt(latest),
     });
@@ -279,13 +299,15 @@ export function summariseByCategory(rows: ReportAttemptRow[]): CategoryProgressS
   return categories.map((category) => {
     const group = rows.filter((r) => r.activityType === category);
     const completed = group.filter((r) => r.status === 'COMPLETED');
+    const totalCorrect = completed.reduce((sum, a) => sum + a.correctCount, 0);
+    const totalQuestions = completed.reduce((sum, a) => sum + a.totalQuestions, 0);
     return {
       category,
       attemptsCount: group.length,
       completedCount: completed.length,
-      averageAccuracy: mean(completed.map((a) => a.accuracy)),
-      totalCorrect: completed.reduce((sum, a) => sum + a.correctCount, 0),
-      totalQuestions: completed.reduce((sum, a) => sum + a.totalQuestions, 0),
+      averageAccuracy: weightedPct(totalCorrect, totalQuestions) ?? 0,
+      totalCorrect,
+      totalQuestions,
     };
   });
 }
@@ -296,7 +318,6 @@ export function summariseBySession(
 ): SessionProgressSummary[] {
   const groups = new Map<string, SessionProgressSummary>();
   const sorted = [...rows].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-  const accuracies = new Map<string, number[]>();
 
   for (const row of sorted) {
     const key =
@@ -317,7 +338,6 @@ export function summariseBySession(
         attemptIds: [],
       };
       groups.set(key, group);
-      accuracies.set(key, []);
     }
     group.attemptsCount += 1;
     group.notesCount += row.educatorNotes.length;
@@ -326,12 +346,11 @@ export function summariseBySession(
       group.completedCount += 1;
       group.correctCount += row.correctCount;
       group.totalQuestions += row.totalQuestions;
-      accuracies.get(key)!.push(row.accuracy);
     }
   }
 
-  for (const [key, group] of groups) {
-    group.averageAccuracy = mean(accuracies.get(key) ?? []);
+  for (const group of groups.values()) {
+    group.averageAccuracy = weightedPct(group.correctCount, group.totalQuestions) ?? 0;
   }
   return Array.from(groups.values()).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
@@ -343,6 +362,10 @@ export function buildProgressRecord(
   rewards: RewardSummary,
 ): ProgressRecord {
   const completed = rows.filter((r) => r.status === 'COMPLETED');
+  const totalCorrect = completed.reduce((sum, r) => sum + r.correctCount, 0);
+  const totalQuestions = completed.reduce((sum, r) => sum + r.totalQuestions, 0);
+  const weighted = weightedPct(totalCorrect, totalQuestions);
+  const assistance = computeAssistanceBreakdown(rows);
   const lastSessionAt = rows.reduce<string | undefined>((latest, r) => {
     const at = occurredAt(r);
     return !latest || at > latest ? at : latest;
@@ -352,36 +375,73 @@ export function buildProgressRecord(
     totalAttempts: rows.length,
     completedAttempts: completed.length,
     incompleteAttempts: rows.length - completed.length,
-    averageAccuracy: mean(completed.map((r) => r.accuracy)),
-    totalCorrect: completed.reduce((sum, r) => sum + r.correctCount, 0),
-    totalQuestions: completed.reduce((sum, r) => sum + r.totalQuestions, 0),
+    averageAccuracy: weighted ?? 0,
+    weightedAccuracyPct: weighted,
+    completionRatePct: weightedPct(completed.length, rows.length),
+    totalCorrect,
+    totalQuestions,
     totalRetries: rows.reduce((sum, r) => sum + r.retries, 0),
     sessionsCount,
     notesCount: rows.reduce((sum, r) => sum + r.educatorNotes.length, 0),
     totalStarsEarned: rewards.totalStars,
     lastSessionAt,
+    independentCount: assistance.independentResponses,
+    knownAssistanceCount: assistance.knownAssistanceResponses,
+    missingAssistanceCount: assistance.missingAssistanceResponses,
+    independentRatePct: assistance.independentRatePct,
+    retryResponsesCount: assistance.retryResponses,
+    scoredResponsesCount: assistance.totalScoredResponses,
+    retryRatePct: assistance.retryRatePct,
   };
 }
 
 export function summariseLearner(
-  student: Pick<Student, 'id' | 'displayName' | 'avatarColor' | 'ageGroup'>,
+  student: Pick<
+    Student,
+    'id' | 'displayName' | 'avatarColor' | 'ageGroup' | 'developmentalTier' | 'schoolLevel'
+  >,
   rows: OverviewAttemptRow[],
+  timeZone: string = DEFAULT_REPORT_TIMEZONE,
+  goalsSummary?: { activeCount: number; achievedCount: number; label?: string },
 ): LearnerProgressOverviewItem {
   const completed = rows.filter((r) => r.status === 'COMPLETED');
+  const totalCorrect = completed.reduce((sum, r) => sum + (r.correctCount ?? 0), 0);
+  const totalQuestions = completed.reduce((sum, r) => sum + (r.totalQuestions ?? 0), 0);
+  const weightedAccuracy =
+    totalQuestions > 0
+      ? weightedPct(totalCorrect, totalQuestions)
+      : completed.length > 0
+        ? round1(completed.reduce((sum, r) => sum + r.accuracy, 0) / completed.length)
+        : null;
   const lastAttemptAt = rows.reduce<string | undefined>((latest, r) => {
     const at = r.completedAt ?? r.startedAt;
     return !latest || at > latest ? at : latest;
   }, undefined);
+  const lastObservationAt = rows.reduce<string | undefined>((latest, r) => {
+    if (!r.lastNoteAt) return latest;
+    return !latest || r.lastNoteAt > latest ? r.lastNoteAt : latest;
+  }, undefined);
+
   return {
     studentId: student.id,
     displayName: student.displayName,
     avatarColor: student.avatarColor,
     ageGroup: student.ageGroup,
+    developmentalTier: student.developmentalTier,
+    schoolLevel: student.schoolLevel,
     attemptsCount: rows.length,
     completedCount: completed.length,
-    averageAccuracy: completed.length > 0 ? mean(completed.map((r) => r.accuracy)) : null,
+    sessionsCount: countDistinctSessions(rows, timeZone),
+    notesCount: rows.reduce((sum, r) => sum + r.notesCount, 0),
+    totalCorrect,
+    totalQuestions,
+    averageAccuracy: weightedAccuracy,
     lastAttemptAt,
+    lastObservationAt,
     attemptsWithoutNotes: rows.filter((r) => r.notesCount === 0).length,
+    activeGoalsCount: goalsSummary?.activeCount,
+    achievedGoalsCount: goalsSummary?.achievedCount,
+    goalProgressLabel: goalsSummary?.label,
   };
 }
 
@@ -393,6 +453,8 @@ export interface AddNoteInput {
 
 export interface ReportQueryOptions {
   week?: string;
+  startDate?: string;
+  endDate?: string;
   timeZone?: string;
   now?: Date;
 }
@@ -401,6 +463,8 @@ export class ProgressReportService {
   constructor(
     private readonly studentRepo: IStudentRepository,
     private readonly progressRepo: IProgressRepository,
+    private readonly curriculumRepo?: PrismaCurriculumRepository,
+    private readonly catalogRepo?: PrismaCatalogRepository,
   ) {}
 
   private async assertStudentAccess(
@@ -435,6 +499,8 @@ export class ProgressReportService {
       window = resolveReportWindow({
         range,
         week: opts.week,
+        startDate: opts.startDate,
+        endDate: opts.endDate,
         timeZone: opts.timeZone || config.APP_TIMEZONE,
         now,
       });
@@ -459,18 +525,62 @@ export class ProgressReportService {
       byStudent.set(row.studentId, list);
     }
 
+    const goalCountsByStudent = new Map<
+      string,
+      { activeCount: number; achievedCount: number; label?: string }
+    >();
+    if (this.curriculumRepo) {
+      const allGoals = await Promise.all(
+        students.map(async (s) => ({
+          studentId: s.id,
+          goals: (await this.curriculumRepo!.listIepGoalsByStudent(s.id)).filter(
+            (g) => g.title !== REPORT_SHARING_GOAL_SENTINEL && g.status !== 'ARCHIVED',
+          ),
+        })),
+      );
+      for (const item of allGoals) {
+        if (item.goals.length > 0) {
+          const achievedCount = item.goals.filter((g) => g.status === 'ACHIEVED').length;
+          goalCountsByStudent.set(item.studentId, {
+            activeCount: item.goals.length,
+            achievedCount,
+            label: `${achievedCount}/${item.goals.length} goals achieved`,
+          });
+        }
+      }
+    }
+
     const learners = students
-      .map((s) => summariseLearner(s, byStudent.get(s.id) ?? []))
+      .map((s) =>
+        summariseLearner(
+          s,
+          byStudent.get(s.id) ?? [],
+          window.timeZone,
+          goalCountsByStudent.get(s.id),
+        ),
+      )
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+    const totals = {
+      activeLearnersCount: learners.filter((l) => l.attemptsCount > 0).length,
+      totalLearnersCount: learners.length,
+      sessionsCount: learners.reduce((s, l) => s + (l.sessionsCount ?? 0), 0),
+      completedAttempts: learners.reduce((s, l) => s + l.completedCount, 0),
+      totalAttempts: learners.reduce((s, l) => s + l.attemptsCount, 0),
+      observationsCount: learners.reduce((s, l) => s + (l.notesCount ?? 0), 0),
+    };
 
     return {
       range: window.range,
       week: window.week,
+      startDate: window.startDate,
+      endDate: window.endDate,
       timeZone: window.timeZone,
       periodLabel: window.label,
       periodStartDate: window.periodStartDate,
       periodEndDate: window.periodEndDate,
       generatedAt: now.toISOString(),
+      totals,
       learners,
     };
   }
@@ -490,6 +600,8 @@ export class ProgressReportService {
       window = resolveReportWindow({
         range,
         week: opts.week,
+        startDate: opts.startDate,
+        endDate: opts.endDate,
         timeZone: opts.timeZone || config.APP_TIMEZONE,
         now,
       });
@@ -500,27 +612,102 @@ export class ProgressReportService {
     const student = await this.assertStudentAccess(actorId, actorRole, studentId);
     const dateWindow =
       window.start || window.end ? { start: window.start, end: window.end } : undefined;
-    const [rows, rewards] = await Promise.all([
+    const [rows, rewards, rawGoals, catalog] = await Promise.all([
       this.progressRepo.listReportAttempts(studentId, dateWindow),
       this.progressRepo.getRewardSummary(studentId, dateWindow),
+      this.curriculumRepo
+        ? this.curriculumRepo.listIepGoalsByStudent(studentId).catch(() => [])
+        : Promise.resolve([]),
+      this.catalogRepo
+        ? this.catalogRepo.listHomePracticeActivities(student.developmentalTier).catch(() => [])
+        : Promise.resolve([]),
     ]);
 
+    const sharingRow = rawGoals.find((g) => g.title === REPORT_SHARING_GOAL_SENTINEL);
+    const sharingPrefs = parseReportSharingEnvelope(sharingRow?.description);
+
     const sessions = summariseBySession(rows, window.timeZone);
+    const summary = buildProgressRecord(studentId, rows, sessions.length, rewards);
+    const assistanceBreakdown = computeAssistanceBreakdown(rows);
+    const learningGoals = evaluateLearningGoals(rawGoals, rows, window.timeZone);
+    const skillDomains = summarizeSkillDomains(rows, learningGoals, window.timeZone);
+    const accommodationsSummary = summarizeStudentAccommodations(student);
+    const baseNarrative = buildDeterministicNarrativeSummary({
+      displayName: student.displayName,
+      sessionsCount: sessions.length,
+      completedAttempts: summary.completedAttempts,
+      totalAttempts: summary.totalAttempts,
+      totalCorrect: summary.totalCorrect,
+      totalQuestions: summary.totalQuestions,
+      assistance: assistanceBreakdown,
+      domains: skillDomains,
+      goals: learningGoals,
+    });
+    const narrativeSummary = sharingPrefs.customNarrative
+      ? {
+          strengths: sharingPrefs.customNarrative.strengths || baseNarrative.strengths,
+          emergingSkills:
+            sharingPrefs.customNarrative.emergingSkills || baseNarrative.emergingSkills,
+          continuedPractice:
+            sharingPrefs.customNarrative.continuedPractice || baseNarrative.continuedPractice,
+          nextTeachingFocus:
+            sharingPrefs.customNarrative.nextTeachingFocus || baseNarrative.nextTeachingFocus,
+          editedByTeacher: true,
+          updatedAt: sharingPrefs.customNarrative.updatedAt,
+        }
+      : baseNarrative;
+
+    const fullCatalog =
+      catalog.length > 0
+        ? catalog
+        : this.catalogRepo
+          ? await this.catalogRepo.listHomePracticeActivities().catch(() => [])
+          : [];
+    const homePracticeRecommendations = buildHomePracticeRecommendations(
+      fullCatalog.slice(0, 6),
+      sharingPrefs.approvedHomePracticeCodes,
+      sharingPrefs.homePracticeApprovedForParents,
+    );
+
+    const dataQualityNotices: string[] = [];
+    if (assistanceBreakdown.missingAssistanceResponses > 0) {
+      dataQualityNotices.push(
+        `${assistanceBreakdown.missingAssistanceResponses} response(s) had unrecorded assistance metadata and were excluded from the independence rate rather than marked independent.`,
+      );
+    }
+    if (summary.sessionsCount > 0 && summary.sessionsCount < 3) {
+      dataQualityNotices.push(
+        `Only ${summary.sessionsCount} session(s) recorded in this period. Collect at least 3 repeated observations before finalizing skill trends.`,
+      );
+    }
+
     return {
       student,
       range: window.range,
       week: window.week,
+      startDate: window.startDate,
+      endDate: window.endDate,
       timeZone: window.timeZone,
       periodLabel: window.label,
       periodStartDate: window.periodStartDate,
       periodEndDate: window.periodEndDate,
       generatedAt: now.toISOString(),
-      summary: buildProgressRecord(studentId, rows, sessions.length, rewards),
+      summary,
       rewards,
       categories: summariseByCategory(rows),
       activities: summariseByActivity(rows),
       sessions,
       recentAttempts: rows.map(toComparisonEntry),
+      assistanceBreakdown,
+      skillDomains,
+      learningGoals,
+      accommodationsSummary,
+      narrativeSummary,
+      homePracticeRecommendations,
+      homePracticeApprovedForParents: sharingPrefs.homePracticeApprovedForParents,
+      homePracticeApprovedBy: sharingPrefs.approvedBy,
+      homePracticeApprovedAt: sharingPrefs.approvedAt,
+      dataQualityNotices,
     };
   }
 
@@ -627,6 +814,105 @@ export class ProgressReportService {
     });
 
     return { note, duplicate };
+  }
+
+  async updateNote(
+    actorId: string,
+    actorRole: UserRole,
+    noteId: string,
+    input: { assistanceLevel?: AssistanceLevel; text?: string },
+  ): Promise<EducatorNote> {
+    const note = await this.progressRepo.findNoteById(noteId);
+    if (!note) {
+      throw new NotFoundError('Observation not found.');
+    }
+    await this.assertStudentAccess(actorId, actorRole, note.studentId);
+    if (actorRole !== 'ADMIN' && note.educatorId !== actorId) {
+      throw new ForbiddenError('You can only edit observations you wrote.');
+    }
+    const cleanText = input.text !== undefined ? input.text.trim() : undefined;
+    if (cleanText !== undefined && cleanText.length > EDUCATOR_NOTE_MAX_LENGTH) {
+      throw new ValidationError(
+        `Observation must be ${EDUCATOR_NOTE_MAX_LENGTH} characters or fewer.`,
+      );
+    }
+    if (!this.progressRepo.updateEducatorNote) {
+      throw new ValidationError('Observation editing is not supported by this repository.');
+    }
+    const updated = await this.progressRepo.updateEducatorNote(noteId, {
+      assistanceLevel: input.assistanceLevel,
+      text: cleanText,
+    });
+    await recordAudit({
+      userId: actorId,
+      action: 'UPDATE_EDUCATOR_NOTE',
+      resource: `attempt:${note.attemptId}`,
+      details: `Observation ${noteId} updated`,
+    });
+    return updated;
+  }
+
+  async updateReportSharingPreferences(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    actorName: string,
+    input: {
+      approvedHomePracticeCodes?: string[];
+      homePracticeApprovedForParents?: boolean;
+      customNarrative?: Partial<import('@shared/types/index.js').ReportNarrativeSummary> | null;
+    },
+  ): Promise<void> {
+    await this.assertStudentAccess(actorId, actorRole, studentId);
+    if (!this.curriculumRepo) {
+      throw new ValidationError('Curriculum repository unavailable for saving report preferences.');
+    }
+    const allGoals = await this.curriculumRepo.listIepGoalsByStudent(studentId);
+    const existing = allGoals.find((g) => g.title === REPORT_SHARING_GOAL_SENTINEL);
+    const prev = parseReportSharingEnvelope(existing?.description);
+    const nowIso = new Date().toISOString();
+
+    const nextEncoded = serializeReportSharingEnvelope({
+      approvedHomePracticeCodes: input.approvedHomePracticeCodes ?? prev.approvedHomePracticeCodes,
+      homePracticeApprovedForParents:
+        input.homePracticeApprovedForParents ?? prev.homePracticeApprovedForParents,
+      approvedBy: input.homePracticeApprovedForParents !== undefined ? actorName : prev.approvedBy,
+      approvedAt: input.homePracticeApprovedForParents !== undefined ? nowIso : prev.approvedAt,
+      customNarrative:
+        input.customNarrative === null
+          ? undefined
+          : input.customNarrative
+            ? {
+                ...prev.customNarrative,
+                ...input.customNarrative,
+                editedByTeacher: true,
+                updatedAt: nowIso,
+              }
+            : prev.customNarrative,
+    });
+
+    if (existing) {
+      await this.curriculumRepo.updateIepGoal(existing.id, {
+        description: nextEncoded,
+        status: 'ARCHIVED',
+      });
+    } else {
+      const created = await this.curriculumRepo.createIepGoal({
+        studentId,
+        title: REPORT_SHARING_GOAL_SENTINEL,
+        description: nextEncoded,
+        targetMasteryPct: 80,
+        createdById: actorId,
+      });
+      await this.curriculumRepo.updateIepGoal(created.id, { status: 'ARCHIVED' });
+    }
+
+    await recordAudit({
+      userId: actorId,
+      action: 'UPDATE_REPORT_SHARING',
+      resource: `student:${studentId}`,
+      details: 'Updated teacher report summary and parent home-practice approvals',
+    });
   }
 
   async deleteNote(actorId: string, actorRole: UserRole, noteId: string): Promise<void> {

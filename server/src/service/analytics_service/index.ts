@@ -45,6 +45,7 @@ import {
   getLocalDateKeyInTimeZone,
   resolveReportWindow,
 } from '@shared/utils/reportWindow.js';
+import { countDistinctSessions, weightedPct } from '@shared/utils/reportingMetrics.js';
 import type { IActivityRepository, IStudentRepository } from '@data/repositories/index.js';
 import { PrismaTelemetryRepository } from '@data/repositories/telemetry.repositories.js';
 import {
@@ -99,6 +100,8 @@ export interface AnalyticsAttemptInput {
   activityType: string;
   status: string;
   accuracy: number;
+  correctCount?: number;
+  totalQuestions?: number;
   retries: number;
   startedAt: string;
   completedAt?: string | null;
@@ -257,6 +260,15 @@ export function computeCurriculumAnalytics(
     );
 
     const mappedStd = (standardsByActivity.get(act.id) ?? [])[0];
+    const totalCorrect = completed.reduce(
+      (s, a) => s + (a.correctCount ?? a.responses.filter((r) => r.isCorrect).length),
+      0,
+    );
+    const totalQuestions = completed.reduce(
+      (s, a) => s + (a.totalQuestions ?? a.responses.length),
+      0,
+    );
+    const weightedModuleAcc = weightedPct(totalCorrect, totalQuestions);
     return {
       activityId: act.id,
       activityCode: act.code,
@@ -265,9 +277,10 @@ export function computeCurriculumAnalytics(
       attemptsCount: actAttempts.length,
       completedCount: completed.length,
       averageAccuracyPct:
-        completed.length > 0
+        weightedModuleAcc ??
+        (completed.length > 0
           ? round1(completed.reduce((s, a) => s + a.accuracy, 0) / completed.length)
-          : 0,
+          : 0),
       independentRatePct:
         allResponses.length > 0 ? round1((independentCount / allResponses.length) * 100) : 0,
       completionPct:
@@ -813,6 +826,8 @@ export class AnalyticsService {
       activityType: r.activity.type,
       status: r.status,
       accuracy: r.accuracy,
+      correctCount: r.correctCount,
+      totalQuestions: r.totalQuestions,
       retries: r.retries,
       startedAt: r.startedAt.toISOString(),
       completedAt: r.completedAt?.toISOString() ?? null,
@@ -1029,6 +1044,7 @@ export class AnalyticsService {
       (e) => e.eventType === 'calm_corner_enter' && e.payload?.initiatedBy !== 'educator',
     ).length;
 
+    const distinctSessionsCount = countDistinctSessions(attempts, timeZone);
     const strengthsInsights = buildStrengthsBasedInsights({
       displayName: student.displayName,
       skillMastery: skillMasteryTable,
@@ -1038,7 +1054,7 @@ export class AnalyticsService {
         guidedRetries: behavioral.totals.guidedRetries,
       },
       calmCornerBreaks: behavioral.totals.calmCornerBreaks,
-      completedSessions: attempts.filter((a) => a.status === 'COMPLETED').length,
+      completedSessions: distinctSessionsCount,
     });
 
     const educatorObservations: Array<{
@@ -1083,13 +1099,13 @@ export class AnalyticsService {
       optimalLearningWindow: bestSlot
         ? {
             sufficientData: true,
-            label: bestSlot.label,
+            label: `${bestSlot.label} (exploratory sample)`,
             sampleCount: bestSlot.totalResponses,
             independentRatePct: bestSlot.independentRatePct,
           }
         : {
             sufficientData: false,
-            label: 'Insufficient data (minimum 4 responses in a time window required)',
+            label: 'Insufficient evidence (minimum 4 responses in a time window required)',
             sampleCount: behavioral.totals.totalResolvedResponses,
             independentRatePct: null,
           },
@@ -1253,6 +1269,15 @@ export class AnalyticsService {
       .map((s) => Math.max(0.5, (s.endedAt!.getTime() - s.startedAt.getTime()) / 60_000));
 
     const completedAttempts = attempts.filter((a) => a.status === 'COMPLETED');
+    const cohortTotalCorrect = completedAttempts.reduce(
+      (s, a) => s + (a.correctCount ?? a.responses.filter((r) => r.isCorrect).length),
+      0,
+    );
+    const cohortTotalQuestions = completedAttempts.reduce(
+      (s, a) => s + (a.totalQuestions ?? a.responses.length),
+      0,
+    );
+    const cohortWeightedAcc = weightedPct(cohortTotalCorrect, cohortTotalQuestions);
     const independentTotal = behavioral.totals.independentCorrect;
     const totalResolved = behavioral.totals.totalResolvedResponses;
 
@@ -1319,9 +1344,10 @@ export class AnalyticsService {
       ),
       curriculumCoverage: curriculum.modules,
       averageAccuracyPct:
-        completedAttempts.length > 0
+        cohortWeightedAcc ??
+        (completedAttempts.length > 0
           ? round1(completedAttempts.reduce((s, a) => s + a.accuracy, 0) / completedAttempts.length)
-          : 0,
+          : 0),
       independenceRatePct: totalResolved > 0 ? round1((independentTotal / totalResolved) * 100) : 0,
       completionPct:
         attempts.length > 0 ? round1((completedAttempts.length / attempts.length) * 100) : 0,

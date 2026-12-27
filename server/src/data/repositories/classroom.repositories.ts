@@ -366,6 +366,63 @@ export class PrismaCurriculumRepository {
     };
   }
 
+  async updateIepGoal(
+    goalId: string,
+    input: {
+      title?: string;
+      description?: string;
+      targetMasteryPct?: number;
+      targetDate?: Date | null;
+      status?: 'ACTIVE' | 'ACHIEVED' | 'PAUSED' | 'ARCHIVED';
+    },
+  ): Promise<IepGoal | null> {
+    const existing = await prisma.iepGoal.findUnique({ where: { id: goalId } });
+    if (!existing) return null;
+    const r = await prisma.iepGoal.update({
+      where: { id: goalId },
+      data: {
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.targetMasteryPct !== undefined
+          ? { targetMasteryPct: input.targetMasteryPct }
+          : {}),
+        ...(input.targetDate !== undefined ? { targetDate: input.targetDate } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+      },
+    });
+    return {
+      id: r.id,
+      studentId: r.studentId,
+      standardId: r.standardId ?? undefined,
+      title: r.title,
+      description: r.description,
+      targetMasteryPct: r.targetMasteryPct,
+      targetDate: r.targetDate?.toISOString(),
+      status: r.status as IepGoal['status'],
+      createdById: r.createdById,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
+  async findIepGoalById(goalId: string): Promise<IepGoal | null> {
+    const r = await prisma.iepGoal.findUnique({ where: { id: goalId } });
+    if (!r) return null;
+    return {
+      id: r.id,
+      studentId: r.studentId,
+      standardId: r.standardId ?? undefined,
+      title: r.title,
+      description: r.description,
+      targetMasteryPct: r.targetMasteryPct,
+      targetDate: r.targetDate?.toISOString(),
+      status: r.status as IepGoal['status'],
+      createdById: r.createdById,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
   async listActivityMappings(activityId?: string): Promise<ActivityCurriculumMapRecord[]> {
     const rows = await prisma.activityCurriculumMap.findMany({
       where: activityId ? { activityId } : undefined,

@@ -181,6 +181,21 @@ export class PrismaProgressRepository implements IProgressRepository {
     await prisma.educatorNote.delete({ where: { id: noteId } });
   }
 
+  async updateEducatorNote(
+    noteId: string,
+    input: { assistanceLevel?: AssistanceLevel; text?: string },
+  ): Promise<EducatorNote> {
+    const row = await prisma.educatorNote.update({
+      where: { id: noteId },
+      data: {
+        ...(input.assistanceLevel ? { assistanceLevel: input.assistanceLevel } : {}),
+        ...(input.text !== undefined ? { text: fieldEncryption.encrypt(input.text) } : {}),
+      },
+      include: noteInclude,
+    });
+    return mapNote(row);
+  }
+
   async findAttemptOwner(attemptId: string): Promise<{ id: string; studentId: string } | null> {
     return prisma.attempt.findUnique({
       where: { id: attemptId },
@@ -200,33 +215,88 @@ export class PrismaProgressRepository implements IProgressRepository {
         ...(startedAt ? { startedAt } : {}),
       },
       include: {
-        activity: { select: { code: true, title: true, type: true } },
+        activity: {
+          select: { code: true, title: true, type: true, skillCategory: true, subject: true },
+        },
         session: { select: { startedAt: true, endedAt: true } },
         educatorNotes: { include: noteInclude, orderBy: { createdAt: 'asc' } },
+        responses: {
+          select: {
+            isCorrect: true,
+            retryCount: true,
+            assistanceType: true,
+            hintUsed: true,
+          },
+        },
       },
       orderBy: { startedAt: 'desc' },
     });
 
-    return rows.map((row) => ({
-      id: row.id,
-      sessionId: row.sessionId ?? undefined,
-      sessionStartedAt: row.session?.startedAt.toISOString(),
-      sessionEndedAt: row.session?.endedAt?.toISOString(),
-      studentId: row.studentId,
-      activityId: row.activityId,
-      activityCode: row.activity.code,
-      activityTitle: row.activity.title,
-      activityType: row.activity.type as ActivityType,
-      difficulty: row.difficulty as DifficultyLevel,
-      status: row.status as AttemptStatus,
-      accuracy: row.accuracy,
-      correctCount: row.correctCount,
-      totalQuestions: row.totalQuestions,
-      retries: row.retries,
-      startedAt: row.startedAt.toISOString(),
-      completedAt: row.completedAt?.toISOString(),
-      educatorNotes: row.educatorNotes.map(mapNote),
-    }));
+    return rows.map((row) => {
+      const totalResponses = row.responses.length;
+      let knownAssistanceResponses = 0;
+      let independentResponses = 0;
+      let hintAssistedResponses = 0;
+      let guidedResponses = 0;
+      let retryResponses = 0;
+
+      for (const resp of row.responses) {
+        if (resp.retryCount > 0) retryResponses += 1;
+        const rawType = resp.assistanceType?.trim();
+        if (rawType === 'INDEPENDENT' && !resp.hintUsed && resp.retryCount === 0) {
+          knownAssistanceResponses += 1;
+          independentResponses += 1;
+        } else if (rawType === 'HINT_ASSISTED' || resp.hintUsed || resp.retryCount === 1) {
+          knownAssistanceResponses += 1;
+          hintAssistedResponses += 1;
+        } else if (rawType === 'GUIDED' || resp.retryCount >= 2 || rawType === 'INDEPENDENT') {
+          knownAssistanceResponses += 1;
+          if (rawType === 'INDEPENDENT') {
+            independentResponses += 1;
+          } else {
+            guidedResponses += 1;
+          }
+        }
+      }
+
+      const expectedQuestions = Math.max(row.totalQuestions, totalResponses);
+      const missingAssistanceResponses = Math.max(0, expectedQuestions - knownAssistanceResponses);
+
+      return {
+        id: row.id,
+        sessionId: row.sessionId ?? undefined,
+        sessionStartedAt: row.session?.startedAt.toISOString(),
+        sessionEndedAt: row.session?.endedAt?.toISOString(),
+        studentId: row.studentId,
+        activityId: row.activityId,
+        activityCode: row.activity.code,
+        activityTitle: row.activity.title,
+        activityType: row.activity.type as ActivityType,
+        skillCategory: row.activity.skillCategory ?? undefined,
+        subject: row.activity.subject ?? undefined,
+        difficulty: row.difficulty as DifficultyLevel,
+        status: row.status as AttemptStatus,
+        accuracy: row.accuracy,
+        correctCount: row.correctCount,
+        totalQuestions: row.totalQuestions,
+        retries: row.retries,
+        startedAt: row.startedAt.toISOString(),
+        completedAt: row.completedAt?.toISOString(),
+        educatorNotes: row.educatorNotes.map(mapNote),
+        responsesSummary:
+          expectedQuestions > 0
+            ? {
+                totalResponses,
+                knownAssistanceResponses,
+                missingAssistanceResponses,
+                independentResponses,
+                hintAssistedResponses,
+                guidedResponses,
+                retryResponses,
+              }
+            : undefined,
+      };
+    });
   }
 
   async listOverviewAttempts(
@@ -243,23 +313,35 @@ export class PrismaProgressRepository implements IProgressRepository {
       },
       select: {
         id: true,
+        sessionId: true,
         studentId: true,
         status: true,
         accuracy: true,
+        correctCount: true,
+        totalQuestions: true,
         startedAt: true,
         completedAt: true,
+        educatorNotes: {
+          select: { createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
         _count: { select: { educatorNotes: true } },
       },
       orderBy: { startedAt: 'desc' },
     });
     return rows.map((row) => ({
       id: row.id,
+      sessionId: row.sessionId ?? undefined,
       studentId: row.studentId,
       status: row.status as AttemptStatus,
       accuracy: row.accuracy,
+      correctCount: row.correctCount,
+      totalQuestions: row.totalQuestions,
       startedAt: row.startedAt.toISOString(),
       completedAt: row.completedAt?.toISOString(),
       notesCount: row._count.educatorNotes,
+      lastNoteAt: row.educatorNotes[0]?.createdAt.toISOString(),
     }));
   }
 

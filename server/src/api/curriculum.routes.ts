@@ -2,13 +2,17 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, uploadRateLimiter } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
-import { PrismaStudentRepository } from '@data/repositories/prisma.repositories.js';
+import {
+  PrismaStudentRepository,
+  PrismaUserRepository,
+} from '@data/repositories/prisma.repositories.js';
 import { PrismaCatalogRepository } from '@data/repositories/classroom.repositories.js';
 import { CurriculumOperationsService } from '@service/curriculum_service/index.js';
 import { ValidationError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 
 const opsService = new CurriculumOperationsService(new PrismaStudentRepository());
+const userRepo = new PrismaUserRepository();
 const catalogRepo = new PrismaCatalogRepository();
 
 const frameworkSchema = z
@@ -35,8 +39,55 @@ const iepGoalSchema = z
     standardId: z.string().min(1).optional(),
     title: z.string().trim().min(2).max(160),
     description: z.string().trim().min(2).max(1000),
+    domain: z.string().trim().min(2).max(80).optional(),
+    baselinePct: z.number().min(0).max(100).nullable().optional(),
+    requiredIndependenceLevel: z
+      .enum(['INDEPENDENT', 'VERBAL_PROMPT', 'PHYSICAL_GUIDANCE', 'FULL_ASSISTANCE'])
+      .optional(),
+    requiredIndependencePct: z.number().min(0).max(100).nullable().optional(),
+    measurementMethod: z.string().trim().max(240).optional(),
+    observationFrequency: z.string().trim().max(160).optional(),
+    masteryCriterion: z.string().trim().max(320).optional(),
+    minSessionsRequired: z.number().int().min(2).max(10).optional(),
+    minObservationsRequired: z.number().int().min(0).max(10).optional(),
     targetMasteryPct: z.number().int().min(40).max(100).optional(),
     targetDate: z.string().datetime({ offset: true }).optional(),
+    parentSharingApproved: z.boolean().optional(),
+    instructionalChangeNote: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+const updateIepGoalSchema = z
+  .object({
+    title: z.string().trim().min(2).max(160).optional(),
+    description: z.string().trim().min(2).max(1000).optional(),
+    domain: z.string().trim().min(2).max(80).optional(),
+    baselinePct: z.number().min(0).max(100).nullable().optional(),
+    requiredIndependenceLevel: z
+      .enum(['INDEPENDENT', 'VERBAL_PROMPT', 'PHYSICAL_GUIDANCE', 'FULL_ASSISTANCE'])
+      .optional(),
+    requiredIndependencePct: z.number().min(0).max(100).nullable().optional(),
+    measurementMethod: z.string().trim().max(240).optional(),
+    observationFrequency: z.string().trim().max(160).optional(),
+    masteryCriterion: z.string().trim().max(320).optional(),
+    minSessionsRequired: z.number().int().min(2).max(10).optional(),
+    minObservationsRequired: z.number().int().min(0).max(10).optional(),
+    manualStatus: z
+      .enum([
+        'NOT_STARTED',
+        'INSUFFICIENT_DATA',
+        'DEVELOPING',
+        'MAKING_PROGRESS',
+        'GOAL_ACHIEVED',
+        'NEEDS_REVIEW',
+      ])
+      .nullable()
+      .optional(),
+    targetMasteryPct: z.number().int().min(40).max(100).optional(),
+    targetDate: z.string().datetime({ offset: true }).nullable().optional(),
+    status: z.enum(['ACTIVE', 'ACHIEVED', 'PAUSED', 'ARCHIVED']).optional(),
+    parentSharingApproved: z.boolean().optional(),
+    instructionalChangeNote: z.string().trim().max(500).optional(),
   })
   .strict();
 
@@ -188,6 +239,30 @@ curriculumRouter.post(
         studentId: String(req.params.studentId),
       });
       res.status(201).json({ goal });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+curriculumRouter.patch(
+  '/students/:studentId/iep-goals/:goalId',
+  requireAssignedStudent('studentId'),
+  async (req, res, next) => {
+    try {
+      const input = updateIepGoalSchema.parse(req.body);
+      const actor = await userRepo.findById(req.user!.sub);
+      const goal = await opsService.updateIepGoal(
+        req.user!.sub,
+        req.user!.role,
+        String(req.params.studentId),
+        String(req.params.goalId),
+        {
+          ...input,
+          educatorName: actor?.fullName ?? req.user!.username,
+        },
+      );
+      res.json({ goal });
     } catch (err) {
       next(err);
     }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check } from 'lucide-react';
-import type { AssistanceLevel } from '@shared/models/index.js';
+import type { AssistanceLevel, EducatorNote } from '@shared/models/index.js';
 import { ASSISTANCE_LEVELS, EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
 import type { SessionComparisonEntry } from '@shared/models/index.js';
 import { progressService, type AddNoteResult } from '@service/progress_service/index.js';
@@ -18,6 +18,7 @@ interface ObservationDialogProps {
   studentId: string;
   studentName: string;
   attempt: SessionComparisonEntry;
+  editingNote?: EducatorNote | null;
   onClose: () => void;
   onSaved: (result: AddNoteResult) => void;
 }
@@ -34,12 +35,15 @@ export function ObservationDialog({
   studentId,
   studentName,
   attempt,
+  editingNote,
   onClose,
   onSaved,
 }: ObservationDialogProps) {
-  const [assistance, setAssistance] = useState<AssistanceLevel | null>(null);
+  const [assistance, setAssistance] = useState<AssistanceLevel | null>(
+    editingNote?.assistanceLevel ?? null,
+  );
   const [tags, setTags] = useState<string[]>([]);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(editingNote?.text ?? '');
   const [isSaving, setIsSaving] = useState(false);
   const [assistanceError, setAssistanceError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -77,13 +81,21 @@ export function ObservationDialog({
     setIsSaving(true);
     setFormError(null);
     try {
-      const result = await progressService.addNote({
-        attemptId: attempt.attemptId,
-        studentId,
-        assistanceLevel: assistance,
-        text: composed,
-      });
-      onSaved(result);
+      if (editingNote) {
+        const updated = await progressService.updateNote(editingNote.id, {
+          assistanceLevel: assistance,
+          text: composed,
+        });
+        onSaved({ status: 'synced', note: updated });
+      } else {
+        const result = await progressService.addNote({
+          attemptId: attempt.attemptId,
+          studentId,
+          assistanceLevel: assistance,
+          text: composed,
+        });
+        onSaved(result);
+      }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to save this observation.');
       setIsSaving(false);
@@ -104,7 +116,7 @@ export function ObservationDialog({
         <div className="pr-dialog-head">
           <div>
             <h2 id="pr-observation-title" className="pr-dialog-title">
-              Add observation
+              {editingNote ? 'Edit observation' : 'Add observation'}
             </h2>
             <p className="pr-meta">
               {studentName} · {attempt.activityTitle} · {DIFFICULTY_LABELS[attempt.difficulty]}

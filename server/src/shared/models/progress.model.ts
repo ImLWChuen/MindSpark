@@ -25,6 +25,7 @@ export interface EducatorNote {
   assistanceLevel: AssistanceLevel;
   text: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface CreateEducatorNoteInput {
@@ -39,17 +40,29 @@ export interface ProgressRecord {
   totalAttempts: number;
   completedAttempts: number;
   incompleteAttempts: number;
-  /** Mean accuracy (0–100) across COMPLETED attempts only; 0 when none. */
+  /** Response-weighted accuracy (0–100) across COMPLETED scored responses; 0 when none. */
   averageAccuracy: number;
+  /** Weighted accuracy (0–100, 1 decimal) or null when totalQuestions === 0. */
+  weightedAccuracyPct?: number | null;
+  /** Completion rate (0–100) across started attempts, or null when totalAttempts === 0. */
+  completionRatePct?: number | null;
   /** Correct answers summed across completed attempts. */
   totalCorrect: number;
   /** Questions summed across completed attempts. */
   totalQuestions: number;
   totalRetries: number;
+  /** Distinct learning sessions (by sessionId or local date fallback). */
   sessionsCount: number;
   notesCount: number;
   totalStarsEarned: number;
   lastSessionAt?: string;
+  independentCount?: number;
+  knownAssistanceCount?: number;
+  missingAssistanceCount?: number;
+  independentRatePct?: number | null;
+  retryResponsesCount?: number;
+  scoredResponsesCount?: number;
+  retryRatePct?: number | null;
 }
 
 export interface SessionComparisonEntry {
@@ -59,6 +72,8 @@ export interface SessionComparisonEntry {
   activityCode: string;
   activityTitle: string;
   activityType: ActivityType;
+  skillCategory?: string;
+  subject?: string;
   difficulty: DifficultyLevel;
   status: AttemptStatus;
   accuracy: number;

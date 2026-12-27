@@ -8,12 +8,25 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { Readable } from 'node:stream';
 import * as fontkit from 'fontkit';
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import {
+  PDFBool,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFString,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from 'pdf-lib';
 import type {
   ProgressOverviewResponse,
   StudentProgressReport,
 } from '@shared/types/report.types.js';
 import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
+import {
+  summarizeStudentAccommodations,
+  weightedRoundedPct,
+} from '@shared/utils/reportingMetrics.js';
 import { config } from '@infra/configuration/index.js';
 
 const require = createRequire(import.meta.url);
@@ -110,6 +123,63 @@ export function toPdfSafeText(input: string): string {
     }
   }
   return cleaned.replace(/\s+/g, ' ').trim();
+}
+
+export function applyAccessiblePdfMetadata(
+  doc: PDFDocument,
+  opts: {
+    title: string;
+    author: string;
+    subject: string;
+    keywords?: string[];
+    lang?: string;
+    bookmarks?: Array<{ title: string; pageIndex: number }>;
+  },
+): void {
+  doc.setTitle(toPdfSafeText(opts.title));
+  doc.setAuthor(toPdfSafeText(opts.author));
+  doc.setSubject(toPdfSafeText(opts.subject));
+  doc.setCreator('MindSpark PPDK Digital Learning Platform');
+  doc.setProducer('MindSpark Accessible PDF Engine (pdf-lib)');
+  if (opts.keywords && opts.keywords.length > 0) {
+    doc.setKeywords(opts.keywords.map((k) => toPdfSafeText(k)));
+  }
+
+  doc.catalog.set(PDFName.of('Lang'), PDFString.of(opts.lang ?? 'en-MY'));
+  doc.catalog.set(PDFName.of('MarkInfo'), doc.context.obj({ Marked: PDFBool.True }));
+  doc.catalog.set(
+    PDFName.of('ViewerPreferences'),
+    doc.context.obj({ DisplayDocTitle: PDFBool.True }),
+  );
+
+  const pages = doc.getPages();
+  const validBookmarks = (opts.bookmarks ?? []).filter(
+    (b) => b.pageIndex >= 0 && b.pageIndex < pages.length && b.title.trim().length > 0,
+  );
+  if (validBookmarks.length > 0) {
+    const outlinesDict = doc.context.obj({
+      Type: 'Outlines',
+      Count: validBookmarks.length,
+    });
+    const outlinesRef = doc.context.register(outlinesDict);
+    const itemRefs = validBookmarks.map(() => doc.context.nextRef());
+
+    validBookmarks.forEach((bm, idx) => {
+      const targetPage = pages[bm.pageIndex];
+      const dest = doc.context.obj([targetPage.ref, PDFName.of('Fit')]);
+      const itemDict = PDFDict.withContext(doc.context);
+      itemDict.set(PDFName.of('Title'), PDFString.of(toPdfSafeText(bm.title)));
+      itemDict.set(PDFName.of('Parent'), outlinesRef);
+      itemDict.set(PDFName.of('Dest'), dest);
+      if (idx > 0) itemDict.set(PDFName.of('Prev'), itemRefs[idx - 1]);
+      if (idx < itemRefs.length - 1) itemDict.set(PDFName.of('Next'), itemRefs[idx + 1]);
+      doc.context.assign(itemRefs[idx], itemDict);
+    });
+
+    outlinesDict.set(PDFName.of('First'), itemRefs[0]);
+    outlinesDict.set(PDFName.of('Last'), itemRefs[itemRefs.length - 1]);
+    doc.catalog.set(PDFName.of('Outlines'), outlinesRef);
+  }
 }
 
 interface EmbeddedFontBundle {
@@ -567,256 +637,217 @@ export async function generateStudentWeeklyPdf(
   meta: { educatorName: string },
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(`MindSpark Weekly Progress Report - ${toPdfSafeText(report.student.displayName)}`);
-  doc.setAuthor(toPdfSafeText(meta.educatorName));
-  doc.setSubject(toPdfSafeText(report.periodLabel ?? report.week ?? report.range));
-  doc.setCreator('MindSpark PPDK Digital Learning Platform');
 
+  const narrative = report.narrativeSummary;
   const textSamples = [
     report.student.displayName,
     report.student.ageGroup ?? '',
     meta.educatorName,
     report.periodLabel ?? '',
+    narrative?.strengths ?? '',
+    narrative?.nextTeachingFocus ?? '',
     ...report.activities.map((a) => `${a.activityCode} ${a.activityTitle}`),
-    ...report.recentAttempts.flatMap((att) => [
-      att.activityTitle,
-      ...att.educatorNotes.map((n) => `${n.educatorName ?? ''} ${n.text}`),
-    ]),
+    ...(report.learningGoals ?? []).map((g) => `${g.title} ${g.domain} ${g.statusReason}`),
+    ...report.recentAttempts.flatMap((att) =>
+      att.educatorNotes.map((n) => `${n.educatorName ?? ''} ${n.text}`),
+    ),
   ];
 
   const fonts = await createEmbeddedFonts(doc, textSamples);
   const cursor = new PdfCursor(doc, fonts);
+  const bookmarks: Array<{ title: string; pageIndex: number }> = [];
+  const addBookmark = (title: string) => {
+    bookmarks.push({ title, pageIndex: Math.max(0, cursor.pages.length - 1) });
+  };
 
   const tz = report.timeZone ?? config.APP_TIMEZONE;
   const periodText = report.periodLabel ?? report.week ?? report.range;
-  const completionRate =
-    report.summary.totalAttempts > 0
-      ? Math.round((report.summary.completedAttempts / report.summary.totalAttempts) * 100)
-      : 0;
+  const weightedAcc = weightedRoundedPct(
+    report.summary.totalCorrect,
+    report.summary.totalQuestions,
+  );
+  const completionPct = weightedRoundedPct(
+    report.summary.completedAttempts,
+    report.summary.totalAttempts,
+  );
+  const indKnown =
+    report.summary.knownAssistanceCount ??
+    report.assistanceBreakdown?.knownAssistanceResponses ??
+    0;
+  const indCount =
+    report.summary.independentCount ?? report.assistanceBreakdown?.independentResponses ?? 0;
+  const indPct = weightedRoundedPct(indCount, indKnown);
 
+  addBookmark('Weekly Summary Overview');
   drawBannerHeader(
     cursor,
-    `Weekly Progress Report: ${report.student.displayName}`,
+    `Weekly Learning Summary: ${report.student.displayName}`,
     `${periodText} (${tz})`,
     [
-      `Learner ID: ${report.student.id}${report.student.ageGroup ? `   |   Age Group: ${report.student.ageGroup}` : ''}`,
+      `${report.student.ageGroup ? `Age Group: ${report.student.ageGroup}   |   ` : ''}Stage: ${report.student.developmentalTier ?? 'PRIMARY'}`,
       `Prepared by: ${meta.educatorName}   |   Generated: ${formatDateTimeReadable(report.generatedAt, tz)}`,
     ],
   );
 
-  // 1. Executive Summary
-  cursor.drawSectionTitle('1. Executive Summary');
+  // 1. Weekly Summary (Concise 1-page-first metrics with explicit n/N denominators)
+  cursor.drawSectionTitle('1. Weekly Summary');
   drawMetricBoxes(cursor, [
-    {
-      label: 'COMPLETED',
-      value: `${report.summary.completedAttempts}/${report.summary.totalAttempts}`,
-      sub: `${completionRate}% completion rate`,
-    },
-    {
-      label: 'AVG ACCURACY',
-      value:
-        report.summary.completedAttempts > 0
-          ? `${Math.round(report.summary.averageAccuracy)}%`
-          : '-',
-      sub: `${report.summary.totalCorrect}/${report.summary.totalQuestions} correct`,
-    },
     {
       label: 'SESSIONS',
       value: String(report.summary.sessionsCount),
-      sub: `${report.summary.totalRetries} total retries`,
+      sub: 'Distinct sessions',
     },
     {
-      label: 'REWARDS',
-      value: `${report.rewards.totalStars} stars`,
-      sub: `${report.rewards.totalPoints} pts, ${report.rewards.badges.length} stickers`,
+      label: 'COMPLETED',
+      value: `${report.summary.completedAttempts}/${report.summary.totalAttempts}`,
+      sub: completionPct !== null ? `${completionPct}% completed` : 'No attempts',
+    },
+    {
+      label: 'ACCURACY',
+      value: weightedAcc !== null ? `${weightedAcc}%` : 'No Data',
+      sub:
+        report.summary.totalQuestions > 0
+          ? `${report.summary.totalCorrect}/${report.summary.totalQuestions} correct`
+          : 'No scored items',
+    },
+    {
+      label: 'INDEPENDENT',
+      value: indPct !== null ? `${indPct}%` : 'No Data',
+      sub: indKnown > 0 ? `${indCount}/${indKnown} recorded` : 'No assistance log',
+    },
+    {
+      label: 'OBSERVATIONS',
+      value: String(report.summary.notesCount),
+      sub: `${report.summary.totalRetries} retries total`,
     },
   ]);
 
-  // 2. Skill Category Breakdown
-  cursor.drawSectionTitle('2. Performance by Skill Category');
-  const categories = report.categories ?? [];
-  if (categories.length === 0) {
-    cursor.drawWrapped('No skill category data recorded for this period.', { color: COLOR_MUTED });
+  // 2. Learning Highlights & Next Focus
+  addBookmark('Learning Highlights and Next Focus');
+  cursor.drawSectionTitle('2. Learning Highlights & Next Teaching Focus');
+  if (narrative) {
+    cursor.drawWrapped(`Strengths: ${narrative.strengths}`, { size: 9 });
+    cursor.drawWrapped(`Next Focus: ${narrative.nextTeachingFocus}`, {
+      size: 9,
+      bold: true,
+      color: COLOR_PRIMARY,
+    });
   } else {
-    for (const cat of categories) {
-      cursor.ensureSpace(28);
+    cursor.drawWrapped(
+      report.summary.totalAttempts > 0
+        ? `${report.student.displayName} completed ${report.summary.completedAttempts} of ${report.summary.totalAttempts} activities across ${report.summary.sessionsCount} distinct session(s) (${report.summary.totalCorrect}/${report.summary.totalQuestions} correct).`
+        : 'No completed learning activities were recorded in this reporting window.',
+      { size: 9 },
+    );
+  }
+  cursor.y -= 4;
+
+  // 3. Skill Domain & Goal Progress (concise overview, no full raw session log dump)
+  addBookmark('Skill Category Progress');
+  cursor.drawSectionTitle('3. Skill Category Progress');
+  const categories = report.categories ?? [];
+  const activeCategories = categories.filter((c) => c.attemptsCount > 0);
+  if (activeCategories.length === 0) {
+    cursor.drawWrapped('No skill category activity recorded for this period.', {
+      color: COLOR_MUTED,
+    });
+  } else {
+    for (const cat of activeCategories) {
+      cursor.ensureSpace(26);
       const label = CATEGORY_LABEL[cat.category] ?? cat.category;
-      const pct = cat.completedCount > 0 ? Math.round(cat.averageAccuracy) : 0;
+      const pct = weightedRoundedPct(cat.totalCorrect, cat.totalQuestions);
       const statsText =
-        cat.completedCount > 0
-          ? `${pct}% avg (${cat.totalCorrect}/${cat.totalQuestions} correct, ${cat.completedCount}/${cat.attemptsCount} completed)`
-          : `${cat.attemptsCount} attempts (no completed activities)`;
+        pct !== null
+          ? `${pct}% (${cat.totalCorrect}/${cat.totalQuestions} correct, ${cat.completedCount}/${cat.attemptsCount} completed)`
+          : `${cat.attemptsCount} started, 0 completed`;
 
       cursor.drawText(label, {
         x: MARGIN_X,
         y: cursor.y,
-        size: 9.5,
+        size: 9.2,
         bold: true,
         color: COLOR_INK,
       });
-      const statsWidth = cursor.measureWidth(statsText, 8.5, false);
+      const statsWidth = cursor.measureWidth(statsText, 8.2, false);
       cursor.drawText(statsText, {
         x: PAGE_WIDTH - MARGIN_X - statsWidth,
         y: cursor.y,
-        size: 8.5,
+        size: 8.2,
         color: COLOR_MUTED,
       });
 
-      const barY = cursor.y - 10;
+      const barY = cursor.y - 9;
       cursor.page.drawRectangle({
         x: MARGIN_X,
         y: barY,
         width: CONTENT_WIDTH,
-        height: 6,
+        height: 5.5,
         color: COLOR_BAR_BG,
       });
-      if (pct > 0) {
+      if (pct !== null && pct > 0) {
         cursor.page.drawRectangle({
           x: MARGIN_X,
           y: barY,
           width: (CONTENT_WIDTH * Math.min(100, pct)) / 100,
-          height: 6,
+          height: 5.5,
           color: pct >= 80 ? COLOR_SUCCESS : COLOR_PRIMARY,
         });
       }
-      cursor.y -= 24;
+      cursor.y -= 21;
     }
   }
 
-  // 3. Performance by Activity
-  cursor.drawSectionTitle('3. Activity Performance Breakdown');
-  if (report.activities.length === 0) {
-    cursor.drawWrapped('No learning activities were recorded during this reporting window.', {
+  // 4. Key Observations & Motivation (Concise top notes + separated reward summary)
+  addBookmark('Key Educator Observations');
+  cursor.drawSectionTitle('4. Important Observations & Rewards');
+  const notesWithAttempt = report.recentAttempts
+    .flatMap((att) =>
+      att.educatorNotes.map((n) => ({
+        at: att.completedAt,
+        activity: att.activityTitle,
+        note: n,
+      })),
+    )
+    .slice(0, 4);
+
+  if (notesWithAttempt.length === 0) {
+    cursor.drawWrapped('No written educator observations recorded for this week.', {
+      size: 8.6,
       color: COLOR_MUTED,
     });
-    cursor.y -= 6;
   } else {
-    cursor.ensureSpace(22);
-    const cols = [
-      MARGIN_X,
-      MARGIN_X + 195,
-      MARGIN_X + 265,
-      MARGIN_X + 345,
-      MARGIN_X + 415,
-      MARGIN_X + 465,
-    ];
-    const headers = ['Activity', 'Difficulty', 'Completed', 'Latest', 'Best', 'Trend'];
-    headers.forEach((h, i) => {
-      cursor.drawText(h, {
-        x: cols[i],
-        y: cursor.y,
-        size: 8,
-        bold: true,
-        color: COLOR_MUTED,
-      });
-    });
-    cursor.y -= 12;
-
-    for (const act of report.activities) {
-      cursor.ensureSpace(24);
-      const actLabel = truncateToWidth(
-        `${act.activityCode} ${act.activityTitle}`,
-        cursor.fonts,
-        8.5,
-        true,
-        186,
+    for (const item of notesWithAttempt) {
+      const assist = ASSISTANCE_LABEL[item.note.assistanceLevel] ?? item.note.assistanceLevel;
+      const author = item.note.educatorName ?? 'Educator';
+      const detail = item.note.text ? `: ${item.note.text}` : '';
+      cursor.drawWrapped(
+        `${formatDateTimeReadable(item.at, tz)} - ${item.activity} [${assist}] (${author})${detail}`,
+        { size: 8.4 },
       );
-      const trendStr =
-        act.completedCount >= 2
-          ? act.accuracyTrendDelta > 0
-            ? `+${Math.round(act.accuracyTrendDelta)} pts`
-            : act.accuracyTrendDelta < 0
-              ? `${Math.round(act.accuracyTrendDelta)} pts`
-              : '0 pts'
-          : '-';
-
-      cursor.drawText(actLabel, { x: cols[0], y: cursor.y, size: 8.5, bold: true });
-      cursor.drawText(act.difficulty, { x: cols[1], y: cursor.y, size: 8.5 });
-      cursor.drawText(`${act.completedCount}/${act.attemptsCount}`, {
-        x: cols[2],
-        y: cursor.y,
-        size: 8.5,
-      });
-      cursor.drawText(`${Math.round(act.latestAccuracy)}%`, {
-        x: cols[3],
-        y: cursor.y,
-        size: 8.5,
-      });
-      cursor.drawText(act.completedCount > 0 ? `${Math.round(act.bestAccuracy)}%` : '-', {
-        x: cols[4],
-        y: cursor.y,
-        size: 8.5,
-      });
-      cursor.drawText(trendStr, {
-        x: cols[5],
-        y: cursor.y,
-        size: 8.5,
-        color: COLOR_MUTED,
-      });
-
-      cursor.y -= 6;
-      cursor.page.drawLine({
-        start: { x: MARGIN_X, y: cursor.y },
-        end: { x: PAGE_WIDTH - MARGIN_X, y: cursor.y },
-        thickness: 0.4,
-        color: COLOR_BORDER,
-      });
-      cursor.y -= 12;
     }
   }
 
-  // 4. Rewards & Sticker Milestones
-  cursor.drawSectionTitle('4. Rewards & Sticker Milestones');
+  cursor.y -= 4;
   const stickerNames = report.rewards.badges.map((code) => {
     const match = STICKER_CATALOG.find((s) => s.code === code);
     return match ? match.name : code;
   });
   cursor.drawWrapped(
-    `Stars earned in window: ${report.rewards.totalStars} | Points earned: ${report.rewards.totalPoints} | Sticker milestones: ${stickerNames.length > 0 ? stickerNames.join(', ') : 'None unlocked in this period'}`,
-    { size: 9.2 },
+    `Motivation & Stickers (not academic mastery): ${report.rewards.totalStars} star(s), ${report.rewards.totalPoints} pt(s)${stickerNames.length > 0 ? `, unlocked: ${stickerNames.join(', ')}` : ''}.`,
+    { size: 8.5, color: COLOR_MUTED },
   );
-  cursor.y -= 6;
-
-  // 5. Activity Log & Educator Observations
-  cursor.drawSectionTitle('5. Activity Log & Educator Observations');
-  if (report.recentAttempts.length === 0) {
-    cursor.drawWrapped('No attempts or observations recorded in this reporting period.', {
-      color: COLOR_MUTED,
-    });
-  } else {
-    for (const att of report.recentAttempts) {
-      cursor.ensureSpace(34);
-      const statusText = att.status === 'COMPLETED' ? 'Completed' : 'Stopped early';
-      const headerLine = `${formatDateTimeReadable(att.completedAt, tz)} - ${att.activityTitle} (${att.difficulty}) | ${att.correctCount}/${att.totalQuestions} (${Math.round(att.accuracy)}%) | ${statusText} | ${att.retries} retries`;
-      cursor.drawWrapped(headerLine, { size: 8.8, bold: true });
-
-      if (att.educatorNotes.length === 0) {
-        cursor.drawWrapped('No educator observation recorded for this attempt.', {
-          x: MARGIN_X + 12,
-          maxWidth: CONTENT_WIDTH - 12,
-          size: 8.2,
-          color: COLOR_MUTED,
-        });
-      } else {
-        for (const note of att.educatorNotes) {
-          const assist = ASSISTANCE_LABEL[note.assistanceLevel] ?? note.assistanceLevel;
-          const author = note.educatorName ?? 'Educator';
-          const textPart = note.text ? `: ${note.text}` : '';
-          cursor.drawWrapped(`[${assist}] (${author})${textPart}`, {
-            x: MARGIN_X + 12,
-            maxWidth: CONTENT_WIDTH - 12,
-            size: 8.4,
-            color: COLOR_INK,
-          });
-        }
-      }
-      cursor.y -= 6;
-    }
-  }
 
   cursor.drawFooters(
-    `MindSpark PPDK USM - Confidential Learner Progress Report (${report.student.displayName})`,
+    `MindSpark PPDK USM | Confidential Weekly Summary (${report.student.displayName})`,
   );
+  applyAccessiblePdfMetadata(doc, {
+    title: `MindSpark Weekly Summary - ${report.student.displayName}`,
+    author: meta.educatorName,
+    subject: periodText,
+    keywords: ['MindSpark', 'PPDK USM', 'Weekly Progress Summary'],
+    lang: 'en-MY',
+    bookmarks,
+  });
   return doc.save();
 }
 
@@ -826,11 +857,6 @@ export async function generateEducatorWeeklySummaryPdf(
   meta: { educatorName: string },
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(
-    `MindSpark Weekly Educator Summary - ${toPdfSafeText(overview.week ?? overview.range)}`,
-  );
-  doc.setAuthor(toPdfSafeText(meta.educatorName));
-  doc.setCreator('MindSpark PPDK Digital Learning Platform');
 
   const textSamples = [
     meta.educatorName,
@@ -840,101 +866,118 @@ export async function generateEducatorWeeklySummaryPdf(
 
   const fonts = await createEmbeddedFonts(doc, textSamples);
   const cursor = new PdfCursor(doc, fonts);
-
   const tz = overview.timeZone ?? config.APP_TIMEZONE;
   const periodText = overview.periodLabel ?? overview.week ?? overview.range;
-  const totalCompleted = overview.learners.reduce((sum, l) => sum + l.completedCount, 0);
-  const totalAttempts = overview.learners.reduce((sum, l) => sum + l.attemptsCount, 0);
-  const activeWithAttempts = overview.learners.filter((l) => l.attemptsCount > 0).length;
-  const accValues = overview.learners
-    .map((l) => l.averageAccuracy)
-    .filter((v): v is number => v !== null);
-  const cohortAvgAccuracy =
-    accValues.length > 0
-      ? Math.round(accValues.reduce((sum, v) => sum + v, 0) / accValues.length)
-      : null;
-  const totalStars = reports.reduce((sum, r) => sum + r.rewards.totalStars, 0);
-  const totalNotes = reports.reduce((sum, r) => sum + r.summary.notesCount, 0);
+  const totalCompleted =
+    overview.totals?.completedAttempts ??
+    overview.learners.reduce((sum, l) => sum + l.completedCount, 0);
+  const totalAttempts =
+    overview.totals?.totalAttempts ??
+    overview.learners.reduce((sum, l) => sum + l.attemptsCount, 0);
+  const activeWithAttempts =
+    overview.totals?.activeLearnersCount ??
+    overview.learners.filter((l) => l.attemptsCount > 0).length;
+  const totalSessions =
+    overview.totals?.sessionsCount ?? reports.reduce((sum, r) => sum + r.summary.sessionsCount, 0);
+  const totalNotes =
+    overview.totals?.observationsCount ?? reports.reduce((sum, r) => sum + r.summary.notesCount, 0);
 
   drawBannerHeader(cursor, 'Consolidated Weekly Educator Summary', `${periodText} (${tz})`, [
     `Educator: ${meta.educatorName}   |   Assigned Active Learners: ${overview.learners.length}`,
-    `Generated: ${formatDateTimeReadable(overview.generatedAt, tz)}`,
+    `Generated: ${formatDateTimeReadable(overview.generatedAt, tz)}   |   Confidential Staff View`,
   ]);
 
-  cursor.drawSectionTitle('1. Cohort Weekly Overview');
+  cursor.drawSectionTitle('1. Activity & Observation Overview');
   drawMetricBoxes(cursor, [
     {
       label: 'ACTIVE LEARNERS',
       value: `${activeWithAttempts}/${overview.learners.length}`,
-      sub: 'Had activity this week',
+      sub: 'With recorded sessions',
     },
     {
-      label: 'COMPLETED',
+      label: 'SESSIONS RECORDED',
+      value: String(totalSessions),
+      sub: 'Distinct learning sessions',
+    },
+    {
+      label: 'ACTIVITIES COMPLETED',
       value: `${totalCompleted}/${totalAttempts}`,
-      sub: 'Total attempts completed',
+      sub:
+        totalAttempts > 0
+          ? `${weightedRoundedPct(totalCompleted, totalAttempts) ?? 0}% completion`
+          : 'No started attempts',
     },
     {
-      label: 'COHORT ACCURACY',
-      value: cohortAvgAccuracy !== null ? `${cohortAvgAccuracy}%` : '-',
-      sub: 'Across active learners',
-    },
-    {
-      label: 'REWARDS & NOTES',
-      value: `${totalStars} stars`,
-      sub: `${totalNotes} educator observations`,
+      label: 'OBSERVATIONS',
+      value: String(totalNotes),
+      sub: 'Educator notes recorded',
     },
   ]);
 
-  cursor.drawSectionTitle('2. Assigned Learner Breakdown');
+  cursor.drawSectionTitle('2. Assigned Learner Summary (Alphabetical, Unranked)');
   if (overview.learners.length === 0) {
     cursor.drawWrapped('No active learners are currently assigned to your account.', {
       color: COLOR_MUTED,
     });
   } else {
-    const cols = [
-      MARGIN_X,
-      MARGIN_X + 165,
-      MARGIN_X + 245,
-      MARGIN_X + 320,
-      MARGIN_X + 390,
-      MARGIN_X + 455,
-    ];
-    const headers = ['Learner', 'Completed', 'Accuracy', 'Stars', 'Notes', 'Unobserved'];
-    headers.forEach((h, i) => {
-      cursor.drawText(h, {
-        x: cols[i],
-        y: cursor.y,
-        size: 8,
-        bold: true,
-        color: COLOR_MUTED,
+    const drawTableHeaders = () => {
+      cursor.ensureSpace(32);
+      const cols = [
+        MARGIN_X,
+        MARGIN_X + 155,
+        MARGIN_X + 215,
+        MARGIN_X + 295,
+        MARGIN_X + 390,
+        MARGIN_X + 450,
+      ];
+      const headers = ['Learner', 'Sessions', 'Completed', 'Accuracy (n/N)', 'Notes', 'Unobserved'];
+      headers.forEach((h, i) => {
+        cursor.drawText(h, {
+          x: cols[i],
+          y: cursor.y,
+          size: 8,
+          bold: true,
+          color: COLOR_MUTED,
+        });
       });
-    });
-    cursor.y -= 12;
+      cursor.y -= 13;
+      return cols;
+    };
 
+    let cols = drawTableHeaders();
     const reportByStudent = new Map(reports.map((r) => [r.student.id, r]));
 
     for (const learner of overview.learners) {
-      cursor.ensureSpace(22);
+      if (cursor.y - 24 < MARGIN_BOTTOM) {
+        cursor.addPage();
+        cols = drawTableHeaders();
+      }
       const rep = reportByStudent.get(learner.studentId);
-      const stars = rep?.rewards.totalStars ?? 0;
-      const notes = rep?.summary.notesCount ?? 0;
+      const sessionsCount = rep?.summary.sessionsCount ?? learner.sessionsCount ?? 0;
+      const notes = rep?.summary.notesCount ?? learner.notesCount ?? 0;
+      const totalCorrect = rep?.summary.totalCorrect ?? learner.totalCorrect ?? 0;
+      const totalQuestions = rep?.summary.totalQuestions ?? learner.totalQuestions ?? 0;
+      const weightedAcc = weightedRoundedPct(totalCorrect, totalQuestions);
+      const accLabel =
+        weightedAcc !== null
+          ? `${weightedAcc}% (${totalCorrect}/${totalQuestions})`
+          : learner.averageAccuracy !== null
+            ? `${Math.round(learner.averageAccuracy)}%`
+            : 'No Data';
 
-      cursor.drawText(truncateToWidth(learner.displayName, cursor.fonts, 8.8, true, 155), {
+      cursor.drawText(truncateToWidth(learner.displayName, cursor.fonts, 8.8, true, 148), {
         x: cols[0],
         y: cursor.y,
         size: 8.8,
         bold: true,
       });
+      cursor.drawText(String(sessionsCount), { x: cols[1], y: cursor.y, size: 8.5 });
       cursor.drawText(`${learner.completedCount}/${learner.attemptsCount}`, {
-        x: cols[1],
+        x: cols[2],
         y: cursor.y,
         size: 8.5,
       });
-      cursor.drawText(
-        learner.averageAccuracy !== null ? `${Math.round(learner.averageAccuracy)}%` : '-',
-        { x: cols[2], y: cursor.y, size: 8.5 },
-      );
-      cursor.drawText(String(stars), { x: cols[3], y: cursor.y, size: 8.5 });
+      cursor.drawText(accLabel, { x: cols[3], y: cursor.y, size: 8.5 });
       cursor.drawText(String(notes), { x: cols[4], y: cursor.y, size: 8.5 });
       cursor.drawText(String(learner.attemptsWithoutNotes), {
         x: cols[5],
@@ -954,6 +997,172 @@ export async function generateEducatorWeeklySummaryPdf(
     }
   }
 
-  cursor.drawFooters(`MindSpark PPDK USM - Weekly Educator Summary (${meta.educatorName})`);
+  cursor.drawFooters(
+    `MindSpark PPDK USM | Confidential Staff Weekly Summary (${meta.educatorName})`,
+  );
+  applyAccessiblePdfMetadata(doc, {
+    title: `MindSpark Weekly Educator Summary - ${overview.week ?? overview.range}`,
+    author: meta.educatorName,
+    subject: periodText,
+    keywords: ['MindSpark', 'PPDK USM', 'Weekly Educator Summary'],
+    lang: 'en-MY',
+    bookmarks: [
+      { title: 'Activity & Observation Overview', pageIndex: 0 },
+      { title: 'Assigned Learner Summary', pageIndex: 0 },
+    ],
+  });
+  return doc.save();
+}
+
+export async function generateParentSummaryPdf(
+  report: StudentProgressReport,
+  meta: { educatorName: string; lang?: 'en' | 'ms' },
+): Promise<Uint8Array> {
+  const lang: 'en' | 'ms' = meta.lang === 'ms' ? 'ms' : 'en';
+  const doc = await PDFDocument.create();
+
+  const accommodations =
+    report.accommodationsSummary ?? summarizeStudentAccommodations(report.student);
+  const approvedPractice = (report.homePracticeRecommendations ?? []).filter(
+    (h) => h.approvedForParents,
+  );
+  const goals = (report.learningGoals ?? []).filter((g) => g.parentSharingApproved);
+  const narrative = report.narrativeSummary;
+
+  const samples = [
+    report.student.displayName,
+    meta.educatorName,
+    report.periodLabel ?? '',
+    narrative?.strengths ?? '',
+    narrative?.nextTeachingFocus ?? '',
+    ...accommodations.map((a) => (lang === 'ms' ? a.labelMs : a.labelEn)),
+    ...goals.map((g) => `${g.title} ${g.learningObjective}`),
+    ...approvedPractice.map((h) => `${h.title} ${h.description}`),
+  ];
+
+  const fonts = await createEmbeddedFonts(doc, samples);
+  const cursor = new PdfCursor(doc, fonts);
+  const tz = report.timeZone ?? config.APP_TIMEZONE;
+  const periodText = report.periodLabel ?? report.week ?? report.range;
+
+  const t =
+    lang === 'ms'
+      ? {
+          title: `Ringkasan Perkembangan Pelajar: ${report.student.displayName}`,
+          subtitle: `${periodText} | Laporan untuk Ibu Bapa dan Penjaga`,
+          meta1: `Pelajar: ${report.student.displayName}${report.student.ageGroup ? ` · Umur ${report.student.ageGroup}` : ''}`,
+          meta2: `Disediakan oleh: ${meta.educatorName} · Dijana: ${formatDateTimeReadable(report.generatedAt, tz)}`,
+          s1: '1. Pencapaian dan Kemajuan Semasa',
+          s2: '2. Kemahiran yang Sedang Dibangunkan',
+          s3: '3. Sokongan yang Membantu Pembelajaran',
+          s4: '4. Aktiviti Amalan di Rumah (Disahkan Guru)',
+          s5: '5. Langkah Seterusnya',
+          pendingPractice:
+            'Cadangan aktiviti di rumah sedang menunggu pengesahan guru sebelum dikongsi bersama keluarga.',
+          noGoals: 'Matlamat pembelajaran individu sedang dikemas kini bersama guru.',
+          footer: `MindSpark PPDK USM | Rekod Sulit Keluarga (${report.student.displayName})`,
+        }
+      : {
+          title: `Family Progress Summary: ${report.student.displayName}`,
+          subtitle: `${periodText} | Parent & Guardian Report`,
+          meta1: `Learner: ${report.student.displayName}${report.student.ageGroup ? ` · Age ${report.student.ageGroup}` : ''}`,
+          meta2: `Prepared by: ${meta.educatorName} · Generated: ${formatDateTimeReadable(report.generatedAt, tz)}`,
+          s1: '1. What Your Child Can Do & Recent Achievements',
+          s2: '2. Skills & Learning Goals in Progress',
+          s3: '3. Supports That Help Learning',
+          s4: '4. Practical Home Activities (Teacher Approved)',
+          s5: '5. Encouraging Next Steps',
+          pendingPractice:
+            'Home practice recommendations are waiting for teacher approval before being shared with families.',
+          noGoals: 'Individual learning goals are being updated with the classroom educator.',
+          footer: `MindSpark PPDK USM | Confidential Family Summary (${report.student.displayName})`,
+        };
+
+  drawBannerHeader(cursor, t.title, t.subtitle, [t.meta1, t.meta2]);
+
+  cursor.drawSectionTitle(t.s1);
+  if (narrative) {
+    cursor.drawWrapped(narrative.strengths, { size: 9.2 });
+  } else {
+    cursor.drawWrapped(
+      lang === 'ms'
+        ? `${report.student.displayName} telah menyempurnakan ${report.summary.completedAttempts} daripada ${report.summary.totalAttempts} aktiviti dalam ${report.summary.sessionsCount} sesi pembelajaran.`
+        : `${report.student.displayName} completed ${report.summary.completedAttempts} of ${report.summary.totalAttempts} activities across ${report.summary.sessionsCount} learning session(s).`,
+      { size: 9.2 },
+    );
+  }
+  const starNote =
+    lang === 'ms'
+      ? `Ganjaran motivasi dalam tempoh ini: ${report.rewards.totalStars} bintang dan ${report.rewards.badges.length} pelekat.`
+      : `Motivation milestones in this period: ${report.rewards.totalStars} star(s) and ${report.rewards.badges.length} sticker milestone(s).`;
+  cursor.drawWrapped(starNote, { size: 8.6, color: COLOR_MUTED });
+
+  cursor.drawSectionTitle(t.s2);
+  if (goals.length > 0) {
+    for (const goal of goals) {
+      cursor.ensureSpace(30);
+      cursor.drawWrapped(
+        `${goal.title} (${goal.domain}) — ${goal.totalQuestions > 0 ? `${goal.totalCorrect}/${goal.totalQuestions} (${Math.round((goal.totalCorrect / goal.totalQuestions) * 100)}%)` : goal.statusReason}`,
+        { size: 8.8, bold: true },
+      );
+      cursor.drawWrapped(goal.learningObjective, {
+        x: MARGIN_X + 10,
+        maxWidth: CONTENT_WIDTH - 10,
+        size: 8.4,
+        color: COLOR_MUTED,
+      });
+    }
+  } else if ((report.skillDomains ?? []).length > 0) {
+    for (const dom of report.skillDomains ?? []) {
+      cursor.drawWrapped(
+        `${dom.domainLabel}: ${dom.totalQuestions > 0 ? `${dom.totalCorrect}/${dom.totalQuestions}` : dom.trendNotice}`,
+        { size: 8.8 },
+      );
+    }
+  } else {
+    cursor.drawWrapped(t.noGoals, { size: 8.8, color: COLOR_MUTED });
+  }
+
+  cursor.drawSectionTitle(t.s3);
+  for (const acc of accommodations) {
+    cursor.drawWrapped(`- ${lang === 'ms' ? acc.labelMs : acc.labelEn}`, { size: 8.8 });
+  }
+
+  cursor.drawSectionTitle(t.s4);
+  if (approvedPractice.length === 0) {
+    cursor.drawWrapped(t.pendingPractice, { size: 8.8, color: COLOR_MUTED });
+  } else {
+    for (const act of approvedPractice) {
+      cursor.drawWrapped(
+        `${act.title} (${act.skillPractised}, ~${act.estimatedMinutes} min) - ${act.description} Materials: ${act.materialsNeeded}. Adult support: ${act.adultSupportLevel}.`,
+        { size: 8.6 },
+      );
+    }
+  }
+
+  cursor.drawSectionTitle(t.s5);
+  cursor.drawWrapped(
+    narrative?.nextTeachingFocus ??
+      (lang === 'ms'
+        ? 'Teruskan latihan pendek secara konsisten dengan persekitaran yang tenang.'
+        : 'Continue short, predictable practice in a calm and encouraging environment.'),
+    { size: 9, bold: true, color: COLOR_PRIMARY },
+  );
+
+  cursor.drawFooters(t.footer);
+  applyAccessiblePdfMetadata(doc, {
+    title: t.title,
+    author: meta.educatorName,
+    subject: periodText,
+    keywords: ['MindSpark', 'PPDK USM', 'Family Progress Summary'],
+    lang: lang === 'ms' ? 'ms-MY' : 'en-MY',
+    bookmarks: [
+      { title: t.s1, pageIndex: 0 },
+      { title: t.s2, pageIndex: 0 },
+      { title: t.s3, pageIndex: 0 },
+      { title: t.s4, pageIndex: 0 },
+      { title: t.s5, pageIndex: 0 },
+    ],
+  });
   return doc.save();
 }

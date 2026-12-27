@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
+import {
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
 import type { User } from '@shared/models/index.js';
 import {
   REPORT_RANGES,
@@ -12,6 +21,7 @@ import {
   listRecentIsoWeeks,
 } from '@shared/utils/reportWindow.js';
 import { buildCsvDocument, triggerCsvDownload } from '@shared/utils/csvExport.js';
+import { weightedRoundedPct } from '@shared/utils/reportingMetrics.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
 import { analyticsService } from '@service/analytics_service/index.js';
 import {
@@ -24,7 +34,7 @@ import {
 } from '@ui/motion/index.js';
 import { DeviceSyncPanel } from './DeviceSyncPanel.js';
 import { LearnerReport } from './LearnerReport.js';
-import { RANGE_LABELS, formatDate, formatPercent, formatTime, initials } from './labels.js';
+import { RANGE_LABELS, formatDate, formatShortDate, formatTime, initials } from './labels.js';
 import './ProgressReports.css';
 
 interface ProgressReportsPanelProps {
@@ -64,6 +74,14 @@ export function ProgressReportsPanel({
     initialAttemptId ? 'all' : readStoredRange(),
   );
   const [selectedWeek, setSelectedWeek] = useState<string>(initialWeek ?? '');
+  const [customOpen, setCustomOpen] = useState<boolean>(false);
+  const [draftStartDate, setDraftStartDate] = useState<string>('');
+  const [draftEndDate, setDraftEndDate] = useState<string>('');
+  const [appliedStartDate, setAppliedStartDate] = useState<string>('');
+  const [appliedEndDate, setAppliedEndDate] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
+
   const [selectedId, setSelectedId] = useState<string | undefined>(initialStudentId);
   const [focusedAttemptId, setFocusedAttemptId] = useState<string | undefined>(initialAttemptId);
   const [overview, setOverview] = useState<ProgressOverviewResponse | null>(null);
@@ -78,8 +96,8 @@ export function ProgressReportsPanel({
     progressService.getDeviceSyncStatus(),
   );
   const overviewRequestIdRef = useRef<number>(0);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
 
-  // Follow the server's configured APP_TIMEZONE once loaded; fall back to default before first load.
   const resolvedTimeZone = overview?.timeZone ?? DEFAULT_REPORT_TIMEZONE;
   const currentIsoWeek = formatIsoWeek(new Date(), resolvedTimeZone);
   const recentWeeks = useMemo(
@@ -93,10 +111,29 @@ export function ProgressReportsPanel({
     setSelectedWeek(initialWeek ?? '');
     setFocusedAttemptId(initialAttemptId);
     if (initialAttemptId) {
-      // Ensure older matched observations from global search are always visible in the report window.
       setRange('all');
+      setAppliedStartDate('');
+      setAppliedEndDate('');
     }
   }, [initialStudentId, initialWeek, initialAttemptId, navigationKey]);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    }
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [exportMenuOpen]);
 
   const loadOverview = useCallback(async () => {
     const requestId = ++overviewRequestIdRef.current;
@@ -106,7 +143,11 @@ export function ProgressReportsPanel({
     try {
       const nextOverview = await progressService.getOverview(
         range,
-        selectedWeek ? { week: selectedWeek } : undefined,
+        appliedStartDate && appliedEndDate
+          ? { startDate: appliedStartDate, endDate: appliedEndDate }
+          : selectedWeek
+            ? { week: selectedWeek }
+            : undefined,
       );
       if (requestId !== overviewRequestIdRef.current) return;
       setOverview(nextOverview);
@@ -120,7 +161,7 @@ export function ProgressReportsPanel({
         setDeviceSync(progressService.getDeviceSyncStatus());
       }
     }
-  }, [range, selectedWeek]);
+  }, [range, selectedWeek, appliedStartDate, appliedEndDate]);
 
   const syncNow = useCallback(async () => {
     const result = await progressService.syncNow();
@@ -144,6 +185,9 @@ export function ProgressReportsPanel({
 
   function changeRange(next: ReportRange) {
     setSelectedWeek('');
+    setAppliedStartDate('');
+    setAppliedEndDate('');
+    setCustomOpen(false);
     setRange(next);
     try {
       globalThis.localStorage?.setItem(RANGE_STORAGE_KEY, next);
@@ -152,12 +196,28 @@ export function ProgressReportsPanel({
     }
   }
 
+  function applyCustomDates() {
+    if (!draftStartDate || !draftEndDate) {
+      setError('Choose both start and end dates for a custom range.');
+      return;
+    }
+    if (draftStartDate > draftEndDate) {
+      setError('Start date must be on or before end date.');
+      return;
+    }
+    setError(null);
+    setSelectedWeek('');
+    setAppliedStartDate(draftStartDate);
+    setAppliedEndDate(draftEndDate);
+    setCustomOpen(false);
+  }
+
   async function handleDownloadWeeklySummaryPdf() {
     if (summaryPdfState === 'loading') return;
     setSummaryPdfState('loading');
     setExportError(null);
     try {
-      await progressService.downloadEducatorWeeklySummaryPdf(activeExportWeek);
+      await progressService.downloadEducatorWeeklySummaryPdf(activeExportWeek, resolvedTimeZone);
       setSummaryPdfState('success');
       window.setTimeout(() => setSummaryPdfState('idle'), 1800);
     } catch (err) {
@@ -194,25 +254,81 @@ export function ProgressReportsPanel({
       [
         'Learner',
         'Period',
+        'Sessions Recorded',
         'Completed Attempts',
-        'Total Attempts',
-        'Average Accuracy (%)',
+        'Started Attempts',
+        'Correct Responses',
+        'Total Scored Responses',
+        'Weighted Accuracy (%)',
+        'Observations Recorded',
         'Attempts Without Notes',
         'Last Activity',
       ],
-      overview.learners.map((l) => [
-        l.displayName,
-        overview.periodLabel,
-        l.completedCount,
-        l.attemptsCount,
-        l.averageAccuracy === null ? '' : Math.round(l.averageAccuracy),
-        l.attemptsWithoutNotes,
-        l.lastAttemptAt ?? '',
-      ]),
+      overview.learners.map((l) => {
+        const weighted =
+          typeof l.totalQuestions === 'number' && l.totalQuestions > 0
+            ? weightedRoundedPct(l.totalCorrect ?? 0, l.totalQuestions)
+            : l.averageAccuracy !== null
+              ? Math.round(l.averageAccuracy)
+              : null;
+        return [
+          l.displayName,
+          overview.periodLabel ?? RANGE_LABELS[range],
+          l.sessionsCount ?? 0,
+          l.completedCount,
+          l.attemptsCount,
+          l.totalCorrect ?? '',
+          l.totalQuestions ?? '',
+          weighted ?? '',
+          l.notesCount ?? '',
+          l.attemptsWithoutNotes,
+          l.lastAttemptAt ?? '',
+        ];
+      }),
     );
-    const suffix = selectedWeek || range;
+    const suffix =
+      appliedStartDate && appliedEndDate
+        ? `${appliedStartDate}_to_${appliedEndDate}`
+        : selectedWeek || range;
     triggerCsvDownload(csv, `mindspark-progress-${suffix}.csv`);
+    setExportMenuOpen(false);
   }
+
+  const filteredLearners = useMemo(() => {
+    const list = overview?.learners ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (l) =>
+        l.displayName.toLowerCase().includes(q) ||
+        (l.ageGroup ?? '').toLowerCase().includes(q) ||
+        (l.schoolLevel ?? '').toLowerCase().includes(q),
+    );
+  }, [overview, searchQuery]);
+
+  const summaryTotals = useMemo(() => {
+    if (!overview) {
+      return {
+        activeLearnersCount: 0,
+        totalLearnersCount: 0,
+        sessionsCount: 0,
+        completedAttempts: 0,
+        totalAttempts: 0,
+        observationsCount: 0,
+      };
+    }
+    if (overview.totals) return overview.totals;
+    return {
+      activeLearnersCount: overview.learners.filter((l) => l.attemptsCount > 0).length,
+      totalLearnersCount: overview.learners.length,
+      sessionsCount: overview.learners.reduce((s, l) => s + (l.sessionsCount ?? 0), 0),
+      completedAttempts: overview.learners.reduce((s, l) => s + l.completedCount, 0),
+      totalAttempts: overview.learners.reduce((s, l) => s + l.attemptsCount, 0),
+      observationsCount: overview.learners.reduce((s, l) => s + (l.notesCount ?? 0), 0),
+    };
+  }, [overview]);
+
+  const hasCustomApplied = Boolean(appliedStartDate && appliedEndDate);
 
   return (
     <div className="pr-panel">
@@ -220,18 +336,20 @@ export function ProgressReportsPanel({
         <div>
           <h1 className="pr-page-title">Progress reports</h1>
           <p className="pr-meta">
-            Results are recorded automatically. Add observations to explain what the numbers
-            can&apos;t.
+            Results are recorded automatically. Add observations to explain learning context.
           </p>
         </div>
+
         <div className="pr-toolbar-controls">
           <div className="pr-range" role="group" aria-label="Report period">
             {REPORT_RANGES.map((r) => (
               <button
                 key={r}
                 type="button"
-                className={`pr-range-btn ${!selectedWeek && range === r ? 'pr-range-btn--on' : ''}`}
-                aria-pressed={!selectedWeek && range === r}
+                className={`pr-range-btn ${
+                  !selectedWeek && !hasCustomApplied && range === r ? 'pr-range-btn--on' : ''
+                }`}
+                aria-pressed={!selectedWeek && !hasCustomApplied && range === r}
                 onClick={() => changeRange(r)}
               >
                 {RANGE_LABELS[r]}
@@ -240,12 +358,17 @@ export function ProgressReportsPanel({
           </div>
 
           <label className="pr-week-picker-wrap">
-            <span className="pr-sr-only">Filter by ISO week (Mon–Sun)</span>
+            <span className="pr-sr-only">Filter by ISO week</span>
             <select
               aria-label="Filter by ISO week"
               className="ms-input pr-week-select"
               value={selectedWeek}
-              onChange={(e) => setSelectedWeek(e.target.value)}
+              onChange={(e) => {
+                setAppliedStartDate('');
+                setAppliedEndDate('');
+                setCustomOpen(false);
+                setSelectedWeek(e.target.value);
+              }}
             >
               <option value="">Rolling range</option>
               {recentWeeks.map((opt) => (
@@ -255,8 +378,55 @@ export function ProgressReportsPanel({
               ))}
             </select>
           </label>
+
+          <button
+            type="button"
+            className={`btn pr-small-btn ms-icon-inline ${hasCustomApplied || customOpen ? 'btn-primary' : ''}`}
+            aria-expanded={customOpen}
+            onClick={() => setCustomOpen((o) => !o)}
+          >
+            <Calendar size={15} strokeWidth={2} aria-hidden="true" />
+            <span>
+              {hasCustomApplied ? `${appliedStartDate} to ${appliedEndDate}` : 'Custom dates'}
+            </span>
+          </button>
         </div>
       </div>
+
+      {customOpen && !selectedId && (
+        <div
+          className="ms-card pr-custom-range-bar pr-no-print"
+          role="region"
+          aria-label="Custom date range"
+        >
+          <label className="pr-date-field">
+            <span className="pr-meta">Start date</span>
+            <input
+              type="date"
+              className="ms-input"
+              value={draftStartDate}
+              onChange={(e) => setDraftStartDate(e.target.value)}
+            />
+          </label>
+          <label className="pr-date-field">
+            <span className="pr-meta">End date</span>
+            <input
+              type="date"
+              className="ms-input"
+              value={draftEndDate}
+              onChange={(e) => setDraftEndDate(e.target.value)}
+            />
+          </label>
+          <button type="button" className="btn btn-primary pr-small-btn" onClick={applyCustomDates}>
+            Apply dates
+          </button>
+          {hasCustomApplied && (
+            <button type="button" className="btn pr-small-btn" onClick={() => changeRange(range)}>
+              Clear custom
+            </button>
+          )}
+        </div>
+      )}
 
       {selectedId ? (
         <LearnerReport
@@ -265,6 +435,8 @@ export function ProgressReportsPanel({
           studentId={selectedId}
           range={range}
           week={selectedWeek || undefined}
+          startDate={appliedStartDate || undefined}
+          endDate={appliedEndDate || undefined}
           timeZone={overview?.timeZone}
           focusAttemptId={focusedAttemptId}
           onBack={() => {
@@ -277,45 +449,128 @@ export function ProgressReportsPanel({
       ) : (
         <PullToRefresh onRefresh={loadOverview}>
           <DeviceSyncPanel status={deviceSync} learnerName={learnerName} onSyncNow={syncNow} />
+
+          {/* Compact 4-Metric Evidence Summary Strip (Actual recorded totals, no cross-learner averages) */}
+          {overview && (
+            <section className="pr-overview-strip" aria-label="Reporting period totals">
+              <div className="pr-overview-metric">
+                <span className="pr-overview-label">Active learners</span>
+                <span className="pr-overview-value">
+                  {summaryTotals.activeLearnersCount} of {summaryTotals.totalLearnersCount}
+                </span>
+                <span className="pr-meta">With recorded data</span>
+              </div>
+              <div className="pr-overview-metric">
+                <span className="pr-overview-label">Sessions recorded</span>
+                <span className="pr-overview-value">{summaryTotals.sessionsCount}</span>
+                <span className="pr-meta">Distinct learning sessions</span>
+              </div>
+              <div className="pr-overview-metric">
+                <span className="pr-overview-label">Activities completed</span>
+                <span className="pr-overview-value">
+                  {summaryTotals.completedAttempts} / {summaryTotals.totalAttempts}
+                </span>
+                <span className="pr-meta">
+                  {summaryTotals.totalAttempts > 0
+                    ? `${weightedRoundedPct(summaryTotals.completedAttempts, summaryTotals.totalAttempts) ?? 0}% completion`
+                    : 'No started attempts'}
+                </span>
+              </div>
+              <div className="pr-overview-metric">
+                <span className="pr-overview-label">Educator observations</span>
+                <span className="pr-overview-value">{summaryTotals.observationsCount}</span>
+                <span className="pr-meta">Recorded educator notes</span>
+              </div>
+            </section>
+          )}
+
           <section className="ms-card" aria-labelledby="pr-overview-title" aria-busy={isLoading}>
-            <div className="ms-card-header">
-              <h2 id="pr-overview-title" className="ms-card-title">
-                Learners
-              </h2>
-              <div className="pr-refresh">
+            <div className="ms-card-header pr-overview-card-header">
+              <div>
+                <h2 id="pr-overview-title" className="ms-card-title">
+                  Assigned learners
+                </h2>
                 <span className="ms-card-meta">
                   {overview?.periodLabel ?? RANGE_LABELS[range]}
                   {loadedAt ? ` · Updated ${formatTime(loadedAt.toISOString())}` : ''}
                 </span>
-                <MorphButton
-                  type="button"
-                  state={summaryPdfState}
-                  idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                  idleLabel={`Weekly Summary PDF (${activeExportWeek})`}
-                  loadingLabel="Generating PDF…"
-                  successLabel="Downloaded"
-                  className="btn pr-small-btn"
-                  onClick={() => void handleDownloadWeeklySummaryPdf()}
-                />
-                <MorphButton
-                  type="button"
-                  state={cohortPdfState}
-                  idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                  idleLabel="Cohort Teaching PDF"
-                  loadingLabel="Generating…"
-                  successLabel="Downloaded"
-                  className="btn pr-small-btn"
-                  onClick={() => void handleDownloadCohortReportB()}
-                />
-                <button
-                  type="button"
-                  className="btn pr-small-btn ms-icon-inline"
-                  onClick={handleExportCsv}
-                  disabled={!overview || overview.learners.length === 0}
-                >
-                  <Download size={14} strokeWidth={2} aria-hidden="true" />
-                  <span>Export CSV</span>
-                </button>
+              </div>
+
+              <div className="pr-refresh">
+                <label className="pr-search-wrap">
+                  <Search size={15} strokeWidth={2} className="pr-search-icon" aria-hidden="true" />
+                  <span className="pr-sr-only">Search learners</span>
+                  <input
+                    type="search"
+                    className="ms-input pr-search-input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search learners..."
+                    aria-label="Search learners"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="pr-search-clear"
+                      aria-label="Clear learner search"
+                      onClick={() => setSearchQuery('')}
+                    >
+                      <X size={14} strokeWidth={2.2} aria-hidden="true" />
+                    </button>
+                  )}
+                </label>
+
+                <div className="pr-export-menu-wrap" ref={exportMenuRef}>
+                  <button
+                    type="button"
+                    className="btn pr-small-btn ms-icon-inline"
+                    aria-haspopup="menu"
+                    aria-expanded={exportMenuOpen}
+                    onClick={() => setExportMenuOpen((o) => !o)}
+                  >
+                    <Download size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Exports</span>
+                    <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+                  </button>
+
+                  {exportMenuOpen && (
+                    <div className="pr-export-menu" role="menu" aria-label="Report exports">
+                      <MorphButton
+                        type="button"
+                        role="menuitem"
+                        state={summaryPdfState}
+                        idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
+                        idleLabel={`Weekly Summary PDF (${activeExportWeek})`}
+                        loadingLabel="Generating PDF…"
+                        successLabel="Downloaded"
+                        className="pr-export-menu-item"
+                        onClick={() => void handleDownloadWeeklySummaryPdf()}
+                      />
+                      <MorphButton
+                        type="button"
+                        role="menuitem"
+                        state={cohortPdfState}
+                        idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
+                        idleLabel="Cohort Teaching PDF"
+                        loadingLabel="Generating…"
+                        successLabel="Downloaded"
+                        className="pr-export-menu-item"
+                        onClick={() => void handleDownloadCohortReportB()}
+                      />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="pr-export-menu-item"
+                        onClick={handleExportCsv}
+                        disabled={!overview || overview.learners.length === 0}
+                      >
+                        <FileSpreadsheet size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Export CSV</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   className="btn pr-small-btn ms-icon-inline"
@@ -355,62 +610,79 @@ export function ProgressReportsPanel({
               <p className="pr-meta">No learners are assigned to you yet.</p>
             )}
 
-            {overview && overview.learners.length > 0 && (
+            {overview && overview.learners.length > 0 && filteredLearners.length === 0 && (
+              <p className="pr-meta">No assigned learners match &ldquo;{searchQuery}&rdquo;.</p>
+            )}
+
+            {overview && filteredLearners.length > 0 && (
               <ul className="pr-learner-list ms-handoff-reveal">
-                {overview.learners.map((l) => (
-                  <li key={l.studentId}>
-                    <button
-                      type="button"
-                      className="pr-learner-row"
-                      onClick={() => startMindSparkViewTransition(() => setSelectedId(l.studentId))}
-                    >
-                      <span
-                        className="ms-avatar-circle"
-                        style={{
-                          background: l.avatarColor,
-                          ...viewTransitionStyle(`learner-avatar-${l.studentId}`),
-                        }}
-                        aria-hidden="true"
+                {filteredLearners.map((l) => {
+                  return (
+                    <li key={l.studentId}>
+                      <button
+                        type="button"
+                        className="pr-learner-row"
+                        onClick={() =>
+                          startMindSparkViewTransition(() => setSelectedId(l.studentId))
+                        }
                       >
-                        {initials(l.displayName)}
-                      </span>
-                      <span className="pr-learner-row-main">
-                        <span className="pr-strong">{l.displayName}</span>
-                        <span className="pr-meta">
-                          {l.lastAttemptAt
-                            ? `Last activity ${formatDate(l.lastAttemptAt)}`
-                            : 'No activities in this period'}
+                        <span
+                          className="ms-avatar-circle"
+                          style={{
+                            background: l.avatarColor,
+                            ...viewTransitionStyle(`learner-avatar-${l.studentId}`),
+                          }}
+                          aria-hidden="true"
+                        >
+                          {initials(l.displayName)}
                         </span>
-                      </span>
-                      <span className="pr-learner-stat">
-                        <span className="pr-strong">
-                          {l.completedCount} of {l.attemptsCount}
-                        </span>
-                        <span className="pr-meta">completed</span>
-                      </span>
-                      <span className="pr-learner-stat pr-learner-stat--secondary">
-                        <span className="pr-strong">
-                          {l.averageAccuracy === null ? '—' : formatPercent(l.averageAccuracy)}
-                        </span>
-                        <span className="pr-meta">accuracy</span>
-                      </span>
-                      <span className="pr-learner-stat pr-learner-stat--secondary">
-                        {l.attemptsWithoutNotes > 0 ? (
-                          <span className="ms-status-badge ms-status-badge--pending">
-                            {l.attemptsWithoutNotes} without notes
+
+                        <span className="pr-learner-row-main">
+                          <span className="pr-learner-name-line">
+                            <span className="pr-strong">{l.displayName}</span>
+                            {l.ageGroup && <span className="pr-stage-pill">Age {l.ageGroup}</span>}
                           </span>
-                        ) : (
                           <span className="pr-meta">
-                            {l.attemptsCount > 0 ? 'All observed' : ''}
+                            {l.lastAttemptAt
+                              ? `Last activity ${formatDate(l.lastAttemptAt)}`
+                              : 'No activities recorded in this period'}
+                            {l.goalProgressLabel ? ` · ${l.goalProgressLabel}` : ''}
                           </span>
-                        )}
-                      </span>
-                      <span className="pr-chevron" aria-hidden="true">
-                        ›
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                        </span>
+
+                        <span className="pr-learner-stat">
+                          <span className="pr-strong">{l.sessionsCount ?? 0}</span>
+                          <span className="pr-meta">sessions</span>
+                        </span>
+
+                        <span className="pr-learner-stat">
+                          <span className="pr-strong">
+                            {l.completedCount} of {l.attemptsCount}
+                          </span>
+                          <span className="pr-meta">completed</span>
+                        </span>
+
+                        <span className="pr-learner-stat pr-learner-stat--secondary">
+                          <span className="pr-strong">
+                            {l.lastObservationAt
+                              ? formatShortDate(l.lastObservationAt)
+                              : 'No notes'}
+                          </span>
+                          <span className="pr-meta">
+                            {l.attemptsWithoutNotes > 0
+                              ? `${l.attemptsWithoutNotes} awaiting note`
+                              : 'Latest note'}
+                          </span>
+                        </span>
+
+                        <span className="pr-view-report-pill">
+                          <span>View Report</span>
+                          <ChevronRight size={15} strokeWidth={2.2} aria-hidden="true" />
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

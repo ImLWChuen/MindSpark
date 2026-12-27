@@ -19,9 +19,11 @@ export interface ParsedIsoWeek {
 }
 
 export interface ResolvedReportWindow {
-  kind: 'range' | 'week';
+  kind: 'range' | 'week' | 'custom';
   range: ReportRange;
   week?: string;
+  startDate?: string;
+  endDate?: string;
   label: string;
   timeZone: string;
   /** Inclusive lower bound (UTC instant), undefined for all-time. */
@@ -48,6 +50,24 @@ const RANGE_DISPLAY_LABELS: Record<ReportRange, string> = {
 };
 
 const ISO_WEEK_PATTERN = /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/;
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function parseCalendarDateString(raw: string): CalendarDateParts | null {
+  const match = ISO_DATE_PATTERN.exec(raw.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
 
 export function isValidTimeZone(tz: string): boolean {
   if (!tz || typeof tz !== 'string') return false;
@@ -268,11 +288,42 @@ function formatReadableShortDate(parts: CalendarDateParts): string {
 export function resolveReportWindow(options: {
   range?: ReportRange;
   week?: string;
+  startDate?: string;
+  endDate?: string;
   timeZone?: string;
   now?: Date;
 }): ResolvedReportWindow {
   const tz = normalizeTimeZone(options.timeZone);
   const now = options.now ?? new Date();
+
+  if (options.startDate || options.endDate) {
+    if (!options.startDate || !options.endDate) {
+      throw new Error('Both startDate and endDate are required for a custom reporting period.');
+    }
+    const parsedStart = parseCalendarDateString(options.startDate);
+    const parsedEnd = parseCalendarDateString(options.endDate);
+    if (!parsedStart || !parsedEnd) {
+      throw new Error('Invalid custom date format. Expected YYYY-MM-DD.');
+    }
+    if (compareCalendarDates(parsedStart, parsedEnd) > 0) {
+      throw new Error('Start date must be on or before end date.');
+    }
+    const periodStartDate = formatCalendarDate(parsedStart);
+    const periodEndDate = formatCalendarDate(parsedEnd);
+    const nextDayAfterEnd = addCalendarDays(parsedEnd, 1);
+    return {
+      kind: 'custom',
+      range: options.range ?? 'all',
+      startDate: periodStartDate,
+      endDate: periodEndDate,
+      label: `${formatReadableShortDate(parsedStart)} – ${formatReadableShortDate(parsedEnd)}`,
+      timeZone: tz,
+      start: startOfLocalDayUtc(parsedStart, tz),
+      end: startOfLocalDayUtc(nextDayAfterEnd, tz),
+      periodStartDate,
+      periodEndDate,
+    };
+  }
 
   if (options.week) {
     const parsed = parseIsoWeek(options.week);

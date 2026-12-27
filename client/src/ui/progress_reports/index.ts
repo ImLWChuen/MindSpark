@@ -8,3 +8,4 @@ export const UI_PROGRESS_REPORTS_PACKAGE = 'ui.progress_reports';
 export { ProgressReportsPanel } from './ProgressReportsPanel.js';
 export { AccuracyChart, type AccuracyPoint } from './AccuracyChart.js';
 export { composeNoteText } from './ObservationDialog.js';
+export { GoalDialog } from './GoalDialog.js';

@@ -4,7 +4,7 @@ import type {
   AttemptStatus,
   DifficultyLevel,
 } from '@shared/models/index.js';
-import type { ReportRange } from '@shared/types/index.js';
+import type { LearningGoalStatus, ReportRange } from '@shared/types/index.js';
 
 export const RANGE_LABELS: Record<ReportRange, string> = {
   '7d': '7 days',
@@ -12,6 +12,28 @@ export const RANGE_LABELS: Record<ReportRange, string> = {
   '90d': '90 days',
   all: 'All time',
 };
+
+export const GOAL_STATUS_INFO: Record<
+  LearningGoalStatus,
+  { label: string; labelMs: string; tone: 'muted' | 'amber' | 'blue' | 'purple' | 'green' }
+> = {
+  NOT_STARTED: { label: 'Not Started', labelMs: 'Belum Dimulakan', tone: 'muted' },
+  INSUFFICIENT_DATA: { label: 'Insufficient Data', labelMs: 'Data Tidak Mencukupi', tone: 'muted' },
+  DEVELOPING: { label: 'Developing', labelMs: 'Sedang Dibangunkan', tone: 'amber' },
+  MAKING_PROGRESS: { label: 'Making Progress', labelMs: 'Menunjukkan Kemajuan', tone: 'blue' },
+  GOAL_ACHIEVED: { label: 'Goal Achieved', labelMs: 'Matlamat Dicapai', tone: 'green' },
+  NEEDS_REVIEW: { label: 'Needs Review', labelMs: 'Perlu Semakan', tone: 'purple' },
+};
+
+export const GOAL_DOMAINS = [
+  'Literacy',
+  'Numeracy',
+  'Visual perception',
+  'Communication',
+  'Social communication',
+  'Executive functioning',
+  'Daily living',
+] as const;
 
 export const ASSISTANCE_INFO: Record<AssistanceLevel, { label: string; description: string }> = {
   INDEPENDENT: { label: 'Independent', description: 'Completed without help.' },

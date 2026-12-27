@@ -16,6 +16,12 @@ import type {
   UserRole,
   VisualScheduleRecord,
 } from '@shared/models/index.js';
+import {
+  REPORT_SHARING_GOAL_SENTINEL,
+  parseIepGoalMetadata,
+  serializeIepGoalMetadata,
+} from '@shared/utils/reportingMetrics.js';
+import type { LearningGoalStatus } from '@shared/types/report.types.js';
 import type { IStudentRepository } from '@data/repositories/index.js';
 import {
   PrismaCurriculumRepository,
@@ -110,7 +116,8 @@ export class CurriculumOperationsService {
 
   async listIepGoals(actorId: string, actorRole: UserRole, studentId: string): Promise<IepGoal[]> {
     await this.assertStudentAccess(actorId, actorRole, studentId);
-    return this.curriculumRepo.listIepGoalsByStudent(studentId);
+    const goals = await this.curriculumRepo.listIepGoalsByStudent(studentId);
+    return goals.filter((g) => g.title !== REPORT_SHARING_GOAL_SENTINEL);
   }
 
   async createIepGoal(
@@ -121,16 +128,61 @@ export class CurriculumOperationsService {
       standardId?: string;
       title: string;
       description: string;
+      domain?: string;
+      baselinePct?: number | null;
+      requiredIndependenceLevel?:
+        'INDEPENDENT' | 'VERBAL_PROMPT' | 'PHYSICAL_GUIDANCE' | 'FULL_ASSISTANCE';
+      requiredIndependencePct?: number | null;
+      measurementMethod?: string;
+      observationFrequency?: string;
+      masteryCriterion?: string;
+      minSessionsRequired?: number;
+      minObservationsRequired?: number;
       targetMasteryPct?: number;
       targetDate?: string;
+      parentSharingApproved?: boolean;
+      instructionalChangeNote?: string;
     },
   ): Promise<IepGoal> {
     await this.assertStudentAccess(actorId, actorRole, input.studentId);
+    const encodedDescription =
+      input.domain ||
+      input.baselinePct !== undefined ||
+      input.measurementMethod ||
+      input.masteryCriterion ||
+      input.minSessionsRequired !== undefined ||
+      input.instructionalChangeNote
+        ? serializeIepGoalMetadata({
+            learningObjective: input.description,
+            domain: input.domain ?? 'Literacy',
+            baselinePct: input.baselinePct ?? null,
+            requiredIndependenceLevel: input.requiredIndependenceLevel ?? 'INDEPENDENT',
+            requiredIndependencePct: input.requiredIndependencePct ?? 80,
+            measurementMethod:
+              input.measurementMethod ?? 'Scored activity responses across sessions',
+            observationFrequency: input.observationFrequency ?? 'Weekly review across sessions',
+            masteryCriterion:
+              input.masteryCriterion ??
+              `>=${input.targetMasteryPct ?? 80}% response accuracy across at least ${input.minSessionsRequired ?? 3} distinct sessions`,
+            minSessionsRequired: input.minSessionsRequired ?? 3,
+            minObservationsRequired: input.minObservationsRequired ?? 1,
+            parentSharingApproved: input.parentSharingApproved ?? true,
+            instructionalChanges: input.instructionalChangeNote
+              ? [
+                  {
+                    date: new Date().toISOString(),
+                    note: input.instructionalChangeNote.trim(),
+                  },
+                ]
+              : [],
+          })
+        : input.description;
+
     const created = await this.curriculumRepo.createIepGoal({
       studentId: input.studentId,
       standardId: input.standardId,
       title: input.title,
-      description: input.description,
+      description: encodedDescription,
       targetMasteryPct: input.targetMasteryPct ?? 80,
       targetDate: input.targetDate ? new Date(input.targetDate) : undefined,
       createdById: actorId,
@@ -142,6 +194,104 @@ export class CurriculumOperationsService {
       details: `Created IEP/RPI goal "${created.title}"`,
     });
     return created;
+  }
+
+  async updateIepGoal(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    goalId: string,
+    input: {
+      title?: string;
+      description?: string;
+      domain?: string;
+      baselinePct?: number | null;
+      requiredIndependenceLevel?:
+        'INDEPENDENT' | 'VERBAL_PROMPT' | 'PHYSICAL_GUIDANCE' | 'FULL_ASSISTANCE';
+      requiredIndependencePct?: number | null;
+      measurementMethod?: string;
+      observationFrequency?: string;
+      masteryCriterion?: string;
+      minSessionsRequired?: number;
+      minObservationsRequired?: number;
+      manualStatus?: LearningGoalStatus | null;
+      targetMasteryPct?: number;
+      targetDate?: string | null;
+      status?: 'ACTIVE' | 'ACHIEVED' | 'PAUSED' | 'ARCHIVED';
+      parentSharingApproved?: boolean;
+      instructionalChangeNote?: string;
+      educatorName?: string;
+    },
+  ): Promise<IepGoal> {
+    await this.assertStudentAccess(actorId, actorRole, studentId);
+    const existing = await this.curriculumRepo.findIepGoalById(goalId);
+    if (!existing || existing.studentId !== studentId) {
+      throw new NotFoundError('Learning goal not found for this learner.');
+    }
+
+    const prevMeta = parseIepGoalMetadata(existing);
+    const nextChanges = [...prevMeta.instructionalChanges];
+    if (input.instructionalChangeNote?.trim()) {
+      nextChanges.unshift({
+        date: new Date().toISOString(),
+        note: input.instructionalChangeNote.trim(),
+        educatorName: input.educatorName,
+      });
+    }
+
+    const nextDescription = serializeIepGoalMetadata({
+      learningObjective: input.description ?? prevMeta.learningObjective,
+      domain: input.domain ?? prevMeta.domain,
+      baselinePct: input.baselinePct !== undefined ? input.baselinePct : prevMeta.baselinePct,
+      requiredIndependenceLevel:
+        input.requiredIndependenceLevel ?? prevMeta.requiredIndependenceLevel,
+      requiredIndependencePct:
+        input.requiredIndependencePct !== undefined
+          ? input.requiredIndependencePct
+          : prevMeta.requiredIndependencePct,
+      measurementMethod: input.measurementMethod ?? prevMeta.measurementMethod,
+      observationFrequency: input.observationFrequency ?? prevMeta.observationFrequency,
+      masteryCriterion: input.masteryCriterion ?? prevMeta.masteryCriterion,
+      minSessionsRequired: input.minSessionsRequired ?? prevMeta.minSessionsRequired,
+      minObservationsRequired: input.minObservationsRequired ?? prevMeta.minObservationsRequired,
+      manualStatus:
+        input.manualStatus === null ? undefined : (input.manualStatus ?? prevMeta.manualStatus),
+      parentSharingApproved:
+        input.parentSharingApproved !== undefined
+          ? input.parentSharingApproved
+          : prevMeta.parentSharingApproved,
+      instructionalChanges: nextChanges,
+    });
+
+    const mappedRowStatus =
+      input.status ??
+      (input.manualStatus === 'GOAL_ACHIEVED'
+        ? 'ACHIEVED'
+        : input.manualStatus && input.manualStatus !== 'NOT_STARTED'
+          ? 'ACTIVE'
+          : undefined);
+
+    const updated = await this.curriculumRepo.updateIepGoal(goalId, {
+      title: input.title,
+      description: nextDescription,
+      targetMasteryPct: input.targetMasteryPct,
+      targetDate:
+        input.targetDate === null
+          ? null
+          : input.targetDate
+            ? new Date(input.targetDate)
+            : undefined,
+      status: mappedRowStatus,
+    });
+    if (!updated) throw new NotFoundError('Learning goal not found.');
+
+    await recordAudit({
+      userId: actorId,
+      action: 'UPDATE_IEP_GOAL',
+      resource: `student:${studentId}`,
+      details: `Updated learning goal "${updated.title}"`,
+    });
+    return updated;
   }
 
   async listActivityMappings(activityId?: string): Promise<ActivityCurriculumMapRecord[]> {

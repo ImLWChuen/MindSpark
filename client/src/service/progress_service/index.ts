@@ -8,6 +8,7 @@ import type {
   AddEducatorNoteResponse,
   DashboardSummaryResponse,
   ProgressOverviewResponse,
+  ReportNarrativeSummary,
   ReportRange,
   SessionComparisonReport,
   StudentProgressReport,
@@ -124,10 +125,12 @@ export const progressService = {
 
   async getOverview(
     range: ReportRange,
-    options?: { week?: string; tz?: string },
+    options?: { week?: string; startDate?: string; endDate?: string; tz?: string },
   ): Promise<ProgressOverviewResponse> {
     const params = new URLSearchParams({ range });
     if (options?.week) params.set('week', options.week);
+    if (options?.startDate) params.set('startDate', options.startDate);
+    if (options?.endDate) params.set('endDate', options.endDate);
     if (options?.tz) params.set('tz', options.tz);
     return apiFetch<ProgressOverviewResponse>(`/progress/overview?${params.toString()}`);
   },
@@ -135,13 +138,65 @@ export const progressService = {
   async getStudentReport(
     studentId: string,
     range: ReportRange,
-    options?: { week?: string; tz?: string },
+    options?: { week?: string; startDate?: string; endDate?: string; tz?: string },
   ): Promise<StudentProgressReport> {
     const params = new URLSearchParams({ range });
     if (options?.week) params.set('week', options.week);
+    if (options?.startDate) params.set('startDate', options.startDate);
+    if (options?.endDate) params.set('endDate', options.endDate);
     if (options?.tz) params.set('tz', options.tz);
     return apiFetch<StudentProgressReport>(
       `/progress/students/${encodeURIComponent(studentId)}?${params.toString()}`,
+    );
+  },
+
+  async downloadParentSummaryPdf(
+    studentId: string,
+    studentName: string,
+    options: {
+      range?: ReportRange;
+      week?: string;
+      startDate?: string;
+      endDate?: string;
+      tz?: string;
+      lang?: 'en' | 'ms';
+    },
+  ): Promise<{ filename: string; size: number }> {
+    const params = new URLSearchParams({ range: options.range ?? '30d' });
+    if (options.week) params.set('week', options.week);
+    if (options.startDate) params.set('startDate', options.startDate);
+    if (options.endDate) params.set('endDate', options.endDate);
+    if (options.tz) params.set('tz', options.tz);
+    params.set('lang', options.lang ?? 'en');
+    const { blob, contentDisposition } = await apiFetchBlob(
+      `/progress/students/${encodeURIComponent(studentId)}/parent-pdf?${params.toString()}`,
+      { expectedContentType: 'application/pdf' },
+    );
+    const suffix =
+      options.week ??
+      (options.startDate && options.endDate
+        ? `${options.startDate}_to_${options.endDate}`
+        : (options.range ?? '30d'));
+    const fallbackName = `mindspark-family-summary-${slugifyLearnerName(studentName)}-${suffix}-${options.lang ?? 'en'}.pdf`;
+    const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;
+    triggerBrowserDownload(blob, filename);
+    return { filename, size: blob.size };
+  },
+
+  async updateReportSettings(
+    studentId: string,
+    input: {
+      approvedHomePracticeCodes?: string[];
+      homePracticeApprovedForParents?: boolean;
+      customNarrative?: Partial<ReportNarrativeSummary> | null;
+    },
+  ): Promise<void> {
+    await apiFetch<{ updated: boolean }>(
+      `/progress/students/${encodeURIComponent(studentId)}/report-settings`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
     );
   },
 
@@ -231,6 +286,20 @@ export const progressService = {
       }
       throw err;
     }
+  },
+
+  async updateNote(
+    noteId: string,
+    input: { assistanceLevel?: AssistanceLevel; text?: string },
+  ): Promise<EducatorNote> {
+    const res = await apiFetch<{ note: EducatorNote }>(
+      `/progress/notes/${encodeURIComponent(noteId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.note;
   },
 
   async deleteNote(noteId: string): Promise<void> {
