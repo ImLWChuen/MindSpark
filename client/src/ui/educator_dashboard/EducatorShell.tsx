@@ -8,12 +8,9 @@ import {
   ChevronUp,
   FileText,
   FolderCog,
-  KeyRound,
-  Keyboard,
   LayoutGrid,
   LogOut,
   Menu,
-  Monitor,
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
@@ -22,7 +19,6 @@ import {
   Shield,
   User as UserIcon,
   Users,
-  Wind,
 } from 'lucide-react';
 import type {
   Activity,
@@ -914,57 +910,6 @@ export function EducatorShell({
           </div>
 
           <div className="ms-topbar-right">
-            <button
-              type="button"
-              className={`ms-board-scale-pill ${smartboardMode ? 'ms-board-scale-pill--active' : ''}`}
-              aria-pressed={smartboardMode}
-              onClick={handleCycleBoardScale}
-              title="Cycle Smartboard front-of-room text scale and reachability dock (100% / 115% / 125%)"
-            >
-              <Monitor size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="ms-board-scale-label">
-                {boardScale === '100'
-                  ? 'Smartboard'
-                  : boardScale === '115'
-                    ? 'Board 115%'
-                    : 'Large 125%'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-calm-pill ${classroomCalmMode ? 'ms-calm-pill--active' : ''}`}
-              aria-pressed={classroomCalmMode}
-              onClick={handleToggleCalmMode}
-              title="Toggle Classroom Calm mode (soft contrast & reduced motion)"
-            >
-              <Wind size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="ms-calm-pill-label">
-                {classroomCalmMode ? 'Calm On' : 'Classroom Calm'}
-              </span>
-            </button>
-
-            {onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive) && (
-              <button
-                type="button"
-                className="btn ms-quick-signin-btn ms-icon-inline"
-                aria-label="Learner Quick Sign-In"
-                title="Learner Quick Sign-In"
-                onClick={handleOpenQuickEntry}
-              >
-                <KeyRound size={17} strokeWidth={2} aria-hidden="true" />
-                <span>Learner Quick Sign-In</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="ms-shortcuts-trigger"
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-              onClick={() => setShortcutsOpen(true)}
-            >
-              <Keyboard size={18} strokeWidth={2} aria-hidden="true" />
-            </button>
             <NotificationBell
               unreadCount={unreadCount}
               onUnreadCountChange={handleUnreadCountChange}
@@ -1242,7 +1187,7 @@ export function EducatorShell({
         />
       )}
 
-      {/* Workspace-wide Apple Liquid Glass Tablet & Smartboard Reachability Dock (portaled to body for iPadOS fixed stability) */}
+      {/* Workspace-wide Apple Liquid Glass Quick Actions Dock (portaled to body for iPadOS fixed stability) */}
       <ClassroomQuickDock
         visible={activeTab !== 'whiteboard'}
         smartboardMode={smartboardMode}
@@ -1258,6 +1203,7 @@ export function EducatorShell({
         onWhiteboard={() => handleNavClick('whiteboard')}
         onQuickEntry={handleOpenQuickEntry}
         onToggleCalm={handleToggleCalmMode}
+        onCycleBoardScale={handleCycleBoardScale}
         onBoardView={() => setShellBoardViewOpen(true)}
       />
     </div>
