@@ -175,6 +175,40 @@
     transform 120ms var(--ease-out, ease-out);
 }
 
+.ms-wb-compact-btn {
+  min-width: 48px;
+  padding: 0 12px;
+  gap: 0;
+  transition:
+    background-color 140ms var(--ease-out, ease-out),
+    border-color 140ms var(--ease-out, ease-out),
+    color 140ms var(--ease-out, ease-out),
+    gap 160ms var(--ease-out, ease-out),
+    padding 160ms var(--ease-out, ease-out),
+    transform 120ms var(--ease-out, ease-out);
+}
+
+.ms-wb-compact-btn--expanded {
+  padding: 0 14px;
+  gap: 7px;
+}
+
+.ms-wb-compact-label {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  transition:
+    max-width 180ms var(--ease-out, ease-out),
+    opacity 140ms ease;
+}
+
+.ms-wb-compact-btn--expanded .ms-wb-compact-label {
+  max-width: 140px;
+  opacity: 1;
+}
+
 .ms-wb-icon-btn {
   padding: 0;
 }
@@ -236,8 +270,6 @@
 .ms-wb-toggle-pill:focus-visible,
 .ms-wb-icon-btn:focus-visible,
 .ms-wb-swatch:focus-visible,
-.ms-wb-mini-swatch:focus-visible,
-.ms-wb-preset-chip:focus-visible,
 .ms-wb-zoom-btn:focus-visible,
 .ms-wb-zoom-reset:focus-visible,
 .ms-wb-tip-dismiss:focus-visible {
@@ -291,7 +323,8 @@
   gap: 6px;
 }
 
-.ms-wb-swatch {
+.ms-wb-swatch,
+.ms-sensory-root .ms-wb-swatch {
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -323,43 +356,6 @@
   display: block;
 }
 
-.ms-wb-color-picker-btn {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  border: 1.5px dashed var(--lp-border-strong, #c2cff0);
-  background: var(--lp-surface-2, #f4f7ff);
-  color: var(--lp-ink, #172033);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  overflow: hidden;
-}
-
-.ms-wb-color-picker-btn input[type='color'] {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.ms-wb-mini-swatch {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  min-height: 30px;
-  border-radius: 999px;
-  border: 2px solid var(--lp-surface, #ffffff);
-  box-shadow: 0 0 0 1px var(--lp-border-strong, #c2cff0);
-  cursor: pointer;
-}
-
-.ms-wb-mini-swatch--active {
-  box-shadow: 0 0 0 2.5px var(--lp-accent, #2563eb);
-}
-
 .ms-wb-opacity-control {
   display: inline-flex;
   align-items: center;
@@ -370,28 +366,6 @@
 .ms-wb-opacity-control input[type='range'] {
   width: 84px;
   accent-color: var(--lp-accent, #2563eb);
-}
-
-.ms-wb-preset-chip {
-  min-height: 38px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1.5px solid var(--lp-border, #dce4f5);
-  background: var(--lp-surface-2, #f4f7ff);
-  color: var(--lp-ink, #172033);
-  font-size: 0.78rem;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-
-.ms-wb-preset-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
 }
 
 .ms-wb-theme-dot {
@@ -502,6 +476,18 @@
   background: rgba(255, 255, 255, 0.45);
   pointer-events: none;
   will-change: transform;
+}
+
+.ms-wb-stylus-hover-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  border: 2px solid var(--lp-accent, #2563eb);
+  background: rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+  will-change: transform;
+  opacity: 0.85;
 }
 
 .ms-wb-inline-editor {

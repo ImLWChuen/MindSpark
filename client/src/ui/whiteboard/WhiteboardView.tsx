@@ -16,11 +16,9 @@ import {
   MousePointer,
   Palette,
   PenTool,
-  Plus,
   Pointer,
   Redo2,
   Shapes,
-  Sparkles,
   StickyNote,
   Trash2,
   Type,
@@ -36,7 +34,6 @@ import {
   type WhiteboardCanvasHandle,
   type WhiteboardViewport,
 } from './WhiteboardCanvas.js';
-import type { RecognizedShapeResult } from './shapeRecognition.js';
 import {
   clearBoard,
   createHistoryState,
@@ -44,15 +41,10 @@ import {
   duplicateSelectionInScene,
   formatWhiteboardFilename,
   generateWhiteboardId,
-  getNextZIndex,
-  loadRecentInkColors,
-  loadSavedPenPresets,
   loadWhiteboardDraft,
   pushBoardObject,
   pushStroke,
-  recordRecentInkColor,
   redoStroke,
-  savePenPresetsList,
   saveWhiteboardDraft,
   shiftSelectionLayer,
   undoStroke,
@@ -69,7 +61,6 @@ import {
   TEMPLATE_OPTIONS,
   WHITEBOARD_THEME_OPTIONS,
   type BrushSizePreset,
-  type PenPreset,
   type SelectSubMode,
   type SelectionRef,
   type StickyNoteColorId,
@@ -78,7 +69,6 @@ import {
   type WhiteboardImageObject,
   type WhiteboardSceneSnapshot,
   type WhiteboardShapeKind,
-  type WhiteboardShapeObject,
   type WhiteboardStickyObject,
   type WhiteboardStroke,
   type WhiteboardTemplate,
@@ -99,6 +89,8 @@ interface WhiteboardViewProps {
   learnerTheme?: SensoryVisualTheme;
   onCloseDrawer?: () => void;
 }
+
+type PrimaryControlId = WhiteboardTool | 'background' | 'theme';
 
 const IPAD_TIP_DISMISSED_KEY = 'ms_wb_ipad_tip_dismissed';
 
@@ -123,8 +115,6 @@ export function WhiteboardView({
   const [laserColor, setLaserColor] = useState<string>(LASER_SWATCHES[0].hex);
   const [penOpacity, setPenOpacity] = useState<number>(1);
   const [highlighterOpacity, setHighlighterOpacity] = useState<number>(0.34);
-  const [recentColors, setRecentColors] = useState<string[]>(() => loadRecentInkColors());
-  const [penPresets, setPenPresets] = useState<PenPreset[]>(() => loadSavedPenPresets());
   const [sizePreset, setSizePreset] = useState<BrushSizePreset>('medium');
   const [template, setTemplate] = useState<WhiteboardTemplate>(initialDraft?.template ?? 'blank');
   const [boardTheme, setBoardTheme] = useState<SensoryVisualTheme>(() => {
@@ -139,12 +129,12 @@ export function WhiteboardView({
     return 'soft_cream';
   });
   const [penOnly, setPenOnly] = useState<boolean>(false);
-  const [inkToShape, setInkToShape] = useState<boolean>(false);
   const [autoPalmEngaged, setAutoPalmEngaged] = useState<boolean>(false);
   const [focusFullscreen, setFocusFullscreen] = useState<boolean>(false);
   const [viewport, setViewport] = useState<WhiteboardViewport>({ zoom: 1, panX: 0, panY: 0 });
   const [selection, setSelection] = useState<SelectionRef[]>([]);
   const [activePopover, setActivePopover] = useState<'background' | 'theme' | null>(null);
+  const [hoveredControl, setHoveredControl] = useState<PrimaryControlId | null>(null);
   const [editingObjectId, setEditingObjectId] = useState<string | null>(null);
   const [editingTextValue, setEditingTextValue] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState<string>('');
@@ -170,6 +160,22 @@ export function WhiteboardView({
     setStatusMessage(msg);
   }, []);
 
+  const handleHoverEnter = useCallback((id: PrimaryControlId, pointerType?: string) => {
+    // Reveal label on hover only for mouse or Apple Pencil / stylus, never sticky touch taps
+    if (!pointerType || pointerType === 'mouse' || pointerType === 'pen') {
+      setHoveredControl(id);
+    }
+  }, []);
+
+  const handleHoverLeave = useCallback((id: PrimaryControlId) => {
+    setHoveredControl((prev) => (prev === id ? null : prev));
+  }, []);
+
+  const isLabelVisible = useCallback(
+    (id: PrimaryControlId, isSelected: boolean) => isSelected || hoveredControl === id,
+    [hoveredControl],
+  );
+
   const handleSelectColor = useCallback(
     (hex: string) => {
       if (tool === 'highlighter') {
@@ -177,7 +183,6 @@ export function WhiteboardView({
       } else {
         setPenColor(hex);
       }
-      setRecentColors(recordRecentInkColor(hex));
     },
     [tool],
   );
@@ -219,31 +224,6 @@ export function WhiteboardView({
     clearVersionRef.current += 1;
     setHistory((prev) => pushStroke(prev, stroke));
   }, []);
-
-  const handleConvertStrokeToShape = useCallback(
-    (originalStroke: WhiteboardStroke, recognized: RecognizedShapeResult) => {
-      clearVersionRef.current += 1;
-      setHistory((prev) => {
-        const nextShape: WhiteboardShapeObject = {
-          id: generateWhiteboardId('shape'),
-          kind: 'shape',
-          shapeKind: recognized.shapeKind,
-          x: recognized.x,
-          y: recognized.y,
-          width: recognized.width,
-          height: recognized.height,
-          strokeColor: originalStroke.color,
-          strokeWidth: Math.max(2, Math.min(8, originalStroke.size * 0.65)),
-          opacity: originalStroke.opacity ?? 1,
-          rotation: recognized.rotation,
-          zIndex: getNextZIndex(prev),
-        };
-        return pushBoardObject(prev, nextShape);
-      });
-      announce(`Converted sketch to ${recognized.shapeKind}. Press Undo to revert.`);
-    },
-    [announce],
-  );
 
   const handleCommitObject = useCallback((obj: WhiteboardBoardObject) => {
     clearVersionRef.current += 1;
@@ -363,26 +343,9 @@ export function WhiteboardView({
           }),
         ),
       );
-      setRecentColors(recordRecentInkColor(hex));
     },
     [selection],
   );
-
-  const handleSaveCurrentPreset = useCallback(() => {
-    const presetTool = tool === 'highlighter' ? 'highlighter' : 'pen';
-    const nextPreset: PenPreset = {
-      id: generateWhiteboardId('preset'),
-      label: `${BRUSH_SIZE_CONFIG[sizePreset].label} ${presetTool === 'highlighter' ? 'Mark' : 'Ink'}`,
-      tool: presetTool,
-      color: activeColor,
-      sizePreset,
-      opacity: activeOpacity,
-    };
-    const nextList = [nextPreset, ...penPresets].slice(0, 6);
-    setPenPresets(nextList);
-    savePenPresetsList(nextList);
-    announce(`Saved ${nextPreset.label} preset.`);
-  }, [tool, sizePreset, activeColor, activeOpacity, penPresets, announce]);
 
   const handleClearBoard = useCallback(() => {
     if (history.strokes.length === 0 && history.objects.length === 0) return;
@@ -408,6 +371,7 @@ export function WhiteboardView({
           objects: clearedSnapshot.objects,
           redoStack: [],
           clearedSnapshot: null,
+          clearedObjectsSnapshot: null,
         });
         announce('Whiteboard restored.');
       },
@@ -603,6 +567,83 @@ export function WhiteboardView({
 
   const paletteList = tool === 'highlighter' ? HIGHLIGHTER_SWATCHES : CALM_INK_SWATCHES;
 
+  const primaryButtons: Array<{
+    group: 'draw' | 'create';
+    id: WhiteboardTool;
+    ariaLabel: string;
+    label: string;
+    title: string;
+    icon: JSX.Element;
+  }> = [
+    {
+      group: 'draw',
+      id: 'select',
+      ariaLabel: 'Select tool (V)',
+      label: 'Select',
+      title: 'Select (V)',
+      icon: <MousePointer size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+    {
+      group: 'draw',
+      id: 'pen',
+      ariaLabel: 'Pen tool (P)',
+      label: 'Pen',
+      title: 'Pen (P)',
+      icon: <PenTool size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+    {
+      group: 'draw',
+      id: 'highlighter',
+      ariaLabel: 'Highlighter tool (H)',
+      label: 'Highlight',
+      title: 'Highlight (H)',
+      icon: <Highlighter size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+    {
+      group: 'draw',
+      id: 'eraser',
+      ariaLabel: 'Eraser tool (E)',
+      label: 'Eraser',
+      title: 'Eraser (E)',
+      icon: <Eraser size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+    {
+      group: 'draw',
+      id: 'laser',
+      ariaLabel: 'Laser pointer (L)',
+      label: 'Laser',
+      title: 'Laser (L)',
+      icon: <Pointer size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+    {
+      group: 'create',
+      id: 'shape',
+      ariaLabel: 'Shapes tool (S)',
+      label: 'Shapes',
+      title: 'Shapes (S)',
+      icon: <Shapes size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+    {
+      group: 'create',
+      id: 'text',
+      ariaLabel: 'Text tool (T)',
+      label: 'Text',
+      title: 'Text (T)',
+      icon: <Type size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+    {
+      group: 'create',
+      id: 'sticky',
+      ariaLabel: 'Sticky notes tool (N)',
+      label: 'Sticky',
+      title: 'Sticky Notes (N)',
+      icon: <StickyNote size={18} strokeWidth={2} aria-hidden="true" />,
+    },
+  ];
+
+  const drawButtons = primaryButtons.filter((b) => b.group === 'draw');
+  const createButtons = primaryButtons.filter((b) => b.group === 'create');
+
   return (
     <section
       className={`ms-sensory-root ms-wb-shell ${mode === 'drawer' ? 'ms-wb-shell--drawer' : ''} ${
@@ -625,7 +666,7 @@ export function WhiteboardView({
         onChange={handleImageUploadChange}
       />
 
-      {/* Top Header Bar: Title + Zoom + Undo/Redo + Clear + Export */}
+      {/* Top Header Bar */}
       <header className="ms-wb-header">
         <div className="ms-wb-title-block">
           <h1 className="ms-wb-title">Classroom Whiteboard</h1>
@@ -770,198 +811,139 @@ export function WhiteboardView({
         </div>
       </header>
 
-      {/* Primary Grouped Toolbar: Drawing | Creation | Canvas */}
+      {/* Primary Icon-First Toolbar: Icons by default; selected OR stylus/mouse hover shows label */}
       <div className="ms-wb-toolbar-stack">
         <div className="ms-wb-toolbar" role="toolbar" aria-label="Whiteboard primary tools">
-          {/* Group 1: Drawing */}
           <div className="ms-wb-group" role="group" aria-label="Drawing tools">
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${tool === 'select' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'select'}
-              aria-label="Select tool (V)"
-              title="Select & Move (V)"
-              onClick={() => {
-                setTool('select');
-                setActivePopover(null);
-              }}
-            >
-              <MousePointer size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Select</span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${tool === 'pen' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'pen'}
-              aria-label="Pen tool (P)"
-              title="Pen (P)"
-              onClick={() => {
-                setTool('pen');
-                setActivePopover(null);
-              }}
-            >
-              <PenTool size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Pen</span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${tool === 'highlighter' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'highlighter'}
-              aria-label="Highlighter tool (H)"
-              title="Highlighter (H)"
-              onClick={() => {
-                setTool('highlighter');
-                setActivePopover(null);
-              }}
-            >
-              <Highlighter size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Highlight</span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${tool === 'eraser' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'eraser'}
-              aria-label="Eraser tool (E)"
-              title="Eraser (E)"
-              onClick={() => {
-                setTool('eraser');
-                setActivePopover(null);
-              }}
-            >
-              <Eraser size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Eraser</span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${tool === 'laser' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'laser'}
-              aria-label="Laser pointer (L)"
-              title="Laser pointer (L)"
-              onClick={() => {
-                setTool('laser');
-                setActivePopover(null);
-              }}
-            >
-              <Pointer size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Laser</span>
-            </button>
+            {drawButtons.map((btn) => {
+              const selected = tool === btn.id && activePopover === null;
+              const expanded = isLabelVisible(btn.id, selected);
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  className={`ms-wb-tool-btn ms-wb-compact-btn ${
+                    selected ? 'ms-wb-tool-btn--active' : ''
+                  } ${expanded ? 'ms-wb-compact-btn--expanded' : ''}`}
+                  aria-pressed={tool === btn.id}
+                  aria-label={btn.ariaLabel}
+                  title={btn.title}
+                  data-label-visible={expanded ? 'true' : 'false'}
+                  onPointerEnter={(e) => handleHoverEnter(btn.id, e.pointerType)}
+                  onPointerLeave={() => handleHoverLeave(btn.id)}
+                  onClick={() => {
+                    setTool(btn.id);
+                    setActivePopover(null);
+                  }}
+                >
+                  {btn.icon}
+                  {expanded && <span className="ms-wb-compact-label">{btn.label}</span>}
+                </button>
+              );
+            })}
           </div>
 
           <div className="ms-wb-divider" aria-hidden="true" />
 
-          {/* Group 2: Creation */}
           <div className="ms-wb-group" role="group" aria-label="Creation tools">
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${tool === 'shape' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'shape'}
-              aria-label="Shapes tool (S)"
-              title="Shapes (S)"
-              onClick={() => {
-                setTool('shape');
-                setActivePopover(null);
-              }}
-            >
-              <Shapes size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Shapes</span>
-            </button>
+            {createButtons.map((btn) => {
+              const selected = tool === btn.id && activePopover === null;
+              const expanded = isLabelVisible(btn.id, selected);
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  className={`ms-wb-tool-btn ms-wb-compact-btn ${
+                    selected ? 'ms-wb-tool-btn--active' : ''
+                  } ${expanded ? 'ms-wb-compact-btn--expanded' : ''}`}
+                  aria-pressed={tool === btn.id}
+                  aria-label={btn.ariaLabel}
+                  title={btn.title}
+                  data-label-visible={expanded ? 'true' : 'false'}
+                  onPointerEnter={(e) => handleHoverEnter(btn.id, e.pointerType)}
+                  onPointerLeave={() => handleHoverLeave(btn.id)}
+                  onClick={() => {
+                    setTool(btn.id);
+                    setActivePopover(null);
+                  }}
+                >
+                  {btn.icon}
+                  {expanded && <span className="ms-wb-compact-label">{btn.label}</span>}
+                </button>
+              );
+            })}
 
             <button
               type="button"
-              className={`ms-wb-tool-btn ${tool === 'text' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'text'}
-              aria-label="Text tool (T)"
-              title="Add text (T)"
-              onClick={() => {
-                setTool('text');
-                setActivePopover(null);
-              }}
-            >
-              <Type size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Text</span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${tool === 'sticky' ? 'ms-wb-tool-btn--active' : ''}`}
-              aria-pressed={tool === 'sticky'}
-              aria-label="Sticky notes tool (N)"
-              title="Add sticky note (N)"
-              onClick={() => {
-                setTool('sticky');
-                setActivePopover(null);
-              }}
-            >
-              <StickyNote size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Sticky</span>
-            </button>
-
-            <button
-              type="button"
-              className="ms-wb-tool-btn"
+              className={`ms-wb-tool-btn ms-wb-compact-btn ${
+                hoveredControl === 'image' ? 'ms-wb-compact-btn--expanded' : ''
+              }`}
               aria-label="Insert image"
-              title="Insert image onto canvas"
+              title="Image"
+              data-label-visible={hoveredControl === 'image' ? 'true' : 'false'}
+              onPointerEnter={(e) => handleHoverEnter('image', e.pointerType)}
+              onPointerLeave={() => handleHoverLeave('image')}
               onClick={() => imageInputRef.current?.click()}
             >
               <ImagePlus size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Image</span>
+              {hoveredControl === 'image' && <span className="ms-wb-compact-label">Image</span>}
             </button>
           </div>
 
           <div className="ms-wb-divider" aria-hidden="true" />
 
-          {/* Group 3: Canvas Settings */}
           <div className="ms-wb-group" role="group" aria-label="Canvas settings">
             <button
               type="button"
-              className={`ms-wb-tool-btn ${inkToShape ? 'ms-wb-tool-btn--purple' : ''}`}
-              aria-pressed={inkToShape}
-              onClick={() => {
-                setInkToShape((prev) => {
-                  const next = !prev;
-                  announce(
-                    next
-                      ? 'Ink to Shape enabled. Hand-drawn geometry snaps cleanly.'
-                      : 'Ink to Shape disabled.',
-                  );
-                  return next;
-                });
-              }}
-              title="Automatically convert sketched circles, triangles, rectangles, arrows, and polygons into editable shapes"
-            >
-              <Sparkles size={17} strokeWidth={2} aria-hidden="true" />
-              <span>Ink to Shape</span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-wb-tool-btn ${
+              className={`ms-wb-tool-btn ms-wb-compact-btn ${
                 activePopover === 'background' ? 'ms-wb-tool-btn--active' : ''
+              } ${
+                isLabelVisible('background', activePopover === 'background')
+                  ? 'ms-wb-compact-btn--expanded'
+                  : ''
               }`}
               aria-expanded={activePopover === 'background'}
+              aria-label={`Background: ${activeTemplateMeta.label}`}
+              title={`Background: ${activeTemplateMeta.label}`}
+              data-label-visible={
+                isLabelVisible('background', activePopover === 'background') ? 'true' : 'false'
+              }
+              onPointerEnter={(e) => handleHoverEnter('background', e.pointerType)}
+              onPointerLeave={() => handleHoverLeave('background')}
               onClick={() =>
                 setActivePopover((prev) => (prev === 'background' ? null : 'background'))
               }
             >
-              <Layers size={17} strokeWidth={2} aria-hidden="true" />
-              <span>Background: {activeTemplateMeta.label}</span>
+              <Layers size={18} strokeWidth={2} aria-hidden="true" />
+              {isLabelVisible('background', activePopover === 'background') && (
+                <span className="ms-wb-compact-label">Background: {activeTemplateMeta.label}</span>
+              )}
             </button>
 
             {mode === 'page' && !learnerTheme && (
               <button
                 type="button"
-                className={`ms-wb-tool-btn ${
+                className={`ms-wb-tool-btn ms-wb-compact-btn ${
                   activePopover === 'theme' ? 'ms-wb-tool-btn--active' : ''
+                } ${
+                  isLabelVisible('theme', activePopover === 'theme')
+                    ? 'ms-wb-compact-btn--expanded'
+                    : ''
                 }`}
                 aria-expanded={activePopover === 'theme'}
+                aria-label={`Theme: ${activeThemeMeta.label}`}
+                title={`Theme: ${activeThemeMeta.label}`}
+                data-label-visible={
+                  isLabelVisible('theme', activePopover === 'theme') ? 'true' : 'false'
+                }
+                onPointerEnter={(e) => handleHoverEnter('theme', e.pointerType)}
+                onPointerLeave={() => handleHoverLeave('theme')}
                 onClick={() => setActivePopover((prev) => (prev === 'theme' ? null : 'theme'))}
               >
-                <Palette size={17} strokeWidth={2} aria-hidden="true" />
-                <span>Theme: {activeThemeMeta.label}</span>
+                <Palette size={18} strokeWidth={2} aria-hidden="true" />
+                {isLabelVisible('theme', activePopover === 'theme') && (
+                  <span className="ms-wb-compact-label">Theme: {activeThemeMeta.label}</span>
+                )}
               </button>
             )}
           </div>
@@ -1047,38 +1029,7 @@ export function WhiteboardView({
                       </button>
                     );
                   })}
-
-                  <label className="ms-wb-color-picker-btn" title="Choose custom ink colour">
-                    <span className="pr-sr-only">Custom ink colour</span>
-                    <Palette size={16} strokeWidth={2} aria-hidden="true" />
-                    <input
-                      type="color"
-                      aria-label="Custom ink colour"
-                      value={activeColor}
-                      onChange={(e) => handleSelectColor(e.target.value)}
-                    />
-                  </label>
                 </div>
-
-                {recentColors.length > 0 && (
-                  <div className="ms-wb-group" role="group" aria-label="Recent colours">
-                    <span className="ms-wb-sublabel">Recent</span>
-                    {recentColors.slice(0, 4).map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        className={`ms-wb-mini-swatch ${
-                          activeColor.toLowerCase() === hex.toLowerCase()
-                            ? 'ms-wb-mini-swatch--active'
-                            : ''
-                        }`}
-                        aria-label={`Recent colour ${hex}`}
-                        onClick={() => handleSelectColor(hex)}
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                  </div>
-                )}
 
                 <div className="ms-wb-group" role="group" aria-label="Brush size">
                   {(['fine', 'medium', 'thick'] as const).map((preset) => (
@@ -1117,44 +1068,6 @@ export function WhiteboardView({
                     }}
                   />
                 </label>
-
-                <div className="ms-wb-group" role="group" aria-label="Saved pen presets">
-                  {penPresets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className="ms-wb-preset-chip"
-                      onClick={() => {
-                        setTool(preset.tool);
-                        setSizePreset(preset.sizePreset);
-                        if (preset.tool === 'highlighter') {
-                          setHighlighterColor(preset.color);
-                          setHighlighterOpacity(preset.opacity);
-                        } else {
-                          setPenColor(preset.color);
-                          setPenOpacity(preset.opacity);
-                        }
-                        announce(`Loaded ${preset.label} preset.`);
-                      }}
-                    >
-                      <span
-                        className="ms-wb-preset-dot"
-                        style={{ backgroundColor: preset.color }}
-                        aria-hidden="true"
-                      />
-                      <span>{preset.label}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="ms-wb-preset-chip"
-                    onClick={handleSaveCurrentPreset}
-                    aria-label="Save current pen preset"
-                  >
-                    <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
-                    <span>Save Preset</span>
-                  </button>
-                </div>
               </>
             )}
 
@@ -1259,11 +1172,22 @@ export function WhiteboardView({
                       <button
                         key={swatch.id}
                         type="button"
-                        className="ms-wb-mini-swatch"
+                        className="ms-wb-swatch"
                         aria-label={`Recolor selection ${swatch.label}`}
-                        style={{ backgroundColor: swatch.hex }}
                         onClick={() => handleApplyColorToSelected(swatch.hex)}
-                      />
+                      >
+                        <span
+                          className="ms-wb-swatch-dot"
+                          style={{
+                            backgroundColor: swatch.hex,
+                            border:
+                              swatch.hex.toUpperCase() === '#FFFFFF'
+                                ? '1.5px solid #CBD5E1'
+                                : undefined,
+                          }}
+                          aria-hidden="true"
+                        />
+                      </button>
                     ))}
                     <button
                       type="button"
@@ -1316,7 +1240,13 @@ export function WhiteboardView({
                     >
                       <span
                         className="ms-wb-swatch-dot"
-                        style={{ backgroundColor: swatch.hex }}
+                        style={{
+                          backgroundColor: swatch.hex,
+                          border:
+                            swatch.hex.toUpperCase() === '#FFFFFF'
+                              ? '1.5px solid #CBD5E1'
+                              : undefined,
+                        }}
                         aria-hidden="true"
                       />
                     </button>
@@ -1342,7 +1272,13 @@ export function WhiteboardView({
                     >
                       <span
                         className="ms-wb-swatch-dot"
-                        style={{ backgroundColor: swatch.hex }}
+                        style={{
+                          backgroundColor: swatch.hex,
+                          border:
+                            swatch.hex.toUpperCase() === '#FFFFFF'
+                              ? '1.5px solid #CBD5E1'
+                              : undefined,
+                        }}
                         aria-hidden="true"
                       />
                     </button>
@@ -1401,14 +1337,12 @@ export function WhiteboardView({
           template={template}
           theme={activeTheme}
           penOnly={penOnly}
-          inkToShape={inkToShape}
           viewport={viewport}
           selection={selection}
           onViewportChange={setViewport}
           onSelectionChange={setSelection}
           onPenDetected={handlePenDetected}
           onCommitStroke={handleCommitStroke}
-          onConvertStrokeToShape={handleConvertStrokeToShape}
           onCommitObject={handleCommitObject}
           onCommitSceneTransform={handleCommitSceneTransform}
           onOpenInlineEdit={handleOpenInlineEdit}

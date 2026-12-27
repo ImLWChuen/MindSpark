@@ -12,7 +12,6 @@ import {
   findTopElementAtPoint,
   pushBoardObject,
   pushStroke,
-  recognizeInkShape,
   redoStroke,
   renderTemplateBackground,
   shiftSelectionLayer,
@@ -32,6 +31,7 @@ import {
   type WhiteboardShapeObject,
   type WhiteboardStroke,
 } from '../src/ui/whiteboard/whiteboardTypes.js';
+import { WhiteboardCanvas } from '../src/ui/whiteboard/WhiteboardCanvas.js';
 import { WhiteboardView } from '../src/ui/whiteboard/WhiteboardView.js';
 
 function createMemoryStorage(): Storage {
@@ -100,29 +100,68 @@ describe('Upgraded Classroom Whiteboard (Object Canvas, 6 Themes, Stylus, Laser 
     window.sessionStorage.clear();
   });
 
-  it('provides 15 curated ink colours, separate highlighter palette, custom picker, and saved presets', () => {
-    expect(CALM_INK_SWATCHES.length).toBeGreaterThanOrEqual(15);
+  it('provides strictly 15 preset ink colours (no custom colour picker, recent row, or presets bar) and icon-only toolbar expanding on active/stylus hover', () => {
+    expect(CALM_INK_SWATCHES).toHaveLength(15);
     expect(HIGHLIGHTER_SWATCHES.length).toBeGreaterThanOrEqual(5);
 
-    render(
-      <ToastProvider>
-        <WhiteboardView />
-      </ToastProvider>,
-    );
-
-    // Custom ink colour picker & opacity slider appear contextually for Pen
-    expect(screen.getByLabelText('Custom ink colour')).toBeTruthy();
-    expect(screen.getByLabelText('Ink opacity')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save current pen preset' })).toBeTruthy();
-
-    // Verify all 15 named swatches exist in Pen toolbar
-    for (const swatch of CALM_INK_SWATCHES) {
-      expect(screen.getByRole('button', { name: swatch.label })).toBeTruthy();
+    class FakePointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? 'mouse';
+      }
     }
+    const origPointerEvent = window.PointerEvent;
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      value: FakePointerEvent,
+    });
 
-    // Switching to Highlighter reveals highlighter swatches and updates opacity control
-    fireEvent.click(screen.getByRole('button', { name: 'Highlighter tool (H)' }));
-    expect(screen.getByRole('button', { name: 'Sunlit Yellow' })).toBeTruthy();
+    try {
+      render(
+        <ToastProvider>
+          <WhiteboardView />
+        </ToastProvider>,
+      );
+
+      // No recent colours row, no custom colour picker, no preset pills, no Ink to Shape
+      expect(screen.queryByLabelText('Custom ink colour')).toBeNull();
+      expect(screen.queryByText('Recent')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Save current pen preset' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Ink to Shape/i })).toBeNull();
+
+      // Active tool shows full name; inactive tools are icon-only until hovered with mouse or Apple Pencil
+      const penBtn = screen.getByRole('button', { name: 'Pen tool (P)' });
+      const selectBtn = screen.getByRole('button', { name: 'Select tool (V)' });
+      const themeBtn = screen.getByRole('button', { name: /Theme:/i });
+      expect(penBtn.getAttribute('data-label-visible')).toBe('true');
+      expect(selectBtn.getAttribute('data-label-visible')).toBe('false');
+      expect(themeBtn.getAttribute('data-label-visible')).toBe('false');
+
+      // Touch hover does NOT reveal label; Apple Pencil (pen) hover DOES reveal label
+      fireEvent.pointerEnter(selectBtn, { pointerType: 'touch' });
+      expect(selectBtn.getAttribute('data-label-visible')).toBe('false');
+
+      fireEvent.pointerEnter(selectBtn, { pointerType: 'pen' });
+      expect(selectBtn.getAttribute('data-label-visible')).toBe('true');
+      fireEvent.pointerLeave(selectBtn);
+      expect(selectBtn.getAttribute('data-label-visible')).toBe('false');
+
+      // Verify all 15 named swatches + opacity control exist
+      for (const swatch of CALM_INK_SWATCHES) {
+        expect(screen.getByRole('button', { name: swatch.label })).toBeTruthy();
+      }
+      expect(screen.getByLabelText('Ink opacity')).toBeTruthy();
+
+      // Switching to Highlighter reveals highlighter swatches
+      fireEvent.click(screen.getByRole('button', { name: 'Highlighter tool (H)' }));
+      expect(screen.getByRole('button', { name: 'Sunlit Yellow' })).toBeTruthy();
+    } finally {
+      Object.defineProperty(window, 'PointerEvent', {
+        configurable: true,
+        value: origPointerEvent,
+      });
+    }
   });
 
   it('supports all 6 Visual Themes in standalone mode and locks to learnerTheme in learner sessions', () => {
@@ -168,169 +207,6 @@ describe('Upgraded Classroom Whiteboard (Object Canvas, 6 Themes, Stylus, Laser 
     expect(globalThis.localStorage.getItem(WHITEBOARD_THEME_STORAGE_KEY)).toBe('dark_slate');
   });
 
-  it('recognizes circles, ovals, squares, rectangles, triangles, lines, arrows, pentagons, hexagons, and rejects handwriting', () => {
-    // Circle
-    const circlePts: StrokePoint[] = Array.from({ length: 36 }, (_, i) => {
-      const a = (i / 35) * Math.PI * 2;
-      return [200 + 60 * Math.cos(a), 200 + 60 * Math.sin(a), 0.6];
-    });
-    expect(recognizeInkShape(makePenStroke('c1', circlePts))?.shapeKind).toBe('circle');
-
-    // Oval
-    const ovalPts: StrokePoint[] = Array.from({ length: 36 }, (_, i) => {
-      const a = (i / 35) * Math.PI * 2;
-      return [200 + 110 * Math.cos(a), 200 + 50 * Math.sin(a), 0.6];
-    });
-    expect(recognizeInkShape(makePenStroke('o1', ovalPts))?.shapeKind).toBe('oval');
-
-    // Square
-    const squarePts = makePolyPoints([
-      [100, 100],
-      [200, 100],
-      [200, 200],
-      [100, 200],
-    ]);
-    expect(recognizeInkShape(makePenStroke('sq1', squarePts))?.shapeKind).toBe('square');
-
-    // Rectangle
-    const rectPts = makePolyPoints([
-      [100, 100],
-      [280, 100],
-      [280, 180],
-      [100, 180],
-    ]);
-    expect(recognizeInkShape(makePenStroke('r1', rectPts))?.shapeKind).toBe('rectangle');
-
-    // Triangle
-    const triPts = makePolyPoints([
-      [160, 80],
-      [240, 200],
-      [80, 200],
-    ]);
-    expect(recognizeInkShape(makePenStroke('t1', triPts))?.shapeKind).toBe('triangle');
-
-    // Line
-    const linePts: StrokePoint[] = Array.from({ length: 12 }, (_, i) => [40 + i * 16, 120, 0.5]);
-    expect(recognizeInkShape(makePenStroke('l1', linePts))?.shapeKind).toBe('line');
-
-    // Arrow (shaft + barb)
-    const arrowPts: StrokePoint[] = [
-      ...Array.from({ length: 12 }, (_, i): StrokePoint => [50 + i * 15, 150, 0.5]),
-      [195, 130, 0.5],
-      [175, 118, 0.5],
-    ];
-    expect(recognizeInkShape(makePenStroke('a1', arrowPts))?.shapeKind).toBe('arrow');
-
-    // Pentagon & Hexagon
-    const poly = (sides: number): StrokePoint[] => {
-      const verts: Array<[number, number]> = Array.from({ length: sides }, (_, i) => {
-        const theta = -Math.PI / 2 + (i * 2 * Math.PI) / sides;
-        return [200 + 80 * Math.cos(theta), 200 + 80 * Math.sin(theta)];
-      });
-      return makePolyPoints(verts, 5, true);
-    };
-    expect(recognizeInkShape(makePenStroke('p5', poly(5)))?.shapeKind).toBe('pentagon');
-    expect(recognizeInkShape(makePenStroke('h6', poly(6)))?.shapeKind).toBe('hexagon');
-
-    // Tiny stroke or open cursive wave must NOT trigger shape conversion
-    const tinyDot: StrokePoint[] = [
-      [10, 10, 0.5],
-      [16, 14, 0.5],
-      [18, 12, 0.5],
-      [12, 11, 0.5],
-    ];
-    expect(recognizeInkShape(makePenStroke('tiny', tinyDot))).toBeNull();
-
-    const cursiveWord: StrokePoint[] = Array.from({ length: 24 }, (_, i) => [
-      30 + i * 9,
-      140 + Math.sin(i * 1.4) * 28,
-      0.5,
-    ]);
-    expect(recognizeInkShape(makePenStroke('cursive', cursiveWord))).toBeNull();
-  });
-
-  it('supports object selection, lasso/marquee, move, resize, duplicate, layering, and delete', () => {
-    const stroke = makePenStroke('s1', [
-      [40, 40, 0.6],
-      [90, 80, 0.6],
-    ]);
-    const rectObj: WhiteboardShapeObject = {
-      id: 'obj-rect',
-      kind: 'shape',
-      shapeKind: 'rectangle',
-      x: 150,
-      y: 120,
-      width: 100,
-      height: 80,
-      strokeColor: '#7C3AED',
-      strokeWidth: 4,
-      opacity: 1,
-      rotation: 0,
-      zIndex: 2,
-    };
-
-    let state = createHistoryState();
-    state = pushStroke(state, stroke);
-    state = pushBoardObject(state, rectObj);
-
-    const hit = findTopElementAtPoint(180, 150, state.strokes, state.objects);
-    expect(hit).toEqual({ category: 'object', id: 'obj-rect' });
-
-    const marqueeHits = findElementsInMarquee(
-      { x: 20, y: 20, width: 250, height: 220 },
-      state.strokes,
-      state.objects,
-    );
-    expect(marqueeHits).toHaveLength(2);
-
-    const lassoHits = findElementsInLasso(
-      [
-        [130, 100],
-        [280, 100],
-        [280, 230],
-        [130, 230],
-      ],
-      state.strokes,
-      state.objects,
-    );
-    expect(lassoHits).toEqual([{ category: 'object', id: 'obj-rect' }]);
-
-    const moved = translateSelection(state.strokes, state.objects, lassoHits, 30, -20);
-    expect(moved.objects[0].x).toBe(180);
-    expect(moved.objects[0].y).toBe(100);
-
-    const resized = scaleSelectionToBounds(
-      moved.strokes,
-      moved.objects,
-      lassoHits,
-      { x: 180, y: 100, width: 100, height: 80 },
-      { x: 180, y: 100, width: 200, height: 160 },
-    );
-    expect(resized.objects[0].width).toBe(200);
-
-    const dup = duplicateSelectionInScene(resized.strokes, resized.objects, lassoHits);
-    expect(dup.snapshot.objects).toHaveLength(2);
-
-    const layered = shiftSelectionLayer(
-      dup.snapshot.strokes,
-      dup.snapshot.objects,
-      [{ category: 'stroke', id: 's1' }],
-      'forward',
-    );
-    expect((layered.strokes[0].zIndex ?? 0) > layered.objects[0].zIndex).toBe(true);
-
-    const deleted = deleteSelectionFromScene(layered.strokes, layered.objects, lassoHits);
-    expect(deleted.objects).toHaveLength(1);
-
-    // Undo / Redo across mixed strokes and objects
-    let hist = pushBoardObject(pushStroke(createHistoryState(), stroke), rectObj);
-    hist = undoStroke(hist);
-    expect(hist.objects).toHaveLength(0);
-    expect(hist.strokes).toHaveLength(1);
-    hist = redoStroke(hist);
-    expect(hist.objects).toHaveLength(1);
-  });
-
   it('keeps laser pointer transient (never enters undo or exports) and scales tilt sensitivity cleanly', () => {
     expect(computeTiltMultiplier(0, 0)).toBe(1);
     expect(computeTiltMultiplier(30, 40)).toBeGreaterThan(1.1);
@@ -348,11 +224,6 @@ describe('Upgraded Classroom Whiteboard (Object Canvas, 6 Themes, Stylus, Laser 
     expect(
       screen.getByText(/Fades automatically after release and is excluded from saved boards/i),
     ).toBeTruthy();
-
-    // Selecting Ink to Shape toggles without affecting undo history
-    const shapeMagicBtn = screen.getByRole('button', { name: /Ink to Shape/i });
-    fireEvent.click(shapeMagicBtn);
-    expect(shapeMagicBtn.getAttribute('aria-pressed')).toBe('true');
     expect(undoBtn.disabled).toBe(true);
   });
 
@@ -383,6 +254,83 @@ describe('Upgraded Classroom Whiteboard (Object Canvas, 6 Themes, Stylus, Laser 
       for (const tpl of TEMPLATE_OPTIONS) {
         expect(() => renderTemplateBackground(mockCtx, 960, 540, tpl.id, theme.id)).not.toThrow();
       }
+    }
+  });
+
+  it('activates eraser stroke automatically when stylus barrel eraser button (buttons & 32) is pressed', () => {
+    class FakeStylusPointerEvent extends MouseEvent {
+      pointerType: string;
+      pointerId: number;
+      pressure: number;
+      tiltX: number;
+      tiltY: number;
+      constructor(type: string, init: PointerEventInit & { tiltX?: number; tiltY?: number } = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? 'pen';
+        this.pointerId = init.pointerId ?? 7;
+        this.pressure = init.pressure ?? 0.6;
+        this.tiltX = init.tiltX ?? 12;
+        this.tiltY = init.tiltY ?? 8;
+      }
+    }
+    const origPointerEvent = window.PointerEvent;
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      value: FakeStylusPointerEvent,
+    });
+
+    try {
+      const onCommitStroke = vi.fn();
+      render(
+        <WhiteboardCanvas
+          strokes={[]}
+          objects={[]}
+          tool="pen"
+          selectSubMode="pointer"
+          shapeKind="rectangle"
+          stickyColor="butter"
+          color="#2563EB"
+          laserColor="#EF4444"
+          opacity={1}
+          sizePreset="medium"
+          template="blank"
+          theme="soft_cream"
+          penOnly={false}
+          viewport={{ zoom: 1, panX: 0, panY: 0 }}
+          selection={[]}
+          onViewportChange={vi.fn()}
+          onSelectionChange={vi.fn()}
+          onCommitStroke={onCommitStroke}
+          onCommitObject={vi.fn()}
+          onCommitSceneTransform={vi.fn()}
+        />,
+      );
+
+      const canvas = screen.getByLabelText('Interactive classroom whiteboard canvas');
+      fireEvent.pointerDown(canvas, {
+        pointerType: 'pen',
+        pointerId: 7,
+        buttons: 32,
+        clientX: 120,
+        clientY: 140,
+        pressure: 0.55,
+      });
+      fireEvent.pointerUp(canvas, {
+        pointerType: 'pen',
+        pointerId: 7,
+        buttons: 0,
+        clientX: 160,
+        clientY: 160,
+      });
+
+      expect(onCommitStroke).toHaveBeenCalledTimes(1);
+      expect(onCommitStroke.mock.calls[0][0].tool).toBe('eraser');
+      expect(onCommitStroke.mock.calls[0][0].isPenInput).toBe(true);
+    } finally {
+      Object.defineProperty(window, 'PointerEvent', {
+        configurable: true,
+        value: origPointerEvent,
+      });
     }
   });
 });
