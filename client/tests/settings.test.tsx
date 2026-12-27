@@ -109,7 +109,7 @@ describe('Educator Settings Page', () => {
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Profile' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('amina.binti.razak.long.address@ppdk.usm.my')).toBeTruthy();
-    expect(screen.getAllByText('PPDK USM').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/PPDK USM/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('heading', { name: 'Personal details' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Work details' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Contact details' })).toBeTruthy();

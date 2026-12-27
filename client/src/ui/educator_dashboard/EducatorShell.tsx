@@ -4,6 +4,7 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  ChevronDown,
   ChevronUp,
   FileText,
   FolderCog,
@@ -13,10 +14,12 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Radio,
   Settings,
   Shield,
   User as UserIcon,
   Users,
+  Wind,
 } from 'lucide-react';
 import type {
   Activity,
@@ -149,6 +152,16 @@ export function EducatorShell({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [liveOpsOpen, setLiveOpsOpen] = useState<boolean>(
+    () => activeTab === 'monitor' || activeTab === 'analytics' || activeTab === 'operations',
+  );
+  const [classroomCalmMode, setClassroomCalmMode] = useState<boolean>(() => {
+    try {
+      return globalThis.localStorage?.getItem('ms_classroom_calm_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState<boolean>(false);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -278,6 +291,18 @@ export function EducatorShell({
     handleNavClick('reports');
   }
 
+  function handleToggleCalmMode() {
+    setClassroomCalmMode((prev) => {
+      const next = !prev;
+      try {
+        globalThis.localStorage?.setItem('ms_classroom_calm_mode', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
+
   function handleOpenQuickEntry() {
     const activeStudents = (dashboardData?.students ?? []).filter((s) => s.isActive);
     const firstTier = activeStudents[0]?.developmentalTier ?? 'PRIMARY';
@@ -373,8 +398,22 @@ export function EducatorShell({
     setMobileMenuOpen(false);
   }
 
+  const isLiveOpsActive =
+    activeTab === 'monitor' || activeTab === 'analytics' || activeTab === 'operations';
+
+  useEffect(() => {
+    if (isLiveOpsActive) {
+      setLiveOpsOpen(true);
+    }
+  }, [isLiveOpsActive]);
+
   return (
-    <div className={`ms-shell ${sidebarCollapsed ? 'ms-shell--collapsed' : ''}`}>
+    <div
+      className={`ms-shell ${sidebarCollapsed ? 'ms-shell--collapsed' : ''} ${
+        classroomCalmMode ? 'ms-shell--calm' : ''
+      }`}
+      data-classroom-calm={classroomCalmMode ? 'true' : 'false'}
+    >
       <div
         className={`ms-sidebar-backdrop ${mobileMenuOpen ? 'ms-sidebar-backdrop--open' : ''}`}
         onClick={() => setMobileMenuOpen(false)}
@@ -429,67 +468,6 @@ export function EducatorShell({
               <li>
                 <button
                   type="button"
-                  title="Live Monitor"
-                  aria-label="Live Monitor"
-                  className={`ms-nav-btn ${activeTab === 'monitor' ? 'ms-nav-btn--active' : ''}`}
-                  aria-current={activeTab === 'monitor' ? 'page' : undefined}
-                  onClick={() => handleNavClick('monitor')}
-                >
-                  <ActivityIcon
-                    className="ms-nav-icon"
-                    size={20}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  {!sidebarCollapsed && <span>Live Monitor</span>}
-                </button>
-              </li>
-
-              <li>
-                <button
-                  type="button"
-                  title="Analytics & Telemetry"
-                  aria-label="Analytics & Telemetry"
-                  className={`ms-nav-btn ${activeTab === 'analytics' ? 'ms-nav-btn--active' : ''}`}
-                  aria-current={activeTab === 'analytics' ? 'page' : undefined}
-                  onClick={() => handleNavClick('analytics')}
-                >
-                  <BarChart3 className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  {!sidebarCollapsed && <span>Analytics</span>}
-                </button>
-              </li>
-
-              <li>
-                <button
-                  type="button"
-                  title="Classroom Ops"
-                  aria-label="Classroom Ops"
-                  className={`ms-nav-btn ${activeTab === 'operations' ? 'ms-nav-btn--active' : ''}`}
-                  aria-current={activeTab === 'operations' ? 'page' : undefined}
-                  onClick={() => handleNavClick('operations')}
-                >
-                  <FolderCog className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  {!sidebarCollapsed && <span>Classroom Ops</span>}
-                </button>
-              </li>
-
-              <li>
-                <button
-                  type="button"
-                  title="Schedule"
-                  aria-label="Schedule"
-                  className={`ms-nav-btn ${activeTab === 'schedule' ? 'ms-nav-btn--active' : ''}`}
-                  aria-current={activeTab === 'schedule' ? 'page' : undefined}
-                  onClick={() => handleNavClick('schedule')}
-                >
-                  <Calendar className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                  {!sidebarCollapsed && <span>Schedule</span>}
-                </button>
-              </li>
-
-              <li>
-                <button
-                  type="button"
                   title="Learners"
                   aria-label="Learners"
                   className={`ms-nav-btn ${activeTab === 'students' ? 'ms-nav-btn--active' : ''}`}
@@ -518,6 +496,20 @@ export function EducatorShell({
               <li>
                 <button
                   type="button"
+                  title="Schedule"
+                  aria-label="Schedule"
+                  className={`ms-nav-btn ${activeTab === 'schedule' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'schedule' ? 'page' : undefined}
+                  onClick={() => handleNavClick('schedule')}
+                >
+                  <Calendar className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
+                  {!sidebarCollapsed && <span>Schedule</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
                   title="Reports"
                   aria-label="Reports"
                   className={`ms-nav-btn ${activeTab === 'reports' ? 'ms-nav-btn--active' : ''}`}
@@ -527,6 +519,73 @@ export function EducatorShell({
                   <FileText className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
                   {!sidebarCollapsed && <span>Reports</span>}
                 </button>
+              </li>
+
+              <li className="ms-nav-group">
+                <button
+                  type="button"
+                  title="Live & Ops"
+                  aria-label="Live & Ops"
+                  aria-expanded={liveOpsOpen}
+                  className={`ms-nav-btn ${isLiveOpsActive ? 'ms-nav-btn--active' : ''}`}
+                  onClick={() => {
+                    if (sidebarCollapsed) {
+                      handleNavClick('monitor');
+                    } else {
+                      setLiveOpsOpen((prev) => !prev);
+                    }
+                  }}
+                >
+                  <Radio className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
+                  {!sidebarCollapsed && (
+                    <>
+                      <span style={{ flex: 1 }}>Live &amp; Ops</span>
+                      <ChevronDown
+                        size={16}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        className={`ms-nav-chevron ${liveOpsOpen ? 'ms-nav-chevron--open' : ''}`}
+                      />
+                    </>
+                  )}
+                </button>
+                {!sidebarCollapsed && liveOpsOpen && (
+                  <ul className="ms-nav-sublist" aria-label="Live and classroom operations">
+                    <li>
+                      <button
+                        type="button"
+                        className={`ms-nav-subbtn ${activeTab === 'monitor' ? 'ms-nav-subbtn--active' : ''}`}
+                        aria-current={activeTab === 'monitor' ? 'page' : undefined}
+                        onClick={() => handleNavClick('monitor')}
+                      >
+                        <ActivityIcon size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>Live Monitor</span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className={`ms-nav-subbtn ${activeTab === 'analytics' ? 'ms-nav-subbtn--active' : ''}`}
+                        aria-current={activeTab === 'analytics' ? 'page' : undefined}
+                        onClick={() => handleNavClick('analytics')}
+                      >
+                        <BarChart3 size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>Analytics</span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className={`ms-nav-subbtn ${activeTab === 'operations' ? 'ms-nav-subbtn--active' : ''}`}
+                        aria-current={activeTab === 'operations' ? 'page' : undefined}
+                        onClick={() => handleNavClick('operations')}
+                      >
+                        <FolderCog size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>Classroom Ops</span>
+                      </button>
+                    </li>
+                  </ul>
+                )}
               </li>
 
               {user.role === 'ADMIN' && (
@@ -640,16 +699,6 @@ export function EducatorShell({
               </button>
             </div>
           </div>
-
-          <div className="ms-sidebar-footer" title="PPDK USM">
-            <img
-              src="/assets/ppdk-usm-logo.jpg"
-              alt=""
-              className="ms-sidebar-footer-logo"
-              aria-hidden="true"
-            />
-            {!sidebarCollapsed && <span>PPDK USM</span>}
-          </div>
         </div>
       </aside>
 
@@ -679,18 +728,27 @@ export function EducatorShell({
             )}
           </div>
 
-          <div
-            className="ms-topbar-right"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-          >
+          <div className="ms-topbar-right">
+            <button
+              type="button"
+              className={`ms-calm-pill ${classroomCalmMode ? 'ms-calm-pill--active' : ''}`}
+              aria-pressed={classroomCalmMode}
+              onClick={handleToggleCalmMode}
+              title="Toggle Classroom Calm mode (soft contrast & reduced motion)"
+            >
+              <Wind size={16} strokeWidth={2} aria-hidden="true" />
+              <span className="ms-calm-pill-label">
+                {classroomCalmMode ? 'Calm On' : 'Classroom Calm'}
+              </span>
+            </button>
+
             {onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive) && (
               <button
                 type="button"
-                className="btn ms-icon-inline"
-                style={{ minHeight: '44px' }}
+                className="btn ms-quick-signin-btn ms-icon-inline"
                 onClick={handleOpenQuickEntry}
               >
-                <KeyRound size={16} strokeWidth={2} aria-hidden="true" />
+                <KeyRound size={17} strokeWidth={2} aria-hidden="true" />
                 <span>Learner Quick Sign-In</span>
               </button>
             )}
@@ -716,6 +774,13 @@ export function EducatorShell({
             data={dashboardData}
             isLoading={isLoading}
             error={error}
+            classroomCalmMode={classroomCalmMode}
+            onToggleCalmMode={handleToggleCalmMode}
+            onOpenQuickEntry={
+              onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive)
+                ? handleOpenQuickEntry
+                : undefined
+            }
             onRetry={() => void loadDashboard()}
             onOpenAssignModal={(studentId, activityId) =>
               setAssignModal({ open: true, studentId, activityId })

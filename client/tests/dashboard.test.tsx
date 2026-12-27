@@ -224,7 +224,11 @@ describe('Educator Dashboard', () => {
     expect(screen.getByRole('heading', { name: 'Assigned activities' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Agenda ·/ })).toBeTruthy();
 
-    // Change calendar date and verify agenda heading updates
+    // PPDK USM sidebar footer badge must be removed entirely
+    expect(document.querySelector('.ms-sidebar-footer')).toBeNull();
+
+    // Open Full Month calendar popover inside Upcoming Schedule and pick day 10
+    fireEvent.click(screen.getByRole('button', { name: /Full Month/i }));
     fireEvent.click(screen.getByRole('button', { name: /^10 \(/ }));
     expect(screen.getByRole('heading', { name: /Agenda · 10 / })).toBeTruthy();
 
@@ -232,6 +236,23 @@ describe('Educator Dashboard', () => {
     fireEvent.change(screen.getByLabelText('Filter agenda by learner'), {
       target: { value: 'stu-1' },
     });
+
+    // Inline 1-tap Mood Check-in on Learner Pulse works optimistically
+    const moodGroup = screen.getByRole('group', { name: /Mood check-in for/i });
+    const calmMoodBtn = moodGroup.querySelector('button')!;
+    fireEvent.click(calmMoodBtn);
+    expect(calmMoodBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // Classroom Calm toggle pill works
+    const calmToggle = screen.getByRole('button', { name: /^Classroom Calm$/i });
+    fireEvent.click(calmToggle);
+    expect(calmToggle.getAttribute('aria-pressed')).toBe('true');
+
+    // Open Board View overlay and exit cleanly
+    fireEvent.click(screen.getAllByRole('button', { name: /Board View/i })[0]);
+    expect(screen.getByTestId('board-view-overlay')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Exit Board View/i }));
+    expect(screen.queryByTestId('board-view-overlay')).toBeNull();
 
     // Clicking the collapse arrow collapses the sidebar to icons only, clicking again expands it
     expect(screen.getByText('Dashboard')).toBeTruthy();
