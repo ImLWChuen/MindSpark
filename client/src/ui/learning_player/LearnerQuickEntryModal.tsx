@@ -7,6 +7,7 @@ import {
   type Student,
 } from '@shared/models/index.js';
 import { profileService } from '@service/profile_service/index.js';
+import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 
 const KINDERGARTEN_EMOJIS = [
   { code: 'SUN', emoji: '☀️', label: 'Sun' },
@@ -224,7 +225,14 @@ export function LearnerQuickEntryModal({
                       setError(null);
                     }}
                   >
-                    <span>{s.avatarEmoji ?? (activeTier === 'KINDERGARTEN' ? '🌟' : '🧑')}</span>
+                    <LearnerAvatar
+                      studentId={s.id}
+                      displayName={s.displayName}
+                      avatarColor={s.avatarColor}
+                      avatarPreset={s.avatarEmoji}
+                      size={44}
+                      shape="circle"
+                    />
                     <span>{s.displayName}</span>
                   </button>
                 ))}

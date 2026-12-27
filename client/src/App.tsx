@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import type { User } from '@shared/models/user.model.js';
 import { AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
-import { SectionErrorBoundary } from '@infra/error_handling/index.js';
+import { lazyWithRecovery, SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { learningEngineService } from '@service/learning_engine/index.js';
 import { feedbackService, type InstantCelebrationData } from '@service/feedback_service/index.js';
@@ -24,22 +24,22 @@ import {
 import type { LearningCompletionPayload } from '@ui/learning_player/index.js';
 import { startMindSparkViewTransition, ToastProvider } from '@ui/motion/index.js';
 
-const StudentManagementPanel = lazy(() =>
+const StudentManagementPanel = lazyWithRecovery(() =>
   import('@ui/profile_management/StudentManagementPanel.js').then((m) => ({
     default: m.StudentManagementPanel,
   })),
 );
-const LearningPlayer = lazy(() =>
+const LearningPlayer = lazyWithRecovery(() =>
   import('@ui/learning_player/LearningPlayer.js').then((m) => ({
     default: m.LearningPlayer,
   })),
 );
-const RewardCelebrationModal = lazy(() =>
+const RewardCelebrationModal = lazyWithRecovery(() =>
   import('@ui/rewards_feedback/RewardCelebrationModal.js').then((m) => ({
     default: m.RewardCelebrationModal,
   })),
 );
-const StickerBookModal = lazy(() =>
+const StickerBookModal = lazyWithRecovery(() =>
   import('@ui/rewards_feedback/StickerBookModal.js').then((m) => ({
     default: m.StickerBookModal,
   })),

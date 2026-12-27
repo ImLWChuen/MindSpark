@@ -37,6 +37,7 @@ import { MorphButton, ReportSkeleton, type MorphState } from '@ui/motion/index.j
 import { ComparisonDialog } from './ComparisonDialog.js';
 import { ObservationDialog } from './ObservationDialog.js';
 import { ThresholdsDialog } from './ThresholdsDialog.js';
+import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import {
   ASSISTANCE_INFO,
   CATEGORY_LABELS,
@@ -46,7 +47,6 @@ import {
   STATUS_LABELS,
   formatDate,
   formatTime,
-  initials,
   scoreLabel,
   trendLabel,
 } from './labels.js';
@@ -624,13 +624,14 @@ export function LearnerReport({
           {/* Section A: Student Overview */}
           <section className="ms-card pr-section" aria-labelledby="sec-overview">
             <div className="pr-identity-bar">
-              <span
-                className="pr-avatar pr-avatar--lg"
-                style={{ backgroundColor: report.student.avatarColor }}
-                aria-hidden="true"
-              >
-                {initials(report.student.displayName)}
-              </span>
+              <LearnerAvatar
+                studentId={report.student.id}
+                displayName={report.student.displayName}
+                avatarColor={report.student.avatarColor}
+                avatarPreset={report.student.avatarEmoji}
+                size={48}
+                shape="circle"
+              />
               <div className="pr-identity-meta">
                 <h2 id="sec-overview" className="pr-learner-name">
                   {report.student.displayName}

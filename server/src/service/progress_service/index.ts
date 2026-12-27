@@ -151,6 +151,7 @@ export class ProgressService {
       studentId: attempt.studentId,
       studentName: attempt.studentName,
       studentAvatarColor: attempt.studentAvatarColor,
+      studentAvatarEmoji: attempt.studentAvatarEmoji,
       activityId: attempt.activityId,
       activityTitle: attempt.activityTitle,
       difficulty: attempt.difficulty,
@@ -404,7 +405,13 @@ export function buildProgressRecord(
 export function summariseLearner(
   student: Pick<
     Student,
-    'id' | 'displayName' | 'avatarColor' | 'ageGroup' | 'developmentalTier' | 'schoolLevel'
+    | 'id'
+    | 'displayName'
+    | 'avatarColor'
+    | 'avatarEmoji'
+    | 'ageGroup'
+    | 'developmentalTier'
+    | 'schoolLevel'
   >,
   rows: OverviewAttemptRow[],
   timeZone: string = DEFAULT_REPORT_TIMEZONE,
@@ -431,6 +438,7 @@ export function summariseLearner(
     studentId: student.id,
     displayName: student.displayName,
     avatarColor: student.avatarColor,
+    avatarEmoji: student.avatarEmoji,
     ageGroup: student.ageGroup,
     developmentalTier: student.developmentalTier,
     schoolLevel: student.schoolLevel,

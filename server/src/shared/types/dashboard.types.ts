@@ -13,6 +13,7 @@ export interface DashboardAssignmentItem {
   studentId: string;
   studentName: string;
   studentAvatarColor: string;
+  studentAvatarEmoji?: string;
   studentAudioCuesRequired?: boolean;
   activityId: string;
   activityCode: string;
@@ -43,6 +44,7 @@ export interface DashboardRecentActivityItem {
   studentId: string;
   studentName: string;
   studentAvatarColor: string;
+  studentAvatarEmoji?: string;
   activityId: string;
   activityTitle: string;
   difficulty: DifficultyLevel;

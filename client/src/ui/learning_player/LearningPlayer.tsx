@@ -32,6 +32,7 @@ import {
   type Student,
   type SubmitAttemptInput,
 } from '@shared/models/index.js';
+import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import {
   advanceQuestion,
   buildSubmitAttemptInput,
@@ -865,13 +866,14 @@ export function LearningPlayer({
     >
       <header className="lp-topbar">
         <div className="lp-learner-chip">
-          <span
-            className="lp-avatar-dot"
-            style={{ backgroundColor: student.avatarColor }}
-            aria-hidden="true"
-          >
-            {student.displayName.slice(0, 1).toUpperCase()}
-          </span>
+          <LearnerAvatar
+            studentId={student.id}
+            displayName={student.displayName}
+            avatarColor={student.avatarColor}
+            avatarPreset={student.avatarEmoji}
+            size={40}
+            shape="circle"
+          />
           <div className="lp-learner-meta">
             <div className="lp-learner-name-row">
               <span className="lp-learner-name">{student.displayName}</span>

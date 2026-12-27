@@ -215,4 +215,54 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
     });
     expect(screen.queryByText(/Discarding in/i)).toBeNull();
   });
+
+  it('allows selecting Google-style colour and Animal/Food/Items profile graphic and saves avatarColor + avatarEmoji', async () => {
+    let patchedPayload: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/students') && (!init?.method || init.method === 'GET')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ students: MOCK_STUDENTS }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.includes('/students/stu-1') && init?.method === 'PATCH') {
+        patchedPayload = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              student: {
+                ...MOCK_STUDENTS[0],
+                avatarColor: patchedPayload.avatarColor,
+                avatarEmoji: patchedPayload.avatarEmoji,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    render(<StudentManagementPanel userRole="ADMIN" />);
+    await waitFor(() => {
+      expect(screen.getAllByText('Aiman').length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Aiman' }));
+
+    // Select green color swatch and Food -> Apple graphic
+    fireEvent.click(screen.getByRole('button', { name: 'Select color #34A853' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Food' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apple' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => {
+      expect(patchedPayload?.avatarColor).toBe('#34A853');
+      expect(patchedPayload?.avatarEmoji).toBe('apple');
+    });
+  });
 });

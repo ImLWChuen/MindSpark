@@ -480,6 +480,7 @@ export class ClassroomService {
         studentId: student.id,
         displayName: student.displayName,
         avatarColor: student.avatarColor,
+        avatarEmoji: student.avatarEmoji,
         developmentalTier: student.developmentalTier ?? 'PRIMARY',
         classroomGroup: student.classroomGroup,
         status: computed.status,

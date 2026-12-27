@@ -1875,3 +1875,100 @@
   border-color: var(--lp-accent, #0066cc);
   color: #ffffff;
 }
+
+/* Google-style Student Profile Picture Picker (Colour + Animal / Food / Items) */
+.ms-avatar-picker-card {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid #dbe4f0;
+  background: #f8fafc;
+}
+
+.ms-avatar-picker-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ms-avatar-picker-preview-meta {
+  display: grid;
+  gap: 2px;
+}
+
+.ms-avatar-picker-preview-meta strong {
+  font-size: 0.96rem;
+  color: var(--ink);
+}
+
+.ms-avatar-picker-preview-meta span {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.ms-avatar-category-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #dbe4f0;
+  width: fit-content;
+}
+
+.ms-avatar-cat-tab {
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 600 0.82rem/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.ms-avatar-cat-tab--active {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.ms-avatar-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.ms-avatar-preset-btn {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 6px;
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    transform 120ms ease;
+}
+
+.ms-avatar-preset-btn:hover {
+  border-color: #93c5fd;
+  background: #f0f7ff;
+}
+
+.ms-avatar-preset-btn--selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 1px #2563eb;
+}
+
+.ms-avatar-preset-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink);
+}

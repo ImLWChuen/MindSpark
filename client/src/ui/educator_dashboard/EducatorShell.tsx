@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Activity as ActivityIcon,
   BarChart3,
@@ -33,7 +33,7 @@ import type {
 } from '@shared/types/dashboard.types.js';
 import type { AppNotification } from '@shared/types/notification.types.js';
 import type { SearchResultItem } from '@shared/types/search.types.js';
-import { SectionErrorBoundary } from '@infra/error_handling/index.js';
+import { lazyWithRecovery, SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { progressService } from '@service/progress_service/index.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/index.js';
@@ -50,43 +50,43 @@ import { NotificationBell } from './NotificationBell.js';
 import { QuickNoteModal } from './QuickNoteModal.js';
 import './EducatorDashboard.css';
 
-const WhiteboardView = lazy(() =>
+const WhiteboardView = lazyWithRecovery(() =>
   import('@ui/whiteboard/WhiteboardView.js').then((m) => ({
     default: m.WhiteboardView,
   })),
 );
 
-const ActivitiesCatalogPanel = lazy(() =>
+const ActivitiesCatalogPanel = lazyWithRecovery(() =>
   import('./ActivitiesCatalogPanel.js').then((m) => ({
     default: m.ActivitiesCatalogPanel,
   })),
 );
-const ProgressReportsPanel = lazy(() =>
+const ProgressReportsPanel = lazyWithRecovery(() =>
   import('@ui/progress_reports/ProgressReportsPanel.js').then((m) => ({
     default: m.ProgressReportsPanel,
   })),
 );
-const LiveClassroomMonitor = lazy(() =>
+const LiveClassroomMonitor = lazyWithRecovery(() =>
   import('./LiveClassroomMonitor.js').then((m) => ({
     default: m.LiveClassroomMonitor,
   })),
 );
-const CurriculumAnalyticsView = lazy(() =>
+const CurriculumAnalyticsView = lazyWithRecovery(() =>
   import('./CurriculumAnalyticsView.js').then((m) => ({
     default: m.CurriculumAnalyticsView,
   })),
 );
-const BehavioralTelemetryView = lazy(() =>
+const BehavioralTelemetryView = lazyWithRecovery(() =>
   import('./BehavioralTelemetryView.js').then((m) => ({
     default: m.BehavioralTelemetryView,
   })),
 );
-const EducatorOperationsPanel = lazy(() =>
+const EducatorOperationsPanel = lazyWithRecovery(() =>
   import('./EducatorOperationsPanel.js').then((m) => ({
     default: m.EducatorOperationsPanel,
   })),
 );
-const LearnerQuickEntryModal = lazy(() =>
+const LearnerQuickEntryModal = lazyWithRecovery(() =>
   import('@ui/learning_player/LearnerQuickEntryModal.js').then((m) => ({
     default: m.LearnerQuickEntryModal,
   })),

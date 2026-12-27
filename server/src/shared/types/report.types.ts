@@ -199,6 +199,7 @@ export interface LearnerProgressOverviewItem {
   studentId: string;
   displayName: string;
   avatarColor: string;
+  avatarEmoji?: string;
   ageGroup?: string;
   developmentalTier?: DevelopmentalTier;
   schoolLevel?: string;

@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { clientLogger } from '../logging_audit/index.js';
-import { isChunkLoadError } from './index.js';
+import { forceRefreshForNewBuild, isChunkLoadError } from './index.js';
 
 interface SectionErrorBoundaryProps {
   sectionName: string;
@@ -105,7 +105,13 @@ export class SectionErrorBoundary extends Component<
           <button type="button" className="btn btn-primary" onClick={this.handleTryAgain}>
             Try again
           </button>
-          <button type="button" className="btn" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              void forceRefreshForNewBuild(true);
+            }}
+          >
             Reload page
           </button>
         </div>

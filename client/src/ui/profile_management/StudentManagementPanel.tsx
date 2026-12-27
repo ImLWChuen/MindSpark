@@ -45,7 +45,15 @@ import {
   viewTransitionStyle,
   type MorphState,
 } from '@ui/motion/index.js';
-import { GOOGLE_PROFILE_COLORS, LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
+import {
+  AVATAR_CATEGORIES,
+  AVATAR_CATEGORY_LABELS,
+  GOOGLE_AVATAR_PRESETS,
+  GOOGLE_PROFILE_COLORS,
+  LearnerAvatar,
+  resolveAvatarPreset,
+  type AvatarPresetCategory,
+} from '@ui/educator_dashboard/LearnerAvatar.js';
 import './ManagementPanels.css';
 
 const AVATAR_COLORS = [...GOOGLE_PROFILE_COLORS];
@@ -173,6 +181,8 @@ export function StudentManagementPanel({
   });
   const [classroomGroup, setClassroomGroup] = useState('');
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
+  const [avatarEmoji, setAvatarEmoji] = useState<string>('fox');
+  const [avatarCategory, setAvatarCategory] = useState<AvatarPresetCategory>('animal');
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState<boolean>(false);
@@ -254,6 +264,8 @@ export function StudentManagementPanel({
     setAccommodations({ ...DEFAULT_LEARNER_ACCOMMODATIONS });
     setClassroomGroup('');
     setAvatarColor(AVATAR_COLORS[0]);
+    setAvatarEmoji('fox');
+    setAvatarCategory('animal');
     setNotes('');
     setNameError(null);
     setProfileModalMode('create');
@@ -269,8 +281,15 @@ export function StudentManagementPanel({
     setAccommodations(
       normalizeLearnerAccommodations(student.accommodations, Boolean(student.audioCuesRequired)),
     );
+    const resolvedPreset = resolveAvatarPreset(
+      student.id,
+      student.avatarColor,
+      student.avatarEmoji,
+    );
     setClassroomGroup(student.classroomGroup ?? '');
     setAvatarColor(student.avatarColor);
+    setAvatarEmoji(resolvedPreset.id);
+    setAvatarCategory(resolvedPreset.category);
     setNotes(student.notes ?? '');
     setNameError(null);
     setProfileModalMode('edit');
@@ -307,6 +326,7 @@ export function StudentManagementPanel({
       accommodations: normalizedAccommodations,
       classroomGroup: classroomGroup.trim() || undefined,
       avatarColor,
+      avatarEmoji,
       notes,
     });
     if (!parsed.success) {
@@ -653,6 +673,7 @@ export function StudentManagementPanel({
                     studentId={stu.id}
                     displayName={stu.displayName}
                     avatarColor={stu.avatarColor}
+                    avatarPreset={stu.avatarEmoji}
                     size={40}
                     shape="circle"
                     className="ms-mgmt-avatar"
@@ -761,6 +782,7 @@ export function StudentManagementPanel({
                   studentId={selectedStudent.id}
                   displayName={selectedStudent.displayName}
                   avatarColor={selectedStudent.avatarColor}
+                  avatarPreset={selectedStudent.avatarEmoji}
                   size={34}
                   shape="circle"
                 />
@@ -860,6 +882,7 @@ export function StudentManagementPanel({
                             studentId={selectedStudent.id}
                             displayName={selectedStudent.displayName}
                             avatarColor={selectedStudent.avatarColor}
+                            avatarPreset={selectedStudent.avatarEmoji}
                             size={44}
                             shape="circle"
                           />
@@ -1938,21 +1961,95 @@ export function StudentManagementPanel({
                 </div>
 
                 <div className="ms-mgmt-field">
-                  <span className="ms-mgmt-label">Avatar Color</span>
-                  <div className="ms-color-swatches">
-                    {AVATAR_COLORS.map((color) => (
-                      <button
-                        key={color}
-                        type="button"
-                        aria-label={`Select color ${color}`}
-                        aria-pressed={avatarColor === color}
-                        onClick={() => setAvatarColor(color)}
-                        className={`ms-color-swatch ${
-                          avatarColor === color ? 'ms-color-swatch--selected' : ''
-                        }`}
-                        style={{ backgroundColor: color }}
+                  <span className="ms-mgmt-label">Profile Picture</span>
+                  <div className="ms-avatar-picker-card">
+                    <div className="ms-avatar-picker-preview">
+                      <LearnerAvatar
+                        studentId={editingId ?? 'new-learner'}
+                        displayName={displayName || 'Learner'}
+                        avatarColor={avatarColor}
+                        avatarPreset={avatarEmoji}
+                        size={60}
+                        shape="circle"
                       />
-                    ))}
+                      <div className="ms-avatar-picker-preview-meta">
+                        <strong>
+                          {GOOGLE_AVATAR_PRESETS.find((p) => p.id === avatarEmoji)?.label ?? 'Fox'}
+                        </strong>
+                        <span>Choose colour and graphic</span>
+                      </div>
+                    </div>
+
+                    <div className="ms-color-swatches" role="group" aria-label="Avatar colour">
+                      {AVATAR_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          aria-label={`Select color ${color}`}
+                          aria-pressed={avatarColor === color}
+                          onClick={() => setAvatarColor(color)}
+                          className={`ms-color-swatch ${
+                            avatarColor === color ? 'ms-color-swatch--selected' : ''
+                          }`}
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </div>
+
+                    <div
+                      className="ms-avatar-category-tabs"
+                      role="tablist"
+                      aria-label="Graphic category"
+                    >
+                      {AVATAR_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          role="tab"
+                          aria-selected={avatarCategory === cat}
+                          className={`ms-avatar-cat-tab ${
+                            avatarCategory === cat ? 'ms-avatar-cat-tab--active' : ''
+                          }`}
+                          onClick={() => setAvatarCategory(cat)}
+                        >
+                          {AVATAR_CATEGORY_LABELS[cat]}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div
+                      className="ms-avatar-preset-grid"
+                      role="group"
+                      aria-label={`${AVATAR_CATEGORY_LABELS[avatarCategory]} graphics`}
+                    >
+                      {GOOGLE_AVATAR_PRESETS.filter((p) => p.category === avatarCategory).map(
+                        (preset) => {
+                          const selected = avatarEmoji === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              aria-label={preset.label}
+                              aria-pressed={selected}
+                              className={`ms-avatar-preset-btn ${
+                                selected ? 'ms-avatar-preset-btn--selected' : ''
+                              }`}
+                              onClick={() => setAvatarEmoji(preset.id)}
+                            >
+                              <LearnerAvatar
+                                studentId={editingId ?? 'preview'}
+                                displayName={preset.label}
+                                avatarColor={avatarColor}
+                                avatarPreset={preset.id}
+                                size={40}
+                                shape="circle"
+                              />
+                              <span className="ms-avatar-preset-label">{preset.label}</span>
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
                   </div>
                 </div>
 

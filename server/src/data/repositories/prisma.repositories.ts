@@ -1461,6 +1461,7 @@ export interface ScopedAssignmentRow {
   studentId: string;
   studentName: string;
   studentAvatarColor: string;
+  studentAvatarEmoji?: string;
   studentAudioCuesRequired?: boolean;
   activityId: string;
   activityCode: string;
@@ -1484,6 +1485,7 @@ export interface ScopedAttemptRow {
   studentId: string;
   studentName: string;
   studentAvatarColor: string;
+  studentAvatarEmoji?: string;
   activityId: string;
   activityTitle: string;
   difficulty: DifficultyLevel;
@@ -1506,6 +1508,7 @@ export class PrismaDashboardRepository {
             id: true,
             displayName: true,
             avatarColor: true,
+            avatarEmoji: true,
             audioCuesRequired: true,
           },
         },
@@ -1537,6 +1540,7 @@ export class PrismaDashboardRepository {
         studentId: row.studentId,
         studentName: row.student.displayName,
         studentAvatarColor: row.student.avatarColor,
+        studentAvatarEmoji: row.student.avatarEmoji ?? undefined,
         studentAudioCuesRequired: row.student.audioCuesRequired ?? false,
         activityId: row.activityId,
         activityCode: row.activity.code,
@@ -1575,7 +1579,7 @@ export class PrismaDashboardRepository {
         ...(startedAtFilter ? { startedAt: startedAtFilter } : {}),
       },
       include: {
-        student: { select: { id: true, displayName: true, avatarColor: true } },
+        student: { select: { id: true, displayName: true, avatarColor: true, avatarEmoji: true } },
         activity: { select: { id: true, title: true } },
       },
       orderBy: [{ completedAt: 'desc' }, { startedAt: 'desc' }],
@@ -1587,6 +1591,7 @@ export class PrismaDashboardRepository {
       studentId: row.studentId,
       studentName: row.student.displayName,
       studentAvatarColor: row.student.avatarColor,
+      studentAvatarEmoji: row.student.avatarEmoji ?? undefined,
       activityId: row.activityId,
       activityTitle: row.activity.title,
       difficulty: row.difficulty as DifficultyLevel,

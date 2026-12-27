@@ -341,4 +341,46 @@ describe('Educator Dashboard', () => {
       expect(screen.getByText('No activities assigned yet')).toBeTruthy();
     });
   });
+
+  it('renders all learners in scrollable Learner Pulse and all rows in Assigned activities without truncating past 3 or 5 items', async () => {
+    tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
+    const base = makePopulatedDashboard();
+    const manyStudents = Array.from({ length: 5 }, (_, idx) => ({
+      ...base.students[0],
+      id: `stu-${idx + 1}`,
+      displayName: `Learner ${idx + 1}`,
+    }));
+    const manyAssignments = Array.from({ length: 7 }, (_, idx) => ({
+      id: `asg-${idx + 1}`,
+      studentId: manyStudents[idx % 5].id,
+      studentName: manyStudents[idx % 5].displayName,
+      studentAvatarColor: '#2563EB',
+      activityId: 'act-1',
+      activityCode: `ACT-0${idx + 1}`,
+      activityTitle: `Activity Row ${idx + 1}`,
+      estimatedMinutes: 5,
+      difficulty: 'EASY' as const,
+      status: 'PENDING' as const,
+      assignedAt: `2026-12-0${idx + 1}T08:00:00.000Z`,
+    }));
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ...base,
+          students: manyStudents,
+          assignments: manyAssignments,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const { container } = render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Learner 5').length).toBeGreaterThanOrEqual(2);
+    });
+    expect(container.querySelectorAll('.ms-ref-group-list .ms-ref-group-item')).toHaveLength(5);
+    expect(container.querySelectorAll('.ms-ref-table-scroll tbody tr')).toHaveLength(7);
+  });
 });

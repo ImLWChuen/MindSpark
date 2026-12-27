@@ -5622,10 +5622,20 @@
   color: var(--ink);
 }
 
-/* Row 2 Middle: Learner Pulse (Group Chats Style) */
+/* Row 2 Middle: Learner Pulse (Group Chats Style — locked to 3 learner rows, scrolls for more) */
 .ms-ref-group-list {
   display: grid;
   gap: 10px;
+  height: 244px;
+  min-height: 244px;
+  max-height: 244px;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
 }
 
 .ms-ref-group-item {
@@ -6107,7 +6117,16 @@
 }
 
 .ms-ref-table-scroll {
+  height: 350px;
+  min-height: 350px;
+  max-height: 350px;
+  overflow-y: auto;
   overflow-x: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
 }
 
 .ms-ref-table {
@@ -6117,6 +6136,10 @@
 }
 
 .ms-ref-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #ffffff;
   padding: 8px 10px 12px;
   font-size: 0.78rem;
   font-weight: 600;
@@ -6280,6 +6303,11 @@
   z-index: 40;
   display: grid;
   gap: 2px;
+}
+
+.ms-ref-row-popover--up {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .ms-ref-row-popover-item {
@@ -6460,6 +6488,14 @@
 .ms-ref-empty-inline {
   padding: 18px 8px;
   text-align: left;
+}
+
+.ms-ref-pulse-card .ms-ref-empty-inline {
+  min-height: 244px;
+}
+
+.ms-ref-table-card .ms-ref-empty-inline {
+  min-height: 350px;
 }
 
 @media (max-width: 1180px) {

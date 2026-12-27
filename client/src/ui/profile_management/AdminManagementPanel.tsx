@@ -23,6 +23,7 @@ import {
   useToast,
   type MorphState,
 } from '@ui/motion/index.js';
+import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import './ManagementPanels.css';
 
 interface AdminManagementPanelProps {
@@ -620,13 +621,14 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                 {students.map((stu) => (
                   <div key={stu.id} className="ms-access-row">
                     <div className="ms-mgmt-person">
-                      <span
-                        className="ms-mgmt-avatar"
-                        style={{ backgroundColor: stu.avatarColor, color: '#ffffff' }}
-                        aria-hidden="true"
-                      >
-                        {stu.displayName.charAt(0).toUpperCase()}
-                      </span>
+                      <LearnerAvatar
+                        studentId={stu.id}
+                        displayName={stu.displayName}
+                        avatarColor={stu.avatarColor}
+                        avatarPreset={stu.avatarEmoji}
+                        size={36}
+                        shape="circle"
+                      />
                       <div className="ms-mgmt-person-name">{stu.displayName}</div>
                     </div>
                     <div className="ms-access-chips">

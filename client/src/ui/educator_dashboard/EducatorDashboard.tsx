@@ -145,6 +145,7 @@ export function EducatorDashboard({
   const [chartWindow, setChartWindow] = useState<'7D' | '30D'>('7D');
   const [tableSortAsc, setTableSortAsc] = useState<boolean>(true);
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
+  const [openRowMenuUp, setOpenRowMenuUp] = useState<boolean>(false);
   const [selectedLearnerId, setSelectedLearnerId] = useState<string>('');
   const [summariesByStudentId, setSummariesByStudentId] = useState<Record<string, RewardSummary>>(
     {},
@@ -717,7 +718,7 @@ export function EducatorDashboard({
             </div>
           ) : (
             <div className="ms-ref-group-list">
-              {visiblePulseSnapshots.slice(0, 3).map(({ student, latestMood }) => {
+              {visiblePulseSnapshots.map(({ student, latestMood }) => {
                 const summary = summariesByStudentId[student.id];
                 const audioOn = student.preferences.audioEnabled;
                 const pendingCount = pendingByStudent.get(student.id) ?? 0;
@@ -735,6 +736,7 @@ export function EducatorDashboard({
                         studentId={student.id}
                         displayName={student.displayName}
                         avatarColor={student.avatarColor}
+                        avatarPreset={student.avatarEmoji}
                         size={44}
                         shape="rounded"
                       />
@@ -1106,6 +1108,7 @@ export function EducatorDashboard({
                               studentId={row.studentId}
                               displayName={row.studentName}
                               avatarColor={row.studentAvatarColor}
+                              avatarPreset={row.studentAvatarEmoji}
                               size={30}
                               shape="circle"
                             />
@@ -1143,14 +1146,26 @@ export function EducatorDashboard({
                               aria-label={`Actions for ${row.activityTitle}`}
                               aria-expanded={isMenuOpen}
                               aria-haspopup="menu"
-                              onClick={() =>
-                                setOpenRowMenuId((prev) => (prev === row.id ? null : row.id))
-                              }
+                              onClick={(e) => {
+                                const btn = e.currentTarget;
+                                const container = btn.closest('.ms-ref-table-scroll');
+                                if (container) {
+                                  const btnRect = btn.getBoundingClientRect();
+                                  const boxRect = container.getBoundingClientRect();
+                                  setOpenRowMenuUp(boxRect.bottom - btnRect.bottom < 140);
+                                } else {
+                                  setOpenRowMenuUp(false);
+                                }
+                                setOpenRowMenuId((prev) => (prev === row.id ? null : row.id));
+                              }}
                             >
                               <MoreVertical size={17} strokeWidth={2} aria-hidden="true" />
                             </button>
                             {isMenuOpen && (
-                              <div className="ms-ref-row-popover" role="menu">
+                              <div
+                                className={`ms-ref-row-popover ${openRowMenuUp ? 'ms-ref-row-popover--up' : ''}`.trim()}
+                                role="menu"
+                              >
                                 {onStartSession && (
                                   <button
                                     type="button"

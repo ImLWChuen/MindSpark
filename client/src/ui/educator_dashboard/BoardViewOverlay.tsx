@@ -3,6 +3,7 @@ import { ArrowRight, Clock, Eye, Monitor, PenTool, Play, Volume2, Wind, X } from
 import type { Student } from '@shared/models/index.js';
 import type { DashboardAssignmentItem } from '@shared/types/dashboard.types.js';
 import { useDialogFocus } from '@ui/motion/index.js';
+import { LearnerAvatar } from './LearnerAvatar.js';
 
 interface BoardViewOverlayProps {
   selectedLearner: Student | null;
@@ -96,13 +97,16 @@ export function BoardViewOverlay({
               <h3 className="ms-board-now-title">{nowItem.activityTitle}</h3>
 
               <div className="ms-board-learner-row">
-                <span
-                  className="ms-board-avatar"
-                  style={{ backgroundColor: nowItem.studentAvatarColor || '#2563EB' }}
-                  aria-hidden="true"
-                >
-                  {nowItem.studentName.slice(0, 1).toUpperCase()}
-                </span>
+                <LearnerAvatar
+                  studentId={nowItem.studentId}
+                  displayName={nowItem.studentName}
+                  avatarColor={nowItem.studentAvatarColor || '#2563EB'}
+                  avatarPreset={
+                    nowItem.studentAvatarEmoji ?? studentsById.get(nowItem.studentId)?.avatarEmoji
+                  }
+                  size={52}
+                  shape="circle"
+                />
                 <div>
                   <div className="ms-board-learner-name">{nowItem.studentName}</div>
                   <div className="ms-board-learner-sub">

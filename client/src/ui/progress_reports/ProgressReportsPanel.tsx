@@ -16,7 +16,8 @@ import {
 } from '@ui/motion/index.js';
 import { DeviceSyncPanel } from './DeviceSyncPanel.js';
 import { LearnerReport } from './LearnerReport.js';
-import { RANGE_LABELS, formatDate, initials } from './labels.js';
+import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
+import { RANGE_LABELS, formatDate } from './labels.js';
 import './ProgressReports.css';
 
 interface ProgressReportsPanelProps {
@@ -387,16 +388,15 @@ export function ProgressReportsPanel({
                         })
                       }
                     >
-                      <span
-                        className="pr-avatar"
-                        style={{
-                          backgroundColor: learner.avatarColor,
-                          ...viewTransitionStyle(`learner-avatar-${learner.studentId}`),
-                        }}
-                        aria-hidden="true"
-                      >
-                        {initials(learner.displayName)}
-                      </span>
+                      <LearnerAvatar
+                        studentId={learner.studentId}
+                        displayName={learner.displayName}
+                        avatarColor={learner.avatarColor}
+                        avatarPreset={learner.avatarEmoji}
+                        size={40}
+                        shape="circle"
+                        style={viewTransitionStyle(`learner-avatar-${learner.studentId}`)}
+                      />
                       <span className="pr-learner-main">
                         <span className="pr-strong">{learner.displayName}</span>
                         <span className="pr-meta">

@@ -34,6 +34,7 @@ export interface LiveLearnerMonitorItem {
   studentId: string;
   displayName: string;
   avatarColor: string;
+  avatarEmoji?: string;
   developmentalTier: DevelopmentalTier;
   classroomGroup?: string;
   status: LiveLearnerStatus;

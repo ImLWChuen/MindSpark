@@ -1,8 +1,9 @@
 /**
  * client/src/infra/error_handling
  * Responsibility: Client-side API error normalization, chunk-load error detection,
- * and tiered React error boundaries.
+ * stale-deployment cache recovery, and tiered React error boundaries.
  */
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { ApiErrorBody } from '@shared/types/api.types.js';
 
 export class ApiClientError extends Error {
@@ -44,6 +45,70 @@ export function isChunkLoadError(err: unknown): boolean {
     /Failed to fetch dynamically imported module/i.test(message) ||
     /Importing a module script failed/i.test(message)
   );
+}
+
+const CHUNK_RELOAD_KEY = 'ms_chunk_reload_at';
+const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
+
+/**
+ * Clears stale PWA/browser caches and reloads the page to fetch the latest deployment manifest.
+ * Guards automatic retries with a short cooldown so genuine offline states never loop.
+ */
+export async function forceRefreshForNewBuild(forceManual = false): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+
+  if (!forceManual) {
+    try {
+      const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? '0');
+      if (Number.isFinite(last) && Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) {
+        return false;
+      }
+      window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage access failures in private contexts.
+    }
+  }
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
+    }
+    if ('caches' in window) {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+    }
+  } catch {
+    // Non-blocking cache cleanup.
+  }
+
+  window.location.reload();
+  return true;
+}
+
+/**
+ * Wraps React.lazy() so dynamic chunk 404s after a new Vercel deployment automatically refresh
+ * the active tab once instead of showing an "Update available" crash card.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function lazyWithRecovery<T extends ComponentType<any>>(
+  importer: () => Promise<{ default: T }>,
+): LazyExoticComponent<T> {
+  return lazy(async () => {
+    try {
+      return await importer();
+    } catch (err) {
+      if (isChunkLoadError(err) && typeof window !== 'undefined') {
+        const triggered = await forceRefreshForNewBuild(false);
+        if (triggered) {
+          return new Promise<{ default: T }>(() => {
+            // Keep Suspense fallback visible while the browser reloads to the new build.
+          });
+        }
+      }
+      throw err;
+    }
+  });
 }
 
 export { GlobalErrorBoundary } from './GlobalErrorBoundary.js';
