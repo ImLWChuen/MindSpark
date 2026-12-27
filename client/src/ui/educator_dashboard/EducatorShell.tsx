@@ -8,23 +8,17 @@ import {
   ChevronUp,
   FileText,
   FolderCog,
-  KeyRound,
-  Keyboard,
   LayoutGrid,
   LogOut,
   Menu,
-  Monitor,
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
-  Plus,
   Radio,
   Settings,
   Shield,
-  StickyNote,
   User as UserIcon,
   Users,
-  Wind,
 } from 'lucide-react';
 import type {
   Activity,
@@ -47,6 +41,7 @@ import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/ind
 import { useToast } from '@ui/motion/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
+import { ClassroomQuickDock } from './ClassroomQuickDock.js';
 import { ConnectivityBanner } from './ConnectivityBanner.js';
 import { EducatorDashboard } from './EducatorDashboard.js';
 import { EducatorSettingsPanel } from './EducatorSettingsPanel.js';
@@ -915,57 +910,6 @@ export function EducatorShell({
           </div>
 
           <div className="ms-topbar-right">
-            <button
-              type="button"
-              className={`ms-board-scale-pill ${smartboardMode ? 'ms-board-scale-pill--active' : ''}`}
-              aria-pressed={smartboardMode}
-              onClick={handleCycleBoardScale}
-              title="Cycle Smartboard front-of-room text scale and reachability dock (100% / 115% / 125%)"
-            >
-              <Monitor size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="ms-board-scale-label">
-                {boardScale === '100'
-                  ? 'Smartboard'
-                  : boardScale === '115'
-                    ? 'Board 115%'
-                    : 'Large 125%'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`ms-calm-pill ${classroomCalmMode ? 'ms-calm-pill--active' : ''}`}
-              aria-pressed={classroomCalmMode}
-              onClick={handleToggleCalmMode}
-              title="Toggle Classroom Calm mode (soft contrast & reduced motion)"
-            >
-              <Wind size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="ms-calm-pill-label">
-                {classroomCalmMode ? 'Calm On' : 'Classroom Calm'}
-              </span>
-            </button>
-
-            {onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive) && (
-              <button
-                type="button"
-                className="btn ms-quick-signin-btn ms-icon-inline"
-                aria-label="Learner Quick Sign-In"
-                title="Learner Quick Sign-In"
-                onClick={handleOpenQuickEntry}
-              >
-                <KeyRound size={17} strokeWidth={2} aria-hidden="true" />
-                <span>Learner Quick Sign-In</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="ms-shortcuts-trigger"
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-              onClick={() => setShortcutsOpen(true)}
-            >
-              <Keyboard size={18} strokeWidth={2} aria-hidden="true" />
-            </button>
             <NotificationBell
               unreadCount={unreadCount}
               onUnreadCountChange={handleUnreadCountChange}
@@ -1243,61 +1187,25 @@ export function EducatorShell({
         />
       )}
 
-      {/* Workspace-wide Tablet & Smartboard Reachability Dock */}
-      {activeTab !== 'whiteboard' && (
-        <nav className="ms-smartboard-dock pr-no-print" aria-label="Classroom quick actions">
-          <button
-            type="button"
-            className="ms-dock-btn ms-dock-btn--primary"
-            onClick={() => setAssignModal({ open: true })}
-          >
-            <Plus size={18} strokeWidth={2.4} aria-hidden="true" />
-            <span>Assign</span>
-          </button>
-          <button
-            type="button"
-            className="ms-dock-btn"
-            onClick={() => setShellQuickNote({ open: true })}
-            disabled={!dashboardData || dashboardData.students.length === 0}
-          >
-            <StickyNote size={18} strokeWidth={2} aria-hidden="true" />
-            <span>Quick Note</span>
-          </button>
-          <button
-            type="button"
-            className="ms-dock-btn"
-            onClick={() => handleNavClick('whiteboard')}
-          >
-            <PenTool size={18} strokeWidth={2} aria-hidden="true" />
-            <span>Whiteboard</span>
-          </button>
-          {onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive) && (
-            <button type="button" className="ms-dock-btn" onClick={handleOpenQuickEntry}>
-              <KeyRound size={18} strokeWidth={2} aria-hidden="true" />
-              <span>Sign-In</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className={`ms-dock-btn ${classroomCalmMode ? 'ms-dock-btn--active' : ''}`}
-            aria-label="Toggle Classroom Calm mode"
-            aria-pressed={classroomCalmMode}
-            onClick={handleToggleCalmMode}
-          >
-            <Wind size={18} strokeWidth={2} aria-hidden="true" />
-            <span>Calm</span>
-          </button>
-          <button
-            type="button"
-            className="ms-dock-btn"
-            onClick={() => setShellBoardViewOpen(true)}
-            disabled={!dashboardData}
-          >
-            <Monitor size={18} strokeWidth={2} aria-hidden="true" />
-            <span>Board View</span>
-          </button>
-        </nav>
-      )}
+      {/* Workspace-wide Apple Liquid Glass Quick Actions Dock (portaled to body for iPadOS fixed stability) */}
+      <ClassroomQuickDock
+        visible={activeTab !== 'whiteboard'}
+        smartboardMode={smartboardMode}
+        boardScale={boardScale}
+        classroomCalmMode={classroomCalmMode}
+        canQuickNote={Boolean(dashboardData && dashboardData.students.length > 0)}
+        canQuickEntry={Boolean(
+          onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive),
+        )}
+        canBoardView={Boolean(dashboardData)}
+        onAssign={() => setAssignModal({ open: true })}
+        onQuickNote={() => setShellQuickNote({ open: true })}
+        onWhiteboard={() => handleNavClick('whiteboard')}
+        onQuickEntry={handleOpenQuickEntry}
+        onToggleCalm={handleToggleCalmMode}
+        onCycleBoardScale={handleCycleBoardScale}
+        onBoardView={() => setShellBoardViewOpen(true)}
+      />
     </div>
   );
 }

@@ -4319,53 +4319,194 @@
   color: #475569;
 }
 
-/* Floating Tablet / Smartboard Reachability Dock */
-.ms-smartboard-dock {
-  display: none;
+/* Floating Apple Liquid Glass Quick Actions Dock
+   Portaled to document.body with a transform-free fixed wrapper so iPadOS Safari
+   keeps it smoothly pinned to the viewport while scrolling. Collapses into a
+   translucent 3-dot circle in the bottom-right corner. */
+.ms-smartboard-dock-wrap {
+  display: flex;
   position: fixed;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  z-index: 60;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid #cbd5e1;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
+  left: 0;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 80;
+  justify-content: center;
+  padding: 0 calc(16px + env(safe-area-inset-right, 0px)) 0
+    calc(16px + env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
+.ms-smartboard-dock-wrap--collapsed {
+  justify-content: flex-end;
+}
+
+.ms-smartboard-dock {
+  pointer-events: auto;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  padding: 7px;
+  border-radius: 999px;
   max-width: calc(100vw - 24px);
   overflow-x: auto;
+  scrollbar-width: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.44) 0%, rgba(232, 243, 255, 0.28) 100%);
+  backdrop-filter: blur(26px) saturate(210%);
+  -webkit-backdrop-filter: blur(26px) saturate(210%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 20px 48px rgba(15, 23, 42, 0.14),
+    0 4px 14px rgba(0, 102, 204, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.28);
+  transition:
+    padding 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.ms-smartboard-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.ms-smartboard-dock--collapsed {
+  padding: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ms-dock-orb-btn {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  min-height: 54px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.ms-dock-orb-btn:active {
+  transform: scale(0.94);
+}
+
+.ms-dock-orb-btn:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-dock-orb-btn:hover {
+    background: rgba(255, 255, 255, 0.36);
+  }
 }
 
 .ms-dock-btn {
   min-height: 48px;
   min-width: 48px;
-  padding: 8px 16px;
+  height: 48px;
+  padding: 0;
   border-radius: 999px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.64);
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--ink);
   font: 700 0.875rem/1 var(--font-ui);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 0;
   white-space: nowrap;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    0 2px 10px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    padding 180ms var(--ease-out),
+    transform 140ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+
+.ms-dock-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-dock-btn-label {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  margin-left: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 180ms var(--ease-out),
+    opacity 140ms var(--ease-out),
+    margin-left 180ms var(--ease-out);
+}
+
+/* Extend ONLY the hovered (mouse / Apple Pencil) or keyboard-focused button individually */
+.ms-dock-btn--expanded,
+.ms-dock-btn:focus-visible {
+  padding: 0 16px;
+}
+
+.ms-dock-btn--expanded .ms-dock-btn-label,
+.ms-dock-btn:focus-visible .ms-dock-btn-label {
+  max-width: 140px;
+  opacity: 1;
+  margin-left: 8px;
+}
+
+.ms-dock-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .ms-dock-btn--primary {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: linear-gradient(135deg, rgba(0, 102, 204, 0.86) 0%, rgba(0, 122, 255, 0.9) 100%);
+  border-color: rgba(255, 255, 255, 0.42);
   color: #ffffff;
+  box-shadow:
+    0 8px 18px rgba(0, 102, 204, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
 .ms-dock-btn--active {
-  background: #d1fae5;
-  border-color: #059669;
+  background: rgba(209, 250, 229, 0.72);
+  border-color: rgba(5, 150, 105, 0.42);
   color: #065f46;
+}
+
+.ms-dock-collapse-btn {
+  background: rgba(241, 245, 249, 0.36);
+  color: var(--ink-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-dock-btn:hover:enabled:not(.ms-dock-btn--primary):not(.ms-dock-btn--active) {
+    background: rgba(255, 255, 255, 0.88);
+    border-color: rgba(0, 122, 255, 0.32);
+  }
 }
 
 /* Quick Note Modal */
@@ -4656,8 +4797,8 @@
     grid-column: span 4;
   }
 
-  .ms-smartboard-dock {
-    display: inline-flex;
+  .ms-smartboard-dock-wrap {
+    display: flex;
   }
 
   .ms-workspace {
@@ -4686,15 +4827,15 @@
     min-height: 52px;
   }
 
-  .ms-smartboard-dock {
-    display: inline-flex;
+  .ms-smartboard-dock-wrap {
+    display: flex;
   }
 }
 
 /* Touch Devices (Coarse Pointer — Tablets / Smartboards at any width) */
 @media (pointer: coarse) {
-  .ms-smartboard-dock {
-    display: inline-flex;
+  .ms-smartboard-dock-wrap {
+    display: flex;
   }
 
   .ms-workspace {
@@ -4703,6 +4844,8 @@
 
   .ms-dock-btn {
     min-height: 52px;
+    min-width: 52px;
+    height: 52px;
   }
 }
 
@@ -4757,7 +4900,7 @@
     border: 1px solid #cbd5e1 !important;
   }
 
-  .ms-smartboard-dock {
+  .ms-smartboard-dock-wrap {
     display: none !important;
   }
 }
@@ -4854,8 +4997,21 @@
   --ms-board-scale: 1;
 }
 
-.ms-shell[data-smartboard-mode='true'] .ms-smartboard-dock {
-  display: inline-flex;
+.ms-smartboard-dock-wrap[data-smartboard-mode='true'] {
+  display: flex;
+}
+
+.ms-smartboard-dock-wrap[data-board-scale='115'] .ms-dock-btn {
+  min-height: 52px;
+  min-width: 52px;
+  height: 52px;
+}
+
+.ms-smartboard-dock-wrap[data-board-scale='125'] .ms-dock-btn {
+  min-height: 56px;
+  min-width: 56px;
+  height: 56px;
+  font-size: calc(0.9375rem * 1.25);
 }
 
 .ms-shell[data-smartboard-mode='true'] .ms-workspace {

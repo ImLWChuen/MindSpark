@@ -5,6 +5,7 @@ import { App } from '../src/App.js';
 import { tokenStorage } from '../src/infra/authentication/index.js';
 import type { DashboardSummaryResponse } from '../src/shared/types/dashboard.types.js';
 import { SwipeableRow, ToastProvider } from '../src/ui/motion/index.js';
+import { ClassroomQuickDock } from '../src/ui/educator_dashboard/ClassroomQuickDock.js';
 import { LearnerQuickEntryModal } from '../src/ui/learning_player/LearnerQuickEntryModal.js';
 import {
   buildWhiteboardDraftKey,
@@ -143,6 +144,7 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
       window.localStorage.removeItem('ms_smartboard_mode');
       window.localStorage.removeItem('ms_classroom_calm_mode');
       window.localStorage.removeItem('ms_wb_ipad_tip_dismissed');
+      window.localStorage.removeItem('ms_dock_collapsed');
     }
     tokenStorage.clear();
   });
@@ -464,5 +466,85 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
 
     expect(window.sessionStorage.getItem(eduDraftKey)).toBeNull();
     expect(window.sessionStorage.getItem('ms_dashboard_done_edu-1')).toBeNull();
+  });
+
+  it('ClassroomQuickDock portals to body, collapses to icon trigger, and expands labels only on mouse/pen hover', () => {
+    class FakePointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? 'mouse';
+      }
+    }
+    const origPointerEvent = window.PointerEvent;
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      value: FakePointerEvent,
+    });
+
+    try {
+      const { container } = render(
+        <ClassroomQuickDock
+          visible={true}
+          smartboardMode={true}
+          boardScale="100"
+          classroomCalmMode={false}
+          canQuickNote={true}
+          canQuickEntry={true}
+          canBoardView={true}
+          onAssign={vi.fn()}
+          onQuickNote={vi.fn()}
+          onWhiteboard={vi.fn()}
+          onQuickEntry={vi.fn()}
+          onToggleCalm={vi.fn()}
+          onCycleBoardScale={vi.fn()}
+          onBoardView={vi.fn()}
+        />,
+      );
+
+      // Portaled directly under document.body (not trapped inside container)
+      expect(container.querySelector('[data-testid="classroom-quick-dock"]')).toBeNull();
+      const dockWrap = screen.getByTestId('classroom-quick-dock');
+      expect(dockWrap.parentElement).toBe(document.body);
+      expect(dockWrap.getAttribute('data-collapsed')).toBe('false');
+
+      const whiteboardBtn = screen.getByRole('button', { name: 'Whiteboard' });
+      const assignBtn = screen.getByRole('button', { name: 'Assign' });
+      expect(whiteboardBtn.getAttribute('data-hover-expanded')).toBe('false');
+      expect(assignBtn.getAttribute('data-hover-expanded')).toBe('false');
+
+      // Touch hover must NOT reveal text
+      fireEvent.pointerEnter(whiteboardBtn, { pointerType: 'touch' });
+      expect(whiteboardBtn.getAttribute('data-hover-expanded')).toBe('false');
+
+      // Apple Pencil / pen hover extends ONLY the hovered button individually
+      fireEvent.pointerEnter(whiteboardBtn, { pointerType: 'pen' });
+      expect(whiteboardBtn.getAttribute('data-hover-expanded')).toBe('true');
+      expect(assignBtn.getAttribute('data-hover-expanded')).toBe('false');
+      fireEvent.pointerLeave(whiteboardBtn, { pointerType: 'pen' });
+      expect(whiteboardBtn.getAttribute('data-hover-expanded')).toBe('false');
+
+      // Mouse hover extends ONLY that button
+      fireEvent.pointerEnter(assignBtn, { pointerType: 'mouse' });
+      expect(assignBtn.getAttribute('data-hover-expanded')).toBe('true');
+      expect(whiteboardBtn.getAttribute('data-hover-expanded')).toBe('false');
+
+      // Collapse moves dock to bottom-right 3-dot circle orb
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse quick actions dock' }));
+      expect(dockWrap.getAttribute('data-collapsed')).toBe('true');
+      expect(dockWrap.className).toContain('ms-smartboard-dock-wrap--collapsed');
+      expect(screen.queryByRole('button', { name: 'Whiteboard' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Expand quick actions dock' })).toBeTruthy();
+
+      // Expand restores action icons
+      fireEvent.click(screen.getByRole('button', { name: 'Expand quick actions dock' }));
+      expect(dockWrap.getAttribute('data-collapsed')).toBe('false');
+      expect(screen.getByRole('button', { name: 'Whiteboard' })).toBeTruthy();
+    } finally {
+      Object.defineProperty(window, 'PointerEvent', {
+        configurable: true,
+        value: origPointerEvent,
+      });
+    }
   });
 });
