@@ -1621,6 +1621,7 @@ export function LearningPlayer({
                 ownerAccountId={ownerAccountId}
                 draftScopeKey={`learner:${student.id}:${activity.id}`}
                 contextLabel={`${student.displayName} · ${activity.title}`}
+                learnerTheme={resolvedTheme.theme}
                 onCloseDrawer={() => setWhiteboardOpen(false)}
               />
             </Suspense>

@@ -202,7 +202,17 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
       lineWidth: 1,
     } as unknown as CanvasRenderingContext2D;
 
-    for (const tpl of ['blank', 'lined', 'dot-grid', 'ten-frame'] as const) {
+    for (const tpl of [
+      'blank',
+      'lined',
+      'dot-grid',
+      'ten-frame',
+      'five-frame',
+      'graph-paper',
+      'handwriting',
+      'number-line',
+      'music-staff',
+    ] as const) {
       expect(() => renderTemplateBackground(mockCtx, 960, 540, tpl)).not.toThrow();
     }
     expect(calls.filter((c) => c === 'strokeRect').length).toBeGreaterThanOrEqual(2);
@@ -270,9 +280,13 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
       'true',
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Background:/i }));
     const tenFrameBtn = screen.getByRole('button', { name: '10-Frame' });
     fireEvent.click(tenFrameBtn);
-    expect(tenFrameBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Background:/i }));
+    expect(screen.getByRole('button', { name: '10-Frame' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
   });
 
   it('LearnerQuickEntryModal switches tiers dynamically and keeps learner selection visible for Teen learners', () => {
