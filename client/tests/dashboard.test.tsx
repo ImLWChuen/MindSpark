@@ -241,6 +241,21 @@ describe('Educator Dashboard', () => {
       target: { value: 'stu-1' },
     });
 
+    // Add a pinned high-importance reminder for the selected day and verify hover preview
+    fireEvent.click(screen.getByRole('button', { name: '+ Reminder' }));
+    fireEvent.change(screen.getByLabelText('Reminder title'), {
+      target: { value: 'Parent call' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'High' }));
+    fireEvent.submit(screen.getByLabelText('Reminder title').closest('form')!);
+    expect(screen.getByText('Parent call')).toBeTruthy();
+
+    // Hovering day 10 reveals tooltip preview with pinned reminder
+    const day10Btn = screen.getByRole('button', { name: /^10 \(/ });
+    fireEvent.focus(day10Btn);
+    expect(screen.getByRole('tooltip').textContent).toContain('Parent call');
+    fireEvent.blur(day10Btn);
+
     // Inline 1-tap Mood Check-in on Learner Pulse works optimistically
     const moodGroup = screen.getByRole('group', { name: /Mood check-in for/i });
     const calmMoodBtn = moodGroup.querySelector('button')!;

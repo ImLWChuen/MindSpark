@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -11,10 +11,12 @@ import {
   Clock,
   Eye,
   MoreVertical,
+  Pin,
   Play,
   Plus,
   Smile,
   Star,
+  Trash2,
   User as UserIcon,
   Volume2,
   Wind,
@@ -30,6 +32,14 @@ import { DashboardSkeleton, PullToRefresh, useToast } from '@ui/motion/index.js'
 import { QuickNoteModal } from './QuickNoteModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
 import { LearnerAvatar } from './LearnerAvatar.js';
+import {
+  createCalendarReminder,
+  loadCalendarReminders,
+  REMINDER_IMPORTANCE_META,
+  saveCalendarReminders,
+  type CalendarReminder,
+  type ReminderImportance,
+} from './calendarReminders.js';
 
 interface EducatorDashboardProps {
   user: User;
@@ -149,9 +159,60 @@ export function EducatorDashboard({
     open: false,
   });
   const [boardViewOpen, setBoardViewOpen] = useState<boolean>(false);
+  const [reminders, setReminders] = useState<CalendarReminder[]>(() =>
+    loadCalendarReminders(user.id),
+  );
+  const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null);
+  const [reminderFormOpen, setReminderFormOpen] = useState<boolean>(false);
+  const [reminderTitle, setReminderTitle] = useState<string>('');
+  const [reminderTime, setReminderTime] = useState<string>('');
+  const [reminderImportance, setReminderImportance] = useState<ReminderImportance>('medium');
 
   const rowMenuRef = useRef<HTMLDivElement | null>(null);
   const { pushToast, pushUndoToast } = useToast();
+
+  useEffect(() => {
+    setReminders(loadCalendarReminders(user.id));
+  }, [user.id]);
+
+  const remindersByDateMap = useMemo(() => {
+    const map = new Map<string, CalendarReminder[]>();
+    for (const rem of reminders) {
+      const existing = map.get(rem.dateKey) ?? [];
+      existing.push(rem);
+      map.set(rem.dateKey, existing);
+    }
+    return map;
+  }, [reminders]);
+
+  function handleAddReminder(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = reminderTitle.trim();
+    if (!trimmed) return;
+    const nextReminder = createCalendarReminder({
+      dateKey: selectedDayKey,
+      title: trimmed,
+      time: reminderTime,
+      importance: reminderImportance,
+    });
+    const nextList = [...reminders, nextReminder];
+    setReminders(nextList);
+    saveCalendarReminders(user.id, nextList);
+    setReminderTitle('');
+    setReminderTime('');
+    setReminderImportance('medium');
+    setReminderFormOpen(false);
+    pushToast({
+      title: `Pinned reminder on ${formatShortDate(selectedDayKey)}`,
+      tone: 'success',
+    });
+  }
+
+  function handleDeleteReminder(id: string) {
+    const nextList = reminders.filter((r) => r.id !== id);
+    setReminders(nextList);
+    saveCalendarReminders(user.id, nextList);
+  }
 
   const studentIdsKey = useMemo(
     () => (data?.students ?? []).map((s) => s.id).join(','),
@@ -785,32 +846,130 @@ export function EducatorDashboard({
               </div>
             ))}
             {calendarCells.map((cell) => {
-              const hasAssignments = assignmentDateMap.has(cell.key);
+              const dayAssignments = assignmentDateMap.get(cell.key) ?? [];
+              const dayReminders = remindersByDateMap.get(cell.key) ?? [];
+              const hasAssignments = dayAssignments.length > 0;
+              const hasReminders = dayReminders.length > 0;
               const isSelected = cell.key === selectedDayKey;
+              const isHovered = hoveredDayKey === cell.key && (hasAssignments || hasReminders);
+              const reminderColors = Array.from(new Set(dayReminders.map((r) => r.importance)));
+              const tooltipParts: string[] = [];
+              if (hasReminders) {
+                tooltipParts.push(
+                  `${dayReminders.length} ${dayReminders.length === 1 ? 'reminder' : 'reminders'}`,
+                );
+              }
+              if (hasAssignments) {
+                tooltipParts.push(
+                  `${dayAssignments.length} ${dayAssignments.length === 1 ? 'assignment' : 'assignments'}`,
+                );
+              }
+              const ariaSummary =
+                tooltipParts.length > 0 ? tooltipParts.join(', ') : 'no assignments';
+
               return (
-                <button
+                <div
                   key={cell.key}
-                  type="button"
-                  className={`ms-ref-cal-day ${!cell.inMonth ? 'ms-ref-cal-day--muted' : ''} ${
-                    isSelected ? 'ms-ref-cal-day--selected' : ''
-                  }`}
-                  aria-pressed={isSelected}
-                  aria-label={`${cell.day} (${hasAssignments ? 'has assignments' : 'no assignments'})`}
-                  onClick={() => {
-                    setSelectedDayKey(cell.key);
-                    if (!cell.inMonth) {
-                      const d = parseDateKey(cell.key);
-                      setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+                  className="ms-ref-cal-cell"
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== 'touch') {
+                      setHoveredDayKey(cell.key);
                     }
                   }}
+                  onPointerLeave={() => {
+                    setHoveredDayKey((prev) => (prev === cell.key ? null : prev));
+                  }}
                 >
-                  <span className="ms-tabular">{cell.day}</span>
-                  {hasAssignments && !isSelected && (
-                    <span className="ms-ref-cal-dot" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className={`ms-ref-cal-day ${!cell.inMonth ? 'ms-ref-cal-day--muted' : ''} ${
+                      isSelected ? 'ms-ref-cal-day--selected' : ''
+                    }`}
+                    aria-pressed={isSelected}
+                    aria-label={`${cell.day} (${ariaSummary})`}
+                    onFocus={() => setHoveredDayKey(cell.key)}
+                    onBlur={() => setHoveredDayKey((prev) => (prev === cell.key ? null : prev))}
+                    onClick={() => {
+                      setSelectedDayKey(cell.key);
+                      if (!cell.inMonth) {
+                        const d = parseDateKey(cell.key);
+                        setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+                      }
+                    }}
+                  >
+                    <span className="ms-tabular">{cell.day}</span>
+                    {(hasReminders || (hasAssignments && !isSelected)) && (
+                      <span className="ms-ref-cal-dots" aria-hidden="true">
+                        {reminderColors.map((imp) => (
+                          <span
+                            key={imp}
+                            className="ms-ref-cal-dot"
+                            style={{
+                              backgroundColor: isSelected
+                                ? '#FFFFFF'
+                                : REMINDER_IMPORTANCE_META[imp].color,
+                            }}
+                          />
+                        ))}
+                        {hasAssignments && !isSelected && (
+                          <span className="ms-ref-cal-dot ms-ref-cal-dot--assignment" />
+                        )}
+                      </span>
+                    )}
+                  </button>
+
+                  {isHovered && (
+                    <div className="ms-ref-cal-tooltip" role="tooltip">
+                      <div className="ms-ref-cal-tooltip-date">{formatShortDate(cell.key)}</div>
+                      {dayReminders.map((rem) => (
+                        <div key={rem.id} className="ms-ref-cal-tooltip-item">
+                          <span
+                            className="ms-ref-cal-tooltip-dot"
+                            style={{
+                              backgroundColor: REMINDER_IMPORTANCE_META[rem.importance].color,
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span className="ms-ref-cal-tooltip-text">
+                            {rem.time ? `${rem.time} ` : ''}
+                            {rem.title}
+                          </span>
+                        </div>
+                      ))}
+                      {dayAssignments.slice(0, 3).map((asg) => (
+                        <div key={asg.id} className="ms-ref-cal-tooltip-item">
+                          <span
+                            className="ms-ref-cal-tooltip-dot"
+                            style={{ backgroundColor: 'var(--action)' }}
+                            aria-hidden="true"
+                          />
+                          <span className="ms-ref-cal-tooltip-text">
+                            {asg.activityTitle} ({asg.studentName})
+                          </span>
+                        </div>
+                      ))}
+                      {dayAssignments.length > 3 && (
+                        <div className="ms-ref-cal-tooltip-more">
+                          +{dayAssignments.length - 3} more
+                        </div>
+                      )}
+                    </div>
                   )}
-                </button>
+                </div>
               );
             })}
+          </div>
+          <div className="ms-ref-cal-legend" aria-label="Calendar pin legend">
+            {(['low', 'medium', 'high'] as const).map((imp) => (
+              <span key={imp} className="ms-ref-cal-legend-item">
+                <span
+                  className="ms-ref-cal-legend-dot"
+                  style={{ backgroundColor: REMINDER_IMPORTANCE_META[imp].color }}
+                  aria-hidden="true"
+                />
+                <span>{REMINDER_IMPORTANCE_META[imp].label}</span>
+              </span>
+            ))}
           </div>
         </section>
 
@@ -1104,6 +1263,137 @@ export function EducatorDashboard({
               ))}
             </div>
           )}
+
+          {/* Divider separating scheduled learner sessions from educator reminders */}
+          <hr className="ms-ref-agenda-divider" />
+
+          <div className="ms-ref-reminders-section">
+            <div className="ms-ref-card-head">
+              <h3 className="ms-ref-reminders-heading">
+                <Pin size={14} strokeWidth={2.2} aria-hidden="true" />
+                <span>Reminders</span>
+              </h3>
+              <button
+                type="button"
+                className="ms-ref-pill-link"
+                aria-expanded={reminderFormOpen}
+                onClick={() => setReminderFormOpen((prev) => !prev)}
+              >
+                {reminderFormOpen ? 'Cancel' : '+ Reminder'}
+              </button>
+            </div>
+
+            {reminderFormOpen && (
+              <form className="ms-ref-reminder-form" onSubmit={handleAddReminder}>
+                <input
+                  type="text"
+                  className="ms-ref-reminder-input"
+                  aria-label="Reminder title"
+                  placeholder="Add a reminder for this day..."
+                  value={reminderTitle}
+                  onChange={(e) => setReminderTitle(e.target.value)}
+                  required
+                />
+                <div className="ms-ref-reminder-row">
+                  <input
+                    type="time"
+                    className="ms-ref-reminder-time"
+                    aria-label="Reminder time (optional)"
+                    value={reminderTime}
+                    onChange={(e) => setReminderTime(e.target.value)}
+                  />
+                  <div
+                    className="ms-ref-importance-group"
+                    role="group"
+                    aria-label="Reminder importance"
+                  >
+                    {(['low', 'medium', 'high'] as const).map((imp) => {
+                      const meta = REMINDER_IMPORTANCE_META[imp];
+                      const active = reminderImportance === imp;
+                      return (
+                        <button
+                          key={imp}
+                          type="button"
+                          className={`ms-ref-importance-pill ${
+                            active ? 'ms-ref-importance-pill--active' : ''
+                          }`}
+                          aria-pressed={active}
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: meta.softBg,
+                                  borderColor: meta.color,
+                                  color: '#172033',
+                                }
+                              : undefined
+                          }
+                          onClick={() => setReminderImportance(imp)}
+                        >
+                          <span
+                            className="ms-ref-importance-dot"
+                            style={{ backgroundColor: meta.color }}
+                            aria-hidden="true"
+                          />
+                          <span>{meta.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <button type="submit" className="ms-ref-reminder-submit">
+                  Pin to {formatShortDate(selectedDayKey)}
+                </button>
+              </form>
+            )}
+
+            {(() => {
+              const dayReminders = remindersByDateMap.get(selectedDayKey) ?? [];
+              if (dayReminders.length === 0) {
+                return (
+                  <p className="ms-ref-upcoming-empty">
+                    No reminders pinned for {formatShortDate(selectedDayKey)}.
+                  </p>
+                );
+              }
+              return (
+                <ul className="ms-ref-reminder-list">
+                  {dayReminders.map((rem) => {
+                    const meta = REMINDER_IMPORTANCE_META[rem.importance];
+                    return (
+                      <li
+                        key={rem.id}
+                        className="ms-ref-reminder-item"
+                        style={{
+                          backgroundColor: meta.softBg,
+                          borderColor: meta.border,
+                        }}
+                      >
+                        <span
+                          className="ms-ref-reminder-pin-dot"
+                          style={{ backgroundColor: meta.color }}
+                          aria-label={`${meta.label} importance`}
+                        />
+                        <div className="ms-ref-reminder-body">
+                          <div className="ms-ref-reminder-title">{rem.title}</div>
+                          {rem.time && (
+                            <div className="ms-ref-reminder-meta ms-tabular">{rem.time}</div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="ms-ref-reminder-del"
+                          aria-label={`Delete reminder ${rem.title}`}
+                          onClick={() => handleDeleteReminder(rem.id)}
+                        >
+                          <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              );
+            })()}
+          </div>
         </section>
       </div>
 

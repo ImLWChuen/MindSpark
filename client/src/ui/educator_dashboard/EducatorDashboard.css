@@ -1,5 +1,6 @@
 .ms-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
   background:
@@ -28,7 +29,10 @@
 .ms-sidebar {
   position: sticky;
   top: 16px;
+  align-self: start;
   height: calc(100vh - 32px);
+  height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-bottom, 0px));
   margin: 16px 0 16px 16px;
   display: flex;
   flex-direction: column;
@@ -42,6 +46,7 @@
     0 4px 12px rgba(23, 32, 51, 0.04);
   z-index: 30;
   overflow: visible;
+  box-sizing: border-box;
 }
 
 .ms-sidebar-top {
@@ -49,6 +54,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding-right: 0;
 }
 
@@ -247,6 +254,7 @@
 }
 
 .ms-sidebar-bottom {
+  flex-shrink: 0;
   margin-top: auto;
   padding-top: 12px;
   display: grid;
@@ -1585,6 +1593,9 @@
     left: 0;
     top: 0;
     height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     margin: 0;
     border-radius: 0 16px 16px 0;
     width: 248px;
@@ -5801,12 +5812,268 @@
 }
 
 .ms-ref-cal-dot {
-  position: absolute;
-  bottom: 3px;
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 999px;
   background: var(--action);
+  display: inline-block;
+}
+
+.ms-ref-cal-dot--assignment {
+  background: var(--action);
+}
+
+.ms-ref-cal-card {
+  overflow: visible;
+}
+
+.ms-ref-cal-cell {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.ms-ref-cal-dots {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.ms-ref-cal-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 170px;
+  max-width: 230px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.28);
+  z-index: 60;
+  text-align: left;
+  display: grid;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.ms-ref-cal-tooltip-date {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-bottom: 1px;
+}
+
+.ms-ref-cal-tooltip-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.74rem;
+  line-height: 1.3;
+}
+
+.ms-ref-cal-tooltip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.ms-ref-cal-tooltip-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.ms-ref-cal-tooltip-more {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.ms-ref-cal-legend {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ms-ref-cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.ms-ref-cal-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+/* Agenda Divider & Educator Reminders */
+.ms-ref-agenda-divider {
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  margin: 4px 0;
+}
+
+.ms-ref-reminders-section {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-ref-reminders-heading {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-ref-reminder-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #f8fafd;
+  border: 1px solid #e2e8f0;
+}
+
+.ms-ref-reminder-input,
+.ms-ref-reminder-time {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  font: 500 0.82rem/1.2 var(--font-ui);
+  box-sizing: border-box;
+}
+
+.ms-ref-reminder-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.ms-ref-importance-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ms-ref-importance-pill {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid #dbe4f0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ink-muted);
+  font: 600 0.72rem/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.ms-ref-importance-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.ms-ref-reminder-submit {
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--action);
+  color: #ffffff;
+  font: 600 0.8rem/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.ms-ref-reminder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ms-ref-reminder-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+}
+
+.ms-ref-reminder-pin-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ms-ref-reminder-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ms-ref-reminder-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+
+.ms-ref-reminder-meta {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.ms-ref-reminder-del {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .ms-ref-reminder-del:hover {
+    background: rgba(15, 23, 42, 0.08);
+    color: #dc2626;
+  }
 }
 
 /* Row 3 Left: Assigned Activities Table */
