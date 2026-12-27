@@ -10,9 +10,14 @@ import {
   type WhiteboardTool,
 } from './whiteboardTypes.js';
 
+export const WHITEBOARD_DRAFT_STORAGE_PREFIX = 'ms_whiteboard_draft_v1:';
 export const WHITEBOARD_DRAFT_STORAGE_KEY = 'ms_whiteboard_draft_v1';
 export const MAX_PERSISTED_STROKES = 300;
 export const MAX_HISTORY_SNAPSHOTS = 40;
+
+export function buildWhiteboardDraftKey(ownerAccountId: string, scopeKey: string): string {
+  return `${WHITEBOARD_DRAFT_STORAGE_PREFIX}${ownerAccountId}:${scopeKey}`;
+}
 
 /**
  * Normalizes pointer pressure across Apple Pencil / stylus, mouse, and touch.
@@ -241,8 +246,9 @@ export function renderStrokeOnInkContext(
 export function createHistoryState(
   initialStrokes: WhiteboardStroke[] = [],
 ): WhiteboardHistoryState {
+  // Retain the full live board drawing without truncating older strokes
   return {
-    strokes: initialStrokes.slice(-MAX_PERSISTED_STROKES),
+    strokes: [...initialStrokes],
     redoStack: [],
     clearedSnapshot: null,
   };
@@ -252,9 +258,9 @@ export function pushStroke(
   state: WhiteboardHistoryState,
   stroke: WhiteboardStroke,
 ): WhiteboardHistoryState {
-  const nextStrokes = [...state.strokes, stroke].slice(-MAX_PERSISTED_STROKES);
+  // Keep complete live board history; draft storage cap applies only on serialization
   return {
-    strokes: nextStrokes,
+    strokes: [...state.strokes, stroke],
     redoStack: [],
     clearedSnapshot: null,
   };
@@ -301,26 +307,42 @@ export function restoreClearedBoard(state: WhiteboardHistoryState): WhiteboardHi
 export function saveWhiteboardDraft(
   strokes: WhiteboardStroke[],
   template: WhiteboardTemplate,
+  ownerAccountId = 'default',
+  scopeKey = 'educator',
 ): void {
   try {
     const draft: WhiteboardDraft = {
       version: 1,
+      ownerAccountId,
+      scopeKey,
       template,
       strokes: strokes.slice(-MAX_PERSISTED_STROKES),
       updatedAt: new Date().toISOString(),
     };
-    globalThis.sessionStorage?.setItem(WHITEBOARD_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    const key = buildWhiteboardDraftKey(ownerAccountId, scopeKey);
+    globalThis.sessionStorage?.setItem(key, JSON.stringify(draft));
   } catch {
     // Ignore storage quota or private-mode restrictions
   }
 }
 
-export function loadWhiteboardDraft(): WhiteboardDraft | null {
+export function loadWhiteboardDraft(
+  ownerAccountId = 'default',
+  scopeKey = 'educator',
+): WhiteboardDraft | null {
   try {
-    const raw = globalThis.sessionStorage?.getItem(WHITEBOARD_DRAFT_STORAGE_KEY);
+    const key = buildWhiteboardDraftKey(ownerAccountId, scopeKey);
+    const raw = globalThis.sessionStorage?.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<WhiteboardDraft>;
-    if (parsed.version !== 1 || !Array.isArray(parsed.strokes)) return null;
+    if (
+      parsed.version !== 1 ||
+      !Array.isArray(parsed.strokes) ||
+      parsed.ownerAccountId !== ownerAccountId ||
+      parsed.scopeKey !== scopeKey
+    ) {
+      return null;
+    }
     const validTemplates: WhiteboardTemplate[] = ['blank', 'lined', 'dot-grid', 'ten-frame'];
     const template: WhiteboardTemplate = validTemplates.includes(
       parsed.template as WhiteboardTemplate,
@@ -329,6 +351,8 @@ export function loadWhiteboardDraft(): WhiteboardDraft | null {
       : 'blank';
     return {
       version: 1,
+      ownerAccountId,
+      scopeKey,
       template,
       strokes: parsed.strokes.slice(-MAX_PERSISTED_STROKES),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
@@ -338,9 +362,26 @@ export function loadWhiteboardDraft(): WhiteboardDraft | null {
   }
 }
 
-export function clearWhiteboardDraft(): void {
+export function clearWhiteboardDraft(ownerAccountId?: string, scopeKey?: string): void {
   try {
-    globalThis.sessionStorage?.removeItem(WHITEBOARD_DRAFT_STORAGE_KEY);
+    if (ownerAccountId && scopeKey) {
+      globalThis.sessionStorage?.removeItem(buildWhiteboardDraftKey(ownerAccountId, scopeKey));
+      return;
+    }
+    const storage = globalThis.sessionStorage;
+    if (!storage) return;
+    storage.removeItem(WHITEBOARD_DRAFT_STORAGE_KEY);
+    for (let i = storage.length - 1; i >= 0; i -= 1) {
+      const key = storage.key(i);
+      if (key && key.startsWith(WHITEBOARD_DRAFT_STORAGE_PREFIX)) {
+        if (
+          !ownerAccountId ||
+          key.startsWith(`${WHITEBOARD_DRAFT_STORAGE_PREFIX}${ownerAccountId}:`)
+        ) {
+          storage.removeItem(key);
+        }
+      }
+    }
   } catch {
     // Ignore
   }

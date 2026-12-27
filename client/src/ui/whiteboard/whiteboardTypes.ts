@@ -24,6 +24,8 @@ export interface WhiteboardHistoryState {
 
 export interface WhiteboardDraft {
   version: 1;
+  ownerAccountId: string;
+  scopeKey: string;
   template: WhiteboardTemplate;
   strokes: WhiteboardStroke[];
   updatedAt: string;

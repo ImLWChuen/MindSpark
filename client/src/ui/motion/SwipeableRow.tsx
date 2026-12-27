@@ -34,6 +34,7 @@ export function SwipeableRow({
   const startYRef = useRef<number | null>(null);
   const baseOffsetRef = useRef(0);
   const horizontalLockedRef = useRef(false);
+  const suppressNextClickRef = useRef(false);
 
   function updateOffset(next: number) {
     offsetXRef.current = next;
@@ -48,14 +49,17 @@ export function SwipeableRow({
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // Prevent stylus/pen taps or direct taps on inner buttons/controls from hijacking as swipe
+    // Prevent stylus/pen taps or direct taps on secondary action controls from hijacking as swipe;
+    // primary row buttons that opt in via data-swipe-surface="true" still allow horizontal swipe.
     if (e.pointerType === 'pen') return;
     const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest('button, a, input, select, textarea, canvas')) return;
+    const interactiveEl = targetEl?.closest('button, a, input, select, textarea, canvas');
+    if (interactiveEl && !interactiveEl.hasAttribute('data-swipe-surface')) return;
     startXRef.current = e.clientX;
     startYRef.current = e.clientY;
     baseOffsetRef.current = offsetXRef.current;
     horizontalLockedRef.current = false;
+    suppressNextClickRef.current = false;
   }
 
   function handlePointerMove(e: PointerEvent<HTMLDivElement>) {
@@ -111,6 +115,10 @@ export function SwipeableRow({
     setIsDragging(false);
 
     if (!wasDragging) return;
+    suppressNextClickRef.current = true;
+    window.setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 0);
 
     const currentOffset = offsetXRef.current;
     const absOffset = Math.abs(currentOffset);
@@ -165,6 +173,13 @@ export function SwipeableRow({
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
+        onClickCapture={(e) => {
+          if (suppressNextClickRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            suppressNextClickRef.current = false;
+          }
+        }}
       >
         {children}
       </div>

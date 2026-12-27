@@ -65,6 +65,7 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
     const activeStrokeRef = useRef<WhiteboardStroke | null>(null);
     const laserPointsRef = useRef<LaserPoint[]>([]);
     const rafIdRef = useRef<number | null>(null);
+    const drawFrameRef = useRef<() => void>(() => {});
     const [eraserCursor, setEraserCursor] = useState<{ x: number; y: number } | null>(null);
 
     const drawFrame = useCallback(() => {
@@ -146,19 +147,21 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
         }
         ctx.restore();
 
-        // Keep animating while laser trail is still fading
-        rafIdRef.current = window.requestAnimationFrame(drawFrame);
+        // Keep animating while laser trail is still fading, always invoking the latest drawFrame
+        rafIdRef.current = window.requestAnimationFrame(() => drawFrameRef.current());
       }
     }, [strokes, template]);
 
+    drawFrameRef.current = drawFrame;
+
     const scheduleDraw = useCallback(() => {
       if (rafIdRef.current !== null) return;
-      rafIdRef.current = window.requestAnimationFrame(drawFrame);
-    }, [drawFrame]);
+      rafIdRef.current = window.requestAnimationFrame(() => drawFrameRef.current());
+    }, []);
 
     useEffect(() => {
       scheduleDraw();
-    }, [scheduleDraw]);
+    }, [drawFrame, scheduleDraw]);
 
     // ResizeObserver for crisp DPR rendering across Retina iPads and 4K classroom smartboards
     useEffect(() => {
@@ -167,15 +170,17 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
       if (!container || !canvas) return;
 
       const syncCanvasDimensions = () => {
-        const rect = container.getBoundingClientRect();
-        const width = Math.max(280, Math.round(rect.width));
-        const height = Math.max(260, Math.round(rect.height));
+        // Measure content box (clientWidth/clientHeight) rather than border box so borders never cause growth loops
+        const width = Math.max(280, Math.round(container.clientWidth));
+        const height = Math.max(260, Math.round(container.clientHeight));
         const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const prev = sizeRef.current;
+        if (prev.width === width && prev.height === height && prev.dpr === dpr) {
+          return;
+        }
         sizeRef.current = { width, height, dpr };
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
-        canvas.style.width = `${width}px`;
-        canvas.style.height = `${height}px`;
         scheduleDraw();
       };
 
@@ -246,6 +251,11 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
 
     function handlePointerDown(e: ReactPointerEvent<HTMLCanvasElement>) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      // Ignore secondary pointers while an active stroke is already in progress
+      if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) {
+        return;
+      }
 
       if (e.pointerType === 'pen') {
         onPenDetected?.();

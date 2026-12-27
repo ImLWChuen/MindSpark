@@ -22,7 +22,6 @@ import {
   loadWhiteboardDraft,
   pushStroke,
   redoStroke,
-  restoreClearedBoard,
   saveWhiteboardDraft,
   undoStroke,
 } from './whiteboardEngine.js';
@@ -42,6 +41,10 @@ interface WhiteboardViewProps {
   /** 'page' renders inside the EducatorShell workspace; 'drawer' renders as a calm modal overlay inside LearningPlayer */
   mode?: 'page' | 'drawer';
   contextLabel?: string;
+  /** Authenticated account ID that owns persisted drafts (enforces account isolation across logins/tabs) */
+  ownerAccountId?: string;
+  /** Distinct draft slot key (e.g. 'educator' vs 'learner:<studentId>:<activityId>') so educator & learner drafts never mix */
+  draftScopeKey?: string;
   onCloseDrawer?: () => void;
 }
 
@@ -50,9 +53,11 @@ const IPAD_TIP_DISMISSED_KEY = 'ms_wb_ipad_tip_dismissed';
 export function WhiteboardView({
   mode = 'page',
   contextLabel,
+  ownerAccountId = 'default',
+  draftScopeKey = 'educator',
   onCloseDrawer,
 }: WhiteboardViewProps) {
-  const initialDraft = loadWhiteboardDraft();
+  const initialDraft = loadWhiteboardDraft(ownerAccountId, draftScopeKey);
   const [history, setHistory] = useState<WhiteboardHistoryState>(() =>
     createHistoryState(initialDraft?.strokes ?? []),
   );
@@ -73,18 +78,32 @@ export function WhiteboardView({
   });
 
   const canvasHandleRef = useRef<WhiteboardCanvasHandle | null>(null);
+  const clearVersionRef = useRef<number>(0);
+  const activeScopeRef = useRef<string>(`${ownerAccountId}:${draftScopeKey}`);
   const { pushToast, pushUndoToast } = useToast();
 
   const announce = useCallback((msg: string) => {
     setStatusMessage(msg);
   }, []);
 
-  // Auto-save local draft in sessionStorage (cleared on Sign Out for shared PPDK devices)
+  // Reload isolated draft whenever ownerAccountId or draftScopeKey changes
   useEffect(() => {
-    saveWhiteboardDraft(history.strokes, template);
-  }, [history.strokes, template]);
+    const nextComposite = `${ownerAccountId}:${draftScopeKey}`;
+    if (activeScopeRef.current === nextComposite) return;
+    activeScopeRef.current = nextComposite;
+    clearVersionRef.current += 1;
+    const loaded = loadWhiteboardDraft(ownerAccountId, draftScopeKey);
+    setHistory(createHistoryState(loaded?.strokes ?? []));
+    setTemplate(loaded?.template ?? 'blank');
+  }, [ownerAccountId, draftScopeKey]);
+
+  // Auto-save local draft in sessionStorage scoped to ownerAccountId + draftScopeKey
+  useEffect(() => {
+    saveWhiteboardDraft(history.strokes, template, ownerAccountId, draftScopeKey);
+  }, [history.strokes, template, ownerAccountId, draftScopeKey]);
 
   const handleCommitStroke = useCallback((stroke: WhiteboardStroke) => {
+    clearVersionRef.current += 1;
     setHistory((prev) => pushStroke(prev, stroke));
   }, []);
 
@@ -99,6 +118,7 @@ export function WhiteboardView({
   }, [announce]);
 
   const handleUndo = useCallback(() => {
+    clearVersionRef.current += 1;
     setHistory((prev) => {
       if (prev.strokes.length === 0) return prev;
       announce('Undid last stroke.');
@@ -107,6 +127,7 @@ export function WhiteboardView({
   }, [announce]);
 
   const handleRedo = useCallback(() => {
+    clearVersionRef.current += 1;
     setHistory((prev) => {
       if (prev.redoStack.length === 0) return prev;
       announce('Redid stroke.');
@@ -116,6 +137,9 @@ export function WhiteboardView({
 
   const handleClearBoard = useCallback(() => {
     if (history.strokes.length === 0) return;
+    const clearedStrokesSnapshot = history.strokes;
+    const thisClearToken = ++clearVersionRef.current;
+    const targetScope = activeScopeRef.current;
     setHistory((prev) => clearBoard(prev));
     announce('Whiteboard cleared. Use Undo to restore.');
     pushUndoToast({
@@ -125,11 +149,20 @@ export function WhiteboardView({
       durationMs: 5000,
       onCommit: () => {},
       onUndo: () => {
-        setHistory((prev) => restoreClearedBoard(prev));
+        // Restore only if no subsequent stroke/edit/clear or scope change invalidated this clear action
+        if (clearVersionRef.current !== thisClearToken || activeScopeRef.current !== targetScope) {
+          return;
+        }
+        clearVersionRef.current += 1;
+        setHistory({
+          strokes: clearedStrokesSnapshot,
+          redoStack: [],
+          clearedSnapshot: null,
+        });
         announce('Whiteboard strokes restored.');
       },
     });
-  }, [history.strokes.length, announce, pushUndoToast]);
+  }, [history.strokes, announce, pushUndoToast]);
 
   const handleExportPng = useCallback(() => {
     const dataUrl = canvasHandleRef.current?.exportPngDataUrl();

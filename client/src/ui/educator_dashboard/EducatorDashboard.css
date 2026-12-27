@@ -4850,6 +4850,10 @@
 }
 
 /* Explicit Smartboard Front-of-Room Scale Presets (Normal 100% | Board 115% | Large 125%) */
+.ms-shell {
+  --ms-board-scale: 1;
+}
+
 .ms-shell[data-smartboard-mode='true'] .ms-smartboard-dock {
   display: inline-flex;
 }
@@ -4859,7 +4863,61 @@
 }
 
 .ms-shell[data-board-scale='115'] {
-  font-size: 112%;
+  --ms-board-scale: 1.15;
+}
+
+.ms-shell[data-board-scale='125'] {
+  --ms-board-scale: 1.25;
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-greeting,
+.ms-shell[data-board-scale='125'] .ms-hero-greeting {
+  font-size: calc(0.9375rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-title,
+.ms-shell[data-board-scale='125'] .ms-hero-title {
+  font-size: calc(clamp(1.35rem, 2.2vw, 1.85rem) * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-sub,
+.ms-shell[data-board-scale='125'] .ms-hero-sub {
+  font-size: calc(0.95rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-cta-primary,
+.ms-shell[data-board-scale='115'] .ms-hero-cta-secondary,
+.ms-shell[data-board-scale='115'] .ms-hero-cta-ghost,
+.ms-shell[data-board-scale='125'] .ms-hero-cta-primary,
+.ms-shell[data-board-scale='125'] .ms-hero-cta-secondary,
+.ms-shell[data-board-scale='125'] .ms-hero-cta-ghost {
+  font-size: calc(0.9375rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-card-title,
+.ms-shell[data-board-scale='115'] .ms-hero-dark-title,
+.ms-shell[data-board-scale='125'] .ms-card-title,
+.ms-shell[data-board-scale='125'] .ms-hero-dark-title {
+  font-size: calc(1.0625rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-kpi-value,
+.ms-shell[data-board-scale='125'] .ms-kpi-value {
+  font-size: calc(1.85rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-queue-title,
+.ms-shell[data-board-scale='115'] .ms-pulse-name,
+.ms-shell[data-board-scale='115'] .ms-recent-activity-title,
+.ms-shell[data-board-scale='125'] .ms-queue-title,
+.ms-shell[data-board-scale='125'] .ms-pulse-name,
+.ms-shell[data-board-scale='125'] .ms-recent-activity-title {
+  font-size: calc(0.975rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-queue-meta,
+.ms-shell[data-board-scale='125'] .ms-queue-meta {
+  font-size: calc(0.84rem * var(--ms-board-scale));
 }
 
 .ms-shell[data-board-scale='115'] .ms-workspace .btn,
@@ -4867,14 +4925,10 @@
   min-height: 52px;
 }
 
-.ms-shell[data-board-scale='125'] {
-  font-size: 122%;
-}
-
 .ms-shell[data-board-scale='125'] .ms-workspace .btn,
 .ms-shell[data-board-scale='125'] .ms-dock-btn {
   min-height: 56px;
-  font-size: 1rem;
+  font-size: calc(0.9375rem * var(--ms-board-scale));
 }
 
 /* Keyboard Shortcuts Dialog */
@@ -4971,7 +5025,15 @@
   }
 
   .ms-quick-signin-btn span {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 

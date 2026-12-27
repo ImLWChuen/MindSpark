@@ -44,6 +44,7 @@ import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { progressService } from '@service/progress_service/index.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/index.js';
+import { useToast } from '@ui/motion/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
 import { ConnectivityBanner } from './ConnectivityBanner.js';
@@ -200,7 +201,81 @@ export function EducatorShell({
     open: false,
   });
   const [shellBoardViewOpen, setShellBoardViewOpen] = useState<boolean>(false);
+  const doneStorageKey = `ms_dashboard_done_${user.id}`;
+  const [markedDoneIds, setMarkedDoneIds] = useState<Set<string>>(() => {
+    try {
+      const raw = globalThis.sessionStorage?.getItem(doneStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.filter((v): v is string => typeof v === 'string'));
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return new Set();
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const { pushUndoToast } = useToast();
+
+  useEffect(() => {
+    try {
+      const raw = globalThis.sessionStorage?.getItem(doneStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setMarkedDoneIds(new Set(parsed.filter((v): v is string => typeof v === 'string')));
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setMarkedDoneIds(new Set());
+  }, [doneStorageKey]);
+
+  function updateMarkedDoneIds(updater: (prev: Set<string>) => Set<string>) {
+    setMarkedDoneIds((prev) => {
+      const next = updater(prev);
+      try {
+        globalThis.sessionStorage?.setItem(doneStorageKey, JSON.stringify(Array.from(next)));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function handleToggleMarkDone(item: DashboardAssignmentItem) {
+    const isCurrentlyDone = markedDoneIds.has(item.id) || item.status === 'COMPLETED';
+    if (isCurrentlyDone && !markedDoneIds.has(item.id)) {
+      return;
+    }
+    const nextDone = !markedDoneIds.has(item.id);
+    updateMarkedDoneIds((prev) => {
+      const next = new Set(prev);
+      if (nextDone) next.add(item.id);
+      else next.delete(item.id);
+      return next;
+    });
+
+    if (nextDone) {
+      pushUndoToast({
+        title: `Marked "${item.activityTitle}" done for ${item.studentName}`,
+        tone: 'success',
+        onCommit: () => {},
+        onUndo: () => {
+          // Runs in EducatorShell so Undo stays connected to live & persisted state across tab changes
+          updateMarkedDoneIds((prev) => {
+            const next = new Set(prev);
+            next.delete(item.id);
+            return next;
+          });
+        },
+      });
+    }
+  }
   const [profileMenuOpen, setProfileMenuOpen] = useState<boolean>(false);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [footerLegalDoc, setFooterLegalDoc] = useState<'terms' | 'privacy' | null>(null);
@@ -367,9 +442,14 @@ export function EducatorShell({
         target?.isContentEditable;
       if (isEditable) return;
 
+      // Do not trigger workspace shortcuts while another modal dialog is active
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+
       if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        setShortcutsOpen((prev) => !prev);
+        setShortcutsOpen(true);
         return;
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -869,6 +949,8 @@ export function EducatorShell({
               <button
                 type="button"
                 className="btn ms-quick-signin-btn ms-icon-inline"
+                aria-label="Learner Quick Sign-In"
+                title="Learner Quick Sign-In"
                 onClick={handleOpenQuickEntry}
               >
                 <KeyRound size={17} strokeWidth={2} aria-hidden="true" />
@@ -907,6 +989,8 @@ export function EducatorShell({
             isLoading={isLoading}
             error={error}
             classroomCalmMode={classroomCalmMode}
+            markedDoneIds={markedDoneIds}
+            onToggleMarkDone={handleToggleMarkDone}
             onToggleCalmMode={handleToggleCalmMode}
             onOpenWhiteboard={() => handleNavClick('whiteboard')}
             onOpenQuickEntry={
@@ -929,7 +1013,7 @@ export function EducatorShell({
         {activeTab === 'whiteboard' && (
           <SectionErrorBoundary sectionName="Classroom Whiteboard" resetKey={activeTab}>
             <Suspense fallback={<SectionLoadingFallback label="classroom whiteboard" />}>
-              <WhiteboardView />
+              <WhiteboardView ownerAccountId={user.id} draftScopeKey="educator" />
             </Suspense>
           </SectionErrorBoundary>
         )}
@@ -1148,7 +1232,9 @@ export function EducatorShell({
       {shellBoardViewOpen && dashboardData && (
         <BoardViewOverlay
           selectedLearner={null}
-          queue={dashboardData.assignments.filter((a) => a.status !== 'COMPLETED')}
+          queue={dashboardData.assignments
+            .filter((a) => a.status !== 'COMPLETED' && !markedDoneIds.has(a.id))
+            .sort((a, b) => a.queueOrder - b.queueOrder)}
           studentsById={new Map(dashboardData.students.map((s) => [s.id, s]))}
           classroomCalmMode={classroomCalmMode}
           onStartSession={onLaunchLearningSession ? handleStartAssignment : undefined}

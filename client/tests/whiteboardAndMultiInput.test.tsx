@@ -7,11 +7,13 @@ import type { DashboardSummaryResponse } from '../src/shared/types/dashboard.typ
 import { SwipeableRow, ToastProvider } from '../src/ui/motion/index.js';
 import { LearnerQuickEntryModal } from '../src/ui/learning_player/LearnerQuickEntryModal.js';
 import {
+  buildWhiteboardDraftKey,
   clearBoard,
   clearWhiteboardDraft,
   createHistoryState,
   formatWhiteboardFilename,
   loadWhiteboardDraft,
+  MAX_PERSISTED_STROKES,
   normalizePointerPressure,
   pushStroke,
   redoStroke,
@@ -71,6 +73,18 @@ const MIXED_STUDENTS: Student[] = [
     ageGroup: '7-9',
     developmentalTier: 'PRIMARY',
     avatarColor: '#0D9488',
+    isActive: true,
+    assignedEducators: ['edu-1'],
+    preferences: { ...DEFAULT_PREFERENCES },
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  },
+  {
+    id: 'stu-t',
+    displayName: 'Farah Teen',
+    ageGroup: '13-17',
+    developmentalTier: 'TEEN',
+    avatarColor: '#6D28D9',
     isActive: true,
     assignedEducators: ['edu-1'],
     preferences: { ...DEFAULT_PREFERENCES },
@@ -195,14 +209,31 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
     expect(filename).toBe('mindspark-whiteboard-2026-12-27-1405.png');
   });
 
-  it('persists and clears local whiteboard drafts in sessionStorage', () => {
-    saveWhiteboardDraft([makeStroke('draft-1')], 'ten-frame');
-    const loaded = loadWhiteboardDraft();
-    expect(loaded?.template).toBe('ten-frame');
-    expect(loaded?.strokes).toHaveLength(1);
+  it('retains complete live history beyond MAX_PERSISTED_STROKES and isolates drafts by owner and scope', () => {
+    let state = createHistoryState();
+    for (let i = 0; i < MAX_PERSISTED_STROKES + 5; i += 1) {
+      state = pushStroke(state, makeStroke(`s-${i}`));
+    }
+    // Live board never drops stroke #0
+    expect(state.strokes).toHaveLength(MAX_PERSISTED_STROKES + 5);
+    expect(state.strokes[0].id).toBe('s-0');
 
-    clearWhiteboardDraft();
-    expect(loadWhiteboardDraft()).toBeNull();
+    // Draft persistence caps serialized strokes and isolates by ownerAccountId + scopeKey
+    saveWhiteboardDraft(state.strokes, 'ten-frame', 'edu-1', 'educator');
+    saveWhiteboardDraft([makeStroke('learner-1')], 'lined', 'edu-1', 'learner:stu-k:act-1');
+
+    const eduDraft = loadWhiteboardDraft('edu-1', 'educator');
+    expect(eduDraft?.template).toBe('ten-frame');
+    expect(eduDraft?.strokes).toHaveLength(MAX_PERSISTED_STROKES);
+
+    // Different account or different scope cannot inherit another draft
+    expect(loadWhiteboardDraft('edu-2', 'educator')).toBeNull();
+    const learnerDraft = loadWhiteboardDraft('edu-1', 'learner:stu-k:act-1');
+    expect(learnerDraft?.strokes.map((s) => s.id)).toEqual(['learner-1']);
+
+    clearWhiteboardDraft('edu-1', 'educator');
+    expect(loadWhiteboardDraft('edu-1', 'educator')).toBeNull();
+    expect(loadWhiteboardDraft('edu-1', 'learner:stu-k:act-1')).not.toBeNull();
   });
 
   it('renders WhiteboardView tools, templates, palm-rejection toggle, and keyboard shortcuts', () => {
@@ -242,7 +273,7 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
     expect(tenFrameBtn.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('LearnerQuickEntryModal switches authentication UI dynamically when changing learner tier', () => {
+  it('LearnerQuickEntryModal switches tiers dynamically and keeps learner selection visible for Teen learners', () => {
     render(
       <LearnerQuickEntryModal
         tier="KINDERGARTEN"
@@ -256,10 +287,18 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
     expect(dialog.getAttribute('data-dev-tier')).toBe('KINDERGARTEN');
     expect(screen.getByText(/Tap 2–3 pictures/i)).toBeTruthy();
 
-    // Switch to Primary learner Mel Ling -> must dynamically switch to 4-digit PIN pad
+    // Switch to Primary learner Mel Ling -> 4-digit PIN pad
     fireEvent.click(screen.getByRole('button', { name: /Mel Ling/i }));
     expect(dialog.getAttribute('data-dev-tier')).toBe('PRIMARY');
     expect(screen.getByRole('button', { name: '4' })).toBeTruthy();
+
+    // Switch to Teen learner Farah Teen -> username/PIN form, learner list STILL visible so user can switch back
+    fireEvent.click(screen.getByRole('button', { name: /Farah Teen/i }));
+    expect(dialog.getAttribute('data-dev-tier')).toBe('TEEN');
+    expect(screen.getByLabelText('Learner Username')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Aiman/i }));
+    expect(dialog.getAttribute('data-dev-tier')).toBe('KINDERGARTEN');
   });
 
   it('SwipeableRow ignores stylus pen input and direct clicks on inner buttons', () => {
@@ -313,6 +352,38 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
       });
       fireEvent.pointerUp(content, { clientX: 40, clientY: 10, pointerType: 'pen', pointerId: 2 });
       expect(onTrigger).not.toHaveBeenCalled();
+      // Primary row button opting into data-swipe-surface="true" (e.g. Notification item) still swipes with touch
+      const { unmount } = render(
+        <SwipeableRow
+          triggerThreshold={80}
+          actions={[{ id: 'read', label: 'Read', tone: 'primary', onTrigger }]}
+        >
+          <button type="button" data-swipe-surface="true">
+            Notification body
+          </button>
+        </SwipeableRow>,
+      );
+      const surfaceBtn = screen.getByRole('button', { name: 'Notification body' });
+      fireEvent.pointerDown(surfaceBtn, {
+        clientX: 200,
+        clientY: 10,
+        pointerType: 'touch',
+        pointerId: 3,
+      });
+      fireEvent.pointerMove(surfaceBtn, {
+        clientX: 40,
+        clientY: 10,
+        pointerType: 'touch',
+        pointerId: 3,
+      });
+      fireEvent.pointerUp(surfaceBtn, {
+        clientX: 40,
+        clientY: 10,
+        pointerType: 'touch',
+        pointerId: 3,
+      });
+      expect(onTrigger).toHaveBeenCalledTimes(1);
+      unmount();
     } finally {
       Object.defineProperty(window, 'PointerEvent', {
         configurable: true,
@@ -323,10 +394,31 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
 
   it('cycles Smartboard scale, opens Keyboard Shortcuts modal, and clears Whiteboard drafts on Sign Out', async () => {
     tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
+    const eduDraftKey = buildWhiteboardDraftKey(EDUCATOR_USER.id, 'educator');
+    const otherAcctDraftKey = buildWhiteboardDraftKey('other-edu', 'educator');
     window.sessionStorage.setItem(
-      WHITEBOARD_DRAFT_STORAGE_KEY,
-      JSON.stringify({ version: 1, template: 'lined', strokes: [makeStroke('s1')], updatedAt: '' }),
+      eduDraftKey,
+      JSON.stringify({
+        version: 1,
+        ownerAccountId: EDUCATOR_USER.id,
+        scopeKey: 'educator',
+        template: 'lined',
+        strokes: [makeStroke('s1')],
+        updatedAt: '',
+      }),
     );
+    window.sessionStorage.setItem(
+      otherAcctDraftKey,
+      JSON.stringify({
+        version: 1,
+        ownerAccountId: 'other-edu',
+        scopeKey: 'educator',
+        template: 'blank',
+        strokes: [makeStroke('other')],
+        updatedAt: '',
+      }),
+    );
+    window.sessionStorage.setItem(WHITEBOARD_DRAFT_STORAGE_KEY, 'legacy');
     window.sessionStorage.setItem('ms_dashboard_done_edu-1', JSON.stringify(['asg-1']));
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
@@ -348,6 +440,11 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
       expect(screen.getByText('1 activity completed this week')).toBeTruthy();
     });
 
+    // Foreign account draft and legacy draft were cleaned on session start
+    expect(window.sessionStorage.getItem(otherAcctDraftKey)).toBeNull();
+    expect(window.sessionStorage.getItem(WHITEBOARD_DRAFT_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(eduDraftKey)).not.toBeNull();
+
     // Cycle Smartboard scale: 100% -> 115% -> 125% -> 100%
     const smartboardBtn = screen.getByRole('button', { name: /Smartboard/i });
     fireEvent.click(smartboardBtn);
@@ -365,7 +462,7 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
     fireEvent.click(screen.getByRole('button', { name: /Account menu for Loh Wei Chuen/i }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
-    expect(window.sessionStorage.getItem(WHITEBOARD_DRAFT_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(eduDraftKey)).toBeNull();
     expect(window.sessionStorage.getItem('ms_dashboard_done_edu-1')).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Heart, PenTool, RotateCw, Volume2, VolumeX } from 'lucide-react';
 import {
   buildDefaultSensoryConfigFromLegacy,
@@ -36,6 +36,8 @@ import {
 } from '@service/learning_engine/index.js';
 import { offlineSyncManager } from '@service/sync_manager/index.js';
 import { classroomService } from '@service/classroom_service/index.js';
+import { SectionErrorBoundary } from '@infra/error_handling/index.js';
+import { useDialogFocus } from '@ui/motion/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
 import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
@@ -60,6 +62,8 @@ export interface LearningPlayerProps {
   activity: Activity;
   difficulty: DifficultyLevel;
   assignmentId?: string;
+  /** Authenticated account ID for scoping/isolating any in-session whiteboard drafts */
+  ownerAccountId?: string;
   /** Optional assignment status from Dashboard so prior INCOMPLETE DB attempts can also prompt Continue/Restart */
   initialAssignmentStatus?: AssignmentStatus;
   /** Optional handoff hook for Module 4 (rewards_feedback) */
@@ -68,6 +72,37 @@ export interface LearningPlayerProps {
   onExit: () => void;
   /** Toggle initial visibility of the <100 ms local latency proof badge */
   defaultShowLatencyBadge?: boolean;
+}
+
+function WhiteboardDrawerDialog({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus({ containerRef: drawerRef, onClose });
+
+  return (
+    <div
+      className="ms-wb-drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Session Whiteboard"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={drawerRef}
+        tabIndex={-1}
+        style={{ width: 'min(1080px, 100%)', display: 'flex', justifyContent: 'center' }}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 type PersistenceStatus = 'idle' | 'saving' | 'saved' | 'offline_queued' | 'failed';
@@ -83,6 +118,7 @@ export function LearningPlayer({
   activity,
   difficulty,
   assignmentId,
+  ownerAccountId = 'session',
   initialAssignmentStatus,
   onComplete,
   onExit,
@@ -1099,30 +1135,30 @@ export function LearningPlayer({
         />
       )}
 
-      {whiteboardOpen && (
-        <div
-          className="ms-wb-drawer-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Session Whiteboard"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setWhiteboardOpen(false);
-          }}
-        >
-          <Suspense
-            fallback={
-              <div className="ms-card" role="status" style={{ padding: '24px' }}>
-                Loading whiteboard…
-              </div>
-            }
+      {whiteboardOpen && !activePauseCommand && (
+        <WhiteboardDrawerDialog onClose={() => setWhiteboardOpen(false)}>
+          <SectionErrorBoundary
+            sectionName="Whiteboard"
+            resetKey={`${student.id}:${activity.id}`}
+            onReset={() => setWhiteboardOpen(false)}
           >
-            <WhiteboardView
-              mode="drawer"
-              contextLabel={`${student.displayName} · ${activity.title}`}
-              onCloseDrawer={() => setWhiteboardOpen(false)}
-            />
-          </Suspense>
-        </div>
+            <Suspense
+              fallback={
+                <div className="ms-card" role="status" style={{ padding: '24px' }}>
+                  Loading whiteboard…
+                </div>
+              }
+            >
+              <WhiteboardView
+                mode="drawer"
+                ownerAccountId={ownerAccountId}
+                draftScopeKey={`learner:${student.id}:${activity.id}`}
+                contextLabel={`${student.displayName} · ${activity.title}`}
+                onCloseDrawer={() => setWhiteboardOpen(false)}
+              />
+            </Suspense>
+          </SectionErrorBoundary>
+        </WhiteboardDrawerDialog>
       )}
     </div>
   );

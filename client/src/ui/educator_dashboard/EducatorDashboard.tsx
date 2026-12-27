@@ -53,6 +53,8 @@ interface EducatorDashboardProps {
   isLoading: boolean;
   error: string | null;
   classroomCalmMode?: boolean;
+  markedDoneIds?: Set<string>;
+  onToggleMarkDone?: (item: DashboardAssignmentItem) => void;
   onToggleCalmMode?: () => void;
   onOpenQuickEntry?: () => void;
   onOpenWhiteboard?: () => void;
@@ -198,6 +200,8 @@ export function EducatorDashboard({
   isLoading,
   error,
   classroomCalmMode = false,
+  markedDoneIds: controlledMarkedDoneIds,
+  onToggleMarkDone: onControlledToggleMarkDone,
   onOpenWhiteboard,
   onRetry,
   onOpenAssignModal,
@@ -224,29 +228,8 @@ export function EducatorDashboard({
   const [moodOverridesByStudentId, setMoodOverridesByStudentId] = useState<
     Record<string, LearnerMood>
   >({});
-  const doneStorageKey = `ms_dashboard_done_${user.id}`;
-  const [markedDoneIds, setMarkedDoneIds] = useState<Set<string>>(() => {
-    try {
-      const raw = globalThis.sessionStorage?.getItem(doneStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          return new Set(parsed.filter((v): v is string => typeof v === 'string'));
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    return new Set();
-  });
-
-  useEffect(() => {
-    try {
-      globalThis.sessionStorage?.setItem(doneStorageKey, JSON.stringify(Array.from(markedDoneIds)));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [doneStorageKey, markedDoneIds]);
+  const [localMarkedDoneIds, setLocalMarkedDoneIds] = useState<Set<string>>(() => new Set());
+  const markedDoneIds = controlledMarkedDoneIds ?? localMarkedDoneIds;
   const [quickNoteModal, setQuickNoteModal] = useState<{ open: boolean; studentId?: string }>({
     open: false,
   });
@@ -541,12 +524,16 @@ export function EducatorDashboard({
   }
 
   function handleToggleMarkDone(item: DashboardAssignmentItem) {
+    if (onControlledToggleMarkDone) {
+      onControlledToggleMarkDone(item);
+      return;
+    }
     const isCurrentlyDone = markedDoneIds.has(item.id) || item.status === 'COMPLETED';
     if (isCurrentlyDone && !markedDoneIds.has(item.id)) {
       return;
     }
     const nextDone = !markedDoneIds.has(item.id);
-    setMarkedDoneIds((prev) => {
+    setLocalMarkedDoneIds((prev) => {
       const next = new Set(prev);
       if (nextDone) next.add(item.id);
       else next.delete(item.id);
@@ -559,7 +546,7 @@ export function EducatorDashboard({
         tone: 'success',
         onCommit: () => {},
         onUndo: () => {
-          setMarkedDoneIds((prev) => {
+          setLocalMarkedDoneIds((prev) => {
             const next = new Set(prev);
             next.delete(item.id);
             return next;
