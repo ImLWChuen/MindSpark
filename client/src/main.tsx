@@ -14,6 +14,17 @@ import '@ui/styles/microinteractions.css';
 import { GlobalErrorBoundary } from '@infra/error_handling/index.js';
 import { App } from './App.js';
 
+// Automatically refresh once when an updated PWA Service Worker replaces an older cached version
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  let hasReloadedForSw = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || hasReloadedForSw) return;
+    hasReloadedForSw = true;
+    window.location.reload();
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <GlobalErrorBoundary>
