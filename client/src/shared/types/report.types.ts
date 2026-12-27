@@ -14,6 +14,80 @@ export type ReportRange = '7d' | '30d' | '90d' | 'all';
 
 export const REPORT_RANGES: readonly ReportRange[] = ['7d', '30d', '90d', 'all'] as const;
 
+export type ProgressClassification = 'INSUFFICIENT_DATA' | 'EMERGING' | 'DEVELOPING' | 'CONSISTENT';
+
+export interface ProgressClassificationThresholds {
+  consistentMinPct: number;
+  developingMinPct: number;
+  minValidResponses: number;
+  minDistinctSessions: number;
+}
+
+export interface SkillProgressSummary {
+  skillKey: string;
+  skillName: string;
+  attemptsCount: number;
+  completedCount: number;
+  sessionsCount: number;
+  totalCorrect: number;
+  totalQuestions: number;
+  accuracyPct: number | null;
+  classification: ProgressClassification;
+  classificationLabel: string;
+  sufficientEvidence: boolean;
+  evidenceNote: string;
+  comparableDeltaPts: number | null;
+  comparableSessionsCount: number;
+}
+
+export interface IndependenceBreakdown {
+  totalScoredResponses: number;
+  correctResponses: number;
+  accuracyPct: number | null;
+  knownAssistanceResponses: number;
+  missingAssistanceResponses: number;
+  independentResponses: number;
+  independentRatePct: number | null;
+  visualPromptResponses: number;
+  verbalPromptResponses: number;
+  gestureAssistanceResponses: number;
+  physicalAssistanceResponses: number;
+  guidedRetryResponses: number;
+  retryResponses: number;
+  totalRetries: number;
+  retryRatePct: number | null;
+  educatorObservationCounts: {
+    totalNotes: number;
+    independent: number;
+    verbalPrompt: number;
+    physicalGuidance: number;
+    fullAssistance: number;
+    byCategory: Record<string, number>;
+  };
+}
+
+export interface HistoricalComparisonGroup {
+  activityId: string;
+  activityCode: string;
+  activityTitle: string;
+  activityType: ActivityType;
+  difficulty: DifficultyLevel;
+  attemptsCount: number;
+  completedCount: number;
+  firstAccuracyPct: number;
+  latestAccuracyPct: number;
+  accuracyDeltaPts: number;
+  sessions: SessionComparisonEntry[];
+}
+
+export interface TeacherReportComments {
+  comments: string;
+  nextTeachingSteps: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+/** Used by curriculum_service IEP goals CRUD. */
 export type LearningGoalStatus =
   | 'NOT_STARTED'
   | 'INSUFFICIENT_DATA'
@@ -26,121 +100,7 @@ export interface LearningGoalInstructionalChange {
   date: string;
   note: string;
   educatorName?: string;
-}
-
-export interface LearningGoalEvidencePoint {
-  date: string;
-  label: string;
-  accuracyPct: number;
-  independentPct: number | null;
-  correctCount: number;
-  totalQuestions: number;
-  difficulty: DifficultyLevel;
-}
-
-export interface LearningGoalProgressSummary {
-  id: string;
-  title: string;
-  domain: string;
-  learningObjective: string;
-  standardId?: string;
-  baselinePct?: number | null;
-  latestAccuracyPct: number | null;
-  latestCorrectCount: number;
-  latestTotalQuestions: number;
-  targetMasteryPct: number;
-  requiredIndependenceLevel: AssistanceLevel;
-  requiredIndependencePct?: number | null;
-  measurementMethod: string;
-  observationFrequency: string;
-  masteryCriterion: string;
-  minSessionsRequired: number;
-  minObservationsRequired: number;
-  targetDate?: string;
-  observationsCount: number;
-  sessionsCount: number;
-  totalCorrect: number;
-  totalQuestions: number;
-  independenceRatePct: number | null;
-  independentCount: number;
-  knownAssistanceCount: number;
-  changeOverTimeDelta: number | null;
-  status: LearningGoalStatus;
-  statusReason: string;
-  parentSharingApproved: boolean;
-  instructionalChanges: LearningGoalInstructionalChange[];
-  evidencePoints: LearningGoalEvidencePoint[];
-}
-
-export interface AssistanceBreakdownSummary {
-  totalScoredResponses: number;
-  correctResponses: number;
-  weightedAccuracyPct: number | null;
-  knownAssistanceResponses: number;
-  missingAssistanceResponses: number;
-  independentResponses: number;
-  independentRatePct: number | null;
-  hintOrVisualPromptResponses: number;
-  guidedRetryResponses: number;
-  retryResponses: number;
-  retryRatePct: number | null;
-  educatorObservedCounts: {
-    totalNotes: number;
-    independent: number;
-    verbalPrompt: number;
-    physicalGuidance: number;
-    fullAssistance: number;
-  };
-}
-
-export interface DomainSkillProgressSummary {
-  domainKey: string;
-  domainLabel: string;
-  attemptsCount: number;
-  completedCount: number;
-  sessionsCount: number;
-  observationsCount: number;
-  totalCorrect: number;
-  totalQuestions: number;
-  weightedAccuracyPct: number | null;
-  independentResponses: number;
-  knownAssistanceResponses: number;
-  independentRatePct: number | null;
-  baselinePct: number | null;
-  latestPct: number | null;
-  changeDelta: number | null;
-  sufficientTrendData: boolean;
-  trendNotice: string;
-  comparableDifficultiesCount: number;
-}
-
-export interface AccommodationsSummaryItem {
-  key: string;
-  category: 'visual' | 'audio' | 'motor' | 'learning';
-  labelEn: string;
-  labelMs: string;
-  technicalDetail?: string;
-}
-
-export interface ApprovedHomePracticeItem {
-  code: string;
-  title: string;
-  domain: string;
-  skillPractised: string;
-  estimatedMinutes: number;
-  description: string;
-  materialsNeeded: string;
-  adultSupportLevel: string;
-  approvedForParents: boolean;
-}
-
-export interface ReportNarrativeSummary {
-  strengths: string;
-  emergingSkills: string;
-  continuedPractice: string;
-  nextTeachingFocus: string;
-  editedByTeacher?: boolean;
-  updatedAt?: string;
+  recordedBy?: string;
 }
 
 /** Performance at one activity + difficulty, the unit used for fair comparison. */
@@ -188,7 +148,6 @@ export interface CategoryProgressSummary {
   category: ActivityType;
   attemptsCount: number;
   completedCount: number;
-  /** Response-weighted accuracy across completed attempts in this category. */
   averageAccuracy: number;
   totalCorrect: number;
   totalQuestions: number;
@@ -196,6 +155,7 @@ export interface CategoryProgressSummary {
 
 export interface StudentProgressReport {
   student: Student;
+  assignedEducatorName?: string;
   range: ReportRange;
   week?: string;
   startDate?: string;
@@ -205,23 +165,18 @@ export interface StudentProgressReport {
   periodStartDate?: string;
   periodEndDate?: string;
   generatedAt: string;
+  thresholds?: ProgressClassificationThresholds;
   summary: ProgressRecord;
-  rewards: RewardSummary;
+  rewards?: RewardSummary;
   categories?: CategoryProgressSummary[];
+  skillProgress?: SkillProgressSummary[];
+  independence?: IndependenceBreakdown;
+  historicalComparisons?: HistoricalComparisonGroup[];
   activities: ActivityProgressSummary[];
   sessions: SessionProgressSummary[];
   /** Every attempt in the selected range, newest first, with its observation notes. */
   recentAttempts: SessionComparisonEntry[];
-  assistanceBreakdown?: AssistanceBreakdownSummary;
-  skillDomains?: DomainSkillProgressSummary[];
-  learningGoals?: LearningGoalProgressSummary[];
-  accommodationsSummary?: AccommodationsSummaryItem[];
-  narrativeSummary?: ReportNarrativeSummary;
-  homePracticeRecommendations?: ApprovedHomePracticeItem[];
-  homePracticeApprovedForParents?: boolean;
-  homePracticeApprovedBy?: string;
-  homePracticeApprovedAt?: string;
-  dataQualityNotices?: string[];
+  teacherComments?: TeacherReportComments;
 }
 
 export interface SessionComparisonQuery {
@@ -259,9 +214,6 @@ export interface LearnerProgressOverviewItem {
   lastObservationAt?: string;
   /** Attempts in range that do not yet have an educator observation. */
   attemptsWithoutNotes: number;
-  activeGoalsCount?: number;
-  achievedGoalsCount?: number;
-  goalProgressLabel?: string;
 }
 
 export interface ProgressOverviewResponse {
@@ -274,14 +226,6 @@ export interface ProgressOverviewResponse {
   periodStartDate?: string;
   periodEndDate?: string;
   generatedAt: string;
-  totals?: {
-    activeLearnersCount: number;
-    totalLearnersCount: number;
-    sessionsCount: number;
-    completedAttempts: number;
-    totalAttempts: number;
-    observationsCount: number;
-  };
   learners: LearnerProgressOverviewItem[];
 }
 

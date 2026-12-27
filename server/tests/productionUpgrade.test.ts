@@ -17,20 +17,16 @@ import {
   type LearningEventRecord,
   type Student,
 } from '@shared/models/index.js';
-import type { CohortTeachingReportData, IndividualTwoPageReportData } from '@shared/types/index.js';
+import type { StudentProgressReport } from '@shared/types/index.js';
 import { computeLiveLearnerStatus } from '@service/classroom_service/index.js';
 import { reduceSessionLiveState } from '@service/telemetry_service/index.js';
 import {
-  buildStrengthsBasedInsights,
   computeBehavioralTelemetry,
   computeCurriculumAnalytics,
   TELEMETRY_OBSERVATION_NOTICE,
   type AnalyticsAttemptInput,
 } from '@service/analytics_service/index.js';
-import {
-  generateCohortTeachingPdf,
-  generateIndividualTwoPagePdf,
-} from '@service/progress_service/productionPdfGenerator.js';
+import { generateCanonicalStudentPdf } from '@service/progress_service/studentReportPdf.js';
 import { FieldEncryptionService } from '@infra/security/encryption.js';
 import { signAssetUrlToken, verifyAssetUrlToken } from '@infra/authentication/index.js';
 import {
@@ -440,191 +436,82 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
     ).toBe('GROUP_C');
   });
 
-  it('generates Report A as EXACTLY 2 A4 pages under 5s p95 and 30-learner Report B under 15s', async () => {
-    const insights = buildStrengthsBasedInsights({
-      displayName: 'Synthetic Learner 1',
-      skillMastery: [
-        {
-          standardId: 'std-1',
-          domain: 'Literacy',
-          skill: 'Letter & Sound Recognition',
-          sessionsAttempted: 3,
-          rawAccuracyPct: 95,
-          independentRatePct: 88,
-          status: 'MASTERED',
-          trend: 'UP',
-        },
-      ],
-      scaffolding: { independentCorrect: 14, hintAssistedCorrect: 2, guidedRetries: 1 },
-      calmCornerBreaks: 2,
-      completedSessions: 3,
-    });
-
-    const baseReportA: IndividualTwoPageReportData = {
-      schoolName: 'PPDK Universiti Sains Malaysia (USM)',
-      programmeName: 'MindSpark Inclusive Digital Learning Programme',
-      studentId: 'synth-stu-001',
-      displayName: 'Synthetic Learner Aiman (测试 / தமிழ்)',
-      developmentalTier: 'PRIMARY',
-      reportingPeriodLabel: 'Last 30 days',
+  it('generates canonical A4 student report PDFs under 5s p95 with Unicode and skill progress', async () => {
+    const baseReport: StudentProgressReport = {
+      student: makeSyntheticStudent('synth-stu-001', 'Synthetic Learner Aiman (测试 / தமிழ்)', 'PRIMARY'),
+      assignedEducatorName: 'Cikgu Amina',
+      range: '30d',
+      timeZone: 'Asia/Kuala_Lumpur',
+      periodLabel: 'Last 30 days',
       periodStartDate: '2026-11-27',
       periodEndDate: '2026-12-26',
-      timeZone: 'Asia/Kuala_Lumpur',
-      generatedByEducator: 'Cikgu Amina',
       generatedAt: '2026-12-26T04:00:00.000Z',
-      activeSensoryAccommodations: DEFAULT_SENSORY_CONFIG,
-      strengthsInsights: insights,
-      skillMasteryTable: Array.from({ length: 8 }, (_, idx) => ({
-        standardId: `std-${idx + 1}`,
-        domain: idx % 2 === 0 ? 'Literacy' : 'Numeracy',
-        skill: `Skill Benchmark ${idx + 1}`,
-        sessionsAttempted: 2 + (idx % 3),
-        rawAccuracyPct: 85,
-        independentRatePct: 82,
-        status: 'MASTERED',
-        trend: 'UP',
+      thresholds: {
+        consistentMinPct: 85,
+        developingMinPct: 60,
+        minValidResponses: 5,
+        minDistinctSessions: 2,
+      },
+      summary: {
+        studentId: 'synth-stu-001',
+        totalAttempts: 3,
+        completedAttempts: 3,
+        incompleteAttempts: 0,
+        averageAccuracy: 85,
+        weightedAccuracyPct: 85,
+        completionRatePct: 100,
+        totalCorrect: 17,
+        totalQuestions: 20,
+        totalRetries: 1,
+        sessionsCount: 3,
+        notesCount: 1,
+        totalStarsEarned: 5,
+        independentRatePct: 85,
+      },
+      skillProgress: Array.from({ length: 6 }, (_, idx) => ({
+        skillKey: `skill-${idx + 1}`,
+        skillName: `Skill Benchmark ${idx + 1}`,
+        attemptsCount: 3,
+        completedCount: 3,
+        sessionsCount: 3,
+        totalCorrect: 17,
+        totalQuestions: 20,
+        accuracyPct: 85,
+        classification: 'CONSISTENT',
+        classificationLabel: 'Consistent',
+        sufficientEvidence: true,
+        evidenceNote: 'At or above 85% across 20 responses in 3 sessions',
+        comparableDeltaPts: 5,
+        comparableSessionsCount: 3,
       })),
-      scaffoldingBreakdown: {
-        independentCorrect: 14,
-        hintAssistedCorrect: 2,
-        guidedRetries: 1,
-        promptDependencyPct: 17.6,
+      activities: [],
+      sessions: [],
+      recentAttempts: [],
+      teacherComments: {
+        comments: 'Focused calmly and completed cards independently.',
+        nextTeachingSteps: 'Introduce multi-step sorting exercises.',
+        updatedBy: 'Cikgu Amina',
+        updatedAt: '2026-12-26T04:00:00.000Z',
       },
-      optimalLearningWindow: {
-        sufficientData: true,
-        label: 'Morning (07:00–11:59)',
-        sampleCount: 12,
-        independentRatePct: 91.7,
-      },
-      calmCornerSummary: {
-        selfInitiatedBreaks: 2,
-        totalBreaks: 2,
-        avgRecoverySeconds: 75,
-      },
-      interactionComparison: {
-        currentRapidTapCount: 1,
-        previousRapidTapCount: 3,
-        currentStalledCount: 0,
-        previousStalledCount: 1,
-      },
-      educatorObservations: [
-        {
-          createdAt: '2026-12-24T02:00:00.000Z',
-          assistanceLevel: 'INDEPENDENT',
-          text: 'Focused calmly and completed cards independently.',
-          educatorName: 'Cikgu Amina',
-        },
-      ],
-      homePracticeActivities: [
-        {
-          id: 'hp-1',
-          code: 'HOME-1',
-          title: 'Everyday Object Picture-Word Walk',
-          description: 'Point to 3 familiar household items together.',
-          domain: 'Literacy',
-          estimatedMinutes: 5,
-          isActive: true,
-        },
-        {
-          id: 'hp-2',
-          code: 'HOME-2',
-          title: 'Snack One-to-One Counting',
-          description: 'Count 3–6 fruit pieces aloud calmly.',
-          domain: 'Numeracy',
-          estimatedMinutes: 5,
-          isActive: true,
-        },
-      ],
     };
 
-    const reportATimesMs: number[] = [];
+    const reportTimesMs: number[] = [];
     for (let i = 0; i < 20; i += 1) {
       const start = performance.now();
-      const bytes = await generateIndividualTwoPagePdf({
-        ...baseReportA,
-        studentId: `synth-stu-${i + 1}`,
+      const bytes = await generateCanonicalStudentPdf({
+        ...baseReport,
+        student: { ...baseReport.student, id: `synth-stu-${i + 1}` },
       });
-      reportATimesMs.push(performance.now() - start);
+      reportTimesMs.push(performance.now() - start);
       const parsed = await PDFDocument.load(bytes);
-      expect(parsed.getPageCount()).toBe(2);
+      expect(parsed.getPageCount()).toBeGreaterThanOrEqual(2);
       const { width, height } = parsed.getPage(0).getSize();
       expect(Math.round(width)).toBe(595);
       expect(Math.round(height)).toBe(842);
     }
-    const reportAP95 = percentile(reportATimesMs, 95);
-    expect(reportAP95).toBeLessThan(5000);
-
-    // 30-learner synthetic cohort report (Report B)
-    const learners30 = Array.from({ length: 30 }, (_, idx) => ({
-      studentId: `cohort-stu-${idx + 1}`,
-      displayName: `Synthetic Learner ${idx + 1}`,
-      developmentalTier: (['KINDERGARTEN', 'PRIMARY', 'TEEN'] as const)[idx % 3],
-      independentRatePct: 45 + (idx % 55),
-      promptDependencyPct: 10 + (idx % 40),
-      rapidTapEvents: idx % 4,
-      group: (idx % 3 === 0 ? 'GROUP_A' : idx % 3 === 1 ? 'GROUP_B' : 'GROUP_C') as
-        'GROUP_A' | 'GROUP_B' | 'GROUP_C',
-      placementReason: 'Deterministic benchmark classification.',
-    }));
-
-    const cohortData: CohortTeachingReportData = {
-      schoolName: 'PPDK Universiti Sains Malaysia (USM)',
-      programmeName: 'MindSpark Inclusive Digital Learning Programme',
-      reportingPeriodLabel: 'Last 30 days',
-      periodStartDate: '2026-11-27',
-      periodEndDate: '2026-12-26',
-      timeZone: 'Asia/Kuala_Lumpur',
-      generatedByEducator: 'Cikgu Amina',
-      generatedAt: '2026-12-26T04:00:00.000Z',
-      totalEnrolledLearners: 30,
-      weeklyEngagementRatePct: 90,
-      avgSessionDurationMinutes: 5.4,
-      lessonsCompleted: 96,
-      tierDistribution: { KINDERGARTEN: 10, PRIMARY: 10, TEEN: 10 },
-      sensoryAccommodationDistribution: [
-        { label: 'Theme: soft_cream', count: 18 },
-        { label: 'Reduced Motion', count: 24 },
-      ],
-      curriculumCoverage: [
-        {
-          activityId: 'act-1',
-          activityCode: 'LIT-01',
-          activityTitle: 'Letter & Picture Match',
-          domain: 'Literacy',
-          attemptsCount: 60,
-          completedCount: 54,
-          averageAccuracyPct: 84,
-          independentRatePct: 79,
-          completionPct: 90,
-          hintOrRetryLearnerPct: 33,
-        },
-      ],
-      averageAccuracyPct: 84,
-      independenceRatePct: 79,
-      completionPct: 90,
-      interventionThresholds: {
-        groupAMinIndependentPct: 85,
-        groupBMinIndependentPct: 60,
-        highPromptDependencyPct: 45,
-        rapidTapIndicatorThreshold: 5,
-      },
-      interventionGroups: {
-        GROUP_A: learners30.filter((l) => l.group === 'GROUP_A'),
-        GROUP_B: learners30.filter((l) => l.group === 'GROUP_B'),
-        GROUP_C: learners30.filter((l) => l.group === 'GROUP_C'),
-      },
-      topBottlenecks: [],
-      educatorReflectionNotes: ['Consistent calm pacing improved Morning window independence.'],
-    };
-
-    const cohortStart = performance.now();
-    const cohortBytes = await generateCohortTeachingPdf(cohortData);
-    const cohortMs = performance.now() - cohortStart;
-    const cohortDoc = await PDFDocument.load(cohortBytes);
-    // All 30 learners paginate cleanly across continuation pages without silent truncation
-    expect(cohortDoc.getPageCount()).toBeGreaterThanOrEqual(2);
-    expect(cohortMs).toBeLessThan(15000);
-  });
+    const reportP95 = percentile(reportTimesMs, 95);
+    expect(reportP95).toBeLessThan(5000);
+  }, 15000);
 
   it('reduces out-of-order telemetry events deterministically without wiping earlier live-state fields', () => {
     const events = [
@@ -800,16 +687,6 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
     expect(beh.byLearner[0].independentCorrect).toBe(1); // from unsaved sess-rec-2 card-2
     expect(beh.byLearner[0].guidedRetries).toBe(0); // duplicate attempt_wrong on saved card-1 ignored
     expect(beh.byLearner[0].avgCalmCornerSeconds).toBe(75);
-
-    const zeroInsights = buildStrengthsBasedInsights({
-      displayName: 'Zero Sessions Learner',
-      skillMastery: [],
-      scaffolding: { independentCorrect: 0, hintAssistedCorrect: 0, guidedRetries: 0 },
-      calmCornerBreaks: 0,
-      completedSessions: 0,
-    });
-    expect(zeroInsights[2]).toContain('No completed sessions or Calm Corner breaks');
-    expect(zeroInsights[2]).not.toContain('without needing');
   });
 
   it('verifies AES-256-GCM envelope encryption with key rotation, signed asset tokens, and 100% RLS coverage', () => {

@@ -4,7 +4,7 @@
  * data.sync_queue). Partitioned by educatorId so shared tablets never cross-post notes
  * between different educators, with an in-memory fallback when localStorage writes fail.
  */
-import type { AssistanceLevel } from '@shared/models/index.js';
+import type { AssistanceLevel, ObservationCategory } from '@shared/models/index.js';
 
 const NOTE_QUEUE_KEY = 'ppdk_offline_note_queue';
 let memoryQueue: PendingNote[] = [];
@@ -16,6 +16,7 @@ export interface PendingNote {
   attemptId: string;
   studentId: string;
   assistanceLevel: AssistanceLevel;
+  category?: ObservationCategory;
   text: string;
   createdAt: string;
 }

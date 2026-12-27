@@ -1,22 +1,27 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import type { Student } from '../src/shared/models/index.js';
-import type { CohortTeachingReportData, StudentProgressReport } from '../src/shared/types/index.js';
+import type { StudentProgressReport } from '../src/shared/types/index.js';
 import {
-  buildDeterministicNarrativeSummary,
-  computeAssistanceBreakdown,
+  DEFAULT_CLASSIFICATION_THRESHOLDS,
+  classifySkillProgress,
+  composeObservationText,
+  computeAssistanceDistribution,
+  computeComparableHistoryGroups,
+  computeIndependentResponseRate,
+  computeSkillProgressList,
   countDistinctSessions,
-  evaluateLearningGoals,
+  parseObservationText,
+  parseThresholdsEnvelope,
+  serializeThresholdsEnvelope,
   weightedRoundedPct,
   type ReportMetricAttemptInput,
 } from '../src/shared/utils/reportingMetrics.js';
 import { resolveReportWindow } from '../src/shared/utils/reportWindow.js';
 import {
-  generateEducatorWeeklySummaryPdf,
-  generateParentSummaryPdf,
-  generateStudentWeeklyPdf,
-} from '../src/service/progress_service/weeklyPdfGenerator.js';
-import { generateCohortTeachingPdf } from '../src/service/progress_service/productionPdfGenerator.js';
+  generateCanonicalStudentPdf,
+  toPdfSafeText,
+} from '../src/service/progress_service/studentReportPdf.js';
 
 const SAMPLE_STUDENT: Student = {
   id: 'stu-aiman-cuid-hidden',
@@ -40,10 +45,10 @@ const SAMPLE_STUDENT: Student = {
   updatedAt: '2026-12-01T00:00:00.000Z',
 };
 
-describe('Reporting Data Integrity & Accessible PDF Generation', () => {
-  it('reconciles 9/11 accuracy to 82%, counts 5 distinct sessions across 6 attempts, and validates Asia/Kuala_Lumpur custom ranges', () => {
+describe('Canonical Reporting Data Integrity & Unified A4 PDF Generation', () => {
+  it('reconciles 9/11 accuracy to 82%, counts 5 distinct sessions across 6 attempts, and prevents 1/1 mastery', () => {
     const attempts: ReportMetricAttemptInput[] = [
-      // Session 1: 2 activities in same session (must count as 1 session, not 2!)
+      // Session 1: 2 activities in the same session -> counts as 1 session
       {
         id: 'att-1',
         sessionId: 'sess-1',
@@ -51,6 +56,7 @@ describe('Reporting Data Integrity & Accessible PDF Generation', () => {
         activityCode: 'LIT-01',
         activityTitle: 'Letter & Picture Match',
         activityType: 'LITERACY',
+        skillCategory: 'Alphabet recognition',
         difficulty: 'EASY',
         status: 'COMPLETED',
         accuracy: 50,
@@ -67,6 +73,7 @@ describe('Reporting Data Integrity & Accessible PDF Generation', () => {
         activityCode: 'NUM-01',
         activityTitle: 'Counting Objects',
         activityType: 'NUMERACY',
+        skillCategory: 'Early numeracy',
         difficulty: 'EASY',
         status: 'COMPLETED',
         accuracy: 100,
@@ -84,6 +91,7 @@ describe('Reporting Data Integrity & Accessible PDF Generation', () => {
         activityCode: 'LIT-01',
         activityTitle: 'Letter & Picture Match',
         activityType: 'LITERACY' as const,
+        skillCategory: 'Alphabet recognition',
         difficulty: 'EASY' as const,
         status: 'COMPLETED',
         accuracy: n === 2 ? 50 : 100,
@@ -102,6 +110,47 @@ describe('Reporting Data Integrity & Accessible PDF Generation', () => {
     expect(weightedRoundedPct(totalCorrect, totalQuestions)).toBe(82);
     expect(countDistinctSessions(attempts, 'Asia/Kuala_Lumpur')).toBe(5);
 
+    const skills = computeSkillProgressList(attempts, DEFAULT_CLASSIFICATION_THRESHOLDS, 'Asia/Kuala_Lumpur');
+    const literacy = skills.find((s) => s.skillName === 'Alphabet recognition')!;
+    const numeracy = skills.find((s) => s.skillName === 'Early numeracy')!;
+    expect(literacy.accuracyPct).toBe(80);
+    expect(literacy.classification).toBe('DEVELOPING');
+    expect(numeracy.accuracyPct).toBe(100);
+    expect(numeracy.classification).toBe('INSUFFICIENT_DATA');
+
+    // Verify zero denominator and missing assistance behavior
+    expect(weightedRoundedPct(0, 0)).toBeNull();
+    expect(classifySkillProgress(100, 1, 1).classification).toBe('INSUFFICIENT_DATA');
+    const ind = computeIndependentResponseRate(attempts);
+    expect(ind.knownAssistance).toBe(0);
+    expect(ind.missingAssistance).toBe(11);
+    expect(ind.ratePct).toBeNull();
+
+    // Like-for-like historical comparison
+    const history = computeComparableHistoryGroups(attempts);
+    const litGroup = history.find((g) => g.activityCode === 'LIT-01')!;
+    expect(litGroup.firstAccuracyPct).toBe(50);
+    expect(litGroup.latestAccuracyPct).toBe(100);
+    expect(litGroup.accuracyDeltaPts).toBe(50);
+
+    // Threshold and observation encoding helpers
+    const serialized = serializeThresholdsEnvelope({
+      consistentMinPct: 90,
+      developingMinPct: 70,
+      minValidResponses: 6,
+      minDistinctSessions: 3,
+    });
+    expect(parseThresholdsEnvelope(serialized)).toEqual({
+      consistentMinPct: 90,
+      developingMinPct: 70,
+      minValidResponses: 6,
+      minDistinctSessions: 3,
+    });
+    expect(parseObservationText(composeObservationText('Focused well.', 'Attention'))).toEqual({
+      category: 'Attention',
+      text: 'Focused well.',
+    });
+
     const win = resolveReportWindow({
       startDate: '2026-12-21',
       endDate: '2026-12-27',
@@ -109,215 +158,120 @@ describe('Reporting Data Integrity & Accessible PDF Generation', () => {
     });
     expect(win.start?.toISOString()).toBe('2026-12-20T16:00:00.000Z');
     expect(win.end?.toISOString()).toBe('2026-12-27T16:00:00.000Z');
-
-    const goals = evaluateLearningGoals(
-      [
-        {
-          id: 'goal-1',
-          studentId: SAMPLE_STUDENT.id,
-          title: 'Letter Recognition',
-          description: 'Identify initial letters across 3 sessions',
-          targetMasteryPct: 80,
-          status: 'ACTIVE',
-          createdById: 'edu-1',
-          createdAt: '2026-12-01T00:00:00.000Z',
-          updatedAt: '2026-12-01T00:00:00.000Z',
-        },
-      ],
-      attempts,
-      'Asia/Kuala_Lumpur',
-    );
-    expect(goals[0].sessionsCount).toBe(5);
-    expect(goals[0].totalCorrect).toBe(8);
-    expect(goals[0].totalQuestions).toBe(10);
   });
 
-  it('generates concise Weekly PDF, Consolidated Summary PDF, bilingual EN/BM Parent PDFs, and privacy-safe Cohort PDFs with /Lang metadata on A4', async () => {
-    const sampleReport: StudentProgressReport = {
-      student: SAMPLE_STUDENT,
-      range: '7d',
-      week: '2026-W52',
+  it('generates the single unified A4 PDF with accessible metadata, Unicode support, and teacher comments', async () => {
+    const multiScript = '美玲 · கவிதா · عائشة · Café - Bagus!';
+    expect(toPdfSafeText(multiScript)).toBe(multiScript);
+
+    const sampleAttempts: ReportMetricAttemptInput[] = [
+      {
+        id: 'att-1',
+        sessionId: 'sess-1',
+        activityId: 'lit-1',
+        activityCode: 'LIT-01',
+        activityTitle: 'Letter & Picture Match',
+        activityType: 'LITERACY',
+        skillCategory: 'Alphabet recognition',
+        difficulty: 'EASY',
+        status: 'COMPLETED',
+        accuracy: 80,
+        correctCount: 8,
+        totalQuestions: 10,
+        retries: 1,
+        startedAt: '2026-12-25T02:00:00.000Z',
+        educatorNotes: [
+          {
+            id: 'note-1',
+            attemptId: 'att-1',
+            studentId: SAMPLE_STUDENT.id,
+            educatorId: 'edu-1',
+            educatorName: 'Cikgu 林佩萱',
+            assistanceLevel: 'INDEPENDENT',
+            category: 'Independent performance',
+            text: 'Bagus! 表现很好 · மிக அருமை',
+            createdAt: '2026-12-25T02:10:00.000Z',
+          },
+        ],
+        responsesSummary: {
+          totalResponses: 10,
+          knownAssistanceResponses: 9,
+          missingAssistanceResponses: 1,
+          independentResponses: 8,
+          hintAssistedResponses: 1,
+          visualPromptResponses: 1,
+          verbalPromptResponses: 0,
+          gestureAssistanceResponses: 0,
+          physicalAssistanceResponses: 0,
+          guidedResponses: 0,
+          retryResponses: 1,
+        },
+      },
+    ];
+
+    const notes = sampleAttempts.flatMap((a) => a.educatorNotes);
+    const report: StudentProgressReport = {
+      student: { ...SAMPLE_STUDENT, displayName: 'Aiman (测试 / தமிழ்)' },
+      assignedEducatorName: 'Loh Wei Chuen',
+      range: '30d',
       timeZone: 'Asia/Kuala_Lumpur',
-      periodLabel: 'Week 2026-W52 (21 Dec 2026 – 27 Dec 2026)',
+      periodLabel: '1 December - 27 December 2026',
       generatedAt: '2026-12-27T12:28:00.000Z',
+      thresholds: DEFAULT_CLASSIFICATION_THRESHOLDS,
       summary: {
         studentId: SAMPLE_STUDENT.id,
-        totalAttempts: 6,
-        completedAttempts: 6,
+        totalAttempts: 1,
+        completedAttempts: 1,
         incompleteAttempts: 0,
-        averageAccuracy: 81.8,
-        weightedAccuracyPct: 81.8,
+        averageAccuracy: 80,
+        weightedAccuracyPct: 80,
         completionRatePct: 100,
-        totalCorrect: 9,
-        totalQuestions: 11,
-        totalRetries: 3,
-        sessionsCount: 5,
-        notesCount: 2,
-        totalStarsEarned: 10,
-        independentCount: 9,
-        knownAssistanceCount: 10,
+        totalCorrect: 8,
+        totalQuestions: 10,
+        totalRetries: 1,
+        sessionsCount: 1,
+        notesCount: 1,
+        totalStarsEarned: 5,
+        independentCount: 8,
+        knownAssistanceCount: 9,
         missingAssistanceCount: 1,
-        independentRatePct: 90,
+        independentRatePct: 88.9,
       },
-      rewards: {
-        studentId: SAMPLE_STUDENT.id,
-        totalStars: 10,
-        totalPoints: 60,
-        badges: ['BRAVE_LION'],
-        hasProvisionalRewards: false,
-      },
-      categories: [
-        {
-          category: 'LITERACY',
-          attemptsCount: 5,
-          completedCount: 5,
-          averageAccuracy: 80,
-          totalCorrect: 8,
-          totalQuestions: 10,
-        },
-        {
-          category: 'NUMERACY',
-          attemptsCount: 1,
-          completedCount: 1,
-          averageAccuracy: 100,
-          totalCorrect: 1,
-          totalQuestions: 1,
-        },
-      ],
+      skillProgress: computeSkillProgressList(sampleAttempts),
+      independence: computeAssistanceDistribution(sampleAttempts, notes),
+      historicalComparisons: computeComparableHistoryGroups(sampleAttempts),
       activities: [],
       sessions: [],
-      recentAttempts: [],
-      narrativeSummary: buildDeterministicNarrativeSummary({
-        displayName: SAMPLE_STUDENT.displayName,
-        sessionsCount: 5,
-        completedAttempts: 6,
-        totalAttempts: 6,
-        totalCorrect: 9,
-        totalQuestions: 11,
-        assistance: computeAssistanceBreakdown([]),
-        domains: [],
-        goals: [],
-      }),
-      homePracticeRecommendations: [
-        {
-          code: 'HOME-1',
-          title: 'Everyday Object Picture-Word Walk',
-          domain: 'Literacy',
-          skillPractised: 'Literacy',
-          estimatedMinutes: 5,
-          description: 'Point to 3 familiar household items.',
-          materialsNeeded: 'Household items',
-          adultSupportLevel: 'Short verbal prompts',
-          approvedForParents: true,
-        },
-      ],
-      homePracticeApprovedForParents: true,
+      recentAttempts: sampleAttempts.map((a) => ({
+        attemptId: a.id,
+        sessionId: a.sessionId,
+        activityId: a.activityId,
+        activityCode: a.activityCode,
+        activityTitle: a.activityTitle,
+        activityType: a.activityType,
+        skillCategory: a.skillCategory,
+        difficulty: a.difficulty,
+        status: 'COMPLETED',
+        accuracy: a.accuracy,
+        correctCount: a.correctCount,
+        totalQuestions: a.totalQuestions,
+        retries: a.retries,
+        startedAt: a.startedAt,
+        completedAt: a.startedAt,
+        educatorNotes: a.educatorNotes,
+      })),
+      teacherComments: {
+        comments: 'Worked calmly with predictable visual cues.',
+        nextTeachingSteps: 'Continue alphabet recognition across a second session.',
+        updatedBy: 'Loh Wei Chuen',
+        updatedAt: '2026-12-27T12:28:00.000Z',
+      },
     };
 
-    const weeklyBytes = await generateStudentWeeklyPdf(sampleReport, {
-      educatorName: 'Loh Wei Chuen',
-    });
-    const weeklyDoc = await PDFDocument.load(weeklyBytes);
-    expect(weeklyDoc.getPageCount()).toBe(1);
-    expect(Math.round(weeklyDoc.getPage(0).getSize().width)).toBe(595);
-    expect(Math.round(weeklyDoc.getPage(0).getSize().height)).toBe(842);
-
-    const parentEnBytes = await generateParentSummaryPdf(sampleReport, {
-      educatorName: 'Loh Wei Chuen',
-      lang: 'en',
-    });
-    const parentEnDoc = await PDFDocument.load(parentEnBytes);
-    expect(parentEnDoc.getPageCount()).toBeGreaterThanOrEqual(1);
-
-    const parentMsBytes = await generateParentSummaryPdf(sampleReport, {
-      educatorName: 'Loh Wei Chuen',
-      lang: 'ms',
-    });
-    const parentMsDoc = await PDFDocument.load(parentMsBytes);
-    expect(parentMsDoc.getPageCount()).toBeGreaterThanOrEqual(1);
-
-    const summaryBytes = await generateEducatorWeeklySummaryPdf(
-      {
-        range: '7d',
-        week: '2026-W52',
-        timeZone: 'Asia/Kuala_Lumpur',
-        periodLabel: 'Week 2026-W52',
-        generatedAt: '2026-12-27T12:28:00.000Z',
-        totals: {
-          activeLearnersCount: 1,
-          totalLearnersCount: 1,
-          sessionsCount: 5,
-          completedAttempts: 6,
-          totalAttempts: 6,
-          observationsCount: 2,
-        },
-        learners: [
-          {
-            studentId: SAMPLE_STUDENT.id,
-            displayName: SAMPLE_STUDENT.displayName,
-            avatarColor: '#2563EB',
-            attemptsCount: 6,
-            completedCount: 6,
-            sessionsCount: 5,
-            notesCount: 2,
-            totalCorrect: 9,
-            totalQuestions: 11,
-            averageAccuracy: 81.8,
-            attemptsWithoutNotes: 4,
-          },
-        ],
-      },
-      [sampleReport],
-      { educatorName: 'Loh Wei Chuen' },
-    );
-    expect((await PDFDocument.load(summaryBytes)).getPageCount()).toBe(1);
-
-    // Small cohort (< 3 learners) suppresses identifiable group names in PDF
-    const smallCohort: CohortTeachingReportData = {
-      schoolName: 'PPDK USM',
-      programmeName: 'MindSpark',
-      reportingPeriodLabel: 'Last 7 days',
-      periodStartDate: '2026-12-21',
-      periodEndDate: '2026-12-27',
-      timeZone: 'Asia/Kuala_Lumpur',
-      generatedByEducator: 'Loh Wei Chuen',
-      generatedAt: '2026-12-27T12:28:00.000Z',
-      totalEnrolledLearners: 2,
-      weeklyEngagementRatePct: 100,
-      avgSessionDurationMinutes: 4.5,
-      lessonsCompleted: 6,
-      tierDistribution: { KINDERGARTEN: 0, PRIMARY: 2, TEEN: 0 },
-      sensoryAccommodationDistribution: [],
-      curriculumCoverage: [],
-      averageAccuracyPct: 81.8,
-      independenceRatePct: 90,
-      completionPct: 100,
-      interventionThresholds: {
-        groupAMinIndependentPct: 85,
-        groupBMinIndependentPct: 60,
-        highPromptDependencyPct: 45,
-        rapidTapIndicatorThreshold: 5,
-      },
-      interventionGroups: {
-        GROUP_A: [
-          {
-            studentId: 'stu-1',
-            displayName: 'Private Learner One',
-            developmentalTier: 'PRIMARY',
-            independentRatePct: 90,
-            promptDependencyPct: 10,
-            rapidTapEvents: 0,
-            group: 'GROUP_A',
-            placementReason: 'High independence',
-          },
-        ],
-        GROUP_B: [],
-        GROUP_C: [],
-      },
-      topBottlenecks: [],
-      educatorReflectionNotes: [],
-    };
-    const cohortBytes = await generateCohortTeachingPdf(smallCohort);
-    expect((await PDFDocument.load(cohortBytes)).getPageCount()).toBe(2);
+    const pdfBytes = await generateCanonicalStudentPdf(report);
+    const parsed = await PDFDocument.load(pdfBytes);
+    expect(parsed.getPageCount()).toBeGreaterThanOrEqual(2);
+    expect(Math.round(parsed.getPage(0).getSize().width)).toBe(595);
+    expect(Math.round(parsed.getPage(0).getSize().height)).toBe(842);
   });
 });

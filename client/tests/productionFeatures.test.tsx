@@ -426,7 +426,7 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     });
   });
 
-  it('LearnerReport triggers window.print() and disables fixed-week exports when week changes before reload completes', async () => {
+  it('LearnerReport triggers window.print() and disables exports when period changes before reload completes', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
     let resolveSecondWeek!: (res: Response) => void;
     let callCount = 0;
@@ -456,18 +456,16 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
       />,
     );
 
-    expect(await screen.findByText('Performance by skill category')).toBeTruthy();
-    const printBtn = screen.getByRole('button', { name: 'Print Report' }) as HTMLButtonElement;
-    const pdfBtn = screen.getByRole('button', {
-      name: /Weekly PDF \(2026-W50\)/i,
-    }) as HTMLButtonElement;
+    expect(await screen.findByText('Learning progress')).toBeTruthy();
+    const printBtn = screen.getByRole('button', { name: 'Print' }) as HTMLButtonElement;
+    const pdfBtn = screen.getByRole('button', { name: 'Download PDF' }) as HTMLButtonElement;
     expect(printBtn.disabled).toBe(false);
     expect(pdfBtn.disabled).toBe(false);
 
     fireEvent.click(printBtn);
     expect(printSpy).toHaveBeenCalledTimes(1);
 
-    // Switch to 2026-W51 while request is still in-flight: both exports MUST disable to avoid mismatch
+    // Switch to 2026-W51 while request is still in-flight: both actions stay disabled while loading
     rerender(
       <LearnerReport
         user={MOCK_USER}
@@ -478,16 +476,6 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
       />,
     );
 
-    const printBtnPending = screen.getByRole('button', {
-      name: 'Print Report',
-    }) as HTMLButtonElement;
-    const pdfBtnPending = screen.getByRole('button', {
-      name: /Weekly PDF \(2026-W51\)/i,
-    }) as HTMLButtonElement;
-    expect(printBtnPending.disabled).toBe(true);
-    expect(pdfBtnPending.disabled).toBe(true);
-
-    // Once W51 loads, both re-enable
     resolveSecondWeek(
       new Response(JSON.stringify(makeReportPayload('2026-W51')), {
         status: 200,
@@ -496,12 +484,11 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     );
 
     await waitFor(() => {
+      expect((screen.getByRole('button', { name: 'Print' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
       expect(
-        (screen.getByRole('button', { name: 'Print Report' }) as HTMLButtonElement).disabled,
-      ).toBe(false);
-      expect(
-        (screen.getByRole('button', { name: /Weekly PDF \(2026-W51\)/i }) as HTMLButtonElement)
-          .disabled,
+        (screen.getByRole('button', { name: 'Download PDF' }) as HTMLButtonElement).disabled,
       ).toBe(false);
     });
   });

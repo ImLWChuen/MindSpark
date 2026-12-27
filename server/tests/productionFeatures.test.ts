@@ -20,10 +20,9 @@ import {
   type EmailMessage,
 } from '../src/infra/configuration/email.js';
 import {
-  generateEducatorWeeklySummaryPdf,
-  generateStudentWeeklyPdf,
+  generateCanonicalStudentPdf,
   toPdfSafeText,
-} from '../src/service/progress_service/weeklyPdfGenerator.js';
+} from '../src/service/progress_service/studentReportPdf.js';
 import {
   formatIsoWeek,
   getLocalDateKeyInTimeZone,
@@ -659,7 +658,7 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
     expect(replayRedeem.status).toBe(401);
   });
 
-  it('generates valid single-learner and consolidated educator weekly PDFs preserving non-Latin scripts', async () => {
+  it('generates valid unified Student Progress Report PDFs preserving non-Latin scripts', async () => {
     const currentWeek = formatIsoWeek(new Date(), 'Asia/Kuala_Lumpur');
 
     // Verify Unicode preservation in text normalizer (Malay, Chinese, Tamil, Arabic)
@@ -668,42 +667,27 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
 
     // Unassigned educator blocked from downloading Aiman's PDF
     const forbiddenPdf = await request(app)
-      .get(`/api/progress/students/${aimanId}/weekly-pdf?week=${currentWeek}`)
+      .get(`/api/progress/students/${aimanId}/pdf?week=${currentWeek}`)
       .set('Authorization', `Bearer ${unassignedToken}`);
     expect(forbiddenPdf.status).toBe(403);
 
-    // Authorized single-learner weekly PDF
+    // Authorized unified Student Progress Report PDF
     const learnerPdfRes = await request(app)
-      .get(`/api/progress/students/${aimanId}/weekly-pdf?week=${currentWeek}&tz=Asia/Kuala_Lumpur`)
+      .get(`/api/progress/students/${aimanId}/pdf?week=${currentWeek}&tz=Asia/Kuala_Lumpur`)
       .set('Authorization', `Bearer ${aminaToken}`)
       .buffer(true);
     expect(learnerPdfRes.status).toBe(200);
     expect(learnerPdfRes.headers['content-type']).toContain('application/pdf');
     expect(learnerPdfRes.headers['content-disposition']).toContain(
-      `mindspark-weekly-report-aiman-${currentWeek}.pdf`,
+      `mindspark-progress-report-aiman-${currentWeek}.pdf`,
     );
     const learnerBytes = new Uint8Array(learnerPdfRes.body as Buffer);
     expect(learnerBytes.length).toBeGreaterThan(500);
     expect(Buffer.from(learnerBytes.slice(0, 5)).toString('ascii')).toBe('%PDF-');
     const parsedLearnerPdf = await PDFDocument.load(learnerBytes);
-    expect(parsedLearnerPdf.getPageCount()).toBeGreaterThanOrEqual(1);
+    expect(parsedLearnerPdf.getPageCount()).toBeGreaterThanOrEqual(2);
 
-    // Consolidated educator weekly summary PDF
-    const summaryPdfRes = await request(app)
-      .get(`/api/progress/weekly-summary-pdf?week=${currentWeek}&tz=Asia/Kuala_Lumpur`)
-      .set('Authorization', `Bearer ${aminaToken}`)
-      .buffer(true);
-    expect(summaryPdfRes.status).toBe(200);
-    expect(summaryPdfRes.headers['content-type']).toContain('application/pdf');
-    expect(summaryPdfRes.headers['content-disposition']).toContain(
-      `mindspark-weekly-summary-${currentWeek}.pdf`,
-    );
-    const summaryBytes = new Uint8Array(summaryPdfRes.body as Buffer);
-    expect(summaryBytes.length).toBeGreaterThan(500);
-    const parsedSummaryPdf = await PDFDocument.load(summaryBytes);
-    expect(parsedSummaryPdf.getPageCount()).toBeGreaterThanOrEqual(1);
-
-    // Direct non-Latin Unicode PDF generation check for BOTH generators
+    // Direct non-Latin Unicode PDF generation check
     const multiScriptReport = {
       student: {
         id: 'stu-multi',
@@ -723,6 +707,7 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
         createdAt: '2026-12-01T00:00:00.000Z',
         updatedAt: '2026-12-01T00:00:00.000Z',
       },
+      assignedEducatorName: 'Cikgu 林佩萱',
       range: '7d' as const,
       week: currentWeek,
       timeZone: 'Asia/Kuala_Lumpur',
@@ -740,13 +725,6 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
         sessionsCount: 1,
         notesCount: 1,
         totalStarsEarned: 3,
-      },
-      rewards: {
-        studentId: 'stu-multi',
-        totalStars: 3,
-        totalPoints: 20,
-        badges: [],
-        hasProvisionalRewards: false,
       },
       categories: [],
       activities: [],
@@ -782,34 +760,8 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
       ],
     };
 
-    const multiStudentPdf = await generateStudentWeeklyPdf(multiScriptReport, {
-      educatorName: 'Cikgu 林佩萱',
-    });
-    expect((await PDFDocument.load(multiStudentPdf)).getPageCount()).toBeGreaterThanOrEqual(1);
-
-    const multiSummaryPdf = await generateEducatorWeeklySummaryPdf(
-      {
-        range: '7d',
-        week: currentWeek,
-        timeZone: 'Asia/Kuala_Lumpur',
-        periodLabel: `Week ${currentWeek}`,
-        generatedAt: new Date().toISOString(),
-        learners: [
-          {
-            studentId: 'stu-multi',
-            displayName: '美玲 · கவிதா · عائشة',
-            avatarColor: '#2563EB',
-            attemptsCount: 1,
-            completedCount: 1,
-            averageAccuracy: 100,
-            attemptsWithoutNotes: 0,
-          },
-        ],
-      },
-      [multiScriptReport],
-      { educatorName: 'Cikgu 林佩萱' },
-    );
-    expect((await PDFDocument.load(multiSummaryPdf)).getPageCount()).toBeGreaterThanOrEqual(1);
+    const multiStudentPdf = await generateCanonicalStudentPdf(multiScriptReport);
+    expect((await PDFDocument.load(multiStudentPdf)).getPageCount()).toBeGreaterThanOrEqual(2);
   });
 
   it('persists teacher email notification preferences, dispatches preference-aware emails, supports test-email, and links Google from Profile', async () => {

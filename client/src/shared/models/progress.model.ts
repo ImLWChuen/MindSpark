@@ -12,6 +12,19 @@ export const ASSISTANCE_LEVELS: readonly AssistanceLevel[] = [
   'FULL_ASSISTANCE',
 ] as const;
 
+export const OBSERVATION_CATEGORIES = [
+  'Independent performance',
+  'Verbal prompting',
+  'Visual prompting',
+  'Gesture assistance',
+  'Engagement',
+  'Attention',
+  'Communication',
+  'Other',
+] as const;
+
+export type ObservationCategory = (typeof OBSERVATION_CATEGORIES)[number];
+
 /** Maximum length of an educator observation note. */
 export const EDUCATOR_NOTE_MAX_LENGTH = 1000;
 
@@ -23,6 +36,7 @@ export interface EducatorNote {
   educatorId: string;
   educatorName?: string;
   assistanceLevel: AssistanceLevel;
+  category?: ObservationCategory;
   text: string;
   createdAt: string;
   updatedAt?: string;
@@ -32,6 +46,7 @@ export interface CreateEducatorNoteInput {
   attemptId: string;
   clientId?: string;
   assistanceLevel: AssistanceLevel;
+  category?: ObservationCategory;
   text: string;
 }
 

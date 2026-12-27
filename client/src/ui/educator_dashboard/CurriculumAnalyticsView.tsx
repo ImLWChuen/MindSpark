@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Download } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { MASTERY_STATUS_META, type MasteryStatus } from '@shared/models/index.js';
 import type { CurriculumAnalyticsResponse, ReportRange } from '@shared/types/index.js';
 import { analyticsService } from '@service/analytics_service/index.js';
@@ -16,7 +16,6 @@ export function CurriculumAnalyticsView() {
   const [data, setData] = useState<CurriculumAnalyticsResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -40,17 +39,6 @@ export function CurriculumAnalyticsView() {
       active = false;
     };
   }, [range]);
-
-  async function handleDownloadCohortPdf() {
-    setDownloading(true);
-    try {
-      await analyticsService.downloadCohortTeachingPdf({ range });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to download cohort PDF.');
-    } finally {
-      setDownloading(false);
-    }
-  }
 
   return (
     <section aria-label="Curriculum and Progress Analytics" className="ms-mgmt-stack">
@@ -87,15 +75,6 @@ export function CurriculumAnalyticsView() {
                 {r.toUpperCase()}
               </button>
             ))}
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={downloading}
-              onClick={() => void handleDownloadCohortPdf()}
-            >
-              <Download size={15} aria-hidden="true" />
-              <span>{downloading ? 'Generating PDF…' : 'Cohort Teaching PDF'}</span>
-            </button>
           </div>
         </div>
 

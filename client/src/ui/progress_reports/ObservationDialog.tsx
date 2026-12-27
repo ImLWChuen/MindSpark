@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check } from 'lucide-react';
-import type { AssistanceLevel, EducatorNote } from '@shared/models/index.js';
-import { ASSISTANCE_LEVELS, EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
-import type { SessionComparisonEntry } from '@shared/models/index.js';
+import {
+  ASSISTANCE_LEVELS,
+  EDUCATOR_NOTE_MAX_LENGTH,
+  OBSERVATION_CATEGORIES,
+  type AssistanceLevel,
+  type EducatorNote,
+  type ObservationCategory,
+  type SessionComparisonEntry,
+} from '@shared/models/index.js';
 import { progressService, type AddNoteResult } from '@service/progress_service/index.js';
 import { InlineFieldError, MorphButton, useDenialShake } from '@ui/motion/index.js';
 import {
@@ -41,6 +47,9 @@ export function ObservationDialog({
 }: ObservationDialogProps) {
   const [assistance, setAssistance] = useState<AssistanceLevel | null>(
     editingNote?.assistanceLevel ?? null,
+  );
+  const [category, setCategory] = useState<ObservationCategory>(
+    editingNote?.category ?? 'Independent performance',
   );
   const [tags, setTags] = useState<string[]>([]);
   const [note, setNote] = useState(editingNote?.text ?? '');
@@ -84,6 +93,7 @@ export function ObservationDialog({
       if (editingNote) {
         const updated = await progressService.updateNote(editingNote.id, {
           assistanceLevel: assistance,
+          category,
           text: composed,
         });
         onSaved({ status: 'synced', note: updated });
@@ -92,6 +102,7 @@ export function ObservationDialog({
           attemptId: attempt.attemptId,
           studentId,
           assistanceLevel: assistance,
+          category,
           text: composed,
         });
         onSaved(result);
@@ -132,6 +143,21 @@ export function ObservationDialog({
         </div>
 
         <form onSubmit={handleSubmit} className={`pr-form ${shakeClassName}`.trim()} noValidate>
+          <label className="pr-field">
+            <span className="pr-legend">Observation category</span>
+            <select
+              className="ms-input"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as ObservationCategory)}
+            >
+              {OBSERVATION_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <fieldset
             className="pr-fieldset"
             aria-describedby={assistanceError ? 'pr-assistance-error' : undefined}
@@ -179,7 +205,7 @@ export function ObservationDialog({
           </fieldset>
 
           <fieldset className="pr-fieldset">
-            <legend className="pr-legend">Circumstances (optional)</legend>
+            <legend className="pr-legend">Context tags (optional)</legend>
             <div className="pr-tag-row">
               {CONTEXT_TAGS.map((tag) => {
                 const pressed = tags.includes(tag);
@@ -200,13 +226,13 @@ export function ObservationDialog({
           </fieldset>
 
           <label className="pr-field">
-            <span className="pr-legend">Note (optional)</span>
+            <span className="pr-legend">Observation note</span>
             <textarea
               className="ms-input pr-textarea"
               rows={4}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="For example: Needed hand-over-hand guidance for the last two questions."
+              placeholder="For example: Identified letters after one verbal prompt."
               aria-describedby="pr-note-count"
               aria-invalid={overLimit}
             />
@@ -234,8 +260,8 @@ export function ObservationDialog({
             <MorphButton
               type="submit"
               state={isSaving ? 'loading' : 'idle'}
-              idleLabel="Save observation"
-              loadingLabel="Saving…"
+              idleLabel={editingNote ? 'Update observation' : 'Save observation'}
+              loadingLabel="Saving..."
               successLabel="Saved"
               className="btn btn-primary pr-save-btn"
               disabled={overLimit}

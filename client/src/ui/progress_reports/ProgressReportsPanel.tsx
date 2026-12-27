@@ -1,49 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Calendar,
-  ChevronDown,
-  ChevronRight,
-  Download,
-  FileSpreadsheet,
-  RefreshCw,
-  Search,
-  X,
-} from 'lucide-react';
+import { Calendar, ChevronRight, RefreshCw, Search, X } from 'lucide-react';
 import type { User } from '@shared/models/index.js';
 import {
   REPORT_RANGES,
   type ProgressOverviewResponse,
   type ReportRange,
 } from '@shared/types/index.js';
-import {
-  DEFAULT_REPORT_TIMEZONE,
-  formatIsoWeek,
-  listRecentIsoWeeks,
-} from '@shared/utils/reportWindow.js';
-import { buildCsvDocument, triggerCsvDownload } from '@shared/utils/csvExport.js';
 import { weightedRoundedPct } from '@shared/utils/reportingMetrics.js';
 import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
-import { analyticsService } from '@service/analytics_service/index.js';
 import {
-  MorphButton,
   PullToRefresh,
   SkeletonRowList,
   startMindSparkViewTransition,
   viewTransitionStyle,
-  type MorphState,
 } from '@ui/motion/index.js';
 import { DeviceSyncPanel } from './DeviceSyncPanel.js';
 import { LearnerReport } from './LearnerReport.js';
-import { RANGE_LABELS, formatDate, formatShortDate, formatTime, initials } from './labels.js';
+import { RANGE_LABELS, formatDate, initials } from './labels.js';
 import './ProgressReports.css';
 
 interface ProgressReportsPanelProps {
   user: User;
-  /** Open this learner's report directly (e.g. from the dashboard or search/notifications). */
+  /** Open this learner's report directly (e.g. from dashboard, search, or notifications). */
   initialStudentId?: string;
-  /** Preselect an ISO week (YYYY-Www), e.g. from a weekly report notification. */
+  /** Preselect an ISO week (YYYY-Www), e.g. from a deep link. */
   initialWeek?: string;
-  /** Highlight a specific attempt (e.g. when opening an educator observation from search). */
+  /** Highlight a specific attempt (e.g. when opening an observation from search). */
   initialAttemptId?: string;
   /** Monotonically incremented by parent when re-navigating to the same destination. */
   navigationKey?: number;
@@ -80,31 +62,17 @@ export function ProgressReportsPanel({
   const [appliedStartDate, setAppliedStartDate] = useState<string>('');
   const [appliedEndDate, setAppliedEndDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
 
   const [selectedId, setSelectedId] = useState<string | undefined>(initialStudentId);
   const [focusedAttemptId, setFocusedAttemptId] = useState<string | undefined>(initialAttemptId);
   const [overview, setOverview] = useState<ProgressOverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [summaryPdfState, setSummaryPdfState] = useState<MorphState>('idle');
-  const [cohortPdfState, setCohortPdfState] = useState<MorphState>('idle');
-  const [exportError, setExportError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
-  const [weekRefreshTick, setWeekRefreshTick] = useState<number>(0);
   const [deviceSync, setDeviceSync] = useState<DeviceSyncStatus>(() =>
     progressService.getDeviceSyncStatus(),
   );
   const overviewRequestIdRef = useRef<number>(0);
-  const exportMenuRef = useRef<HTMLDivElement>(null);
-
-  const resolvedTimeZone = overview?.timeZone ?? DEFAULT_REPORT_TIMEZONE;
-  const currentIsoWeek = formatIsoWeek(new Date(), resolvedTimeZone);
-  const recentWeeks = useMemo(
-    () => listRecentIsoWeeks(12, new Date(), resolvedTimeZone),
-    [resolvedTimeZone, currentIsoWeek, weekRefreshTick],
-  );
-  const activeExportWeek = selectedWeek || currentIsoWeek;
 
   useEffect(() => {
     setSelectedId(initialStudentId);
@@ -117,29 +85,10 @@ export function ProgressReportsPanel({
     }
   }, [initialStudentId, initialWeek, initialAttemptId, navigationKey]);
 
-  useEffect(() => {
-    if (!exportMenuOpen) return;
-    function onDocClick(e: MouseEvent) {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
-        setExportMenuOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setExportMenuOpen(false);
-    }
-    document.addEventListener('mousedown', onDocClick);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [exportMenuOpen]);
-
   const loadOverview = useCallback(async () => {
     const requestId = ++overviewRequestIdRef.current;
     setIsLoading(true);
     setError(null);
-    setWeekRefreshTick((t) => t + 1);
     try {
       const nextOverview = await progressService.getOverview(
         range,
@@ -177,11 +126,11 @@ export function ProgressReportsPanel({
   );
 
   useEffect(() => {
-    if (!selectedId) void loadOverview();
+    void loadOverview();
     return () => {
       overviewRequestIdRef.current += 1;
     };
-  }, [selectedId, loadOverview]);
+  }, [loadOverview]);
 
   function changeRange(next: ReportRange) {
     setSelectedWeek('');
@@ -212,88 +161,6 @@ export function ProgressReportsPanel({
     setCustomOpen(false);
   }
 
-  async function handleDownloadWeeklySummaryPdf() {
-    if (summaryPdfState === 'loading') return;
-    setSummaryPdfState('loading');
-    setExportError(null);
-    try {
-      await progressService.downloadEducatorWeeklySummaryPdf(activeExportWeek, resolvedTimeZone);
-      setSummaryPdfState('success');
-      window.setTimeout(() => setSummaryPdfState('idle'), 1800);
-    } catch (err) {
-      setSummaryPdfState('error');
-      window.setTimeout(() => setSummaryPdfState('idle'), 2200);
-      setExportError(err instanceof Error ? err.message : 'Unable to generate weekly summary PDF.');
-    }
-  }
-
-  async function handleDownloadCohortReportB() {
-    if (cohortPdfState === 'loading') return;
-    setCohortPdfState('loading');
-    setExportError(null);
-    try {
-      await analyticsService.downloadCohortTeachingPdf({
-        range,
-        week: selectedWeek || undefined,
-        tz: resolvedTimeZone,
-      });
-      setCohortPdfState('success');
-      window.setTimeout(() => setCohortPdfState('idle'), 1800);
-    } catch (err) {
-      setCohortPdfState('error');
-      window.setTimeout(() => setCohortPdfState('idle'), 2200);
-      setExportError(
-        err instanceof Error ? err.message : 'Unable to generate cohort teaching PDF.',
-      );
-    }
-  }
-
-  function handleExportCsv() {
-    if (!overview || overview.learners.length === 0) return;
-    const csv = buildCsvDocument(
-      [
-        'Learner',
-        'Period',
-        'Sessions Recorded',
-        'Completed Attempts',
-        'Started Attempts',
-        'Correct Responses',
-        'Total Scored Responses',
-        'Weighted Accuracy (%)',
-        'Observations Recorded',
-        'Attempts Without Notes',
-        'Last Activity',
-      ],
-      overview.learners.map((l) => {
-        const weighted =
-          typeof l.totalQuestions === 'number' && l.totalQuestions > 0
-            ? weightedRoundedPct(l.totalCorrect ?? 0, l.totalQuestions)
-            : l.averageAccuracy !== null
-              ? Math.round(l.averageAccuracy)
-              : null;
-        return [
-          l.displayName,
-          overview.periodLabel ?? RANGE_LABELS[range],
-          l.sessionsCount ?? 0,
-          l.completedCount,
-          l.attemptsCount,
-          l.totalCorrect ?? '',
-          l.totalQuestions ?? '',
-          weighted ?? '',
-          l.notesCount ?? '',
-          l.attemptsWithoutNotes,
-          l.lastAttemptAt ?? '',
-        ];
-      }),
-    );
-    const suffix =
-      appliedStartDate && appliedEndDate
-        ? `${appliedStartDate}_to_${appliedEndDate}`
-        : selectedWeek || range;
-    triggerCsvDownload(csv, `mindspark-progress-${suffix}.csv`);
-    setExportMenuOpen(false);
-  }
-
   const filteredLearners = useMemo(() => {
     const list = overview?.learners ?? [];
     const q = searchQuery.trim().toLowerCase();
@@ -306,29 +173,40 @@ export function ProgressReportsPanel({
     );
   }, [overview, searchQuery]);
 
-  const summaryTotals = useMemo(() => {
-    if (!overview) {
-      return {
-        activeLearnersCount: 0,
-        totalLearnersCount: 0,
-        sessionsCount: 0,
-        completedAttempts: 0,
-        totalAttempts: 0,
-        observationsCount: 0,
-      };
-    }
-    if (overview.totals) return overview.totals;
-    return {
-      activeLearnersCount: overview.learners.filter((l) => l.attemptsCount > 0).length,
-      totalLearnersCount: overview.learners.length,
-      sessionsCount: overview.learners.reduce((s, l) => s + (l.sessionsCount ?? 0), 0),
-      completedAttempts: overview.learners.reduce((s, l) => s + l.completedCount, 0),
-      totalAttempts: overview.learners.reduce((s, l) => s + l.attemptsCount, 0),
-      observationsCount: overview.learners.reduce((s, l) => s + (l.notesCount ?? 0), 0),
-    };
-  }, [overview]);
-
   const hasCustomApplied = Boolean(appliedStartDate && appliedEndDate);
+
+  if (selectedId) {
+    return (
+      <LearnerReport
+        user={user}
+        studentId={selectedId}
+        range={range}
+        week={selectedWeek || undefined}
+        startDate={appliedStartDate || undefined}
+        endDate={appliedEndDate || undefined}
+        focusAttemptId={focusedAttemptId}
+        learners={overview?.learners}
+        onSelectStudent={(nextId) => {
+          setFocusedAttemptId(undefined);
+          startMindSparkViewTransition(() => setSelectedId(nextId));
+        }}
+        onChangeRange={changeRange}
+        onChangeCustomDates={(start, end) => {
+          setSelectedWeek('');
+          setDraftStartDate(start);
+          setDraftEndDate(end);
+          setAppliedStartDate(start);
+          setAppliedEndDate(end);
+        }}
+        onBack={() =>
+          startMindSparkViewTransition(() => {
+            setSelectedId(undefined);
+            setFocusedAttemptId(undefined);
+          })
+        }
+      />
+    );
+  }
 
   return (
     <div className="pr-panel">
@@ -336,7 +214,7 @@ export function ProgressReportsPanel({
         <div>
           <h1 className="pr-page-title">Progress reports</h1>
           <p className="pr-meta">
-            Results are recorded automatically. Add observations to explain learning context.
+            Select a learner to view their student progress report and download the A4 PDF.
           </p>
         </div>
 
@@ -357,28 +235,6 @@ export function ProgressReportsPanel({
             ))}
           </div>
 
-          <label className="pr-week-picker-wrap">
-            <span className="pr-sr-only">Filter by ISO week</span>
-            <select
-              aria-label="Filter by ISO week"
-              className="ms-input pr-week-select"
-              value={selectedWeek}
-              onChange={(e) => {
-                setAppliedStartDate('');
-                setAppliedEndDate('');
-                setCustomOpen(false);
-                setSelectedWeek(e.target.value);
-              }}
-            >
-              <option value="">Rolling range</option>
-              {recentWeeks.map((opt) => (
-                <option key={opt.week} value={opt.week}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
           <button
             type="button"
             className={`btn pr-small-btn ms-icon-inline ${hasCustomApplied || customOpen ? 'btn-primary' : ''}`}
@@ -390,16 +246,22 @@ export function ProgressReportsPanel({
               {hasCustomApplied ? `${appliedStartDate} to ${appliedEndDate}` : 'Custom dates'}
             </span>
           </button>
+
+          <button
+            type="button"
+            className="btn pr-small-btn ms-icon-inline"
+            onClick={() => void loadOverview()}
+            disabled={isLoading}
+          >
+            <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Refresh</span>
+          </button>
         </div>
       </div>
 
-      {customOpen && !selectedId && (
-        <div
-          className="ms-card pr-custom-range-bar pr-no-print"
-          role="region"
-          aria-label="Custom date range"
-        >
-          <label className="pr-date-field">
+      {customOpen && (
+        <div className="ms-card pr-custom-range-bar pr-no-print">
+          <label className="pr-custom-date-field">
             <span className="pr-meta">Start date</span>
             <input
               type="date"
@@ -408,7 +270,7 @@ export function ProgressReportsPanel({
               onChange={(e) => setDraftStartDate(e.target.value)}
             />
           </label>
-          <label className="pr-date-field">
+          <label className="pr-custom-date-field">
             <span className="pr-meta">End date</span>
             <input
               type="date"
@@ -421,273 +283,160 @@ export function ProgressReportsPanel({
             Apply dates
           </button>
           {hasCustomApplied && (
-            <button type="button" className="btn pr-small-btn" onClick={() => changeRange(range)}>
-              Clear custom
+            <button
+              type="button"
+              className="btn pr-small-btn"
+              onClick={() => {
+                setAppliedStartDate('');
+                setAppliedEndDate('');
+                setDraftStartDate('');
+                setDraftEndDate('');
+                setCustomOpen(false);
+              }}
+            >
+              Clear dates
             </button>
           )}
         </div>
       )}
 
-      {selectedId ? (
-        <LearnerReport
-          key={selectedId}
-          user={user}
-          studentId={selectedId}
-          range={range}
-          week={selectedWeek || undefined}
-          startDate={appliedStartDate || undefined}
-          endDate={appliedEndDate || undefined}
-          timeZone={overview?.timeZone}
-          focusAttemptId={focusedAttemptId}
-          onBack={() => {
-            startMindSparkViewTransition(() => {
-              setSelectedId(undefined);
-              setFocusedAttemptId(undefined);
-            });
-          }}
-        />
-      ) : (
-        <PullToRefresh onRefresh={loadOverview}>
-          <DeviceSyncPanel status={deviceSync} learnerName={learnerName} onSyncNow={syncNow} />
+      <div className="pr-index-bar pr-no-print">
+        <div className="pr-search-wrap">
+          <Search size={16} strokeWidth={2} className="pr-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="ms-input pr-search-input"
+            placeholder="Search learners..."
+            aria-label="Search learners"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="pr-search-clear"
+              aria-label="Clear search"
+              onClick={() => setSearchQuery('')}
+            >
+              <X size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <span className="pr-meta">
+          {overview?.periodLabel ?? RANGE_LABELS[range]}
+          {loadedAt
+            ? ` · Updated ${loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+            : ''}
+        </span>
+      </div>
 
-          {/* Compact 4-Metric Evidence Summary Strip (Actual recorded totals, no cross-learner averages) */}
-          {overview && (
-            <section className="pr-overview-strip" aria-label="Reporting period totals">
-              <div className="pr-overview-metric">
-                <span className="pr-overview-label">Active learners</span>
-                <span className="pr-overview-value">
-                  {summaryTotals.activeLearnersCount} of {summaryTotals.totalLearnersCount}
-                </span>
-                <span className="pr-meta">With recorded data</span>
-              </div>
-              <div className="pr-overview-metric">
-                <span className="pr-overview-label">Sessions recorded</span>
-                <span className="pr-overview-value">{summaryTotals.sessionsCount}</span>
-                <span className="pr-meta">Distinct learning sessions</span>
-              </div>
-              <div className="pr-overview-metric">
-                <span className="pr-overview-label">Activities completed</span>
-                <span className="pr-overview-value">
-                  {summaryTotals.completedAttempts} / {summaryTotals.totalAttempts}
-                </span>
-                <span className="pr-meta">
-                  {summaryTotals.totalAttempts > 0
-                    ? `${weightedRoundedPct(summaryTotals.completedAttempts, summaryTotals.totalAttempts) ?? 0}% completion`
-                    : 'No started attempts'}
-                </span>
-              </div>
-              <div className="pr-overview-metric">
-                <span className="pr-overview-label">Educator observations</span>
-                <span className="pr-overview-value">{summaryTotals.observationsCount}</span>
-                <span className="pr-meta">Recorded educator notes</span>
-              </div>
-            </section>
+      {error && (
+        <div role="alert" className="ms-alert-error">
+          {error}{' '}
+          <button type="button" className="pr-inline-link" onClick={() => void loadOverview()}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      <PullToRefresh onRefresh={loadOverview}>
+        <DeviceSyncPanel status={deviceSync} learnerName={learnerName} onSyncNow={syncNow} />
+
+        <section className="ms-card pr-stack" aria-label="Learners">
+          <div className="pr-row">
+            <h2 className="ms-card-title" style={{ margin: 0 }}>
+              Learners ({filteredLearners.length})
+            </h2>
+          </div>
+
+          {isLoading && !overview && (
+            <div role="status" aria-label="Loading learner reports">
+              <SkeletonRowList rows={3} />
+            </div>
           )}
 
-          <section className="ms-card" aria-labelledby="pr-overview-title" aria-busy={isLoading}>
-            <div className="ms-card-header pr-overview-card-header">
-              <div>
-                <h2 id="pr-overview-title" className="ms-card-title">
-                  Assigned learners
-                </h2>
-                <span className="ms-card-meta">
-                  {overview?.periodLabel ?? RANGE_LABELS[range]}
-                  {loadedAt ? ` · Updated ${formatTime(loadedAt.toISOString())}` : ''}
-                </span>
-              </div>
+          {overview && filteredLearners.length === 0 && (
+            <div className="pr-empty">
+              <p className="pr-meta">
+                {searchQuery.trim()
+                  ? `No learners match "${searchQuery.trim()}".`
+                  : 'No learners are assigned to your account yet.'}
+              </p>
+            </div>
+          )}
 
-              <div className="pr-refresh">
-                <label className="pr-search-wrap">
-                  <Search size={15} strokeWidth={2} className="pr-search-icon" aria-hidden="true" />
-                  <span className="pr-sr-only">Search learners</span>
-                  <input
-                    type="search"
-                    className="ms-input pr-search-input"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search learners..."
-                    aria-label="Search learners"
-                  />
-                  {searchQuery && (
+          {filteredLearners.length > 0 && (
+            <ul className="pr-learner-list">
+              {filteredLearners.map((learner) => {
+                const weighted =
+                  typeof learner.totalQuestions === 'number' && learner.totalQuestions > 0
+                    ? weightedRoundedPct(learner.totalCorrect ?? 0, learner.totalQuestions)
+                    : learner.averageAccuracy !== null
+                      ? Math.round(learner.averageAccuracy)
+                      : null;
+
+                return (
+                  <li key={learner.studentId}>
                     <button
                       type="button"
-                      className="pr-search-clear"
-                      aria-label="Clear learner search"
-                      onClick={() => setSearchQuery('')}
+                      className="pr-learner-row"
+                      onClick={() =>
+                        startMindSparkViewTransition(() => {
+                          setFocusedAttemptId(undefined);
+                          setSelectedId(learner.studentId);
+                        })
+                      }
                     >
-                      <X size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <span
+                        className="pr-avatar"
+                        style={{
+                          backgroundColor: learner.avatarColor,
+                          ...viewTransitionStyle(`learner-avatar-${learner.studentId}`),
+                        }}
+                        aria-hidden="true"
+                      >
+                        {initials(learner.displayName)}
+                      </span>
+                      <span className="pr-learner-main">
+                        <span className="pr-strong">{learner.displayName}</span>
+                        <span className="pr-meta">
+                          Age {learner.ageGroup ?? 'Not set'} ·{' '}
+                          {learner.lastAttemptAt
+                            ? `Last activity ${formatDate(learner.lastAttemptAt)}`
+                            : 'No activities recorded in this period'}
+                        </span>
+                      </span>
+                      <span className="pr-learner-stat">
+                        <span className="pr-strong">{learner.sessionsCount ?? 0}</span>
+                        <span className="pr-meta">sessions</span>
+                      </span>
+                      <span className="pr-learner-stat">
+                        <span className="pr-strong">
+                          {learner.completedCount}/{learner.attemptsCount}
+                        </span>
+                        <span className="pr-meta">completed</span>
+                      </span>
+                      <span className="pr-learner-stat">
+                        <span className="pr-strong">
+                          {weighted !== null ? `${weighted}%` : 'No Data'}
+                        </span>
+                        <span className="pr-meta">accuracy</span>
+                      </span>
+                      <span className="pr-learner-stat">
+                        <span className="pr-strong">{learner.notesCount ?? 0}</span>
+                        <span className="pr-meta">observations</span>
+                      </span>
+                      <span className="pr-chevron" aria-hidden="true">
+                        <ChevronRight size={18} strokeWidth={2} />
+                      </span>
                     </button>
-                  )}
-                </label>
-
-                <div className="pr-export-menu-wrap" ref={exportMenuRef}>
-                  <button
-                    type="button"
-                    className="btn pr-small-btn ms-icon-inline"
-                    aria-haspopup="menu"
-                    aria-expanded={exportMenuOpen}
-                    onClick={() => setExportMenuOpen((o) => !o)}
-                  >
-                    <Download size={15} strokeWidth={2} aria-hidden="true" />
-                    <span>Exports</span>
-                    <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
-                  </button>
-
-                  {exportMenuOpen && (
-                    <div className="pr-export-menu" role="menu" aria-label="Report exports">
-                      <MorphButton
-                        type="button"
-                        role="menuitem"
-                        state={summaryPdfState}
-                        idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                        idleLabel={`Weekly Summary PDF (${activeExportWeek})`}
-                        loadingLabel="Generating PDF…"
-                        successLabel="Downloaded"
-                        className="pr-export-menu-item"
-                        onClick={() => void handleDownloadWeeklySummaryPdf()}
-                      />
-                      <MorphButton
-                        type="button"
-                        role="menuitem"
-                        state={cohortPdfState}
-                        idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                        idleLabel="Cohort Teaching PDF"
-                        loadingLabel="Generating…"
-                        successLabel="Downloaded"
-                        className="pr-export-menu-item"
-                        onClick={() => void handleDownloadCohortReportB()}
-                      />
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="pr-export-menu-item"
-                        onClick={handleExportCsv}
-                        disabled={!overview || overview.learners.length === 0}
-                      >
-                        <FileSpreadsheet size={14} strokeWidth={2} aria-hidden="true" />
-                        <span>Export CSV</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  className="btn pr-small-btn ms-icon-inline"
-                  onClick={() => void loadOverview()}
-                  disabled={isLoading}
-                  aria-busy={isLoading}
-                >
-                  <RefreshCw
-                    size={14}
-                    strokeWidth={2}
-                    className={isLoading ? 'ms-morph-spinner' : undefined}
-                    aria-hidden="true"
-                  />
-                  <span>{isLoading ? 'Refreshing…' : 'Refresh'}</span>
-                </button>
-              </div>
-            </div>
-
-            {exportError && (
-              <div role="alert" className="ms-alert-error" style={{ marginBottom: '12px' }}>
-                {exportError}
-              </div>
-            )}
-
-            {error && (
-              <div role="alert" className="ms-alert-error pr-row">
-                <span>{error}</span>
-                <button type="button" className="btn" onClick={() => void loadOverview()}>
-                  Try again
-                </button>
-              </div>
-            )}
-
-            {!overview && isLoading && <SkeletonRowList rows={4} label="Loading learners" />}
-
-            {overview && overview.learners.length === 0 && (
-              <p className="pr-meta">No learners are assigned to you yet.</p>
-            )}
-
-            {overview && overview.learners.length > 0 && filteredLearners.length === 0 && (
-              <p className="pr-meta">No assigned learners match &ldquo;{searchQuery}&rdquo;.</p>
-            )}
-
-            {overview && filteredLearners.length > 0 && (
-              <ul className="pr-learner-list ms-handoff-reveal">
-                {filteredLearners.map((l) => {
-                  return (
-                    <li key={l.studentId}>
-                      <button
-                        type="button"
-                        className="pr-learner-row"
-                        onClick={() =>
-                          startMindSparkViewTransition(() => setSelectedId(l.studentId))
-                        }
-                      >
-                        <span
-                          className="ms-avatar-circle"
-                          style={{
-                            background: l.avatarColor,
-                            ...viewTransitionStyle(`learner-avatar-${l.studentId}`),
-                          }}
-                          aria-hidden="true"
-                        >
-                          {initials(l.displayName)}
-                        </span>
-
-                        <span className="pr-learner-row-main">
-                          <span className="pr-learner-name-line">
-                            <span className="pr-strong">{l.displayName}</span>
-                            {l.ageGroup && <span className="pr-stage-pill">Age {l.ageGroup}</span>}
-                          </span>
-                          <span className="pr-meta">
-                            {l.lastAttemptAt
-                              ? `Last activity ${formatDate(l.lastAttemptAt)}`
-                              : 'No activities recorded in this period'}
-                            {l.goalProgressLabel ? ` · ${l.goalProgressLabel}` : ''}
-                          </span>
-                        </span>
-
-                        <span className="pr-learner-stat">
-                          <span className="pr-strong">{l.sessionsCount ?? 0}</span>
-                          <span className="pr-meta">sessions</span>
-                        </span>
-
-                        <span className="pr-learner-stat">
-                          <span className="pr-strong">
-                            {l.completedCount} of {l.attemptsCount}
-                          </span>
-                          <span className="pr-meta">completed</span>
-                        </span>
-
-                        <span className="pr-learner-stat pr-learner-stat--secondary">
-                          <span className="pr-strong">
-                            {l.lastObservationAt
-                              ? formatShortDate(l.lastObservationAt)
-                              : 'No notes'}
-                          </span>
-                          <span className="pr-meta">
-                            {l.attemptsWithoutNotes > 0
-                              ? `${l.attemptsWithoutNotes} awaiting note`
-                              : 'Latest note'}
-                          </span>
-                        </span>
-
-                        <span className="pr-view-report-pill">
-                          <span>View Report</span>
-                          <ChevronRight size={15} strokeWidth={2.2} aria-hidden="true" />
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </PullToRefresh>
-      )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </PullToRefresh>
     </div>
   );
 }

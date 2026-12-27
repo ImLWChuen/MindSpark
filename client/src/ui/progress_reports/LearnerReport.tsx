@@ -1,72 +1,50 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
-  Check,
+  Calendar,
   ChevronDown,
   ChevronRight,
-  CircleDot,
   Download,
-  Edit3,
-  HeartHandshake,
+  Pencil,
   Plus,
   Printer,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Target,
+  Save,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import type {
-  DifficultyLevel,
-  EducatorNote,
-  SessionComparisonEntry,
-  User,
-} from '@shared/models/index.js';
-import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
-import type {
-  LearningGoalProgressSummary,
-  ReportNarrativeSummary,
-  ReportRange,
-  StudentProgressReport,
-} from '@shared/types/index.js';
-import { DEFAULT_REPORT_TIMEZONE, formatIsoWeek } from '@shared/utils/reportWindow.js';
+import type { EducatorNote, SessionComparisonEntry, User } from '@shared/models/index.js';
 import {
-  buildDeterministicNarrativeSummary,
-  computeAssistanceBreakdown,
-  countDistinctSessions,
-  summarizeSkillDomains,
-  summarizeStudentAccommodations,
-  weightedRoundedPct,
+  REPORT_RANGES,
+  type LearnerProgressOverviewItem,
+  type ProgressClassificationThresholds,
+  type ReportRange,
+  type StudentProgressReport,
+} from '@shared/types/index.js';
+import { DEFAULT_REPORT_TIMEZONE } from '@shared/utils/reportWindow.js';
+import {
+  DEFAULT_CLASSIFICATION_THRESHOLDS,
+  computeAssistanceDistribution,
+  computeComparableHistoryGroups,
+  computeSkillProgressList,
+  formatFractionLabel,
+  formatPercentage,
+  weightedPct,
   type ReportMetricAttemptInput,
 } from '@shared/utils/reportingMetrics.js';
-import { progressService, type DeviceSyncStatus } from '@service/progress_service/index.js';
-import { analyticsService } from '@service/analytics_service/index.js';
-import {
-  MorphButton,
-  PullToRefresh,
-  ReportSkeleton,
-  SwipeableRow,
-  useToast,
-  viewTransitionStyle,
-  type MorphState,
-} from '@ui/motion/index.js';
-import { AccuracyChart } from './AccuracyChart.js';
+import { progressService, type AddNoteResult } from '@service/progress_service/index.js';
+import { MorphButton, ReportSkeleton, type MorphState } from '@ui/motion/index.js';
 import { ComparisonDialog } from './ComparisonDialog.js';
-import { DeviceSyncPanel } from './DeviceSyncPanel.js';
-import { GoalDialog } from './GoalDialog.js';
 import { ObservationDialog } from './ObservationDialog.js';
+import { ThresholdsDialog } from './ThresholdsDialog.js';
 import {
   ASSISTANCE_INFO,
   CATEGORY_LABELS,
+  CLASSIFICATION_META,
   DIFFICULTY_LABELS,
-  GOAL_STATUS_INFO,
   RANGE_LABELS,
   STATUS_LABELS,
-  axisLabels,
   formatDate,
-  formatPercent,
-  formatShortDate,
   formatTime,
   initials,
   scoreLabel,
@@ -80,1924 +58,1208 @@ interface LearnerReportProps {
   week?: string;
   startDate?: string;
   endDate?: string;
-  timeZone?: string;
   focusAttemptId?: string;
+  learners?: LearnerProgressOverviewItem[];
+  onSelectStudent?: (studentId: string) => void;
+  onChangeRange?: (range: ReportRange) => void;
+  onChangeCustomDates?: (startDate: string, endDate: string) => void;
   onBack: () => void;
 }
 
-type ReportAudience = 'educator' | 'parent';
-type ParentLang = 'en' | 'ms';
+const TIER_LABEL: Record<string, string> = {
+  KINDERGARTEN: 'Early Years (3 to 6)',
+  PRIMARY: 'Primary (7 to 12)',
+  TEEN: 'Secondary (13 to 17)',
+};
+
+function toMetricAttempts(entries: SessionComparisonEntry[]): ReportMetricAttemptInput[] {
+  return entries.map((e) => ({
+    id: e.attemptId,
+    sessionId: e.sessionId,
+    activityId: e.activityId,
+    activityCode: e.activityCode,
+    activityTitle: e.activityTitle,
+    activityType: e.activityType,
+    skillCategory: e.skillCategory,
+    subject: e.subject,
+    difficulty: e.difficulty,
+    status: e.status,
+    accuracy: e.accuracy,
+    correctCount: e.correctCount,
+    totalQuestions: e.totalQuestions,
+    retries: e.retries,
+    startedAt: e.startedAt,
+    completedAt: e.completedAt,
+    educatorNotes: e.educatorNotes,
+  }));
+}
 
 export function LearnerReport({
   user,
   studentId,
-  range,
+  range: initialRange,
   week,
-  startDate,
-  endDate,
-  timeZone,
+  startDate: initialStartDate,
+  endDate: initialEndDate,
   focusAttemptId,
+  learners,
+  onSelectStudent,
+  onChangeRange,
+  onChangeCustomDates,
   onBack,
 }: LearnerReportProps) {
+  const [localRange, setLocalRange] = useState<ReportRange>(initialRange);
+  const [localWeek, setLocalWeek] = useState<string | undefined>(week);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [draftStartDate, setDraftStartDate] = useState(initialStartDate ?? '');
+  const [draftEndDate, setDraftEndDate] = useState(initialEndDate ?? '');
+  const [appliedStartDate, setAppliedStartDate] = useState(initialStartDate ?? '');
+  const [appliedEndDate, setAppliedEndDate] = useState(initialEndDate ?? '');
+
+  useEffect(() => {
+    setLocalRange(initialRange);
+  }, [initialRange]);
+
+  useEffect(() => {
+    setLocalWeek(week);
+  }, [week]);
+
+  useEffect(() => {
+    setDraftStartDate(initialStartDate ?? '');
+    setDraftEndDate(initialEndDate ?? '');
+    setAppliedStartDate(initialStartDate ?? '');
+    setAppliedEndDate(initialEndDate ?? '');
+  }, [initialStartDate, initialEndDate]);
+
   const [report, setReport] = useState<StudentProgressReport | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [audience, setAudience] = useState<ReportAudience>('educator');
-  const [parentLang, setParentLang] = useState<ParentLang>('en');
-
-  const [pdfState, setPdfState] = useState<MorphState>('idle');
-  const [twoPagePdfState, setTwoPagePdfState] = useState<MorphState>('idle');
-  const [parentPdfState, setParentPdfState] = useState<MorphState>('idle');
-  const [moreExportsOpen, setMoreExportsOpen] = useState(false);
-  const [pdfError, setPdfError] = useState<string | null>(null);
-
-  const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(() => new Set());
-  const { pushUndoToast } = useToast();
-  const [deviceSync, setDeviceSync] = useState<DeviceSyncStatus>(() =>
-    progressService.getDeviceSyncStatus(studentId),
-  );
-  const pending = deviceSync.notes;
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [pdfState, setPdfState] = useState<MorphState>('idle');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
 
-  const [noteTarget, setNoteTarget] = useState<{
+  // Dialogs
+  const [thresholdsOpen, setThresholdsOpen] = useState(false);
+  const [noting, setNoting] = useState<{
     attempt: SessionComparisonEntry;
     editingNote?: EducatorNote | null;
   } | null>(null);
-  const [compareTarget, setCompareTarget] = useState<{
+  const [comparing, setComparing] = useState<{
     activityId: string;
     activityTitle: string;
-    difficulty: DifficultyLevel;
+    difficulty: SessionComparisonEntry['difficulty'];
   } | null>(null);
-  const [goalDialogTarget, setGoalDialogTarget] = useState<{
-    open: boolean;
-    goal?: LearningGoalProgressSummary | null;
-  }>({ open: false });
+  const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
+  const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
 
-  const [showTechProfile, setShowTechProfile] = useState(false);
-  const [showMixedChart, setShowMixedChart] = useState(false);
-  const [editingNarrative, setEditingNarrative] = useState(false);
-  const [narrativeDraft, setNarrativeDraft] = useState<ReportNarrativeSummary | null>(null);
-  const [savingNarrative, setSavingNarrative] = useState(false);
+  // Learning History filters & expanded sessions
+  const [skillFilter, setSkillFilter] = useState<string>('ALL');
+  const [activityFilter, setActivityFilter] = useState<string>('ALL');
+  const [historyFrom, setHistoryFrom] = useState<string>('');
+  const [historyTo, setHistoryTo] = useState<string>('');
+  const [expandedSessionKeys, setExpandedSessionKeys] = useState<Set<string>>(new Set());
 
-  const [selectedPracticeCodes, setSelectedPracticeCodes] = useState<string[]>([]);
-  const [savingPractice, setSavingPractice] = useState(false);
+  // Teacher Comments state (purely teacher-authored)
+  const [commentsDraft, setCommentsDraft] = useState<string>('');
+  const [stepsDraft, setStepsDraft] = useState<string>('');
+  const [commentsSaving, setCommentsSaving] = useState<boolean>(false);
+  const [commentsSavedNotice, setCommentsSavedNotice] = useState<string | null>(null);
 
-  // Session history filters & accordion expansion
-  const [filterActivityId, setFilterActivityId] = useState<string>('');
-  const [filterSkill, setFilterSkill] = useState<string>('');
-  const [filterDate, setFilterDate] = useState<string>('');
-  const [expandedSessionKeys, setExpandedSessionKeys] = useState<Set<string>>(() => new Set());
-  const [showAllSessions, setShowAllSessions] = useState(false);
-
-  const loadRequestIdRef = useRef(0);
-  const moreExportsRef = useRef<HTMLDivElement>(null);
-
-  const effectiveTimeZone = report?.timeZone ?? timeZone ?? DEFAULT_REPORT_TIMEZONE;
-  const exportWeek = week ?? formatIsoWeek(new Date(), effectiveTimeZone);
-  const isFixedWeekMismatch = Boolean(week && (!report || report.week !== week));
-
-  useEffect(() => {
-    if (!moreExportsOpen) return;
-    function onDocClick(e: MouseEvent) {
-      if (moreExportsRef.current && !moreExportsRef.current.contains(e.target as Node)) {
-        setMoreExportsOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setMoreExportsOpen(false);
-    }
-    document.addEventListener('mousedown', onDocClick);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [moreExportsOpen]);
+  const requestIdRef = useRef<number>(0);
 
   const load = useCallback(async () => {
-    const requestId = ++loadRequestIdRef.current;
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
+    setActionError(null);
     try {
-      const nextReport = await progressService.getStudentReport(
+      const next = await progressService.getStudentReport(
         studentId,
-        range,
-        startDate && endDate
-          ? { startDate, endDate, ...(timeZone ? { tz: timeZone } : {}) }
-          : week
-            ? { week, ...(timeZone ? { tz: timeZone } : {}) }
-            : timeZone
-              ? { tz: timeZone }
-              : undefined,
+        localRange,
+        appliedStartDate && appliedEndDate
+          ? { startDate: appliedStartDate, endDate: appliedEndDate }
+          : localWeek
+            ? { week: localWeek }
+            : undefined,
       );
-      if (requestId !== loadRequestIdRef.current) return;
-      setReport(nextReport);
+      if (requestId !== requestIdRef.current) return;
+      setReport(next);
       setLoadedAt(new Date());
+      setCommentsDraft(next.teacherComments?.comments ?? '');
+      setStepsDraft(next.teacherComments?.nextTeachingSteps ?? '');
 
-      // Default newest 2 sessions expanded cleanly
-      setExpandedSessionKeys(new Set(nextReport.sessions.slice(0, 2).map((s) => s.key)));
-
-      // Seed practice selection from server approvals
-      const recs = nextReport.homePracticeRecommendations ?? [];
-      const approved = recs.filter((r) => r.approvedForParents).map((r) => r.code);
-      setSelectedPracticeCodes(
-        approved.length > 0 ? approved : recs.slice(0, 2).map((r) => r.code),
-      );
+      // Auto-expand focused attempt session or the most recent session
+      if (focusAttemptId) {
+        const matchSession = next.sessions.find((s) => s.attemptIds.includes(focusAttemptId));
+        if (matchSession) {
+          setExpandedSessionKeys(new Set([matchSession.key]));
+        }
+      } else if (next.sessions.length > 0) {
+        setExpandedSessionKeys(new Set([next.sessions[0].key]));
+      } else {
+        setExpandedSessionKeys(new Set());
+      }
     } catch (err) {
-      if (requestId !== loadRequestIdRef.current) return;
-      setError(err instanceof Error ? err.message : 'Unable to load this progress report.');
+      if (requestId !== requestIdRef.current) return;
+      setError(err instanceof Error ? err.message : 'Unable to load learner report.');
     } finally {
-      if (requestId === loadRequestIdRef.current) {
+      if (requestId === requestIdRef.current) {
         setIsLoading(false);
-        setDeviceSync(progressService.getDeviceSyncStatus(studentId));
       }
     }
-  }, [studentId, range, week, startDate, endDate, timeZone]);
-
-  const syncNow = useCallback(async () => {
-    const result = await progressService.syncNow();
-    setDeviceSync(progressService.getDeviceSyncStatus(studentId));
-    const synced = result.syncedAttempts + result.syncedNotes;
-    if (synced > 0) {
-      setSyncMessage(
-        result.remaining === 0
-          ? `Synced ${synced} ${synced === 1 ? 'result' : 'results'} from this device.`
-          : `Synced ${synced}, ${result.remaining} still waiting on this device.`,
-      );
-      await load();
-    }
-    return result;
-  }, [studentId, load]);
-
-  const syncPending = useCallback(async () => {
-    const status = progressService.getDeviceSyncStatus(studentId);
-    if (status.attempts.length + status.notes.length === 0) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    await syncNow();
-  }, [studentId, syncNow]);
+  }, [studentId, localRange, localWeek, appliedStartDate, appliedEndDate, focusAttemptId]);
 
   useEffect(() => {
     void load();
     return () => {
-      loadRequestIdRef.current += 1;
+      requestIdRef.current += 1;
     };
   }, [load]);
 
-  useEffect(() => {
-    void syncPending();
-    function onOnline() {
-      void syncPending();
-    }
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [syncPending]);
-
-  const sessionsChronological = useMemo(
-    () => (report ? [...report.sessions].reverse().filter((s) => s.completedCount > 0) : []),
+  const thresholds: ProgressClassificationThresholds = useMemo(
+    () => report?.thresholds ?? DEFAULT_CLASSIFICATION_THRESHOLDS,
     [report],
   );
 
-  const attemptsById = useMemo(() => {
+  const timeZone = report?.timeZone ?? DEFAULT_REPORT_TIMEZONE;
+
+  const skillProgress = useMemo(() => {
+    if (!report) return [];
+    if (report.skillProgress) return report.skillProgress;
+    return computeSkillProgressList(toMetricAttempts(report.recentAttempts), thresholds, timeZone);
+  }, [report, thresholds, timeZone]);
+
+  const allNotes = useMemo(() => {
+    if (!report) return [];
+    return report.recentAttempts
+      .flatMap((a) =>
+        a.educatorNotes.map((note) => ({
+          note,
+          attempt: a,
+        })),
+      )
+      .sort((a, b) => new Date(b.note.createdAt).getTime() - new Date(a.note.createdAt).getTime());
+  }, [report]);
+
+  const independence = useMemo(() => {
+    if (!report) return null;
+    if (report.independence) return report.independence;
+    return computeAssistanceDistribution(
+      toMetricAttempts(report.recentAttempts),
+      allNotes.map((item) => item.note),
+    );
+  }, [report, allNotes]);
+
+  const historicalComparisons = useMemo(() => {
+    if (!report) return [];
+    if (report.historicalComparisons) return report.historicalComparisons;
+    return computeComparableHistoryGroups(toMetricAttempts(report.recentAttempts));
+  }, [report]);
+
+  const attemptById = useMemo(() => {
     const map = new Map<string, SessionComparisonEntry>();
-    report?.recentAttempts.forEach((a) => map.set(a.attemptId, a));
+    for (const entry of report?.recentAttempts ?? []) {
+      map.set(entry.attemptId, entry);
+    }
     return map;
   }, [report]);
 
-  useEffect(() => {
-    if (!focusAttemptId || !report) return;
-    const ownerSession = report.sessions.find((s) => s.attemptIds.includes(focusAttemptId));
-    if (ownerSession) {
-      setExpandedSessionKeys((prev) => new Set([...prev, ownerSession.key]));
+  const availableSkills = useMemo(() => {
+    const set = new Set<string>();
+    for (const entry of report?.recentAttempts ?? []) {
+      const label = entry.skillCategory?.trim() || CATEGORY_LABELS[entry.activityType];
+      if (label) set.add(label);
     }
-    const el = document.getElementById(`pr-attempt-${focusAttemptId}`);
-    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }, [focusAttemptId, report]);
+    return Array.from(set).sort();
+  }, [report]);
 
-  function handleDeleteNote(noteId: string) {
-    setPendingDeleteIds((prev) => {
-      const next = new Set(prev);
-      next.add(noteId);
-      return next;
-    });
+  const availableActivities = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of report?.recentAttempts ?? []) {
+      map.set(entry.activityId, entry.activityTitle);
+    }
+    return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
+  }, [report]);
 
-    pushUndoToast({
-      title: 'Observation removed',
-      description: 'Click Undo within 5 seconds to keep this educator note.',
-      tone: 'info',
-      durationMs: 5000,
-      onCommit: async () => {
-        await progressService.deleteNote(noteId);
-        setPendingDeleteIds((prev) => {
-          const next = new Set(prev);
-          next.delete(noteId);
-          return next;
-        });
-        await load();
-      },
-      onUndo: () => {
-        setPendingDeleteIds((prev) => {
-          const next = new Set(prev);
-          next.delete(noteId);
-          return next;
-        });
-      },
-      commitErrorTitle: 'Unable to remove observation',
-    });
+  const filteredSessions = useMemo(() => {
+    if (!report) return [];
+    return report.sessions
+      .map((session) => {
+        const attempts = session.attemptIds
+          .map((id) => attemptById.get(id))
+          .filter((a): a is SessionComparisonEntry => Boolean(a))
+          .filter((a) => {
+            const skillLabel = a.skillCategory?.trim() || CATEGORY_LABELS[a.activityType];
+            if (skillFilter !== 'ALL' && skillLabel !== skillFilter) return false;
+            if (activityFilter !== 'ALL' && a.activityId !== activityFilter) return false;
+            const dateIso = a.startedAt.slice(0, 10);
+            if (historyFrom && dateIso < historyFrom) return false;
+            if (historyTo && dateIso > historyTo) return false;
+            return true;
+          });
+        return { session, attempts };
+      })
+      .filter((item) => item.attempts.length > 0);
+  }, [report, attemptById, skillFilter, activityFilter, historyFrom, historyTo]);
+
+  function handleSelectRange(next: ReportRange) {
+    setLocalWeek(undefined);
+    setAppliedStartDate('');
+    setAppliedEndDate('');
+    setCustomOpen(false);
+    setLocalRange(next);
+    onChangeRange?.(next);
   }
 
-  async function handleDownloadWeeklyPdf() {
-    if (!report || pdfState === 'loading' || isFixedWeekMismatch) return;
+  function handleApplyCustomDates() {
+    if (!draftStartDate || !draftEndDate) {
+      setActionError('Choose both start and end dates.');
+      return;
+    }
+    if (draftStartDate > draftEndDate) {
+      setActionError('Start date must be on or before end date.');
+      return;
+    }
+    setActionError(null);
+    setLocalWeek(undefined);
+    setAppliedStartDate(draftStartDate);
+    setAppliedEndDate(draftEndDate);
+    setCustomOpen(false);
+    onChangeCustomDates?.(draftStartDate, draftEndDate);
+  }
+
+  async function handleDownloadPdf() {
+    if (!report || pdfState === 'loading') return;
     setPdfState('loading');
-    setPdfError(null);
+    setActionError(null);
     try {
-      await progressService.downloadStudentWeeklyPdf(
-        studentId,
-        exportWeek,
-        report.student.displayName,
-        effectiveTimeZone,
-      );
+      await progressService.downloadStudentPdf(studentId, report.student.displayName, {
+        range: localRange,
+        week: localWeek,
+        startDate: appliedStartDate || undefined,
+        endDate: appliedEndDate || undefined,
+        tz: timeZone,
+      });
       setPdfState('success');
       window.setTimeout(() => setPdfState('idle'), 1800);
     } catch (err) {
       setPdfState('error');
       window.setTimeout(() => setPdfState('idle'), 2200);
-      setPdfError(err instanceof Error ? err.message : 'Unable to generate weekly PDF report.');
+      setActionError(err instanceof Error ? err.message : 'Unable to generate PDF report.');
     }
   }
 
-  async function handleDownloadTwoPageReportA() {
-    if (!report || twoPagePdfState === 'loading' || isFixedWeekMismatch) return;
-    setTwoPagePdfState('loading');
-    setPdfError(null);
+  async function handleSaveComments(e: FormEvent) {
+    e.preventDefault();
+    if (!report || commentsSaving) return;
+    setCommentsSaving(true);
+    setActionError(null);
+    setCommentsSavedNotice(null);
     try {
-      await analyticsService.downloadIndividualTwoPagePdf(studentId, report.student.displayName, {
-        range,
-        week,
-        tz: effectiveTimeZone,
+      const saved = await progressService.saveTeacherComments(studentId, {
+        comments: commentsDraft,
+        nextTeachingSteps: stepsDraft,
       });
-      setTwoPagePdfState('success');
-      window.setTimeout(() => setTwoPagePdfState('idle'), 1800);
+      setReport((cur) => (cur ? { ...cur, teacherComments: saved } : cur));
+      setCommentsSavedNotice('Comments saved');
     } catch (err) {
-      setTwoPagePdfState('error');
-      window.setTimeout(() => setTwoPagePdfState('idle'), 2200);
-      setPdfError(
-        err instanceof Error ? err.message : 'Unable to generate 2-page individual PDF report.',
-      );
+      setActionError(err instanceof Error ? err.message : 'Unable to save teacher comments.');
+    } finally {
+      setCommentsSaving(false);
     }
   }
 
-  async function handleDownloadParentPdf() {
-    if (!report || parentPdfState === 'loading' || isFixedWeekMismatch) return;
-    setParentPdfState('loading');
-    setPdfError(null);
+  async function handleNoteSaved(result: AddNoteResult) {
+    const wasEdit = Boolean(noting?.editingNote);
+    setNoting(null);
+    if (result.status === 'synced') {
+      setBanner(wasEdit ? 'Observation updated.' : 'Observation saved.');
+      await load();
+    } else {
+      setBanner('Observation queued on this device and will sync when online.');
+    }
+  }
+
+  async function handleDeleteNote(noteId: string) {
+    setDeletingNoteId(noteId);
+    setActionError(null);
     try {
-      await progressService.downloadParentSummaryPdf(studentId, report.student.displayName, {
-        range,
-        week,
-        startDate,
-        endDate,
-        tz: effectiveTimeZone,
-        lang: parentLang,
-      });
-      setParentPdfState('success');
-      window.setTimeout(() => setParentPdfState('idle'), 1800);
-    } catch (err) {
-      setParentPdfState('error');
-      window.setTimeout(() => setParentPdfState('idle'), 2200);
-      setPdfError(
-        err instanceof Error ? err.message : 'Unable to generate family summary PDF report.',
-      );
-    }
-  }
-
-  function handlePrintReport() {
-    if (isFixedWeekMismatch) return;
-    if (typeof window !== 'undefined' && typeof window.print === 'function') {
-      window.print();
-    }
-  }
-
-  async function handleSaveNarrative() {
-    if (!narrativeDraft || savingNarrative) return;
-    setSavingNarrative(true);
-    setPdfError(null);
-    try {
-      await progressService.updateReportSettings(studentId, {
-        customNarrative: narrativeDraft,
-      });
-      setEditingNarrative(false);
-      setSyncMessage('Learning highlights updated.');
+      await progressService.deleteNote(noteId);
+      setConfirmDeleteNoteId(null);
+      setBanner('Observation removed.');
       await load();
     } catch (err) {
-      setPdfError(err instanceof Error ? err.message : 'Unable to save report summary.');
+      setActionError(err instanceof Error ? err.message : 'Unable to remove this observation.');
     } finally {
-      setSavingNarrative(false);
+      setDeletingNoteId(null);
     }
   }
 
-  async function handleApproveHomePractice(approved: boolean) {
-    if (savingPractice) return;
-    setSavingPractice(true);
-    setPdfError(null);
-    try {
-      await progressService.updateReportSettings(studentId, {
-        approvedHomePracticeCodes: selectedPracticeCodes,
-        homePracticeApprovedForParents: approved,
-      });
-      setSyncMessage(
-        approved
-          ? 'Home practice recommendations approved for family sharing.'
-          : 'Family home practice sharing paused.',
-      );
-      await load();
-    } catch (err) {
-      setPdfError(err instanceof Error ? err.message : 'Unable to save home practice approval.');
-    } finally {
-      setSavingPractice(false);
-    }
-  }
-
-  if (isLoading && !report) {
-    return <ReportSkeleton />;
-  }
-
-  if (error && !report) {
-    return (
-      <div className="pr-stack">
-        <DeviceSyncPanel status={deviceSync} onSyncNow={syncNow} />
-        <section className="ms-card">
-          <div role="alert" className="ms-alert-error">
-            {error}
-          </div>
-          <div className="pr-row">
-            <button type="button" className="btn" onClick={onBack}>
-              Back to all learners
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => void load()}>
-              Try again
-            </button>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  if (!report) return null;
-
-  const { student, summary, rewards } = report;
-  const periodDisplay = report.periodLabel ?? RANGE_LABELS[range];
-
-  // Safe local derived metrics via shared reportingMetrics when optional API fields are omitted (e.g. unit mocks)
-  const metricAttemptInputs: ReportMetricAttemptInput[] = report.recentAttempts.map((a) => ({
-    id: a.attemptId,
-    sessionId: a.sessionId,
-    activityId: a.activityId,
-    activityCode: a.activityCode,
-    activityTitle: a.activityTitle,
-    activityType: a.activityType,
-    skillCategory: a.skillCategory,
-    subject: a.subject,
-    difficulty: a.difficulty,
-    status: a.status,
-    accuracy: a.accuracy,
-    correctCount: a.correctCount,
-    totalQuestions: a.totalQuestions,
-    retries: a.retries,
-    startedAt: a.startedAt,
-    completedAt: a.completedAt,
-    educatorNotes: a.educatorNotes,
-  }));
-
-  const distinctSessionsCount =
-    summary.sessionsCount ?? countDistinctSessions(metricAttemptInputs, effectiveTimeZone);
-  const weightedAccPct = weightedRoundedPct(summary.totalCorrect, summary.totalQuestions);
-  const completionPct = weightedRoundedPct(summary.completedAttempts, summary.totalAttempts);
-
-  const baseAssistance = computeAssistanceBreakdown(metricAttemptInputs);
-  const assistance =
-    report.assistanceBreakdown ??
-    ((summary.knownAssistanceCount ?? 0) > 0 && baseAssistance.knownAssistanceResponses === 0
-      ? {
-          ...baseAssistance,
-          knownAssistanceResponses: summary.knownAssistanceCount ?? 0,
-          missingAssistanceResponses: summary.missingAssistanceCount ?? 0,
-          independentResponses: summary.independentCount ?? 0,
-          independentRatePct: summary.independentRatePct ?? null,
-          retryResponses: summary.retryResponsesCount ?? 0,
-          retryRatePct: summary.retryRatePct ?? null,
-        }
-      : baseAssistance);
-  const independentPct = weightedRoundedPct(
-    assistance.independentResponses,
-    assistance.knownAssistanceResponses,
-  );
-  const goals = report.learningGoals ?? [];
-  const domains =
-    report.skillDomains ?? summarizeSkillDomains(metricAttemptInputs, goals, effectiveTimeZone);
-  const accommodations = report.accommodationsSummary ?? summarizeStudentAccommodations(student);
-  const narrative =
-    report.narrativeSummary ??
-    buildDeterministicNarrativeSummary({
-      displayName: student.displayName,
-      sessionsCount: distinctSessionsCount,
-      completedAttempts: summary.completedAttempts,
-      totalAttempts: summary.totalAttempts,
-      totalCorrect: summary.totalCorrect,
-      totalQuestions: summary.totalQuestions,
-      assistance,
-      domains,
-      goals,
+  function toggleSession(key: string) {
+    setExpandedSessionKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
     });
+  }
 
-  const unlockedStickerNames = rewards.badges.map((code) => {
-    const found = STICKER_CATALOG.find((s) => s.code === code);
-    return found ? found.name : code;
-  });
+  const hasCustomApplied = Boolean(appliedStartDate && appliedEndDate);
 
-  // Filtered session list for Section E
-  const filteredSessions = report.sessions
-    .map((session) => {
-      const matchingIds = session.attemptIds.filter((id) => {
-        const att = attemptsById.get(id);
-        if (!att) return false;
-        if (filterActivityId && att.activityId !== filterActivityId) return false;
-        if (filterSkill && att.activityType !== filterSkill) return false;
-        if (filterDate && !att.startedAt.startsWith(filterDate)) return false;
-        return true;
-      });
-      return { session, matchingIds };
-    })
-    .filter((entry) => entry.matchingIds.length > 0);
-
-  const visibleSessions = showAllSessions ? filteredSessions : filteredSessions.slice(0, 6);
-  const homePracticeList = report.homePracticeRecommendations ?? [];
-  const approvedPracticeList = homePracticeList.filter((h) => h.approvedForParents);
-
-  const sensoryCfg = student.preferences.sensoryConfig;
+  const completionPct = report
+    ? weightedPct(report.summary.completedAttempts, report.summary.totalAttempts)
+    : null;
+  const accuracyPct = report
+    ? (report.summary.weightedAccuracyPct ??
+      weightedPct(report.summary.totalCorrect, report.summary.totalQuestions))
+    : null;
+  const independentPct =
+    report?.summary.independentRatePct ?? independence?.independentRatePct ?? null;
 
   return (
-    <PullToRefresh onRefresh={load}>
-      <div className="pr-stack pr-report ms-handoff-reveal">
-        {/* Structured A4 Print Header */}
-        <header className="pr-print-header" aria-hidden="true">
-          <div className="pr-print-brand-row">
-            <div className="ms-wordmark pr-print-logo">
-              <img
-                src="/assets/mindspark-logo-icon.svg"
-                alt=""
-                aria-hidden="true"
-                className="ms-wordmark-icon-img"
-              />
-              <span className="ms-wordmark-text">MindSpark</span>
-            </div>
-            <span className="pr-print-centre">
-              PPDK USM ·{' '}
-              {audience === 'parent' ? 'Family Progress Summary' : 'Educator Progress Report'}
-            </span>
-          </div>
-          <div className="pr-print-meta-grid">
-            <div>
-              <strong>Learner:</strong> {student.displayName}
-              {student.ageGroup ? ` · Age ${student.ageGroup}` : ''}
-              {student.schoolLevel ? ` · ${student.schoolLevel}` : ''}
-            </div>
-            <div>
-              <strong>Reporting period:</strong> {periodDisplay}
-              {report.timeZone ? ` (${report.timeZone})` : ''}
-            </div>
-            <div>
-              <strong>Prepared by:</strong> {user.fullName}
-            </div>
-            <div>
-              <strong>Generated:</strong> {formatDate(report.generatedAt)},{' '}
-              {formatTime(report.generatedAt)} · Confidential Learner Record
-            </div>
-          </div>
-        </header>
+    <div className="pr-panel">
+      {/* Unified Top Bar */}
+      <div className="pr-report-topbar pr-no-print">
+        <div className="pr-topbar-left">
+          <button type="button" className="btn pr-small-btn ms-icon-inline" onClick={onBack}>
+            <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
+            <span>All learners</span>
+          </button>
 
-        {/* Top Report Header & View Switcher */}
-        <div className="pr-learner-head">
-          <div className="pr-head-top-row pr-no-print">
-            <button type="button" className="ms-link-btn pr-back ms-icon-inline" onClick={onBack}>
-              <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
-              <span>All learners</span>
-            </button>
-
-            <div className="pr-audience-controls">
-              <div className="pr-range" role="tablist" aria-label="Report audience">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={audience === 'educator'}
-                  className={`pr-range-btn ${audience === 'educator' ? 'pr-range-btn--on' : ''}`}
-                  onClick={() => setAudience('educator')}
-                >
-                  Educator Detail
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={audience === 'parent'}
-                  className={`pr-range-btn ${audience === 'parent' ? 'pr-range-btn--on' : ''}`}
-                  onClick={() => setAudience('parent')}
-                >
-                  Parent Summary
-                </button>
-              </div>
-
-              {audience === 'parent' && (
-                <div className="pr-range" role="group" aria-label="Family report language">
-                  <button
-                    type="button"
-                    className={`pr-range-btn ${parentLang === 'en' ? 'pr-range-btn--on' : ''}`}
-                    aria-pressed={parentLang === 'en'}
-                    onClick={() => setParentLang('en')}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    className={`pr-range-btn ${parentLang === 'ms' ? 'pr-range-btn--on' : ''}`}
-                    aria-pressed={parentLang === 'ms'}
-                    onClick={() => setParentLang('ms')}
-                  >
-                    BM
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="pr-learner-id">
-            <span
-              className="ms-avatar-card pr-no-print"
-              style={{
-                background: student.avatarColor,
-                ...viewTransitionStyle(`learner-avatar-${student.id}`),
-              }}
-              aria-hidden="true"
-            >
-              {initials(student.displayName)}
-            </span>
-
-            <div>
-              <h2 className="pr-learner-name">{student.displayName}</h2>
-              <p className="pr-meta">
-                {student.ageGroup ? `Age ${student.ageGroup} · ` : ''}
-                {student.schoolLevel ? `${student.schoolLevel} · ` : ''}
-                {periodDisplay}
-                {summary.lastSessionAt
-                  ? ` · Last activity ${formatDate(summary.lastSessionAt)}`
-                  : ''}
-              </p>
-            </div>
-
-            <div className="pr-refresh pr-no-print">
-              <button
-                type="button"
-                className="btn pr-small-btn ms-icon-inline"
-                onClick={handlePrintReport}
-                disabled={isFixedWeekMismatch}
+          {learners && learners.length > 0 && onSelectStudent && (
+            <label className="pr-learner-switcher">
+              <span className="pr-sr-only">Select learner</span>
+              <select
+                aria-label="Select learner"
+                className="ms-input pr-switcher-select"
+                value={studentId}
+                onChange={(e) => onSelectStudent(e.target.value)}
               >
-                <Printer size={14} strokeWidth={2} aria-hidden="true" />
-                <span>Print Report</span>
-              </button>
-
-              <MorphButton
-                type="button"
-                state={pdfState}
-                idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                idleLabel={`Weekly PDF (${exportWeek})`}
-                loadingLabel="Generating PDF…"
-                successLabel="Downloaded"
-                className="btn btn-primary pr-small-btn"
-                onClick={() => void handleDownloadWeeklyPdf()}
-                disabled={isFixedWeekMismatch}
-              />
-
-              <div className="pr-export-menu-wrap" ref={moreExportsRef}>
-                <button
-                  type="button"
-                  className="btn pr-small-btn ms-icon-inline"
-                  aria-haspopup="menu"
-                  aria-expanded={moreExportsOpen}
-                  onClick={() => setMoreExportsOpen((o) => !o)}
-                >
-                  <span>More PDFs</span>
-                  <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
-                </button>
-                {moreExportsOpen && (
-                  <div className="pr-export-menu" role="menu" aria-label="Additional PDF formats">
-                    <MorphButton
-                      type="button"
-                      role="menuitem"
-                      state={twoPagePdfState}
-                      idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                      idleLabel="Educator 2-Page PDF"
-                      loadingLabel="Generating…"
-                      successLabel="Downloaded"
-                      className="pr-export-menu-item"
-                      onClick={() => void handleDownloadTwoPageReportA()}
-                      disabled={isFixedWeekMismatch}
-                    />
-                    <MorphButton
-                      type="button"
-                      role="menuitem"
-                      state={parentPdfState}
-                      idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                      idleLabel={`Parent Summary PDF (${parentLang.toUpperCase()})`}
-                      loadingLabel="Generating…"
-                      successLabel="Downloaded"
-                      className="pr-export-menu-item"
-                      onClick={() => void handleDownloadParentPdf()}
-                      disabled={isFixedWeekMismatch}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="button"
-                className="btn pr-small-btn ms-icon-inline"
-                onClick={() => void load()}
-                disabled={isLoading}
-                aria-busy={isLoading}
-              >
-                <RefreshCw
-                  size={14}
-                  strokeWidth={2}
-                  className={isLoading ? 'ms-morph-spinner' : undefined}
-                  aria-hidden="true"
-                />
-                <span>{isLoading ? 'Refreshing…' : 'Refresh'}</span>
-              </button>
-
-              {loadedAt && (
-                <span className="pr-meta" aria-live="polite">
-                  Updated {formatTime(loadedAt.toISOString())}
-                </span>
-              )}
-            </div>
-          </div>
+                {learners.map((l) => (
+                  <option key={l.studentId} value={l.studentId}>
+                    {l.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
-        {pdfError && (
-          <div role="alert" className="ms-alert-error pr-no-print">
-            {pdfError}
+        <div className="pr-topbar-controls">
+          <div className="pr-range" role="group" aria-label="Reporting period">
+            {REPORT_RANGES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`pr-range-btn ${
+                  !localWeek && !hasCustomApplied && localRange === r ? 'pr-range-btn--on' : ''
+                }`}
+                aria-pressed={!localWeek && !hasCustomApplied && localRange === r}
+                onClick={() => handleSelectRange(r)}
+              >
+                {RANGE_LABELS[r]}
+              </button>
+            ))}
           </div>
-        )}
 
-        <DeviceSyncPanel
-          status={deviceSync}
-          activityTitle={(id) => report.activities.find((a) => a.activityId === id)?.activityTitle}
-          onSyncNow={syncNow}
-        />
+          <button
+            type="button"
+            className={`btn pr-small-btn ms-icon-inline ${hasCustomApplied || customOpen ? 'btn-primary' : ''}`}
+            aria-expanded={customOpen}
+            onClick={() => setCustomOpen((o) => !o)}
+          >
+            <Calendar size={15} strokeWidth={2} aria-hidden="true" />
+            <span>
+              {hasCustomApplied ? `${appliedStartDate} to ${appliedEndDate}` : 'Custom dates'}
+            </span>
+          </button>
 
-        <p className="pr-sr-only" aria-live="polite">
-          {syncMessage ?? ''}
-        </p>
-        {syncMessage && (
-          <p className="pr-sync pr-sync--done ms-icon-inline">
-            <Check size={15} strokeWidth={2.2} aria-hidden="true" />
-            <span>{syncMessage}</span>
-          </p>
-        )}
+          <button
+            type="button"
+            className="btn pr-small-btn ms-icon-inline"
+            onClick={() => setThresholdsOpen(true)}
+            disabled={!report}
+          >
+            <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Thresholds</span>
+          </button>
 
-        {/* ==================== PARENT & GUARDIAN SUMMARY VIEW ==================== */}
-        {audience === 'parent' ? (
-          <div className="pr-stack">
-            <section className="ms-card pr-parent-hero">
+          <MorphButton
+            type="button"
+            state={pdfState}
+            idleLabel="Download PDF"
+            loadingLabel="Preparing PDF..."
+            successLabel="Downloaded"
+            errorLabel="Retry PDF"
+            idleIcon={<Download size={15} strokeWidth={2} />}
+            className="btn btn-primary pr-small-btn ms-icon-inline"
+            disabled={!report}
+            onClick={() => void handleDownloadPdf()}
+          />
+
+          <button
+            type="button"
+            className="btn pr-small-btn ms-icon-inline"
+            onClick={() => window.print()}
+            disabled={!report}
+          >
+            <Printer size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Print</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn pr-small-btn ms-icon-inline"
+            aria-label="Refresh report"
+            onClick={() => void load()}
+            disabled={isLoading}
+          >
+            <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+          </button>
+
+          {loadedAt && (
+            <span className="pr-meta pr-updated-stamp">
+              Last updated{' '}
+              {loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {customOpen && (
+        <div className="ms-card pr-custom-range-bar pr-no-print">
+          <label className="pr-custom-date-field">
+            <span className="pr-meta">Start date</span>
+            <input
+              type="date"
+              className="ms-input"
+              value={draftStartDate}
+              onChange={(e) => setDraftStartDate(e.target.value)}
+            />
+          </label>
+          <label className="pr-custom-date-field">
+            <span className="pr-meta">End date</span>
+            <input
+              type="date"
+              className="ms-input"
+              value={draftEndDate}
+              onChange={(e) => setDraftEndDate(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary pr-small-btn"
+            onClick={handleApplyCustomDates}
+          >
+            Apply dates
+          </button>
+          {hasCustomApplied && (
+            <button
+              type="button"
+              className="btn pr-small-btn"
+              onClick={() => {
+                setAppliedStartDate('');
+                setAppliedEndDate('');
+                setDraftStartDate('');
+                setDraftEndDate('');
+                setCustomOpen(false);
+              }}
+            >
+              Clear dates
+            </button>
+          )}
+        </div>
+      )}
+
+      {banner && (
+        <div role="status" className="pr-banner pr-no-print">
+          <span>{banner}</span>
+          <button type="button" className="pr-inline-link" onClick={() => setBanner(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div role="alert" className="ms-alert-error pr-no-print">
+          {actionError}
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="ms-alert-error">
+          {error}{' '}
+          <button type="button" className="pr-inline-link" onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {isLoading && !report && (
+        <div role="status" aria-label="Loading student progress report">
+          <ReportSkeleton />
+        </div>
+      )}
+
+      {report && (
+        <article className="pr-document" aria-label="Student Progress Report">
+          {/* Canonical Document Header */}
+          <header className="pr-doc-header">
+            <div>
+              <p className="pr-doc-eyebrow">MindSpark · PPDK Universiti Sains Malaysia</p>
+              <h1 className="pr-doc-title">Student Progress Report</h1>
+              <p className="pr-meta">
+                Individual learning progress · {report.periodLabel ?? RANGE_LABELS[localRange]}
+              </p>
+            </div>
+            <div className="pr-doc-meta">
+              <span className="pr-meta">Report date: {formatDate(report.generatedAt)}</span>
+              <span className="pr-meta">
+                Educator: {report.assignedEducatorName ?? user.fullName}
+              </span>
+            </div>
+          </header>
+
+          {/* Section A: Student Overview */}
+          <section className="ms-card pr-section" aria-labelledby="sec-overview">
+            <div className="pr-identity-bar">
+              <span
+                className="pr-avatar pr-avatar--lg"
+                style={{ backgroundColor: report.student.avatarColor }}
+                aria-hidden="true"
+              >
+                {initials(report.student.displayName)}
+              </span>
+              <div className="pr-identity-meta">
+                <h2 id="sec-overview" className="pr-learner-name">
+                  {report.student.displayName}
+                </h2>
+                <p className="pr-meta">
+                  Age {report.student.ageGroup}
+                  {report.student.developmentalTier
+                    ? ` · ${TIER_LABEL[report.student.developmentalTier] ?? report.student.developmentalTier}`
+                    : ''}{' '}
+                  · {report.summary.sessionsCount} recorded{' '}
+                  {report.summary.sessionsCount === 1 ? 'session' : 'sessions'} ·{' '}
+                  {report.summary.lastSessionAt
+                    ? `Last activity ${formatDate(report.summary.lastSessionAt)}`
+                    : 'No activities recorded'}
+                </p>
+              </div>
+            </div>
+
+            <div className="pr-kpi-grid">
+              <div className="pr-kpi-card">
+                <span className="pr-kpi-label">Activities completed</span>
+                <strong className="pr-kpi-value">
+                  {report.summary.completedAttempts}/{report.summary.totalAttempts}
+                </strong>
+                <span className="pr-kpi-sub">
+                  {completionPct !== null
+                    ? `${Math.round(completionPct)}% completion rate`
+                    : 'No attempts in period'}
+                </span>
+              </div>
+
+              <div className="pr-kpi-card">
+                <span className="pr-kpi-label">Response accuracy</span>
+                <strong className="pr-kpi-value">{formatPercentage(accuracyPct, 'No Data')}</strong>
+                <span className="pr-kpi-sub">
+                  {formatFractionLabel(
+                    report.summary.totalCorrect,
+                    report.summary.totalQuestions,
+                    'responses',
+                  )}
+                </span>
+              </div>
+
+              <div className="pr-kpi-card">
+                <span className="pr-kpi-label">Independent response rate</span>
+                <strong className="pr-kpi-value">
+                  {formatPercentage(independentPct, 'No Data')}
+                </strong>
+                <span className="pr-kpi-sub">
+                  {independence && independence.knownAssistanceResponses > 0
+                    ? `${independence.independentResponses} of ${independence.knownAssistanceResponses} classified responses`
+                    : 'Assistance not classified'}
+                </span>
+              </div>
+
+              <div className="pr-kpi-card">
+                <span className="pr-kpi-label">Recorded observations</span>
+                <strong className="pr-kpi-value">{report.summary.notesCount}</strong>
+                <span className="pr-kpi-sub">Teacher notes in period</span>
+              </div>
+            </div>
+          </section>
+
+          {/* Section B: Learning Progress */}
+          <section className="ms-card pr-section" aria-labelledby="sec-learning-progress">
+            <div className="pr-section-head">
+              <div>
+                <h2 id="sec-learning-progress" className="pr-section-title">
+                  Learning progress
+                </h2>
+                <p className="pr-meta">
+                  Rules: Consistent at {thresholds.consistentMinPct}% or above, Developing from{' '}
+                  {thresholds.developingMinPct}%, minimum {thresholds.minValidResponses} responses
+                  across {thresholds.minDistinctSessions} sessions
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn pr-small-btn ms-icon-inline pr-no-print"
+                onClick={() => setThresholdsOpen(true)}
+              >
+                <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Configure rules</span>
+              </button>
+            </div>
+
+            {skillProgress.length === 0 ? (
+              <p className="pr-meta">No skill activity recorded in this reporting period.</p>
+            ) : (
+              <ul className="pr-skill-list">
+                {skillProgress.map((skill) => {
+                  const meta = CLASSIFICATION_META[skill.classification];
+                  return (
+                    <li key={skill.skillKey} className="pr-skill-row">
+                      <div className="pr-skill-top">
+                        <div>
+                          <span className="pr-strong">{skill.skillName}</span>
+                          <span className="pr-meta" style={{ marginLeft: '10px' }}>
+                            {skill.totalQuestions > 0
+                              ? `${skill.totalCorrect} of ${skill.totalQuestions} correct · ${skill.sessionsCount} ${skill.sessionsCount === 1 ? 'session' : 'sessions'}`
+                              : `${skill.attemptsCount} incomplete`}
+                          </span>
+                        </div>
+                        <div className="pr-skill-right">
+                          <strong className="pr-skill-pct">
+                            {formatPercentage(skill.accuracyPct, 'No Data')}
+                          </strong>
+                          <span className={`pr-badge pr-badge--${meta.tone}`}>
+                            {skill.classificationLabel}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pr-bar-track" aria-hidden="true">
+                        <div
+                          className={`pr-bar-fill pr-bar-fill--${meta.tone}`}
+                          style={{
+                            width: `${skill.accuracyPct !== null ? Math.min(100, Math.round(skill.accuracyPct)) : 0}%`,
+                          }}
+                        />
+                      </div>
+
+                      <div className="pr-skill-foot">
+                        <span className="pr-meta">{skill.evidenceNote}</span>
+                        {skill.comparableDeltaPts !== null && (
+                          <span className="pr-meta">
+                            Same-task change: {trendLabel(skill.comparableDeltaPts).text}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {historicalComparisons.length > 0 && (
+              <div className="pr-subsection">
+                <h3 className="pr-sub-title">
+                  Like-for-like activity comparison (same activity and difficulty)
+                </h3>
+                <div className="pr-table-wrap">
+                  <table className="pr-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Activity</th>
+                        <th scope="col">Difficulty</th>
+                        <th scope="col">Completed</th>
+                        <th scope="col">First to latest</th>
+                        <th scope="col">Change</th>
+                        <th scope="col" className="pr-no-print">
+                          Action
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {historicalComparisons.map((group) => {
+                        const trend =
+                          group.completedCount >= 2 ? trendLabel(group.accuracyDeltaPts) : null;
+                        return (
+                          <tr key={`${group.activityId}-${group.difficulty}`}>
+                            <td>
+                              <span className="pr-strong">{group.activityTitle}</span>
+                              <div className="pr-meta">
+                                {group.activityCode} · {CATEGORY_LABELS[group.activityType]}
+                              </div>
+                            </td>
+                            <td>{DIFFICULTY_LABELS[group.difficulty]}</td>
+                            <td>{group.completedCount}</td>
+                            <td>
+                              {group.completedCount >= 2
+                                ? `${Math.round(group.firstAccuracyPct)}% to ${Math.round(group.latestAccuracyPct)}%`
+                                : `${Math.round(group.latestAccuracyPct)}%`}
+                            </td>
+                            <td>
+                              {trend ? (
+                                <span className={`pr-trend pr-trend--${trend.tone}`}>
+                                  {trend.symbol} {trend.text}
+                                </span>
+                              ) : (
+                                <span className="pr-meta">Need 2 completed to compare</span>
+                              )}
+                            </td>
+                            <td className="pr-no-print">
+                              <button
+                                type="button"
+                                className="btn pr-small-btn"
+                                onClick={() =>
+                                  setComparing({
+                                    activityId: group.activityId,
+                                    activityTitle: group.activityTitle,
+                                    difficulty: group.difficulty,
+                                  })
+                                }
+                              >
+                                Compare
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Section C: Independence and Assistance */}
+          {independence && (
+            <section className="ms-card pr-section" aria-labelledby="sec-independence">
               <div className="pr-section-head">
                 <div>
-                  <h3 className="ms-card-title">
-                    {parentLang === 'ms'
-                      ? 'Perkara yang Pelajar Boleh Lakukan dan Pencapaian Terkini'
-                      : 'What Your Child Can Do & Recent Achievements'}
-                  </h3>
+                  <h2 id="sec-independence" className="pr-section-title">
+                    Independence and assistance
+                  </h2>
                   <p className="pr-meta">
-                    {parentLang === 'ms'
-                      ? `Ringkasan untuk keluarga · Disediakan oleh ${user.fullName}`
-                      : `Family summary · Prepared by ${user.fullName}`}
+                    Correct responses and assistance levels are tracked separately so prompted work
+                    is never confused with independent work.
                   </p>
                 </div>
-                <MorphButton
-                  type="button"
-                  state={parentPdfState}
-                  idleIcon={<Download size={14} strokeWidth={2} aria-hidden="true" />}
-                  idleLabel={
-                    parentLang === 'ms'
-                      ? 'Muat Turun PDF Keluarga (BM)'
-                      : 'Download Family Summary PDF'
-                  }
-                  loadingLabel="Generating…"
-                  successLabel="Downloaded"
-                  className="btn btn-primary pr-small-btn pr-no-print"
-                  onClick={() => void handleDownloadParentPdf()}
-                />
               </div>
 
-              <p className="pr-parent-lead">{narrative.strengths}</p>
-
-              <div className="pr-reward-strip pr-reward-strip--parent">
-                <div className="ms-icon-inline pr-strong">
-                  <Star size={16} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
-                  <span>
-                    {parentLang === 'ms'
-                      ? `${rewards.totalStars} bintang dikumpul`
-                      : `${rewards.totalStars} stars earned`}
-                  </span>
-                </div>
-                {unlockedStickerNames.length > 0 && (
+              <div className="pr-assist-grid">
+                <div className="pr-assist-item">
+                  <span className="pr-meta">Independent responses</span>
+                  <strong className="pr-assist-val">{independence.independentResponses}</strong>
                   <span className="pr-meta">
-                    {parentLang === 'ms' ? 'Pelekat dibuka: ' : 'Stickers unlocked: '}
-                    {unlockedStickerNames.join(', ')}
+                    {formatPercentage(independence.independentRatePct, 'No Data')} of classified
                   </span>
-                )}
+                </div>
+                <div className="pr-assist-item">
+                  <span className="pr-meta">Verbal prompts</span>
+                  <strong className="pr-assist-val">{independence.verbalPromptResponses}</strong>
+                  <span className="pr-meta">Recorded responses</span>
+                </div>
+                <div className="pr-assist-item">
+                  <span className="pr-meta">Visual prompts</span>
+                  <strong className="pr-assist-val">{independence.visualPromptResponses}</strong>
+                  <span className="pr-meta">Hints or cues</span>
+                </div>
+                <div className="pr-assist-item">
+                  <span className="pr-meta">Gesture or physical assistance</span>
+                  <strong className="pr-assist-val">
+                    {independence.gestureAssistanceResponses +
+                      independence.physicalAssistanceResponses}
+                  </strong>
+                  <span className="pr-meta">Guided responses</span>
+                </div>
+                <div className="pr-assist-item">
+                  <span className="pr-meta">Retries recorded</span>
+                  <strong className="pr-assist-val">{independence.totalRetries}</strong>
+                  <span className="pr-meta">
+                    {independence.retryResponses} responses with retry (
+                    {formatPercentage(independence.retryRatePct, 'No Data')})
+                  </span>
+                </div>
               </div>
-            </section>
 
-            <section className="ms-card">
-              <h3 className="ms-card-title">
-                {parentLang === 'ms'
-                  ? 'Kemahiran dan Matlamat Sedang Dibangunkan'
-                  : 'Skills & Learning Goals in Progress'}
-              </h3>
-              {goals.filter((g) => g.parentSharingApproved).length > 0 ? (
-                <div className="pr-goal-grid">
-                  {goals
-                    .filter((g) => g.parentSharingApproved)
-                    .map((g) => {
-                      const info = GOAL_STATUS_INFO[g.status];
-                      return (
-                        <article key={g.id} className="pr-goal-card">
-                          <div className="pr-goal-card-top">
-                            <strong>{g.title}</strong>
-                            <span className={`pr-goal-badge pr-goal-badge--${info.tone}`}>
-                              {parentLang === 'ms' ? info.labelMs : info.label}
-                            </span>
-                          </div>
-                          <p className="pr-meta">{g.learningObjective}</p>
-                          <p className="pr-meta">
-                            {g.totalQuestions > 0
-                              ? `${g.totalCorrect} of ${g.totalQuestions} (${Math.round((g.totalCorrect / g.totalQuestions) * 100)}%) across ${g.sessionsCount} session(s)`
-                              : g.statusReason}
-                          </p>
-                        </article>
-                      );
-                    })}
+              {independence.missingAssistanceResponses > 0 && (
+                <div className="pr-info-panel" role="note">
+                  {independence.missingAssistanceResponses} scored{' '}
+                  {independence.missingAssistanceResponses === 1
+                    ? 'response has'
+                    : 'responses have'}{' '}
+                  unrecorded assistance metadata. It is shown separately and excluded from the
+                  independent response rate.
                 </div>
-              ) : domains.length > 0 ? (
-                <div className="pr-category-list" style={{ marginTop: '12px' }}>
-                  {domains.map((dom) => {
-                    const pct =
-                      dom.weightedAccuracyPct !== null ? Math.round(dom.weightedAccuracyPct) : 0;
-                    return (
-                      <div key={dom.domainKey} className="pr-category-row">
-                        <div className="pr-category-head">
-                          <span className="pr-strong">{dom.domainLabel}</span>
-                          <span className="pr-meta">
-                            {dom.totalQuestions > 0
-                              ? `${dom.totalCorrect} of ${dom.totalQuestions} (${pct}%)`
-                              : dom.trendNotice}
-                          </span>
-                        </div>
-                        <div className="pr-category-track">
-                          <div className="pr-category-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="pr-meta" style={{ marginTop: '8px' }}>
-                  {parentLang === 'ms'
-                    ? 'Rekod kemahiran akan dipaparkan apabila aktiviti diselesaikan.'
-                    : 'Skill progress notes will appear here as activities are completed.'}
+              )}
+            </section>
+          )}
+
+          {/* Section D: Learning History */}
+          <section className="ms-card pr-section" aria-labelledby="sec-history">
+            <div className="pr-section-head">
+              <div>
+                <h2 id="sec-history" className="pr-section-title">
+                  Learning history
+                </h2>
+                <p className="pr-meta">
+                  Chronological sessions and activities. Select a session to view details or add an
+                  observation.
                 </p>
-              )}
-            </section>
-
-            <section className="ms-card">
-              <h3 className="ms-card-title">
-                {parentLang === 'ms'
-                  ? 'Sokongan yang Membantu Anak Belajar'
-                  : 'What Support Helps Learning'}
-              </h3>
-              <ul className="pr-acc-pill-list" style={{ marginTop: '12px' }}>
-                {accommodations.map((item) => (
-                  <li key={item.key} className="pr-acc-pill">
-                    <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                    <span>{parentLang === 'ms' ? item.labelMs : item.labelEn}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-
-            <section className="ms-card">
-              <h3 className="ms-card-title">
-                {parentLang === 'ms'
-                  ? 'Aktiviti Praktikal di Rumah (Disahkan Guru)'
-                  : 'Practical Home Activities'}
-              </h3>
-              {approvedPracticeList.length === 0 ? (
-                <p className="pr-meta" style={{ marginTop: '8px' }}>
-                  {parentLang === 'ms'
-                    ? 'Cadangan aktiviti di rumah sedang menunggu pengesahan guru sebelum dikongsi bersama keluarga.'
-                    : 'Home practice activities will appear here once approved by the learner’s educator.'}
-                </p>
-              ) : (
-                <div className="pr-practice-grid" style={{ marginTop: '12px' }}>
-                  {approvedPracticeList.map((act) => (
-                    <article key={act.code} className="pr-practice-card">
-                      <div className="pr-practice-head">
-                        <strong>{act.title}</strong>
-                        <span className="pr-stage-pill">{act.estimatedMinutes} min</span>
-                      </div>
-                      <p className="pr-meta">{act.description}</p>
-                      <p className="pr-meta">
-                        <strong>{parentLang === 'ms' ? 'Bahan:' : 'Materials:'}</strong>{' '}
-                        {act.materialsNeeded}
-                      </p>
-                      <p className="pr-meta">
-                        <strong>{parentLang === 'ms' ? 'Bimbingan:' : 'Adult support:'}</strong>{' '}
-                        {act.adultSupportLevel}
-                      </p>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section className="ms-card pr-next-steps-card">
-              <h3 className="ms-card-title">
-                {parentLang === 'ms' ? 'Langkah Seterusnya' : 'Encouraging Next Steps'}
-              </h3>
-              <p className="pr-parent-lead" style={{ marginTop: '8px' }}>
-                {narrative.nextTeachingFocus}
-              </p>
-            </section>
-          </div>
-        ) : (
-          /* ==================== EDUCATOR DETAIL REPORT (6 SECTIONS) ==================== */
-          <div className="pr-stack">
-            {/* Section A: Learner Overview & Plain-Language Accommodations */}
-            <section className="ms-card" aria-labelledby="pr-sec-a-title">
-              <div className="ms-card-header">
-                <div>
-                  <h3 id="pr-sec-a-title" className="ms-card-title">
-                    Learner overview &amp; classroom accommodations
-                  </h3>
-                  <span className="ms-card-meta">
-                    Prepared by {user.fullName} · {periodDisplay} · Timezone {effectiveTimeZone}
-                  </span>
-                </div>
-                {sensoryCfg && (
-                  <button
-                    type="button"
-                    className="btn pr-small-btn pr-no-print"
-                    aria-expanded={showTechProfile}
-                    onClick={() => setShowTechProfile((v) => !v)}
-                  >
-                    {showTechProfile ? 'Hide technical settings' : 'Technical profile'}
-                  </button>
-                )}
               </div>
+            </div>
 
-              <ul className="pr-acc-pill-list">
-                {accommodations.map((item) => (
-                  <li key={item.key} className="pr-acc-pill">
-                    <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                    <span>{item.labelEn}</span>
-                  </li>
-                ))}
-              </ul>
-
-              {showTechProfile && sensoryCfg && (
-                <div className="pr-tech-box">
-                  <span>Theme: {sensoryCfg.visual.theme}</span>
-                  <span>
-                    Font: {sensoryCfg.visual.fontFamily} ({sensoryCfg.visual.fontScale}x)
-                  </span>
-                  <span>
-                    Audio: Narration {sensoryCfg.audio.narrationVol}%, SFX {sensoryCfg.audio.sfxVol}
-                    %, BGM {sensoryCfg.audio.bgmVol}% ({sensoryCfg.audio.toneProfile})
-                  </span>
-                  <span>
-                    Motor: {sensoryCfg.motor.inputMode} ({sensoryCfg.motor.tapDebounceMs}ms
-                    debounce)
-                  </span>
-                </div>
-              )}
-            </section>
-
-            {/* Section B: Progress Summary (Max 5 Academic KPI Cards + Separate Rewards + Highlights) */}
-            <section className="pr-stack" aria-label="Progress summary">
-              <div className="pr-tiles">
-                <div className="pr-tile">
-                  <span className="pr-tile-label">Sessions</span>
-                  <span className="pr-tile-value">{distinctSessionsCount}</span>
-                  <span className="pr-meta">Distinct learning sessions</span>
-                </div>
-
-                <div className="pr-tile">
-                  <span className="pr-tile-label">Activity completion</span>
-                  <span className="pr-tile-value">
-                    {summary.completedAttempts}/{summary.totalAttempts}
-                  </span>
-                  <span className="pr-meta">
-                    {completionPct !== null ? `${completionPct}% completed` : 'No attempts'}
-                    {summary.incompleteAttempts > 0
-                      ? ` · ${summary.incompleteAttempts} stopped early`
-                      : ''}
-                  </span>
-                </div>
-
-                <div className="pr-tile">
-                  <span className="pr-tile-label">Accuracy</span>
-                  <span className="pr-tile-value">
-                    {weightedAccPct !== null ? formatPercent(weightedAccPct) : 'No Data'}
-                  </span>
-                  <span className="pr-meta">
-                    {summary.totalQuestions > 0
-                      ? `${summary.totalCorrect}/${summary.totalQuestions} correct responses`
-                      : 'No scored responses'}
-                  </span>
-                </div>
-
-                <div className="pr-tile">
-                  <span className="pr-tile-label">Independent responding</span>
-                  <span className="pr-tile-value">
-                    {independentPct !== null ? formatPercent(independentPct) : 'No Data'}
-                  </span>
-                  <span className="pr-meta">
-                    {assistance.knownAssistanceResponses > 0
-                      ? `${assistance.independentResponses}/${assistance.knownAssistanceResponses} recorded`
-                      : 'Assistance status not recorded'}
-                  </span>
-                </div>
-
-                <div className="pr-tile">
-                  <span className="pr-tile-label">Learning observations</span>
-                  <span className="pr-tile-value">{summary.notesCount}</span>
-                  <span className="pr-meta">
-                    {pending.length > 0
-                      ? `${pending.length} waiting to sync`
-                      : `${summary.totalRetries} total retries`}
-                  </span>
-                </div>
-              </div>
-
-              {/* Separate Reward Strip (Explicitly separated from academic mastery) */}
-              <div className="pr-reward-strip">
-                <span className="pr-reward-chip ms-icon-inline">
-                  <Star size={15} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
-                  <span>{rewards.totalStars} stars</span>
-                </span>
-                <span className="pr-meta">
-                  {rewards.totalPoints} points · {rewards.badges.length} sticker milestone(s)
-                  {unlockedStickerNames.length > 0 ? `: ${unlockedStickerNames.join(', ')}` : ''}
-                </span>
-                <span className="pr-reward-tag">Motivation only, private to this learner</span>
-              </div>
-
-              {/* Evidence-Based Learning Highlights (Editable by teacher) */}
-              <div className="ms-card pr-highlights-card">
-                <div className="ms-card-header">
-                  <div>
-                    <h3 className="ms-card-title ms-icon-inline">
-                      <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
-                      <span>Evidence-based highlights &amp; next teaching focus</span>
-                    </h3>
-                    <span className="ms-card-meta">
-                      {narrative.editedByTeacher
-                        ? 'Edited by educator and grounded in recorded sessions'
-                        : 'Generated from recorded responses and editable for parent summaries'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn pr-small-btn ms-icon-inline pr-no-print"
-                    onClick={() => {
-                      setNarrativeDraft(narrative);
-                      setEditingNarrative((v) => !v);
-                    }}
-                  >
-                    <Edit3 size={14} strokeWidth={2} aria-hidden="true" />
-                    <span>{editingNarrative ? 'Close editor' : 'Edit summary'}</span>
-                  </button>
-                </div>
-
-                {editingNarrative && narrativeDraft ? (
-                  <div className="pr-narrative-editor pr-no-print">
-                    <label className="pr-field">
-                      <span className="pr-strong">Strengths</span>
-                      <textarea
-                        className="ms-input"
-                        rows={2}
-                        value={narrativeDraft.strengths}
-                        onChange={(e) =>
-                          setNarrativeDraft({ ...narrativeDraft, strengths: e.target.value })
-                        }
-                      />
-                    </label>
-                    <label className="pr-field">
-                      <span className="pr-strong">Emerging skills</span>
-                      <textarea
-                        className="ms-input"
-                        rows={2}
-                        value={narrativeDraft.emergingSkills}
-                        onChange={(e) =>
-                          setNarrativeDraft({ ...narrativeDraft, emergingSkills: e.target.value })
-                        }
-                      />
-                    </label>
-                    <label className="pr-field">
-                      <span className="pr-strong">Continued practice</span>
-                      <textarea
-                        className="ms-input"
-                        rows={2}
-                        value={narrativeDraft.continuedPractice}
-                        onChange={(e) =>
-                          setNarrativeDraft({
-                            ...narrativeDraft,
-                            continuedPractice: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="pr-field">
-                      <span className="pr-strong">Next teaching focus</span>
-                      <textarea
-                        className="ms-input"
-                        rows={2}
-                        value={narrativeDraft.nextTeachingFocus}
-                        onChange={(e) =>
-                          setNarrativeDraft({
-                            ...narrativeDraft,
-                            nextTeachingFocus: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                    <div className="pr-dialog-actions">
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => setEditingNarrative(false)}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={savingNarrative}
-                        onClick={() => void handleSaveNarrative()}
-                      >
-                        {savingNarrative ? 'Saving…' : 'Save highlights'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <dl className="pr-narrative-grid">
-                    <div>
-                      <dt>Strengths</dt>
-                      <dd>{narrative.strengths}</dd>
-                    </div>
-                    <div>
-                      <dt>Emerging skills</dt>
-                      <dd>{narrative.emergingSkills}</dd>
-                    </div>
-                    <div>
-                      <dt>Continued practice</dt>
-                      <dd>{narrative.continuedPractice}</dd>
-                    </div>
-                    <div>
-                      <dt>Next teaching focus</dt>
-                      <dd>{narrative.nextTeachingFocus}</dd>
-                    </div>
-                  </dl>
-                )}
-              </div>
-            </section>
-
-            {/* Section C: Skill Development & Individualised Learning Goals */}
-            <section className="ms-card pr-section-card" aria-labelledby="pr-sec-c-title">
-              <div className="ms-card-header">
-                <div>
-                  <h3 id="pr-sec-c-title" className="ms-card-title ms-icon-inline">
-                    <Target size={17} strokeWidth={2} aria-hidden="true" />
-                    <span>Skill development &amp; learning goals</span>
-                  </h3>
-                  <span className="ms-card-meta">Performance by skill category</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-primary pr-small-btn ms-icon-inline pr-no-print"
-                  onClick={() => setGoalDialogTarget({ open: true, goal: null })}
+            <div className="pr-history-filters pr-no-print">
+              <label className="pr-filter-field">
+                <span className="pr-meta">Skill category</span>
+                <select
+                  className="ms-input"
+                  aria-label="Filter by skill category"
+                  value={skillFilter}
+                  onChange={(e) => setSkillFilter(e.target.value)}
                 >
-                  <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
-                  <span>Add learning goal</span>
-                </button>
+                  <option value="ALL">All skills</option>
+                  {availableSkills.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="pr-filter-field">
+                <span className="pr-meta">Activity</span>
+                <select
+                  className="ms-input"
+                  aria-label="Filter by activity"
+                  value={activityFilter}
+                  onChange={(e) => setActivityFilter(e.target.value)}
+                >
+                  <option value="ALL">All activities</option>
+                  {availableActivities.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="pr-filter-field">
+                <span className="pr-meta">From date</span>
+                <input
+                  type="date"
+                  className="ms-input"
+                  aria-label="History from date"
+                  value={historyFrom}
+                  onChange={(e) => setHistoryFrom(e.target.value)}
+                />
+              </label>
+
+              <label className="pr-filter-field">
+                <span className="pr-meta">To date</span>
+                <input
+                  type="date"
+                  className="ms-input"
+                  aria-label="History to date"
+                  value={historyTo}
+                  onChange={(e) => setHistoryTo(e.target.value)}
+                />
+              </label>
+            </div>
+
+            {filteredSessions.length === 0 ? (
+              <p className="pr-meta">No learning sessions match the selected filters.</p>
+            ) : (
+              <ul className="pr-session-list">
+                {filteredSessions.map(({ session, attempts }) => {
+                  const isOpen = expandedSessionKeys.has(session.key);
+                  return (
+                    <li key={session.key} className="pr-session-item">
+                      <button
+                        type="button"
+                        className="pr-session-toggle"
+                        aria-expanded={isOpen}
+                        onClick={() => toggleSession(session.key)}
+                      >
+                        <span className="ms-icon-inline">
+                          {isOpen ? (
+                            <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+                          ) : (
+                            <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+                          )}
+                          <span className="pr-strong">{formatDate(session.startedAt)}</span>
+                          <span className="pr-meta">{formatTime(session.startedAt)}</span>
+                        </span>
+                        <span className="pr-meta">
+                          {session.completedCount}/{session.attemptsCount} completed ·{' '}
+                          {session.totalQuestions > 0
+                            ? `${session.correctCount} of ${session.totalQuestions} correct (${Math.round(session.averageAccuracy)}%)`
+                            : 'No score'}{' '}
+                          · {session.notesCount}{' '}
+                          {session.notesCount === 1 ? 'observation' : 'observations'}
+                        </span>
+                      </button>
+
+                      {isOpen && (
+                        <ul className="pr-attempt-list">
+                          {attempts.map((attempt) => {
+                            const isFocused = attempt.attemptId === focusAttemptId;
+                            return (
+                              <li
+                                key={attempt.attemptId}
+                                className={`pr-attempt-row ${isFocused ? 'pr-attempt-row--focus' : ''}`}
+                              >
+                                <div className="pr-attempt-info">
+                                  <div className="pr-attempt-title">
+                                    <span className="pr-strong">{attempt.activityTitle}</span>
+                                    <span className="pr-badge pr-badge--muted">
+                                      {DIFFICULTY_LABELS[attempt.difficulty]}
+                                    </span>
+                                    <span className="pr-badge pr-badge--blue">
+                                      {STATUS_LABELS[attempt.status]}
+                                    </span>
+                                  </div>
+                                  <p className="pr-meta">
+                                    {attempt.totalQuestions > 0
+                                      ? `${scoreLabel(attempt.correctCount, attempt.totalQuestions)} (${Math.round(attempt.accuracy)}%)`
+                                      : 'No scored questions'}{' '}
+                                    · {attempt.retries}{' '}
+                                    {attempt.retries === 1 ? 'retry' : 'retries'} ·{' '}
+                                    {formatTime(attempt.startedAt)}
+                                  </p>
+                                </div>
+
+                                <div className="pr-attempt-actions pr-no-print">
+                                  <button
+                                    type="button"
+                                    className="btn pr-small-btn"
+                                    onClick={() =>
+                                      setComparing({
+                                        activityId: attempt.activityId,
+                                        activityTitle: attempt.activityTitle,
+                                        difficulty: attempt.difficulty,
+                                      })
+                                    }
+                                  >
+                                    Compare
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary pr-small-btn ms-icon-inline"
+                                    onClick={() => setNoting({ attempt, editingNote: null })}
+                                  >
+                                    <Plus size={14} strokeWidth={2} aria-hidden="true" />
+                                    <span>Add observation</span>
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {/* Section E: Teacher Observations and Comments */}
+          <section className="ms-card pr-section" aria-labelledby="sec-observations">
+            <div className="pr-section-head">
+              <div>
+                <h2 id="sec-observations" className="pr-section-title">
+                  Teacher observations and comments
+                </h2>
+                <p className="pr-meta">
+                  Teacher-written observations and next teaching steps. No automated text is
+                  generated.
+                </p>
               </div>
+            </div>
 
-              {goals.length > 0 && (
-                <div className="pr-goal-grid">
-                  {goals.map((g) => {
-                    const info = GOAL_STATUS_INFO[g.status];
-                    const hasChart = g.evidencePoints.length >= 2;
-                    return (
-                      <article key={g.id} className="pr-goal-card">
-                        <div className="pr-goal-card-top">
-                          <div>
-                            <span className="pr-stage-pill">{g.domain}</span>
-                            <h4 className="pr-goal-title">{g.title}</h4>
-                          </div>
-                          <div className="pr-goal-top-actions">
-                            <span className={`pr-goal-badge pr-goal-badge--${info.tone}`}>
-                              {info.label}
-                            </span>
-                            <button
-                              type="button"
-                              className="btn pr-small-btn pr-no-print"
-                              onClick={() => setGoalDialogTarget({ open: true, goal: g })}
-                            >
-                              Edit goal
-                            </button>
-                          </div>
-                        </div>
-
-                        <p className="pr-meta">{g.learningObjective}</p>
-
-                        <div className="pr-goal-metrics">
-                          <div>
-                            <span className="pr-meta">Baseline</span>
-                            <strong>
-                              {g.baselinePct !== null && g.baselinePct !== undefined
-                                ? `${Math.round(g.baselinePct)}%`
-                                : 'Not recorded'}
-                            </strong>
-                          </div>
-                          <div>
-                            <span className="pr-meta">Latest</span>
-                            <strong>
-                              {g.latestTotalQuestions > 0
-                                ? `${g.latestCorrectCount}/${g.latestTotalQuestions} (${Math.round(g.latestAccuracyPct ?? 0)}%)`
-                                : 'No Data'}
-                            </strong>
-                          </div>
-                          <div>
-                            <span className="pr-meta">Target</span>
-                            <strong>{g.targetMasteryPct}%</strong>
-                          </div>
-                          <div>
-                            <span className="pr-meta">Sessions / Notes</span>
-                            <strong>
-                              {g.sessionsCount} / {g.observationsCount}
-                            </strong>
-                          </div>
-                          <div>
-                            <span className="pr-meta">Independence</span>
-                            <strong>
-                              {g.independenceRatePct !== null
-                                ? `${Math.round(g.independenceRatePct)}% (${g.independentCount}/${g.knownAssistanceCount})`
-                                : 'No Data'}
-                            </strong>
-                          </div>
-                        </div>
-
-                        <p className="pr-meta">
-                          <strong>Criterion:</strong> {g.masteryCriterion} ·{' '}
-                          <strong>Measurement:</strong> {g.measurementMethod}
-                        </p>
-                        <p className="pr-meta">{g.statusReason}</p>
-
-                        {g.instructionalChanges.length > 0 && (
-                          <div className="pr-instruction-log">
-                            <strong>Instructional adjustments:</strong>{' '}
-                            {g.instructionalChanges[0].note} (
-                            {formatShortDate(g.instructionalChanges[0].date)})
-                          </div>
-                        )}
-
-                        {hasChart && (
-                          <div style={{ marginTop: '8px' }}>
-                            <AccuracyChart
-                              height={175}
-                              baselinePct={g.baselinePct}
-                              targetPct={g.targetMasteryPct}
-                              ariaLabel={`${g.title} progress against baseline and ${g.targetMasteryPct}% target`}
-                              points={g.evidencePoints.map((pt, i, all) => ({
-                                id: `${g.id}-${i}`,
-                                label: axisLabels(all.map((p) => p.date))[i],
-                                value: pt.accuracyPct,
-                                title: formatShortDate(pt.date),
-                                details: [
-                                  scoreLabel(pt.correctCount, pt.totalQuestions),
-                                  `Difficulty: ${DIFFICULTY_LABELS[pt.difficulty]}`,
-                                ],
-                              }))}
-                            />
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Taxonomy Domain Summary */}
-              {domains.length > 0 ? (
-                <div className="pr-category-list" style={{ marginTop: '14px' }}>
-                  {domains.map((dom) => {
-                    const pct =
-                      dom.weightedAccuracyPct !== null ? Math.round(dom.weightedAccuracyPct) : 0;
-                    return (
-                      <div key={dom.domainKey} className="pr-category-row">
-                        <div className="pr-category-head">
-                          <span className="pr-strong">{dom.domainLabel}</span>
+            {allNotes.length === 0 ? (
+              <p className="pr-meta">
+                No observations recorded yet. Expand a session above to add one.
+              </p>
+            ) : (
+              <ul className="pr-note-list">
+                {allNotes.map(({ note, attempt }) => {
+                  const canManage = user.role === 'ADMIN' || note.educatorId === user.id;
+                  const confirming = confirmDeleteNoteId === note.id;
+                  return (
+                    <li key={note.id} className="pr-note-card">
+                      <div className="pr-note-head">
+                        <div className="pr-note-tags">
+                          {note.category && (
+                            <span className="pr-badge pr-badge--blue">{note.category}</span>
+                          )}
+                          <span className="pr-badge pr-badge--muted">
+                            {ASSISTANCE_INFO[note.assistanceLevel]?.label ?? note.assistanceLevel}
+                          </span>
                           <span className="pr-meta">
-                            {dom.totalQuestions > 0
-                              ? `${pct}% (${dom.totalCorrect}/${dom.totalQuestions} correct) · ${dom.completedCount}/${dom.attemptsCount} attempts · ${dom.sessionsCount} session(s)`
-                              : dom.trendNotice}
+                            {attempt.activityTitle} · {formatDate(note.createdAt)}
                           </span>
                         </div>
-                        <div
-                          className="pr-category-track"
-                          role="progressbar"
-                          aria-label={`${dom.domainLabel} weighted accuracy`}
-                          aria-valuenow={pct}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                        >
-                          <div className="pr-category-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                        <span className="pr-meta">{dom.trendNotice}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="pr-meta" style={{ marginTop: '12px' }}>
-                  No skill domain activity recorded in this reporting window yet.
-                </p>
-              )}
 
-              {report.activities.length > 0 && (
-                <div style={{ marginTop: '18px' }}>
-                  <div className="ms-card-header">
-                    <h4 className="ms-card-title" style={{ fontSize: '1rem' }}>
-                      Like-for-like performance by activity
-                    </h4>
-                    <span className="ms-card-meta">Grouped by activity and difficulty</span>
-                  </div>
-                  <div
-                    className="pr-table-wrap"
-                    role="region"
-                    aria-label="Scrollable activity table"
-                    tabIndex={0}
-                  >
-                    <table className="pr-table pr-table--activity">
-                      <thead>
-                        <tr>
-                          <th scope="col">Activity</th>
-                          <th scope="col">Difficulty</th>
-                          <th scope="col">Attempts</th>
-                          <th scope="col">Latest</th>
-                          <th scope="col">Best</th>
-                          <th scope="col">Change</th>
-                          <th scope="col">Assistance</th>
-                          <th scope="col" className="pr-no-print">
-                            <span className="pr-sr-only">Actions</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {report.activities.map((a) => {
-                          const trend = trendLabel(a.accuracyTrendDelta);
-                          return (
-                            <tr key={`${a.activityId}:${a.difficulty}`}>
-                              <td>
-                                <div className="pr-strong">{a.activityTitle}</div>
-                                <div className="pr-meta">
-                                  {a.activityCode} · {CATEGORY_LABELS[a.activityType]}
-                                </div>
-                              </td>
-                              <td>{DIFFICULTY_LABELS[a.difficulty]}</td>
-                              <td>
-                                {a.completedCount} of {a.attemptsCount} completed
-                              </td>
-                              <td>
-                                <div className="pr-strong">
-                                  {scoreLabel(a.latestCorrectCount, a.latestTotalQuestions)}
-                                </div>
-                                <div className="pr-meta">{formatPercent(a.latestAccuracy)}</div>
-                              </td>
-                              <td>
-                                {a.completedCount > 0 ? formatPercent(a.bestAccuracy) : 'No Data'}
-                              </td>
-                              <td>
-                                {a.completedCount >= 2 ? (
-                                  <span className={`pr-trend pr-trend--${trend.tone}`}>
-                                    <span aria-hidden="true">{trend.symbol}</span> {trend.text}
-                                  </span>
-                                ) : (
-                                  <span className="pr-meta">Needs 2 completed</span>
-                                )}
-                              </td>
-                              <td>
-                                {a.latestAssistanceLevel
-                                  ? ASSISTANCE_INFO[a.latestAssistanceLevel].label
-                                  : 'Not recorded'}
-                              </td>
-                              <td className="pr-no-print">
+                        {canManage && (
+                          <div className="pr-note-actions pr-no-print">
+                            {confirming ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn pr-small-btn pr-btn-danger"
+                                  disabled={deletingNoteId === note.id}
+                                  onClick={() => void handleDeleteNote(note.id)}
+                                >
+                                  {deletingNoteId === note.id ? 'Removing...' : 'Confirm delete'}
+                                </button>
                                 <button
                                   type="button"
                                   className="btn pr-small-btn"
-                                  onClick={() =>
-                                    setCompareTarget({
-                                      activityId: a.activityId,
-                                      activityTitle: a.activityTitle,
-                                      difficulty: a.difficulty,
-                                    })
-                                  }
-                                  aria-label={`Compare attempts at ${a.activityTitle}, ${DIFFICULTY_LABELS[a.difficulty]}`}
+                                  onClick={() => setConfirmDeleteNoteId(null)}
                                 >
-                                  Compare
+                                  Cancel
                                 </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn pr-small-btn ms-icon-inline"
+                                  aria-label={`Edit observation for ${attempt.activityTitle}`}
+                                  onClick={() => setNoting({ attempt, editingNote: note })}
+                                >
+                                  <Pencil size={13} strokeWidth={2} aria-hidden="true" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn pr-small-btn ms-icon-inline"
+                                  aria-label={`Delete observation for ${attempt.activityTitle}`}
+                                  onClick={() => setConfirmDeleteNoteId(note.id)}
+                                >
+                                  <Trash2 size={13} strokeWidth={2} aria-hidden="true" />
+                                  <span>Delete</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
-              {sessionsChronological.length > 0 && (
-                <div className="pr-secondary-chart-wrap">
-                  <button
-                    type="button"
-                    className="ms-link-btn pr-no-print"
-                    aria-expanded={showMixedChart}
-                    onClick={() => setShowMixedChart((v) => !v)}
-                  >
-                    {showMixedChart
-                      ? 'Hide cross-activity session trend'
-                      : 'Show cross-activity session trend'}
-                  </button>
-                  {showMixedChart && (
-                    <div style={{ marginTop: '10px' }}>
-                      <AccuracyChart
-                        ariaLabel={`Weighted accuracy across ${sessionsChronological.length} sessions for ${student.displayName}`}
-                        points={sessionsChronological.map((s, i, all) => ({
-                          id: s.key,
-                          label: axisLabels(all.map((x) => x.startedAt))[i],
-                          value: s.averageAccuracy,
-                          title: formatDate(s.startedAt),
-                          details: [
-                            scoreLabel(s.correctCount, s.totalQuestions),
-                            `${s.completedCount} of ${s.attemptsCount} activities completed`,
-                            `${s.notesCount} ${s.notesCount === 1 ? 'observation' : 'observations'}`,
-                          ],
-                        }))}
-                      />
-                      <p className="pr-meta pr-chart-note">
-                        Mixed activities are shown here for context. Use Compare above for
-                        like-for-like skill trends.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
+                      <p className="pr-note-body">{note.text || 'No comment text recorded.'}</p>
+                      <p className="pr-meta">Recorded by {note.educatorName ?? 'Educator'}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
-            {/* Section D: Independence & Support */}
-            <section className="ms-card" aria-labelledby="pr-sec-d-title">
-              <div className="ms-card-header">
-                <div>
-                  <h3 id="pr-sec-d-title" className="ms-card-title ms-icon-inline">
-                    <ShieldCheck size={17} strokeWidth={2} aria-hidden="true" />
-                    <span>Independence &amp; scaffolding support</span>
-                  </h3>
-                  <span className="ms-card-meta">
-                    Correctness, independence, retries, and educator assistance are tracked
-                    separately
-                  </span>
-                </div>
-              </div>
-
-              <div className="pr-support-grid">
-                <div className="pr-support-box">
-                  <span className="pr-meta">Independent responses</span>
-                  <strong className="pr-support-val">
-                    {assistance.knownAssistanceResponses > 0
-                      ? `${assistance.independentResponses}/${assistance.knownAssistanceResponses} (${independentPct ?? 0}%)`
-                      : 'No Data'}
-                  </strong>
-                  <span className="pr-meta">Recorded without hints or retries</span>
-                </div>
-
-                <div className="pr-support-box">
-                  <span className="pr-meta">Visual or hint prompt</span>
-                  <strong className="pr-support-val">
-                    {assistance.knownAssistanceResponses > 0
-                      ? `${assistance.hintOrVisualPromptResponses}/${assistance.knownAssistanceResponses} (${weightedRoundedPct(assistance.hintOrVisualPromptResponses, assistance.knownAssistanceResponses) ?? 0}%)`
-                      : 'No Data'}
-                  </strong>
-                  <span className="pr-meta">Completed with scaffolded cue</span>
-                </div>
-
-                <div className="pr-support-box">
-                  <span className="pr-meta">Guided retries</span>
-                  <strong className="pr-support-val">
-                    {assistance.knownAssistanceResponses > 0
-                      ? `${assistance.guidedRetryResponses}/${assistance.knownAssistanceResponses} (${weightedRoundedPct(assistance.guidedRetryResponses, assistance.knownAssistanceResponses) ?? 0}%)`
-                      : 'No Data'}
-                  </strong>
-                  <span className="pr-meta">Responses requiring 2+ retries</span>
-                </div>
-
-                <div className="pr-support-box">
-                  <span className="pr-meta">Retry frequency</span>
-                  <strong className="pr-support-val">
-                    {assistance.totalScoredResponses > 0
-                      ? `${assistance.retryResponses}/${assistance.totalScoredResponses} (${assistance.retryRatePct ?? 0}%)`
-                      : 'No Data'}
-                  </strong>
-                  <span className="pr-meta">Scored items with at least 1 retry</span>
-                </div>
-              </div>
-
-              {assistance.missingAssistanceResponses > 0 && (
-                <p className="pr-meta" style={{ marginTop: '10px' }}>
-                  {assistance.missingAssistanceResponses} response(s) did not record an assistance
-                  status and are excluded from the independence denominator rather than marked
-                  independent.
-                </p>
-              )}
-
-              {assistance.educatorObservedCounts.totalNotes > 0 && (
-                <div className="pr-educator-support-row">
-                  <span className="pr-strong">
-                    Educator-logged observations ({assistance.educatorObservedCounts.totalNotes}):
-                  </span>
-                  <span>Independent {assistance.educatorObservedCounts.independent}</span>
-                  <span>Verbal prompt {assistance.educatorObservedCounts.verbalPrompt}</span>
-                  <span>
-                    Gesture / light help {assistance.educatorObservedCounts.physicalGuidance}
-                  </span>
-                  <span>Hand-over-hand {assistance.educatorObservedCounts.fullAssistance}</span>
-                </div>
-              )}
-            </section>
-
-            {/* Section E: Learning Observations & Grouped Session History */}
-            <section className="ms-card" aria-labelledby="pr-history-title">
-              <div className="ms-card-header">
-                <div>
-                  <h3 id="pr-history-title" className="ms-card-title">
-                    Learning observations &amp; session history
-                  </h3>
-                  <span className="ms-card-meta">
-                    Grouped by session and date · Learning event time and observation time are shown
-                    separately
-                  </span>
-                </div>
-              </div>
-
-              {report.recentAttempts.length > 0 && (
-                <div className="pr-history-filters pr-no-print">
-                  <select
-                    aria-label="Filter sessions by activity"
-                    className="ms-input"
-                    value={filterActivityId}
-                    onChange={(e) => setFilterActivityId(e.target.value)}
-                  >
-                    <option value="">All activities</option>
-                    {Array.from(
-                      new Map(
-                        report.recentAttempts.map((a) => [a.activityId, a.activityTitle]),
-                      ).entries(),
-                    ).map(([id, title]) => (
-                      <option key={id} value={id}>
-                        {title}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    aria-label="Filter sessions by skill category"
-                    className="ms-input"
-                    value={filterSkill}
-                    onChange={(e) => setFilterSkill(e.target.value)}
-                  >
-                    <option value="">All skill categories</option>
-                    {Object.entries(CATEGORY_LABELS).map(([val, label]) => (
-                      <option key={val} value={val}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <input
-                    type="date"
-                    aria-label="Filter sessions by date"
-                    className="ms-input"
-                    value={filterDate}
-                    onChange={(e) => setFilterDate(e.target.value)}
+            <form className="pr-comments-form" onSubmit={handleSaveComments}>
+              <div className="pr-comments-grid">
+                <label className="pr-field">
+                  <span className="pr-legend">Teacher's comments</span>
+                  <textarea
+                    className="ms-input pr-textarea"
+                    rows={4}
+                    value={commentsDraft}
+                    onChange={(e) => {
+                      setCommentsDraft(e.target.value);
+                      setCommentsSavedNotice(null);
+                    }}
+                    placeholder="Write classroom observations, support notes, and context."
                   />
+                </label>
 
-                  {(filterActivityId || filterSkill || filterDate) && (
-                    <button
-                      type="button"
-                      className="btn pr-small-btn"
-                      onClick={() => {
-                        setFilterActivityId('');
-                        setFilterSkill('');
-                        setFilterDate('');
-                      }}
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {filteredSessions.length === 0 ? (
-                <p className="pr-meta">
-                  {report.recentAttempts.length === 0
-                    ? `No activities recorded in ${periodDisplay}. Results appear here automatically after a learner finishes an activity.`
-                    : 'No sessions match the selected filters.'}
-                </p>
-              ) : (
-                <>
-                  <ol className="pr-session-list">
-                    {visibleSessions.map(({ session, matchingIds }) => {
-                      const isExpanded = expandedSessionKeys.has(session.key);
-                      const sessPct = weightedRoundedPct(
-                        session.correctCount,
-                        session.totalQuestions,
-                      );
-                      return (
-                        <li key={session.key} className="pr-session pr-session--grouped">
-                          <button
-                            type="button"
-                            className="pr-session-toggle"
-                            aria-expanded={isExpanded}
-                            onClick={() =>
-                              setExpandedSessionKeys((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(session.key)) next.delete(session.key);
-                                else next.add(session.key);
-                                return next;
-                              })
-                            }
-                          >
-                            <span className="pr-session-toggle-main">
-                              {isExpanded ? (
-                                <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" />
-                              ) : (
-                                <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
-                              )}
-                              <span className="pr-session-title">
-                                {formatDate(session.startedAt)}
-                              </span>
-                            </span>
-                            <span className="pr-meta">
-                              {session.sessionId
-                                ? `Session ${formatTime(session.startedAt)}`
-                                : 'Unlinked session'}{' '}
-                              · {session.completedCount}/{session.attemptsCount} completed
-                              {session.totalQuestions > 0
-                                ? ` · ${session.correctCount}/${session.totalQuestions} (${sessPct ?? 0}%)`
-                                : ''}
-                              {session.notesCount > 0 ? ` · ${session.notesCount} note(s)` : ''}
-                            </span>
-                          </button>
-
-                          {isExpanded && (
-                            <ul className="pr-attempt-list">
-                              {matchingIds.map((id) => {
-                                const attempt = attemptsById.get(id);
-                                if (!attempt) return null;
-                                const pendingForAttempt = pending.filter((p) => p.attemptId === id);
-                                const isFocused = Boolean(focusAttemptId && focusAttemptId === id);
-                                return (
-                                  <li
-                                    key={id}
-                                    id={`pr-attempt-${id}`}
-                                    className={`pr-attempt ${isFocused ? 'pr-attempt--focused' : ''}`}
-                                  >
-                                    <div className="pr-attempt-main">
-                                      <div>
-                                        <div className="pr-strong">{attempt.activityTitle}</div>
-                                        <div className="pr-meta">
-                                          {CATEGORY_LABELS[attempt.activityType]} ·{' '}
-                                          {DIFFICULTY_LABELS[attempt.difficulty]} · Learning event{' '}
-                                          {formatShortDate(attempt.completedAt)}{' '}
-                                          {formatTime(attempt.completedAt)} · {attempt.retries}{' '}
-                                          {attempt.retries === 1 ? 'retry' : 'retries'}
-                                        </div>
-                                      </div>
-
-                                      <div className="pr-attempt-score">
-                                        <span className="pr-strong">
-                                          {attempt.totalQuestions > 0
-                                            ? `${attempt.correctCount}/${attempt.totalQuestions} (${Math.round(attempt.accuracy)}%)`
-                                            : 'No Data'}
-                                        </span>
-                                        <span
-                                          className={`ms-status-badge ms-icon-inline ${
-                                            attempt.status === 'COMPLETED'
-                                              ? 'ms-status-badge--completed'
-                                              : 'ms-status-badge--incomplete'
-                                          }`}
-                                        >
-                                          {attempt.status === 'COMPLETED' ? (
-                                            <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-                                          ) : (
-                                            <CircleDot
-                                              size={12}
-                                              strokeWidth={2.2}
-                                              aria-hidden="true"
-                                            />
-                                          )}
-                                          <span>{STATUS_LABELS[attempt.status]}</span>
-                                        </span>
-                                      </div>
-
-                                      <button
-                                        type="button"
-                                        className="btn pr-small-btn pr-no-print"
-                                        onClick={() =>
-                                          setNoteTarget({ attempt, editingNote: null })
-                                        }
-                                        aria-label={`Add observation for ${attempt.activityTitle} at ${formatTime(attempt.completedAt)}`}
-                                      >
-                                        Add observation
-                                      </button>
-                                    </div>
-
-                                    {(attempt.educatorNotes.some(
-                                      (n) => !pendingDeleteIds.has(n.id),
-                                    ) ||
-                                      pendingForAttempt.length > 0) && (
-                                      <ul className="pr-note-list">
-                                        {attempt.educatorNotes
-                                          .filter((n) => !pendingDeleteIds.has(n.id))
-                                          .map((n) => {
-                                            const canModify =
-                                              user.role === 'ADMIN' || n.educatorId === user.id;
-                                            return (
-                                              <li key={n.id}>
-                                                <SwipeableRow
-                                                  disabled={!canModify}
-                                                  actions={
-                                                    canModify
-                                                      ? [
-                                                          {
-                                                            id: 'delete-note',
-                                                            label: 'Remove',
-                                                            tone: 'danger',
-                                                            icon: (
-                                                              <Trash2
-                                                                size={14}
-                                                                strokeWidth={2}
-                                                                aria-hidden="true"
-                                                              />
-                                                            ),
-                                                            onTrigger: () => handleDeleteNote(n.id),
-                                                          },
-                                                        ]
-                                                      : []
-                                                  }
-                                                >
-                                                  <div className="pr-note">
-                                                    <div className="pr-note-head">
-                                                      <span className="pr-assist-label">
-                                                        {ASSISTANCE_INFO[n.assistanceLevel].label}
-                                                      </span>
-                                                      <span className="pr-meta ms-icon-inline">
-                                                        <span>
-                                                          Recorded by {n.educatorName ?? 'Educator'}{' '}
-                                                          on {formatShortDate(n.createdAt)}{' '}
-                                                          {formatTime(n.createdAt)} ·
-                                                        </span>
-                                                        <Check
-                                                          size={12}
-                                                          strokeWidth={2.4}
-                                                          aria-hidden="true"
-                                                        />
-                                                        <span>Synced</span>
-                                                      </span>
-                                                      {canModify && (
-                                                        <div className="pr-note-actions pr-no-print">
-                                                          <button
-                                                            type="button"
-                                                            className="ms-link-btn pr-note-edit"
-                                                            onClick={() =>
-                                                              setNoteTarget({
-                                                                attempt,
-                                                                editingNote: n,
-                                                              })
-                                                            }
-                                                          >
-                                                            Edit
-                                                          </button>
-                                                          <button
-                                                            type="button"
-                                                            className="ms-link-btn pr-note-remove"
-                                                            onClick={() => handleDeleteNote(n.id)}
-                                                          >
-                                                            Remove
-                                                          </button>
-                                                        </div>
-                                                      )}
-                                                    </div>
-                                                    {n.text && (
-                                                      <p className="pr-note-text">{n.text}</p>
-                                                    )}
-                                                  </div>
-                                                </SwipeableRow>
-                                              </li>
-                                            );
-                                          })}
-                                        {pendingForAttempt.map((p) => (
-                                          <li key={p.localId} className="pr-note pr-note--pending">
-                                            <div className="pr-note-head">
-                                              <span className="pr-assist-label">
-                                                {ASSISTANCE_INFO[p.assistanceLevel].label}
-                                              </span>
-                                              <span className="pr-sync">
-                                                <span aria-hidden="true">⟳</span> Saved on this
-                                                device · Waiting to sync
-                                              </span>
-                                            </div>
-                                            {p.text && <p className="pr-note-text">{p.text}</p>}
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    )}
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
-
-                  {filteredSessions.length > 6 && (
-                    <div className="pr-no-print" style={{ marginTop: '12px' }}>
-                      <button
-                        type="button"
-                        className="btn pr-small-btn"
-                        onClick={() => setShowAllSessions((v) => !v)}
-                      >
-                        {showAllSessions
-                          ? 'Show fewer sessions'
-                          : `Show all ${filteredSessions.length} sessions`}
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
-
-            {/* Section F: Approved Recommendations & Home Practice */}
-            <section className="ms-card" aria-labelledby="pr-sec-f-title">
-              <div className="ms-card-header">
-                <div>
-                  <h3 id="pr-sec-f-title" className="ms-card-title ms-icon-inline">
-                    <HeartHandshake size={17} strokeWidth={2} aria-hidden="true" />
-                    <span>Home-practice recommendations &amp; family approval</span>
-                  </h3>
-                  <span className="ms-card-meta">
-                    Approved PPDK catalogue activities · Requires educator confirmation before
-                    sharing with parents
-                  </span>
-                </div>
-                <div className="pr-practice-actions pr-no-print">
-                  {report.homePracticeApprovedForParents ? (
-                    <button
-                      type="button"
-                      className="btn pr-small-btn"
-                      disabled={savingPractice}
-                      onClick={() => void handleApproveHomePractice(false)}
-                    >
-                      Pause family sharing
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn-primary pr-small-btn"
-                    disabled={savingPractice || homePracticeList.length === 0}
-                    onClick={() => void handleApproveHomePractice(true)}
-                  >
-                    {savingPractice
-                      ? 'Saving…'
-                      : report.homePracticeApprovedForParents
-                        ? 'Update approved activities'
-                        : 'Approve for family sharing'}
-                  </button>
-                </div>
+                <label className="pr-field">
+                  <span className="pr-legend">Next teaching steps</span>
+                  <textarea
+                    className="ms-input pr-textarea"
+                    rows={4}
+                    value={stepsDraft}
+                    onChange={(e) => {
+                      setStepsDraft(e.target.value);
+                      setCommentsSavedNotice(null);
+                    }}
+                    placeholder="Write specific activities, prompt levels, or skills to practise next."
+                  />
+                </label>
               </div>
 
-              {homePracticeList.length === 0 ? (
-                <p className="pr-meta">No home-practice catalogue activities loaded yet.</p>
-              ) : (
-                <div className="pr-practice-grid">
-                  {homePracticeList.map((act) => {
-                    const checked = selectedPracticeCodes.includes(act.code);
-                    return (
-                      <label
-                        key={act.code}
-                        className={`pr-practice-card ${checked ? 'pr-practice-card--checked' : ''}`}
-                      >
-                        <div className="pr-practice-head">
-                          <span className="pr-practice-check-title">
-                            <input
-                              type="checkbox"
-                              className="pr-no-print"
-                              checked={checked}
-                              onChange={() =>
-                                setSelectedPracticeCodes((prev) =>
-                                  prev.includes(act.code)
-                                    ? prev.filter((c) => c !== act.code)
-                                    : [...prev, act.code],
-                                )
-                              }
-                            />
-                            <strong>{act.title}</strong>
-                          </span>
-                          <span className="pr-stage-pill">
-                            {act.skillPractised} · {act.estimatedMinutes} min
-                          </span>
-                        </div>
-                        <p className="pr-meta">{act.description}</p>
-                        <p className="pr-meta">
-                          <strong>Materials:</strong> {act.materialsNeeded}
-                        </p>
-                        <p className="pr-meta">
-                          <strong>Adult support:</strong> {act.adultSupportLevel}
-                        </p>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-        )}
+              <div className="pr-comments-foot">
+                <span className="pr-meta">
+                  {report.teacherComments?.updatedAt
+                    ? `Last saved by ${report.teacherComments.updatedBy ?? 'Educator'} on ${formatDate(report.teacherComments.updatedAt)}`
+                    : 'Not saved yet'}
+                  {commentsSavedNotice ? ` · ${commentsSavedNotice}` : ''}
+                </span>
+                <button
+                  type="submit"
+                  className="btn btn-primary pr-small-btn ms-icon-inline pr-no-print"
+                  disabled={commentsSaving}
+                >
+                  <Save size={14} strokeWidth={2} aria-hidden="true" />
+                  <span>{commentsSaving ? 'Saving...' : 'Save comments'}</span>
+                </button>
+              </div>
+            </form>
+          </section>
 
-        {noteTarget && (
-          <ObservationDialog
-            studentId={student.id}
-            studentName={student.displayName}
-            attempt={noteTarget.attempt}
-            editingNote={noteTarget.editingNote}
-            onClose={() => setNoteTarget(null)}
-            onSaved={(result) => {
-              setNoteTarget(null);
-              if (result.status === 'queued') {
-                setDeviceSync(progressService.getDeviceSyncStatus(studentId));
-                setSyncMessage(null);
-              } else {
-                setSyncMessage('Observation saved.');
-                void load();
-              }
-            }}
-          />
-        )}
+          <footer className="pr-doc-footer">
+            <span>
+              Prepared by{' '}
+              {report.teacherComments?.updatedBy ?? report.assignedEducatorName ?? user.fullName}
+            </span>
+            <span>Report date: {formatDate(report.generatedAt)}</span>
+          </footer>
+        </article>
+      )}
 
-        {compareTarget && (
-          <ComparisonDialog
-            studentId={student.id}
-            studentName={student.displayName}
-            activityId={compareTarget.activityId}
-            activityTitle={compareTarget.activityTitle}
-            difficulty={compareTarget.difficulty}
-            onClose={() => setCompareTarget(null)}
-          />
-        )}
+      {thresholdsOpen && report && (
+        <ThresholdsDialog
+          studentId={studentId}
+          studentName={report.student.displayName}
+          initialThresholds={thresholds}
+          onClose={() => setThresholdsOpen(false)}
+          onSaved={(updated) => {
+            setThresholdsOpen(false);
+            setReport((cur) => (cur ? { ...cur, thresholds: updated } : cur));
+            setBanner('Classification thresholds updated.');
+            void load();
+          }}
+        />
+      )}
 
-        {goalDialogTarget.open && (
-          <GoalDialog
-            studentId={student.id}
-            studentName={student.displayName}
-            editingGoal={goalDialogTarget.goal}
-            onClose={() => setGoalDialogTarget({ open: false })}
-            onSaved={() => {
-              setGoalDialogTarget({ open: false });
-              setSyncMessage('Learning goal saved.');
-              void load();
-            }}
-          />
-        )}
-      </div>
-    </PullToRefresh>
+      {noting && report && (
+        <ObservationDialog
+          studentId={studentId}
+          studentName={report.student.displayName}
+          attempt={noting.attempt}
+          editingNote={noting.editingNote}
+          onClose={() => setNoting(null)}
+          onSaved={(result) => void handleNoteSaved(result)}
+        />
+      )}
+
+      {comparing && report && (
+        <ComparisonDialog
+          studentId={studentId}
+          studentName={report.student.displayName}
+          activityId={comparing.activityId}
+          activityTitle={comparing.activityTitle}
+          difficulty={comparing.difficulty}
+          onClose={() => setComparing(null)}
+        />
+      )}
+    </div>
   );
 }

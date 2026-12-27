@@ -7,6 +7,7 @@ import type {
   AssistanceLevel,
   DifficultyLevel,
   EducatorNote,
+  ObservationCategory,
   ProgressRecord,
   RewardSummary,
   SessionComparisonEntry,
@@ -20,11 +21,13 @@ import type {
   DashboardRecentActivityItem,
   DashboardSummaryResponse,
   LearnerProgressOverviewItem,
+  ProgressClassificationThresholds,
   ProgressOverviewResponse,
   ReportRange,
   SessionComparisonReport,
   SessionProgressSummary,
   StudentProgressReport,
+  TeacherReportComments,
 } from '@shared/types/index.js';
 import {
   DEFAULT_REPORT_TIMEZONE,
@@ -34,16 +37,18 @@ import {
 } from '@shared/utils/reportWindow.js';
 import { notificationService } from '@service/notification_service/index.js';
 import {
-  REPORT_SHARING_GOAL_SENTINEL,
-  buildDeterministicNarrativeSummary,
-  buildHomePracticeRecommendations,
-  computeAssistanceBreakdown,
+  DEFAULT_CLASSIFICATION_THRESHOLDS,
+  REPORT_THRESHOLDS_GOAL_SENTINEL,
+  TEACHER_COMMENT_GOAL_SENTINEL,
+  computeAssistanceDistribution,
+  computeComparableHistoryGroups,
+  computeSkillProgressList,
   countDistinctSessions,
-  evaluateLearningGoals,
-  parseReportSharingEnvelope,
-  serializeReportSharingEnvelope,
-  summarizeSkillDomains,
-  summarizeStudentAccommodations,
+  normalizeThresholds,
+  parseTeacherCommentEnvelope,
+  parseThresholdsEnvelope,
+  serializeTeacherCommentEnvelope,
+  serializeThresholdsEnvelope,
   weightedPct,
 } from '@shared/utils/reportingMetrics.js';
 import type {
@@ -365,7 +370,8 @@ export function buildProgressRecord(
   const totalCorrect = completed.reduce((sum, r) => sum + r.correctCount, 0);
   const totalQuestions = completed.reduce((sum, r) => sum + r.totalQuestions, 0);
   const weighted = weightedPct(totalCorrect, totalQuestions);
-  const assistance = computeAssistanceBreakdown(rows);
+  const allNotes = rows.flatMap((r) => r.educatorNotes);
+  const assistance = computeAssistanceDistribution(rows, allNotes);
   const lastSessionAt = rows.reduce<string | undefined>((latest, r) => {
     const at = occurredAt(r);
     return !latest || at > latest ? at : latest;
@@ -382,7 +388,7 @@ export function buildProgressRecord(
     totalQuestions,
     totalRetries: rows.reduce((sum, r) => sum + r.retries, 0),
     sessionsCount,
-    notesCount: rows.reduce((sum, r) => sum + r.educatorNotes.length, 0),
+    notesCount: allNotes.length,
     totalStarsEarned: rewards.totalStars,
     lastSessionAt,
     independentCount: assistance.independentResponses,
@@ -402,7 +408,6 @@ export function summariseLearner(
   >,
   rows: OverviewAttemptRow[],
   timeZone: string = DEFAULT_REPORT_TIMEZONE,
-  goalsSummary?: { activeCount: number; achievedCount: number; label?: string },
 ): LearnerProgressOverviewItem {
   const completed = rows.filter((r) => r.status === 'COMPLETED');
   const totalCorrect = completed.reduce((sum, r) => sum + (r.correctCount ?? 0), 0);
@@ -439,15 +444,13 @@ export function summariseLearner(
     lastAttemptAt,
     lastObservationAt,
     attemptsWithoutNotes: rows.filter((r) => r.notesCount === 0).length,
-    activeGoalsCount: goalsSummary?.activeCount,
-    achievedGoalsCount: goalsSummary?.achievedCount,
-    goalProgressLabel: goalsSummary?.label,
   };
 }
 
 export interface AddNoteInput {
   clientId?: string;
   assistanceLevel: AssistanceLevel;
+  category?: ObservationCategory;
   text: string;
 }
 
@@ -456,6 +459,7 @@ export interface ReportQueryOptions {
   startDate?: string;
   endDate?: string;
   timeZone?: string;
+  assignedEducatorName?: string;
   now?: Date;
 }
 
@@ -525,50 +529,9 @@ export class ProgressReportService {
       byStudent.set(row.studentId, list);
     }
 
-    const goalCountsByStudent = new Map<
-      string,
-      { activeCount: number; achievedCount: number; label?: string }
-    >();
-    if (this.curriculumRepo) {
-      const allGoals = await Promise.all(
-        students.map(async (s) => ({
-          studentId: s.id,
-          goals: (await this.curriculumRepo!.listIepGoalsByStudent(s.id)).filter(
-            (g) => g.title !== REPORT_SHARING_GOAL_SENTINEL && g.status !== 'ARCHIVED',
-          ),
-        })),
-      );
-      for (const item of allGoals) {
-        if (item.goals.length > 0) {
-          const achievedCount = item.goals.filter((g) => g.status === 'ACHIEVED').length;
-          goalCountsByStudent.set(item.studentId, {
-            activeCount: item.goals.length,
-            achievedCount,
-            label: `${achievedCount}/${item.goals.length} goals achieved`,
-          });
-        }
-      }
-    }
-
     const learners = students
-      .map((s) =>
-        summariseLearner(
-          s,
-          byStudent.get(s.id) ?? [],
-          window.timeZone,
-          goalCountsByStudent.get(s.id),
-        ),
-      )
+      .map((s) => summariseLearner(s, byStudent.get(s.id) ?? [], window.timeZone))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
-
-    const totals = {
-      activeLearnersCount: learners.filter((l) => l.attemptsCount > 0).length,
-      totalLearnersCount: learners.length,
-      sessionsCount: learners.reduce((s, l) => s + (l.sessionsCount ?? 0), 0),
-      completedAttempts: learners.reduce((s, l) => s + l.completedCount, 0),
-      totalAttempts: learners.reduce((s, l) => s + l.attemptsCount, 0),
-      observationsCount: learners.reduce((s, l) => s + (l.notesCount ?? 0), 0),
-    };
 
     return {
       range: window.range,
@@ -580,7 +543,6 @@ export class ProgressReportService {
       periodStartDate: window.periodStartDate,
       periodEndDate: window.periodEndDate,
       generatedAt: now.toISOString(),
-      totals,
       learners,
     };
   }
@@ -612,77 +574,37 @@ export class ProgressReportService {
     const student = await this.assertStudentAccess(actorId, actorRole, studentId);
     const dateWindow =
       window.start || window.end ? { start: window.start, end: window.end } : undefined;
-    const [rows, rewards, rawGoals, catalog] = await Promise.all([
+    const [rows, rewards, rawGoals] = await Promise.all([
       this.progressRepo.listReportAttempts(studentId, dateWindow),
       this.progressRepo.getRewardSummary(studentId, dateWindow),
       this.curriculumRepo
         ? this.curriculumRepo.listIepGoalsByStudent(studentId).catch(() => [])
         : Promise.resolve([]),
-      this.catalogRepo
-        ? this.catalogRepo.listHomePracticeActivities(student.developmentalTier).catch(() => [])
-        : Promise.resolve([]),
     ]);
 
-    const sharingRow = rawGoals.find((g) => g.title === REPORT_SHARING_GOAL_SENTINEL);
-    const sharingPrefs = parseReportSharingEnvelope(sharingRow?.description);
+    const commentRow = rawGoals.find((g) => g.title === TEACHER_COMMENT_GOAL_SENTINEL);
+    const teacherComments = (commentRow
+      ? parseTeacherCommentEnvelope(commentRow.description)
+      : null) ?? {
+      comments: '',
+      nextTeachingSteps: '',
+    };
+
+    const thresholdRow = rawGoals.find((g) => g.title === REPORT_THRESHOLDS_GOAL_SENTINEL);
+    const thresholds =
+      (thresholdRow ? parseThresholdsEnvelope(thresholdRow.description) : null) ??
+      DEFAULT_CLASSIFICATION_THRESHOLDS;
 
     const sessions = summariseBySession(rows, window.timeZone);
     const summary = buildProgressRecord(studentId, rows, sessions.length, rewards);
-    const assistanceBreakdown = computeAssistanceBreakdown(rows);
-    const learningGoals = evaluateLearningGoals(rawGoals, rows, window.timeZone);
-    const skillDomains = summarizeSkillDomains(rows, learningGoals, window.timeZone);
-    const accommodationsSummary = summarizeStudentAccommodations(student);
-    const baseNarrative = buildDeterministicNarrativeSummary({
-      displayName: student.displayName,
-      sessionsCount: sessions.length,
-      completedAttempts: summary.completedAttempts,
-      totalAttempts: summary.totalAttempts,
-      totalCorrect: summary.totalCorrect,
-      totalQuestions: summary.totalQuestions,
-      assistance: assistanceBreakdown,
-      domains: skillDomains,
-      goals: learningGoals,
-    });
-    const narrativeSummary = sharingPrefs.customNarrative
-      ? {
-          strengths: sharingPrefs.customNarrative.strengths || baseNarrative.strengths,
-          emergingSkills:
-            sharingPrefs.customNarrative.emergingSkills || baseNarrative.emergingSkills,
-          continuedPractice:
-            sharingPrefs.customNarrative.continuedPractice || baseNarrative.continuedPractice,
-          nextTeachingFocus:
-            sharingPrefs.customNarrative.nextTeachingFocus || baseNarrative.nextTeachingFocus,
-          editedByTeacher: true,
-          updatedAt: sharingPrefs.customNarrative.updatedAt,
-        }
-      : baseNarrative;
-
-    const fullCatalog =
-      catalog.length > 0
-        ? catalog
-        : this.catalogRepo
-          ? await this.catalogRepo.listHomePracticeActivities().catch(() => [])
-          : [];
-    const homePracticeRecommendations = buildHomePracticeRecommendations(
-      fullCatalog.slice(0, 6),
-      sharingPrefs.approvedHomePracticeCodes,
-      sharingPrefs.homePracticeApprovedForParents,
-    );
-
-    const dataQualityNotices: string[] = [];
-    if (assistanceBreakdown.missingAssistanceResponses > 0) {
-      dataQualityNotices.push(
-        `${assistanceBreakdown.missingAssistanceResponses} response(s) had unrecorded assistance metadata and were excluded from the independence rate rather than marked independent.`,
-      );
-    }
-    if (summary.sessionsCount > 0 && summary.sessionsCount < 3) {
-      dataQualityNotices.push(
-        `Only ${summary.sessionsCount} session(s) recorded in this period. Collect at least 3 repeated observations before finalizing skill trends.`,
-      );
-    }
+    const allNotes = rows.flatMap((r) => r.educatorNotes);
+    const independence = computeAssistanceDistribution(rows, allNotes);
+    const skillProgress = computeSkillProgressList(rows, thresholds, window.timeZone);
+    const historicalComparisons = computeComparableHistoryGroups(rows);
 
     return {
       student,
+      assignedEducatorName: opts.assignedEducatorName,
       range: window.range,
       week: window.week,
       startDate: window.startDate,
@@ -692,22 +614,17 @@ export class ProgressReportService {
       periodStartDate: window.periodStartDate,
       periodEndDate: window.periodEndDate,
       generatedAt: now.toISOString(),
+      thresholds,
       summary,
       rewards,
       categories: summariseByCategory(rows),
+      skillProgress,
+      independence,
+      historicalComparisons,
       activities: summariseByActivity(rows),
       sessions,
       recentAttempts: rows.map(toComparisonEntry),
-      assistanceBreakdown,
-      skillDomains,
-      learningGoals,
-      accommodationsSummary,
-      narrativeSummary,
-      homePracticeRecommendations,
-      homePracticeApprovedForParents: sharingPrefs.homePracticeApprovedForParents,
-      homePracticeApprovedBy: sharingPrefs.approvedBy,
-      homePracticeApprovedAt: sharingPrefs.approvedAt,
-      dataQualityNotices,
+      teacherComments,
     };
   }
 
@@ -796,6 +713,7 @@ export class ProgressReportService {
         attemptId,
         clientId: input.clientId,
         assistanceLevel: input.assistanceLevel,
+        category: input.category,
         text,
       },
       auditEntry,
@@ -820,7 +738,7 @@ export class ProgressReportService {
     actorId: string,
     actorRole: UserRole,
     noteId: string,
-    input: { assistanceLevel?: AssistanceLevel; text?: string },
+    input: { assistanceLevel?: AssistanceLevel; category?: ObservationCategory; text?: string },
   ): Promise<EducatorNote> {
     const note = await this.progressRepo.findNoteById(noteId);
     if (!note) {
@@ -841,6 +759,7 @@ export class ProgressReportService {
     }
     const updated = await this.progressRepo.updateEducatorNote(noteId, {
       assistanceLevel: input.assistanceLevel,
+      category: input.category,
       text: cleanText,
     });
     await recordAudit({
@@ -852,67 +771,107 @@ export class ProgressReportService {
     return updated;
   }
 
-  async updateReportSharingPreferences(
-    actorId: string,
-    actorRole: UserRole,
+  private async upsertSentinelGoal(
     studentId: string,
-    actorName: string,
-    input: {
-      approvedHomePracticeCodes?: string[];
-      homePracticeApprovedForParents?: boolean;
-      customNarrative?: Partial<import('@shared/types/index.js').ReportNarrativeSummary> | null;
-    },
+    actorId: string,
+    sentinelTitle: string,
+    description: string,
+    targetMasteryPct = 85,
   ): Promise<void> {
-    await this.assertStudentAccess(actorId, actorRole, studentId);
     if (!this.curriculumRepo) {
-      throw new ValidationError('Curriculum repository unavailable for saving report preferences.');
+      throw new ValidationError('Curriculum repository unavailable.');
     }
     const allGoals = await this.curriculumRepo.listIepGoalsByStudent(studentId);
-    const existing = allGoals.find((g) => g.title === REPORT_SHARING_GOAL_SENTINEL);
-    const prev = parseReportSharingEnvelope(existing?.description);
-    const nowIso = new Date().toISOString();
-
-    const nextEncoded = serializeReportSharingEnvelope({
-      approvedHomePracticeCodes: input.approvedHomePracticeCodes ?? prev.approvedHomePracticeCodes,
-      homePracticeApprovedForParents:
-        input.homePracticeApprovedForParents ?? prev.homePracticeApprovedForParents,
-      approvedBy: input.homePracticeApprovedForParents !== undefined ? actorName : prev.approvedBy,
-      approvedAt: input.homePracticeApprovedForParents !== undefined ? nowIso : prev.approvedAt,
-      customNarrative:
-        input.customNarrative === null
-          ? undefined
-          : input.customNarrative
-            ? {
-                ...prev.customNarrative,
-                ...input.customNarrative,
-                editedByTeacher: true,
-                updatedAt: nowIso,
-              }
-            : prev.customNarrative,
-    });
-
+    const existing = allGoals.find((g) => g.title === sentinelTitle);
     if (existing) {
       await this.curriculumRepo.updateIepGoal(existing.id, {
-        description: nextEncoded,
+        description,
         status: 'ARCHIVED',
       });
     } else {
       const created = await this.curriculumRepo.createIepGoal({
         studentId,
-        title: REPORT_SHARING_GOAL_SENTINEL,
-        description: nextEncoded,
-        targetMasteryPct: 80,
+        title: sentinelTitle,
+        description,
+        targetMasteryPct,
         createdById: actorId,
       });
       await this.curriculumRepo.updateIepGoal(created.id, { status: 'ARCHIVED' });
     }
+  }
+
+  async updateTeacherComments(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    actorName: string,
+    input: { comments: string; nextTeachingSteps: string },
+  ): Promise<TeacherReportComments> {
+    await this.assertStudentAccess(actorId, actorRole, studentId);
+    const payload: TeacherReportComments = {
+      comments: input.comments.trim(),
+      nextTeachingSteps: input.nextTeachingSteps.trim(),
+      updatedBy: actorName,
+      updatedAt: new Date().toISOString(),
+    };
+    await this.upsertSentinelGoal(
+      studentId,
+      actorId,
+      TEACHER_COMMENT_GOAL_SENTINEL,
+      serializeTeacherCommentEnvelope(payload),
+    );
+    await recordAudit({
+      userId: actorId,
+      action: 'UPDATE_TEACHER_REPORT_COMMENTS',
+      resource: `student:${studentId}`,
+      details: 'Updated teacher comments and next teaching steps',
+    });
+    return payload;
+  }
+
+  async updateThresholds(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+    input: Partial<ProgressClassificationThresholds> & { applyToAll?: boolean },
+  ): Promise<ProgressClassificationThresholds> {
+    await this.assertStudentAccess(actorId, actorRole, studentId);
+    const normalized = normalizeThresholds(input);
+    const encoded = serializeThresholdsEnvelope(normalized);
+
+    if (input.applyToAll) {
+      const targetStudents = (
+        actorRole === 'ADMIN'
+          ? await this.studentRepo.listAll()
+          : await this.studentRepo.listByEducator(actorId)
+      ).filter((s) => s.isActive);
+      const ids = Array.from(new Set([studentId, ...targetStudents.map((s) => s.id)]));
+      for (const id of ids) {
+        await this.upsertSentinelGoal(
+          id,
+          actorId,
+          REPORT_THRESHOLDS_GOAL_SENTINEL,
+          encoded,
+          normalized.consistentMinPct,
+        );
+      }
+    } else {
+      await this.upsertSentinelGoal(
+        studentId,
+        actorId,
+        REPORT_THRESHOLDS_GOAL_SENTINEL,
+        encoded,
+        normalized.consistentMinPct,
+      );
+    }
 
     await recordAudit({
       userId: actorId,
-      action: 'UPDATE_REPORT_SHARING',
-      resource: `student:${studentId}`,
-      details: 'Updated teacher report summary and parent home-practice approvals',
+      action: 'UPDATE_REPORT_THRESHOLDS',
+      resource: input.applyToAll ? 'cohort:assigned' : `student:${studentId}`,
+      details: `Updated classification thresholds (Consistent >= ${normalized.consistentMinPct}%, Developing >= ${normalized.developingMinPct}%, Min ${normalized.minValidResponses} responses / ${normalized.minDistinctSessions} sessions)`,
     });
+    return normalized;
   }
 
   async deleteNote(actorId: string, actorRole: UserRole, noteId: string): Promise<void> {

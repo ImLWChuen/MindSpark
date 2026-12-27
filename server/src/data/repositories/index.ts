@@ -19,6 +19,7 @@ import type {
   DifficultyLevel,
   EducatorNote,
   LearningStage,
+  ObservationCategory,
   Preference,
   ProgressionLevel,
   RewardSummary,
@@ -259,7 +260,7 @@ export interface IProgressRepository {
   findNoteByClientId(clientId: string): Promise<EducatorNote | null>;
   updateEducatorNote?(
     noteId: string,
-    input: { assistanceLevel?: AssistanceLevel; text?: string },
+    input: { assistanceLevel?: AssistanceLevel; category?: ObservationCategory; text?: string },
   ): Promise<EducatorNote>;
   deleteNote(noteId: string): Promise<void>;
   findAttemptOwner(attemptId: string): Promise<{ id: string; studentId: string } | null>;

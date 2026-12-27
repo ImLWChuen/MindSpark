@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pdfRateLimiter, requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
 import { config } from '@infra/configuration/index.js';
-import { mapWithConcurrency } from '@infra/resilience/index.js';
+import { recordAudit } from '@infra/logging_audit/index.js';
 import {
   PrismaStudentRepository,
   PrismaUserRepository,
@@ -14,14 +14,14 @@ import {
 } from '@data/repositories/classroom.repositories.js';
 import { PrismaProgressRepository } from '@data/repositories/progress.repositories.js';
 import { ProgressReportService } from '@service/progress_service/index.js';
+import { generateCanonicalStudentPdf } from '@service/progress_service/studentReportPdf.js';
 import {
-  generateEducatorWeeklySummaryPdf,
-  generateParentSummaryPdf,
-  generateStudentWeeklyPdf,
-} from '@service/progress_service/weeklyPdfGenerator.js';
-import { ASSISTANCE_LEVELS, EDUCATOR_NOTE_MAX_LENGTH } from '@shared/models/index.js';
+  ASSISTANCE_LEVELS,
+  EDUCATOR_NOTE_MAX_LENGTH,
+  OBSERVATION_CATEGORIES,
+} from '@shared/models/index.js';
 import { REPORT_RANGES } from '@shared/types/index.js';
-import { formatIsoWeek, slugifyLearnerName } from '@shared/utils/reportWindow.js';
+import { slugifyLearnerName } from '@shared/utils/reportWindow.js';
 
 const userRepo = new PrismaUserRepository();
 const progressReportService = new ProgressReportService(
@@ -59,12 +59,18 @@ const comparisonQuerySchema = z.object({
   difficulty: z.enum(['EASY', 'MEDIUM', 'HARD']),
 });
 
+const categorySchema = z
+  .enum(OBSERVATION_CATEGORIES as unknown as [string, ...string[]])
+  .optional()
+  .transform((value) => value as (typeof OBSERVATION_CATEGORIES)[number] | undefined);
+
 const addNoteSchema = z
   .object({
     clientId: z.string().trim().min(1).max(120).optional(),
     assistanceLevel: z.enum(ASSISTANCE_LEVELS as unknown as [string, ...string[]], {
       errorMap: () => ({ message: 'Choose the level of assistance given.' }),
     }),
+    category: categorySchema,
     text: z
       .string()
       .max(
@@ -79,6 +85,7 @@ const addNoteSchema = z
 const updateNoteSchema = z
   .object({
     assistanceLevel: z.enum(ASSISTANCE_LEVELS as unknown as [string, ...string[]]).optional(),
+    category: categorySchema,
     text: z
       .string()
       .max(
@@ -89,21 +96,28 @@ const updateNoteSchema = z
   })
   .strict();
 
-const reportSharingSchema = z
+const teacherCommentsSchema = z
   .object({
-    approvedHomePracticeCodes: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
-    homePracticeApprovedForParents: z.boolean().optional(),
-    customNarrative: z
-      .object({
-        strengths: z.string().trim().max(800).optional(),
-        emergingSkills: z.string().trim().max(800).optional(),
-        continuedPractice: z.string().trim().max(800).optional(),
-        nextTeachingFocus: z.string().trim().max(800).optional(),
-      })
-      .nullable()
-      .optional(),
+    comments: z.string().max(2000, 'Comments must be 2000 characters or fewer.').default(''),
+    nextTeachingSteps: z
+      .string()
+      .max(2000, 'Next teaching steps must be 2000 characters or fewer.')
+      .default(''),
   })
   .strict();
+
+const thresholdsSchema = z
+  .object({
+    consistentMinPct: z.coerce.number().int().min(1).max(100),
+    developingMinPct: z.coerce.number().int().min(0).max(99),
+    minValidResponses: z.coerce.number().int().min(1).max(50),
+    minDistinctSessions: z.coerce.number().int().min(1).max(20),
+    applyToAll: z.boolean().optional().default(false),
+  })
+  .refine((v) => v.developingMinPct <= v.consistentMinPct, {
+    message: 'Developing threshold cannot exceed Consistent threshold.',
+    path: ['developingMinPct'],
+  });
 
 export const progressRouter = Router();
 
@@ -124,95 +138,25 @@ progressRouter.get('/overview', async (req, res, next) => {
   }
 });
 
-const weeklyPdfQuerySchema = z.object({
-  week: z
-    .string()
-    .regex(/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/, 'Invalid week format. Expected YYYY-Www.')
-    .optional(),
-  tz: z.string().max(64).optional(),
-});
-
-progressRouter.get('/weekly-summary-pdf', pdfRateLimiter(), async (req, res, next) => {
-  try {
-    const { week: rawWeek, tz } = weeklyPdfQuerySchema.parse(req.query);
-    const timeZone = tz || config.APP_TIMEZONE;
-    const week = rawWeek ?? formatIsoWeek(new Date(), timeZone);
-    const [overview, actor] = await Promise.all([
-      progressReportService.getOverview(req.user!.sub, req.user!.role, '7d', { week, timeZone }),
-      userRepo.findById(req.user!.sub),
-    ]);
-
-    const reports = await mapWithConcurrency(
-      overview.learners,
-      config.PDF_SUMMARY_CONCURRENCY,
-      (l) =>
-        progressReportService.getStudentReport(req.user!.sub, req.user!.role, l.studentId, '7d', {
-          week,
-          timeZone,
-        }),
-    );
-
-    const pdfBytes = await generateEducatorWeeklySummaryPdf(overview, reports, {
-      educatorName: actor?.fullName ?? req.user!.username,
-    });
-    const filename = `mindspark-weekly-summary-${week}.pdf`;
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.setHeader('Cache-Control', 'no-store');
-    res.send(Buffer.from(pdfBytes));
-  } catch (err) {
-    next(err);
-  }
-});
-
-progressRouter.get(
-  '/students/:studentId/weekly-pdf',
-  pdfRateLimiter(),
-  requireAssignedStudent('studentId'),
-  async (req, res, next) => {
-    try {
-      const { week: rawWeek, tz } = weeklyPdfQuerySchema.parse(req.query);
-      const timeZone = tz || config.APP_TIMEZONE;
-      const week = rawWeek ?? formatIsoWeek(new Date(), timeZone);
-
-      const [report, actor] = await Promise.all([
-        progressReportService.getStudentReport(
-          req.user!.sub,
-          req.user!.role,
-          String(req.params.studentId),
-          '7d',
-          { week, timeZone },
-        ),
-        userRepo.findById(req.user!.sub),
-      ]);
-
-      const pdfBytes = await generateStudentWeeklyPdf(report, {
-        educatorName: actor?.fullName ?? req.user!.username,
-      });
-      const slug = slugifyLearnerName(report.student.displayName);
-      const filename = `mindspark-weekly-report-${slug}-${week}.pdf`;
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      res.setHeader('Cache-Control', 'no-store');
-      res.send(Buffer.from(pdfBytes));
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
 progressRouter.get(
   '/students/:studentId',
   requireAssignedStudent('studentId'),
   async (req, res, next) => {
     try {
       const { range, week, startDate, endDate, tz } = rangeQuerySchema.parse(req.query);
+      const actor = await userRepo.findById(req.user!.sub);
       const report = await progressReportService.getStudentReport(
         req.user!.sub,
         req.user!.role,
         String(req.params.studentId),
         range,
-        { week, startDate, endDate, timeZone: tz || config.APP_TIMEZONE },
+        {
+          week,
+          startDate,
+          endDate,
+          timeZone: tz || config.APP_TIMEZONE,
+          assignedEducatorName: actor?.fullName ?? req.user!.username,
+        },
       );
       res.json(report);
     } catch (err) {
@@ -221,35 +165,43 @@ progressRouter.get(
   },
 );
 
-const parentPdfQuerySchema = rangeQuerySchema.extend({
-  lang: z.enum(['en', 'ms']).optional().default('en'),
-});
-
 progressRouter.get(
-  '/students/:studentId/parent-pdf',
+  '/students/:studentId/pdf',
   pdfRateLimiter(),
   requireAssignedStudent('studentId'),
   async (req, res, next) => {
     try {
-      const { range, week, startDate, endDate, tz, lang } = parentPdfQuerySchema.parse(req.query);
+      const { range, week, startDate, endDate, tz } = rangeQuerySchema.parse(req.query);
       const timeZone = tz || config.APP_TIMEZONE;
-      const [report, actor] = await Promise.all([
-        progressReportService.getStudentReport(
-          req.user!.sub,
-          req.user!.role,
-          String(req.params.studentId),
-          range,
-          { week, startDate, endDate, timeZone },
-        ),
-        userRepo.findById(req.user!.sub),
-      ]);
-      const pdfBytes = await generateParentSummaryPdf(report, {
-        educatorName: actor?.fullName ?? req.user!.username,
-        lang,
-      });
+      const actor = await userRepo.findById(req.user!.sub);
+      const educatorName = actor?.fullName ?? req.user!.username;
+
+      const report = await progressReportService.getStudentReport(
+        req.user!.sub,
+        req.user!.role,
+        String(req.params.studentId),
+        range,
+        {
+          week,
+          startDate,
+          endDate,
+          timeZone,
+          assignedEducatorName: educatorName,
+        },
+      );
+
+      const pdfBytes = await generateCanonicalStudentPdf(report);
       const slug = slugifyLearnerName(report.student.displayName);
       const suffix = week ?? (startDate && endDate ? `${startDate}_to_${endDate}` : range);
-      const filename = `mindspark-family-summary-${slug}-${suffix}-${lang}.pdf`;
+      const filename = `mindspark-progress-report-${slug}-${suffix}.pdf`;
+
+      await recordAudit({
+        userId: req.user!.sub,
+        action: 'EXPORT_STUDENT_PROGRESS_PDF',
+        resource: `student:${report.student.id}`,
+        details: `Exported Student Progress Report PDF (${suffix})`,
+      });
+
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Cache-Control', 'no-store');
@@ -261,20 +213,39 @@ progressRouter.get(
 );
 
 progressRouter.patch(
-  '/students/:studentId/report-settings',
+  '/students/:studentId/comments',
   requireAssignedStudent('studentId'),
   async (req, res, next) => {
     try {
-      const input = reportSharingSchema.parse(req.body);
+      const input = teacherCommentsSchema.parse(req.body);
       const actor = await userRepo.findById(req.user!.sub);
-      await progressReportService.updateReportSharingPreferences(
+      const teacherComments = await progressReportService.updateTeacherComments(
         req.user!.sub,
         req.user!.role,
         String(req.params.studentId),
         actor?.fullName ?? req.user!.username,
         input,
       );
-      res.json({ updated: true });
+      res.json({ teacherComments });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+progressRouter.patch(
+  '/students/:studentId/thresholds',
+  requireAssignedStudent('studentId'),
+  async (req, res, next) => {
+    try {
+      const input = thresholdsSchema.parse(req.body);
+      const thresholds = await progressReportService.updateThresholds(
+        req.user!.sub,
+        req.user!.role,
+        String(req.params.studentId),
+        input,
+      );
+      res.json({ thresholds });
     } catch (err) {
       next(err);
     }
@@ -311,6 +282,7 @@ progressRouter.post('/attempts/:attemptId/notes', async (req, res, next) => {
       {
         clientId: input.clientId,
         assistanceLevel: input.assistanceLevel as (typeof ASSISTANCE_LEVELS)[number],
+        category: input.category,
         text: input.text,
       },
     );
@@ -329,6 +301,7 @@ progressRouter.patch('/notes/:noteId', async (req, res, next) => {
       String(req.params.noteId),
       {
         assistanceLevel: input.assistanceLevel as (typeof ASSISTANCE_LEVELS)[number] | undefined,
+        category: input.category,
         text: input.text,
       },
     );

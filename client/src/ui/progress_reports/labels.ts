@@ -4,7 +4,7 @@ import type {
   AttemptStatus,
   DifficultyLevel,
 } from '@shared/models/index.js';
-import type { LearningGoalStatus, ReportRange } from '@shared/types/index.js';
+import type { ProgressClassification, ReportRange } from '@shared/types/index.js';
 
 export const RANGE_LABELS: Record<ReportRange, string> = {
   '7d': '7 days',
@@ -13,27 +13,15 @@ export const RANGE_LABELS: Record<ReportRange, string> = {
   all: 'All time',
 };
 
-export const GOAL_STATUS_INFO: Record<
-  LearningGoalStatus,
-  { label: string; labelMs: string; tone: 'muted' | 'amber' | 'blue' | 'purple' | 'green' }
+export const CLASSIFICATION_META: Record<
+  ProgressClassification,
+  { label: string; tone: 'muted' | 'amber' | 'blue' | 'green' }
 > = {
-  NOT_STARTED: { label: 'Not Started', labelMs: 'Belum Dimulakan', tone: 'muted' },
-  INSUFFICIENT_DATA: { label: 'Insufficient Data', labelMs: 'Data Tidak Mencukupi', tone: 'muted' },
-  DEVELOPING: { label: 'Developing', labelMs: 'Sedang Dibangunkan', tone: 'amber' },
-  MAKING_PROGRESS: { label: 'Making Progress', labelMs: 'Menunjukkan Kemajuan', tone: 'blue' },
-  GOAL_ACHIEVED: { label: 'Goal Achieved', labelMs: 'Matlamat Dicapai', tone: 'green' },
-  NEEDS_REVIEW: { label: 'Needs Review', labelMs: 'Perlu Semakan', tone: 'purple' },
+  INSUFFICIENT_DATA: { label: 'Insufficient observations', tone: 'muted' },
+  EMERGING: { label: 'Emerging', tone: 'amber' },
+  DEVELOPING: { label: 'Developing', tone: 'blue' },
+  CONSISTENT: { label: 'Consistent', tone: 'green' },
 };
-
-export const GOAL_DOMAINS = [
-  'Literacy',
-  'Numeracy',
-  'Visual perception',
-  'Communication',
-  'Social communication',
-  'Executive functioning',
-  'Daily living',
-] as const;
 
 export const ASSISTANCE_INFO: Record<AssistanceLevel, { label: string; description: string }> = {
   INDEPENDENT: { label: 'Independent', description: 'Completed without help.' },
@@ -106,7 +94,7 @@ export function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 
-/** Describes a percentage-point change in words and a symbol, so it never relies on colour. */
+/** Describes a percentage-point change in words and a symbol so it never relies on colour alone. */
 export function trendLabel(delta: number): {
   symbol: string;
   text: string;
@@ -118,10 +106,6 @@ export function trendLabel(delta: number): {
   return { symbol: '=', text: 'No change', tone: 'flat' };
 }
 
-/**
- * Chart axis labels: the short date, or the time when the same date appears more than once
- * (e.g. several sessions on one day), so neighbouring labels stay distinguishable.
- */
 export function axisLabels(isoDates: string[]): string[] {
   const dates = isoDates.map(formatShortDate);
   return isoDates.map((iso, i) =>

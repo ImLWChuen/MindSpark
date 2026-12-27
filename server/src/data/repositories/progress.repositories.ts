@@ -13,9 +13,11 @@ import type {
   CreateEducatorNoteInput,
   DifficultyLevel,
   EducatorNote,
+  ObservationCategory,
   RewardSummary,
 } from '@shared/models/index.js';
 import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
+import { composeObservationText, parseObservationText } from '@shared/utils/reportingMetrics.js';
 import { ForbiddenError } from '@infra/error_handling/index.js';
 import { fieldEncryption } from '@infra/security/encryption.js';
 import type {
@@ -38,6 +40,8 @@ function mapNote(row: {
   createdAt: Date;
   educator?: { fullName: string } | null;
 }): EducatorNote {
+  const decrypted = fieldEncryption.decrypt(row.text);
+  const parsed = parseObservationText(decrypted);
   return {
     id: row.id,
     clientId: row.clientId ?? undefined,
@@ -46,7 +50,8 @@ function mapNote(row: {
     educatorId: row.educatorId,
     educatorName: row.educator?.fullName,
     assistanceLevel: row.assistanceLevel as AssistanceLevel,
-    text: fieldEncryption.decrypt(row.text),
+    category: parsed.category,
+    text: parsed.text,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -112,7 +117,7 @@ export class PrismaProgressRepository implements IProgressRepository {
             studentId,
             educatorId,
             assistanceLevel: input.assistanceLevel,
-            text: fieldEncryption.encrypt(input.text),
+            text: fieldEncryption.encrypt(composeObservationText(input.text, input.category)),
           },
           include: noteInclude,
         });
@@ -183,13 +188,28 @@ export class PrismaProgressRepository implements IProgressRepository {
 
   async updateEducatorNote(
     noteId: string,
-    input: { assistanceLevel?: AssistanceLevel; text?: string },
+    input: { assistanceLevel?: AssistanceLevel; category?: ObservationCategory; text?: string },
   ): Promise<EducatorNote> {
+    let nextEncryptedText: string | undefined;
+    if (input.text !== undefined || input.category !== undefined) {
+      let baseText = input.text;
+      let baseCategory = input.category;
+      if (baseText === undefined) {
+        const current = await this.findNoteById(noteId);
+        baseText = current?.text ?? '';
+      }
+      if (baseCategory === undefined) {
+        const current = await this.findNoteById(noteId);
+        baseCategory = current?.category;
+      }
+      nextEncryptedText = fieldEncryption.encrypt(composeObservationText(baseText, baseCategory));
+    }
+
     const row = await prisma.educatorNote.update({
       where: { id: noteId },
       data: {
         ...(input.assistanceLevel ? { assistanceLevel: input.assistanceLevel } : {}),
-        ...(input.text !== undefined ? { text: fieldEncryption.encrypt(input.text) } : {}),
+        ...(nextEncryptedText !== undefined ? { text: nextEncryptedText } : {}),
       },
       include: noteInclude,
     });
@@ -237,6 +257,10 @@ export class PrismaProgressRepository implements IProgressRepository {
       let knownAssistanceResponses = 0;
       let independentResponses = 0;
       let hintAssistedResponses = 0;
+      let visualPromptResponses = 0;
+      let verbalPromptResponses = 0;
+      let gestureAssistanceResponses = 0;
+      let physicalAssistanceResponses = 0;
       let guidedResponses = 0;
       let retryResponses = 0;
 
@@ -246,8 +270,26 @@ export class PrismaProgressRepository implements IProgressRepository {
         if (rawType === 'INDEPENDENT' && !resp.hintUsed && resp.retryCount === 0) {
           knownAssistanceResponses += 1;
           independentResponses += 1;
-        } else if (rawType === 'HINT_ASSISTED' || resp.hintUsed || resp.retryCount === 1) {
+        } else if (rawType === 'VERBAL_PROMPT') {
           knownAssistanceResponses += 1;
+          verbalPromptResponses += 1;
+          hintAssistedResponses += 1;
+        } else if (rawType === 'GESTURE_ASSISTANCE') {
+          knownAssistanceResponses += 1;
+          gestureAssistanceResponses += 1;
+          guidedResponses += 1;
+        } else if (rawType === 'PHYSICAL_ASSISTANCE' || rawType === 'FULL_ASSISTANCE') {
+          knownAssistanceResponses += 1;
+          physicalAssistanceResponses += 1;
+          guidedResponses += 1;
+        } else if (
+          rawType === 'HINT_ASSISTED' ||
+          rawType === 'VISUAL_PROMPT' ||
+          resp.hintUsed ||
+          resp.retryCount === 1
+        ) {
+          knownAssistanceResponses += 1;
+          visualPromptResponses += 1;
           hintAssistedResponses += 1;
         } else if (rawType === 'GUIDED' || resp.retryCount >= 2 || rawType === 'INDEPENDENT') {
           knownAssistanceResponses += 1;
@@ -291,6 +333,10 @@ export class PrismaProgressRepository implements IProgressRepository {
                 missingAssistanceResponses,
                 independentResponses,
                 hintAssistedResponses,
+                visualPromptResponses,
+                verbalPromptResponses,
+                gestureAssistanceResponses,
+                physicalAssistanceResponses,
                 guidedResponses,
                 retryResponses,
               }

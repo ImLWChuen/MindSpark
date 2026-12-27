@@ -1,17 +1,24 @@
 /**
  * client/src/service/progress_service
- * Responsibility: Fetches educator dashboard summaries, progress reports and session
- * comparisons, and records educator observation notes (with an offline queue).
+ * Responsibility: Fetches educator dashboard summaries, canonical student progress reports,
+ * session comparisons, teacher comments/thresholds, unified PDF export, and observation notes
+ * (with offline queue).
  */
-import type { AssistanceLevel, DifficultyLevel, EducatorNote } from '@shared/models/index.js';
+import type {
+  AssistanceLevel,
+  DifficultyLevel,
+  EducatorNote,
+  ObservationCategory,
+} from '@shared/models/index.js';
 import type {
   AddEducatorNoteResponse,
   DashboardSummaryResponse,
+  ProgressClassificationThresholds,
   ProgressOverviewResponse,
-  ReportNarrativeSummary,
   ReportRange,
   SessionComparisonReport,
   StudentProgressReport,
+  TeacherReportComments,
 } from '@shared/types/index.js';
 import { apiFetch, apiFetchBlob, tokenStorage } from '@infra/authentication/index.js';
 import { slugifyLearnerName } from '@shared/utils/reportWindow.js';
@@ -63,7 +70,6 @@ function getAuthenticatedEducatorId(): string | undefined {
 function isRetryableSyncError(err: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   if (err instanceof ApiClientError) {
-    // Retain queued notes on network/timeout errors, 5xx server errors, AND 401 auth expiration.
     return (
       err.status === 0 ||
       err.status === 408 ||
@@ -72,7 +78,7 @@ function isRetryableSyncError(err: unknown): boolean {
       err.retryable
     );
   }
-  return true; // fetch() network failure
+  return true;
 }
 
 function newLocalId(): string {
@@ -92,6 +98,7 @@ async function postNote(
   assistanceLevel: AssistanceLevel,
   text: string,
   clientId?: string,
+  category?: ObservationCategory,
 ): Promise<EducatorNote> {
   const endpoint = `/progress/attempts/${encodeURIComponent(attemptId)}/notes`;
   try {
@@ -100,17 +107,20 @@ async function postNote(
       body: JSON.stringify({
         ...(clientId ? { clientId } : {}),
         assistanceLevel,
+        ...(category ? { category } : {}),
         text,
       }),
     });
     return res.note;
   } catch (err) {
-    // Mixed-version rollout / rollback safety: if an older strict server rejects `clientId`
-    // with 400, retry once without `clientId` so queued observations are never discarded.
     if (clientId && isUnrecognizedClientIdError(err)) {
       const res = await apiFetch<AddEducatorNoteResponse>(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ assistanceLevel, text }),
+        body: JSON.stringify({
+          assistanceLevel,
+          ...(category ? { category } : {}),
+          text,
+        }),
       });
       return res.note;
     }
@@ -150,54 +160,63 @@ export const progressService = {
     );
   },
 
-  async downloadParentSummaryPdf(
+  async downloadStudentPdf(
     studentId: string,
     studentName: string,
-    options: {
+    options?: {
       range?: ReportRange;
       week?: string;
       startDate?: string;
       endDate?: string;
       tz?: string;
-      lang?: 'en' | 'ms';
     },
   ): Promise<{ filename: string; size: number }> {
-    const params = new URLSearchParams({ range: options.range ?? '30d' });
-    if (options.week) params.set('week', options.week);
-    if (options.startDate) params.set('startDate', options.startDate);
-    if (options.endDate) params.set('endDate', options.endDate);
-    if (options.tz) params.set('tz', options.tz);
-    params.set('lang', options.lang ?? 'en');
+    const params = new URLSearchParams({ range: options?.range ?? '30d' });
+    if (options?.week) params.set('week', options.week);
+    if (options?.startDate) params.set('startDate', options.startDate);
+    if (options?.endDate) params.set('endDate', options.endDate);
+    if (options?.tz) params.set('tz', options.tz);
     const { blob, contentDisposition } = await apiFetchBlob(
-      `/progress/students/${encodeURIComponent(studentId)}/parent-pdf?${params.toString()}`,
+      `/progress/students/${encodeURIComponent(studentId)}/pdf?${params.toString()}`,
       { expectedContentType: 'application/pdf' },
     );
     const suffix =
-      options.week ??
-      (options.startDate && options.endDate
+      options?.week ??
+      (options?.startDate && options?.endDate
         ? `${options.startDate}_to_${options.endDate}`
-        : (options.range ?? '30d'));
-    const fallbackName = `mindspark-family-summary-${slugifyLearnerName(studentName)}-${suffix}-${options.lang ?? 'en'}.pdf`;
+        : (options?.range ?? '30d'));
+    const fallbackName = `mindspark-progress-report-${slugifyLearnerName(studentName)}-${suffix}.pdf`;
     const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;
     triggerBrowserDownload(blob, filename);
     return { filename, size: blob.size };
   },
 
-  async updateReportSettings(
+  async saveTeacherComments(
     studentId: string,
-    input: {
-      approvedHomePracticeCodes?: string[];
-      homePracticeApprovedForParents?: boolean;
-      customNarrative?: Partial<ReportNarrativeSummary> | null;
-    },
-  ): Promise<void> {
-    await apiFetch<{ updated: boolean }>(
-      `/progress/students/${encodeURIComponent(studentId)}/report-settings`,
+    input: { comments: string; nextTeachingSteps: string },
+  ): Promise<TeacherReportComments> {
+    const res = await apiFetch<{ teacherComments: TeacherReportComments }>(
+      `/progress/students/${encodeURIComponent(studentId)}/comments`,
       {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
     );
+    return res.teacherComments;
+  },
+
+  async updateThresholds(
+    studentId: string,
+    input: ProgressClassificationThresholds & { applyToAll?: boolean },
+  ): Promise<ProgressClassificationThresholds> {
+    const res = await apiFetch<{ thresholds: ProgressClassificationThresholds }>(
+      `/progress/students/${encodeURIComponent(studentId)}/thresholds`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return res.thresholds;
   },
 
   async compareSessions(
@@ -211,40 +230,6 @@ export const progressService = {
     );
   },
 
-  async downloadStudentWeeklyPdf(
-    studentId: string,
-    week: string,
-    studentName: string,
-    tz?: string,
-  ): Promise<{ filename: string; size: number }> {
-    const params = new URLSearchParams({ week });
-    if (tz) params.set('tz', tz);
-    const { blob, contentDisposition } = await apiFetchBlob(
-      `/progress/students/${encodeURIComponent(studentId)}/weekly-pdf?${params.toString()}`,
-      { expectedContentType: 'application/pdf' },
-    );
-    const fallbackName = `mindspark-weekly-report-${slugifyLearnerName(studentName)}-${week}.pdf`;
-    const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;
-    triggerBrowserDownload(blob, filename);
-    return { filename, size: blob.size };
-  },
-
-  async downloadEducatorWeeklySummaryPdf(
-    week: string,
-    tz?: string,
-  ): Promise<{ filename: string; size: number }> {
-    const params = new URLSearchParams({ week });
-    if (tz) params.set('tz', tz);
-    const { blob, contentDisposition } = await apiFetchBlob(
-      `/progress/weekly-summary-pdf?${params.toString()}`,
-      { expectedContentType: 'application/pdf' },
-    );
-    const fallbackName = `mindspark-weekly-summary-${week}.pdf`;
-    const filename = extractFilenameFromHeader(contentDisposition) ?? fallbackName;
-    triggerBrowserDownload(blob, filename);
-    return { filename, size: blob.size };
-  },
-
   /**
    * Saves an observation. When the device is offline (or the server is unreachable) the note
    * is kept on this device and synced later by {@link flushPendingNotes}.
@@ -253,6 +238,7 @@ export const progressService = {
     attemptId: string;
     studentId: string;
     assistanceLevel: AssistanceLevel;
+    category?: ObservationCategory;
     text: string;
   }): Promise<AddNoteResult> {
     const pending: PendingNote = {
@@ -261,6 +247,7 @@ export const progressService = {
       attemptId: input.attemptId,
       studentId: input.studentId,
       assistanceLevel: input.assistanceLevel,
+      category: input.category,
       text: input.text.trim(),
       createdAt: new Date().toISOString(),
     };
@@ -276,6 +263,7 @@ export const progressService = {
         pending.assistanceLevel,
         pending.text,
         pending.localId,
+        pending.category,
       );
       return { status: 'synced', note };
     } catch (err) {
@@ -290,7 +278,11 @@ export const progressService = {
 
   async updateNote(
     noteId: string,
-    input: { assistanceLevel?: AssistanceLevel; text?: string },
+    input: {
+      assistanceLevel?: AssistanceLevel;
+      category?: ObservationCategory;
+      text?: string;
+    },
   ): Promise<EducatorNote> {
     const res = await apiFetch<{ note: EducatorNote }>(
       `/progress/notes/${encodeURIComponent(noteId)}`,
@@ -313,10 +305,6 @@ export const progressService = {
     return getPendingNotes(studentId, educatorId);
   },
 
-  /**
-   * Everything recorded on this device that the server has not acknowledged yet: finished
-   * activities from the learning player's offline queue and observation notes.
-   */
   getDeviceSyncStatus(studentId?: string): DeviceSyncStatus {
     const educatorId = getAuthenticatedEducatorId();
     const attempts = getOfflineAttemptQueue()
@@ -333,10 +321,6 @@ export const progressService = {
     return { attempts, notes: getPendingNotes(studentId, educatorId) };
   },
 
-  /**
-   * Manual retry (Architecture report §7.3): sends queued attempts first, so notes and the
-   * refreshed report see them, then queued observation notes.
-   */
   async syncNow(): Promise<SyncNowResult> {
     const attempts = await learningEngineService.flushOfflineAttempts();
     const notes = await this.flushPendingNotes();
@@ -352,11 +336,6 @@ export const progressService = {
     removePendingNote(localId, getAuthenticatedEducatorId());
   },
 
-  /**
-   * Sends queued notes owned by the authenticated educator to the server.
-   * Auth failures (401) and transient/offline errors stay queued for retry.
-   * Permanently invalid notes (other 4xx) are dropped and counted under `rejected`.
-   */
   flushPendingNotes(): Promise<{ synced: number; rejected: number; remaining: number }> {
     if (!flushInFlight) {
       flushInFlight = flushQueue().finally(() => {
@@ -375,7 +354,7 @@ async function flushQueue(): Promise<{ synced: number; rejected: number; remaini
   let rejected = 0;
   for (const note of getPendingNotes(undefined, educatorId)) {
     try {
-      await postNote(note.attemptId, note.assistanceLevel, note.text, note.localId);
+      await postNote(note.attemptId, note.assistanceLevel, note.text, note.localId, note.category);
       removePendingNote(note.localId, educatorId);
       synced += 1;
     } catch (err) {
