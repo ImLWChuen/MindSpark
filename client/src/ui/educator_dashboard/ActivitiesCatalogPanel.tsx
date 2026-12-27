@@ -1,5 +1,26 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Check } from 'lucide-react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Calculator,
+  Check,
+  ChevronDown,
+  Layers,
+  Plus,
+  Shapes,
+  SlidersHorizontal,
+  Trash2,
+  User as UserIcon,
+} from 'lucide-react';
 import type {
   Activity,
   ActivityQuestion,
@@ -11,6 +32,8 @@ import type {
 import type { DashboardAssignmentItem } from '@shared/types/dashboard.types.js';
 import { activityCatalogService } from '@service/activity_catalog/index.js';
 import { assignmentService } from '@service/assignment_service/index.js';
+import { resolveActivityCover } from './activityCovers.js';
+import './ActivitiesCatalogPanel.css';
 
 interface ActivitiesCatalogPanelProps {
   activities: Activity[];
@@ -24,31 +47,176 @@ interface ActivitiesCatalogPanelProps {
 }
 
 const ALL_DIFFICULTIES: DifficultyLevel[] = ['EASY', 'MEDIUM', 'HARD'];
+const EMPTY_STUDENTS: Student[] = [];
+const EMPTY_ASSIGNMENTS: DashboardAssignmentItem[] = [];
 
 function formatTypeLabel(type: ActivityType): string {
-  return type.replace('_', ' ');
+  if (type === 'LITERACY') return 'Literacy';
+  if (type === 'NUMERACY') return 'Numeracy';
+  return 'Visual Matching';
+}
+
+function formatDifficultyLabel(level: DifficultyLevel): string {
+  if (level === 'EASY') return 'Easy';
+  if (level === 'MEDIUM') return 'Medium';
+  return 'Hard';
+}
+
+function formatStatusLabel(status: string): string {
+  if (status === 'COMPLETED') return 'Completed';
+  if (status === 'IN_PROGRESS') return 'In Progress';
+  if (status === 'INCOMPLETE') return 'Incomplete';
+  return 'Pending';
 }
 
 function queueSlotLabel(index: number, status: string): string {
   if (status === 'COMPLETED') return 'Done';
   if (index === 0) return 'Now';
   if (index === 1) return 'Next';
-  return `Queue #${index + 1}`;
+  return `Queue ${index + 1}`;
 }
+
+function CategoryFallbackIcon({ type }: { type: ActivityType }) {
+  if (type === 'LITERACY') return <BookOpen size={28} strokeWidth={1.8} aria-hidden="true" />;
+  if (type === 'NUMERACY') return <Calculator size={28} strokeWidth={1.8} aria-hidden="true" />;
+  return <Shapes size={28} strokeWidth={1.8} aria-hidden="true" />;
+}
+
+interface FilterOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+function FilterDropdown<T extends string>({
+  ariaLabel,
+  icon,
+  value,
+  options,
+  disabled = false,
+  onChange,
+}: {
+  ariaLabel: string;
+  icon: ReactNode;
+  value: T;
+  options: FilterOption<T>[];
+  disabled?: boolean;
+  onChange: (next: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onOutside(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [open]);
+
+  const currentLabel = options.find((opt) => opt.value === value)?.label ?? options[0]?.label ?? '';
+
+  function handleTriggerKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+      if (!open) {
+        e.preventDefault();
+        setOpen(true);
+      }
+    }
+  }
+
+  return (
+    <div className="ms-cat-dropdown" ref={rootRef}>
+      <button
+        type="button"
+        className="ms-cat-dropdown-trigger"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span className="ms-cat-dropdown-left">
+          <span className="ms-cat-dropdown-icon" aria-hidden="true">
+            {icon}
+          </span>
+          <span className="ms-cat-dropdown-label">{currentLabel}</span>
+        </span>
+        <ChevronDown
+          size={16}
+          strokeWidth={2}
+          aria-hidden="true"
+          className={`ms-cat-dropdown-chevron ${open ? 'ms-cat-dropdown-chevron--open' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div className="ms-cat-dropdown-menu" role="listbox" aria-label={ariaLabel}>
+          {options.map((opt) => {
+            const selected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                className={`ms-cat-dropdown-option ${
+                  selected ? 'ms-cat-dropdown-option--selected' : ''
+                }`}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+              >
+                <span>{opt.label}</span>
+                {selected && <Check size={15} strokeWidth={2.4} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CATEGORY_OPTIONS: FilterOption<'ALL' | ActivityType>[] = [
+  { value: 'ALL', label: 'All Categories' },
+  { value: 'LITERACY', label: 'Literacy' },
+  { value: 'NUMERACY', label: 'Numeracy' },
+  { value: 'VISUAL_MATCHING', label: 'Visual Matching' },
+];
+
+const DIFFICULTY_OPTIONS: FilterOption<'ALL' | DifficultyLevel>[] = [
+  { value: 'ALL', label: 'All Difficulties' },
+  { value: 'EASY', label: 'Easy' },
+  { value: 'MEDIUM', label: 'Medium' },
+  { value: 'HARD', label: 'Hard' },
+];
 
 export function ActivitiesCatalogPanel({
   activities,
-  students = [],
-  assignments = [],
+  students = EMPTY_STUDENTS,
+  assignments = EMPTY_ASSIGNMENTS,
   isLoading,
   error,
   onRetry,
   onRefresh,
   onAssignActivity,
 }: ActivitiesCatalogPanelProps) {
-  // Catalog filters
+  // Catalogue filters
   const [typeFilter, setTypeFilter] = useState<'ALL' | ActivityType>('ALL');
   const [difficultyFilter, setDifficultyFilter] = useState<'ALL' | DifficultyLevel>('ALL');
+  const [failedCoverIds, setFailedCoverIds] = useState<Set<string>>(() => new Set());
 
   // Activity Preview modal state
   const [previewActivity, setPreviewActivity] = useState<Activity | null>(null);
@@ -68,6 +236,7 @@ export function ActivitiesCatalogPanel({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [previewActivity, addModalOpen]);
+
   const [newCode, setNewCode] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
@@ -99,6 +268,11 @@ export function ActivitiesCatalogPanel({
     return students[0].id;
   }, [students, selectedStudentId]);
 
+  const assignmentsKey = useMemo(
+    () => assignments.map((a) => `${a.id}:${a.queueOrder}:${a.status}`).join('|'),
+    [assignments],
+  );
+
   useEffect(() => {
     if (!effectiveStudentId) {
       setStudentQueue([]);
@@ -111,7 +285,7 @@ export function ActivitiesCatalogPanel({
       .listStudentQueue(effectiveStudentId)
       .then((items) => {
         if (!cancelled) {
-          setStudentQueue(items);
+          setStudentQueue(Array.isArray(items) ? items : []);
         }
       })
       .catch((err) => {
@@ -128,7 +302,7 @@ export function ActivitiesCatalogPanel({
     return () => {
       cancelled = true;
     };
-  }, [effectiveStudentId, assignments]);
+  }, [effectiveStudentId, assignmentsKey]);
 
   const filteredActivities = useMemo(() => {
     return activities.filter((act) => {
@@ -147,6 +321,16 @@ export function ActivitiesCatalogPanel({
     }
     return map;
   }, [activities]);
+
+  const learnerOptions = useMemo<FilterOption<string>[]>(() => {
+    if (students.length === 0) {
+      return [{ value: '', label: 'No learners assigned' }];
+    }
+    return students.map((student) => ({
+      value: student.id,
+      label: `${student.displayName} (${formatDifficultyLabel(student.preferences.difficulty)})`,
+    }));
+  }, [students]);
 
   function openPreview(activity: Activity) {
     const initialDiff =
@@ -255,7 +439,9 @@ export function ActivitiesCatalogPanel({
         effectiveStudentId,
         reordered.map((item) => item.id),
       );
-      setStudentQueue(updated);
+      if (Array.isArray(updated)) {
+        setStudentQueue(updated);
+      }
       await onRefresh?.();
     } catch (err) {
       setQueueError(err instanceof Error ? err.message : 'Unable to reorder queue.');
@@ -281,17 +467,17 @@ export function ActivitiesCatalogPanel({
 
   if (isLoading && activities.length === 0) {
     return (
-      <section className="ms-card" aria-busy="true">
-        <p style={{ margin: 0, fontWeight: 600 }}>Loading activity catalog...</p>
+      <section className="ms-cat-panel" aria-busy="true">
+        <p style={{ margin: 0, fontWeight: 600 }}>Loading activity catalogue...</p>
       </section>
     );
   }
 
   if (error && activities.length === 0) {
     return (
-      <section className="ms-card" role="alert">
+      <section className="ms-cat-panel" role="alert">
         <p style={{ margin: '0 0 12px', color: 'var(--error-ink)' }}>{error}</p>
-        <button type="button" className="btn btn-primary" onClick={onRetry}>
+        <button type="button" className="ms-cat-btn ms-cat-btn--primary" onClick={onRetry}>
           Retry
         </button>
       </section>
@@ -303,269 +489,247 @@ export function ActivitiesCatalogPanel({
     : [];
 
   return (
-    <div style={{ display: 'grid', gap: '20px' }}>
-      {/* Activity Catalog Card */}
-      <section className="ms-card" aria-label="Activity Catalog">
-        <div className="ms-card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
-          <div>
-            <h2 className="ms-card-title">Learning Activity Catalog</h2>
-            <span className="ms-card-meta">
+    <div className="ms-cat-root">
+      {/* Learning Activity Catalogue */}
+      <section className="ms-cat-panel" aria-label="Learning Activity Catalogue">
+        <div className="ms-cat-header">
+          <div className="ms-cat-head-copy">
+            <h2 className="ms-cat-title">Learning Activity Catalogue</h2>
+            <span className="ms-cat-meta ms-tabular">
               {filteredActivities.length} of {activities.length}{' '}
               {activities.length === 1 ? 'activity' : 'activities'} shown
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-            <select
-              aria-label="Filter by category"
-              className="ms-input"
-              style={{ minHeight: '38px', width: 'auto', padding: '6px 10px' }}
+          <div className="ms-cat-controls">
+            <FilterDropdown
+              ariaLabel="Filter by category"
+              icon={<Layers size={16} strokeWidth={2} />}
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as 'ALL' | ActivityType)}
-            >
-              <option value="ALL">All categories</option>
-              <option value="LITERACY">Literacy</option>
-              <option value="NUMERACY">Numeracy</option>
-              <option value="VISUAL_MATCHING">Visual Matching</option>
-            </select>
+              options={CATEGORY_OPTIONS}
+              onChange={setTypeFilter}
+            />
 
-            <select
-              aria-label="Filter by difficulty"
-              className="ms-input"
-              style={{ minHeight: '38px', width: 'auto', padding: '6px 10px' }}
+            <FilterDropdown
+              ariaLabel="Filter by difficulty"
+              icon={<SlidersHorizontal size={16} strokeWidth={2} />}
               value={difficultyFilter}
-              onChange={(e) => setDifficultyFilter(e.target.value as 'ALL' | DifficultyLevel)}
-            >
-              <option value="ALL">All difficulties</option>
-              <option value="EASY">Easy</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="HARD">Hard</option>
-            </select>
+              options={DIFFICULTY_OPTIONS}
+              onChange={setDifficultyFilter}
+            />
 
-            <button type="button" className="btn btn-primary" onClick={openAddModal}>
-              + Add question set
+            <button type="button" className="ms-cat-btn ms-cat-btn--primary" onClick={openAddModal}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+              <span>Add Question Set</span>
             </button>
           </div>
         </div>
 
         {filteredActivities.length === 0 ? (
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
-            No activities match the selected filter.
-          </p>
+          <p style={{ margin: 0, color: '#687180' }}>No activities match the selected filters.</p>
         ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))',
-              gap: '16px',
-            }}
-          >
-            {filteredActivities.map((activity) => (
-              <article
-                key={activity.id}
-                style={{
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 'var(--radius-control)',
-                  padding: '16px',
-                  background: 'var(--canvas)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '14px',
-                }}
-              >
-                <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '8px',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    <span className="ms-status-badge ms-status-badge--pending">
-                      {activity.code}
-                    </span>
-                    <span style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                      {activity.estimatedMinutes} min · {formatTypeLabel(activity.type)}
-                    </span>
-                  </div>
-                  <h3 style={{ margin: '0 0 6px', fontSize: '1rem' }}>{activity.title}</h3>
-                  <p
-                    style={{ margin: '0 0 10px', fontSize: '0.875rem', color: 'var(--ink-muted)' }}
-                  >
-                    {activity.description}
-                  </p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {activity.supportedDifficulties.map((level) => (
-                      <span
-                        key={level}
+          <div className="ms-cat-grid">
+            {filteredActivities.map((activity) => {
+              const cover = resolveActivityCover(activity);
+              const imageFailed = failedCoverIds.has(activity.id);
+
+              return (
+                <article key={activity.id} className="ms-cat-card">
+                  <div className="ms-cat-cover-wrap">
+                    {imageFailed ? (
+                      <div
+                        className="ms-cat-cover-fallback"
                         style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 600,
-                          padding: '2px 8px',
-                          borderRadius: '999px',
-                          background: '#e2e8f0',
-                          color: '#1e293b',
+                          backgroundColor: cover.accentBg,
+                          color: cover.accentColor,
                         }}
                       >
-                        {level} ({activity.questionsByDifficulty[level]?.length ?? 0} Q)
-                      </span>
-                    ))}
+                        <CategoryFallbackIcon type={activity.type} />
+                        <span>{activity.code}</span>
+                      </div>
+                    ) : (
+                      <img
+                        src={cover.src}
+                        alt={cover.alt}
+                        className="ms-cat-cover-img"
+                        loading="lazy"
+                        decoding="async"
+                        onError={() =>
+                          setFailedCoverIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(activity.id);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
                   </div>
-                </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ flex: 1 }}
-                    onClick={() => openPreview(activity)}
-                  >
-                    Preview
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ flex: 1 }}
-                    onClick={() => onAssignActivity(activity.id, effectiveStudentId || undefined)}
-                  >
-                    Assign
-                  </button>
-                </div>
-              </article>
-            ))}
+                  <div className="ms-cat-card-body">
+                    <div className="ms-cat-card-meta-row">
+                      <span className="ms-cat-code-tag">{activity.code}</span>
+                      <span className="ms-cat-duration-cat ms-tabular">
+                        {activity.estimatedMinutes} min · {formatTypeLabel(activity.type)}
+                      </span>
+                    </div>
+
+                    <h3 className="ms-cat-card-title">{activity.title}</h3>
+                    <p className="ms-cat-card-desc">{activity.description}</p>
+
+                    <div className="ms-cat-diff-list">
+                      {activity.supportedDifficulties.map((level) => (
+                        <span key={level} className="ms-cat-diff-chip ms-tabular">
+                          {formatDifficultyLabel(level)} (
+                          {activity.questionsByDifficulty[level]?.length ?? 0} Q)
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="ms-cat-card-actions">
+                    <button
+                      type="button"
+                      className="ms-cat-btn ms-cat-btn--secondary"
+                      onClick={() => openPreview(activity)}
+                    >
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      className="ms-cat-btn ms-cat-btn--primary"
+                      onClick={() => onAssignActivity(activity.id, effectiveStudentId || undefined)}
+                    >
+                      Assign
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Learner Assignment Queue Manager */}
-      <section className="ms-card" aria-label="Learner assignment queue">
-        <div className="ms-card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
-          <div>
-            <h2 className="ms-card-title">Learner Assignment Queue</h2>
-            <span className="ms-card-meta">
-              Inspect, reorder, or remove assigned activities per learner
+      {/* Learner Assignment Queue */}
+      <section className="ms-cat-panel" aria-label="Learner Assignment Queue">
+        <div className="ms-cat-header">
+          <div className="ms-cat-head-copy">
+            <h2 className="ms-cat-title">Learner Assignment Queue</h2>
+            <span className="ms-cat-meta">
+              Inspect, reorder, or remove assigned activities for each learner.
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-            <select
-              aria-label="Select learner queue"
-              className="ms-input"
-              style={{ minHeight: '38px', width: 'auto', padding: '6px 12px' }}
+          <div className="ms-cat-controls">
+            <FilterDropdown
+              ariaLabel="Select learner queue"
+              icon={<UserIcon size={16} strokeWidth={2} />}
               value={effectiveStudentId}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
+              options={learnerOptions}
               disabled={students.length === 0}
-            >
-              {students.length === 0 ? (
-                <option value="">No learners assigned</option>
-              ) : (
-                students.map((student) => (
-                  <option key={student.id} value={student.id}>
-                    {student.displayName} (Default: {student.preferences.difficulty})
-                  </option>
-                ))
-              )}
-            </select>
+              onChange={setSelectedStudentId}
+            />
 
             {effectiveStudentId && (
               <button
                 type="button"
-                className="btn btn-primary"
+                className="ms-cat-btn ms-cat-btn--primary"
                 onClick={() => onAssignActivity(activities[0]?.id ?? '', effectiveStudentId)}
                 disabled={activities.length === 0}
               >
-                + Assign to learner
+                <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+                <span>Assign to Learner</span>
               </button>
             )}
           </div>
         </div>
 
         {queueError && (
-          <div role="alert" className="ms-alert-error" style={{ marginBottom: '12px' }}>
+          <div role="alert" className="ms-alert-error">
             {queueError}
           </div>
         )}
 
         {students.length === 0 ? (
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
+          <p style={{ margin: 0, color: '#687180' }}>
             No learners are assigned to your account yet.
           </p>
         ) : queueLoading && studentQueue.length === 0 ? (
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>Loading learner queue...</p>
+          <p style={{ margin: 0, color: '#687180' }}>Loading learner queue...</p>
         ) : studentQueue.length === 0 ? (
-          <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
-            This learner has no activities in their queue yet. Click &ldquo;Assign&rdquo; on any
-            activity above to add one.
+          <p style={{ margin: 0, color: '#687180' }}>
+            No activities in this queue yet. Select Assign on any activity above to add one.
           </p>
         ) : (
-          <ul className="ms-next-list">
+          <ul className="ms-cat-queue-list">
             {studentQueue.map((item, idx) => {
               const act = activityById.get(item.activityId);
               const isCompleted = item.status === 'COMPLETED';
               const isBusy = queueBusyId === item.id;
+              const questionCount = act
+                ? (act.questionsByDifficulty[item.difficulty]?.length ?? 0)
+                : 0;
+              const slotText = queueSlotLabel(idx, item.status);
+              const slotClass = isCompleted
+                ? 'ms-cat-slot-pill--done'
+                : idx === 0
+                  ? 'ms-cat-slot-pill--now'
+                  : 'ms-cat-slot-pill--next';
+
               return (
-                <li
-                  key={item.id}
-                  className="ms-next-row"
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                    <span
-                      className={`ms-status-badge ${
-                        isCompleted ? 'ms-status-badge--completed' : 'ms-status-badge--pending'
-                      }`}
-                    >
-                      {queueSlotLabel(idx, item.status)}
-                    </span>
-                    <div>
-                      <div style={{ fontWeight: 600 }}>
-                        {act ? `${act.code} — ${act.title}` : item.activityId}
+                <li key={item.id} className="ms-cat-queue-row">
+                  <div className="ms-cat-queue-info">
+                    <span className={`ms-cat-slot-pill ${slotClass}`}>{slotText}</span>
+                    <div className="ms-cat-queue-copy">
+                      <div className="ms-cat-queue-title-row">
+                        {act && <span className="ms-cat-code-tag">{act.code}</span>}
+                        <span className="ms-cat-queue-title">
+                          {act ? act.title : item.activityId}
+                        </span>
                       </div>
-                      <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                        Difficulty: <strong>{item.difficulty}</strong> · Status: {item.status}
-                        {act
-                          ? ` · ${act.questionsByDifficulty[item.difficulty]?.length ?? 0} questions`
-                          : ''}
+                      <div className="ms-cat-queue-meta ms-tabular">
+                        <span>{formatDifficultyLabel(item.difficulty)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatStatusLabel(item.status)}</span>
+                        {act && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {questionCount} {questionCount === 1 ? 'question' : 'questions'}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <div className="ms-cat-queue-actions">
                     <button
                       type="button"
-                      className="btn"
-                      aria-label="Move up"
+                      className="ms-cat-icon-btn"
+                      aria-label={`Move ${act?.title ?? 'activity'} up`}
                       disabled={idx === 0 || isBusy}
                       onClick={() => void handleMoveQueueItem(idx, -1)}
                     >
-                      ↑
+                      <ArrowUp size={17} strokeWidth={2} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
-                      className="btn"
-                      aria-label="Move down"
+                      className="ms-cat-icon-btn"
+                      aria-label={`Move ${act?.title ?? 'activity'} down`}
                       disabled={idx === studentQueue.length - 1 || isBusy}
                       onClick={() => void handleMoveQueueItem(idx, 1)}
                     >
-                      ↓
+                      <ArrowDown size={17} strokeWidth={2} aria-hidden="true" />
                     </button>
                     {!isCompleted && (
                       <button
                         type="button"
-                        className="btn"
+                        className="ms-cat-remove-btn"
                         disabled={isBusy}
                         onClick={() => void handleRemoveQueueItem(item.id)}
                       >
-                        Remove
+                        <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                        <span>Remove</span>
                       </button>
                     )}
                   </div>
@@ -595,7 +759,7 @@ export function ActivitiesCatalogPanel({
               }}
             >
               <div>
-                <span className="ms-status-badge ms-status-badge--pending">
+                <span className="ms-cat-code-tag">
                   {previewActivity.code} · {formatTypeLabel(previewActivity.type)}
                 </span>
                 <h2
@@ -608,13 +772,17 @@ export function ActivitiesCatalogPanel({
                   {previewActivity.description}
                 </p>
               </div>
-              <button type="button" className="btn" onClick={() => setPreviewActivity(null)}>
+              <button
+                type="button"
+                className="ms-cat-btn ms-cat-btn--secondary"
+                onClick={() => setPreviewActivity(null)}
+              >
                 Close
               </button>
             </div>
 
             {/* Difficulty selector tabs */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
               {ALL_DIFFICULTIES.map((level) => {
                 const supported = previewActivity.supportedDifficulties.includes(level);
                 const active = previewDifficulty === level;
@@ -622,11 +790,14 @@ export function ActivitiesCatalogPanel({
                   <button
                     key={level}
                     type="button"
-                    className={active ? 'btn btn-primary' : 'btn'}
+                    className={`ms-cat-btn ${
+                      active ? 'ms-cat-btn--primary' : 'ms-cat-btn--secondary'
+                    }`}
                     disabled={!supported}
                     onClick={() => setPreviewDifficulty(level)}
                   >
-                    {level} ({previewActivity.questionsByDifficulty[level]?.length ?? 0})
+                    {formatDifficultyLabel(level)} (
+                    {previewActivity.questionsByDifficulty[level]?.length ?? 0})
                   </button>
                 );
               })}
@@ -644,7 +815,7 @@ export function ActivitiesCatalogPanel({
             >
               {previewQuestions.length === 0 ? (
                 <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
-                  No questions defined for {previewDifficulty}.
+                  No questions defined for {formatDifficultyLabel(previewDifficulty)}.
                 </p>
               ) : (
                 previewQuestions.map((q, qIdx) => (
@@ -725,12 +896,16 @@ export function ActivitiesCatalogPanel({
                 marginTop: '16px',
               }}
             >
-              <button type="button" className="btn" onClick={() => setPreviewActivity(null)}>
+              <button
+                type="button"
+                className="ms-cat-btn ms-cat-btn--secondary"
+                onClick={() => setPreviewActivity(null)}
+              >
                 Close
               </button>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="ms-cat-btn ms-cat-btn--primary"
                 onClick={() => {
                   const id = previewActivity.id;
                   setPreviewActivity(null);
@@ -763,9 +938,13 @@ export function ActivitiesCatalogPanel({
               }}
             >
               <h2 id="add-question-set-title" style={{ margin: 0, fontSize: '1.25rem' }}>
-                Add new question set
+                Add Question Set
               </h2>
-              <button type="button" className="btn" onClick={() => setAddModalOpen(false)}>
+              <button
+                type="button"
+                className="ms-cat-btn ms-cat-btn--secondary"
+                onClick={() => setAddModalOpen(false)}
+              >
                 Close
               </button>
             </div>
@@ -836,9 +1015,9 @@ export function ActivitiesCatalogPanel({
                     value={newDifficulty}
                     onChange={(e) => setNewDifficulty(e.target.value as DifficultyLevel)}
                   >
-                    <option value="EASY">EASY</option>
-                    <option value="MEDIUM">MEDIUM</option>
-                    <option value="HARD">HARD</option>
+                    <option value="EASY">Easy</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HARD">Hard</option>
                   </select>
                 </label>
 
@@ -869,12 +1048,12 @@ export function ActivitiesCatalogPanel({
               </label>
 
               <label style={{ display: 'grid', gap: '4px', fontWeight: 600 }}>
-                <span>Visual Cue / Emojis (optional)</span>
+                <span>Visual Cue (optional)</span>
                 <input
                   className="ms-input"
                   value={promptVisual}
                   onChange={(e) => setPromptVisual(e.target.value)}
-                  placeholder="🍌 🍌 🍌 🍌"
+                  placeholder="4 bananas"
                 />
               </label>
 
@@ -900,7 +1079,7 @@ export function ActivitiesCatalogPanel({
                   />
                 </label>
                 <label style={{ display: 'grid', gap: '4px', fontWeight: 600 }}>
-                  <span>Option C (opt.)</span>
+                  <span>Option C (optional)</span>
                   <input
                     className="ms-input"
                     value={optionC}
@@ -943,11 +1122,19 @@ export function ActivitiesCatalogPanel({
                   marginTop: '6px',
                 }}
               >
-                <button type="button" className="btn" onClick={() => setAddModalOpen(false)}>
+                <button
+                  type="button"
+                  className="ms-cat-btn ms-cat-btn--secondary"
+                  onClick={() => setAddModalOpen(false)}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={isCreating}>
-                  {isCreating ? 'Saving...' : 'Save question set'}
+                <button
+                  type="submit"
+                  className="ms-cat-btn ms-cat-btn--primary"
+                  disabled={isCreating}
+                >
+                  {isCreating ? 'Saving...' : 'Save Question Set'}
                 </button>
               </div>
             </form>
