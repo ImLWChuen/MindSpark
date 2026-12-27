@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import { Check } from 'lucide-react';
 import {
   DEFAULT_EMAIL_NOTIFICATION_PREFERENCES,
   type EmailNotificationPreferences,
@@ -1928,7 +1929,10 @@ export function EducatorSettingsPanel({
                   </div>
                 </div>
                 {user.googleConnected ? (
-                  <span className="ms-status-badge ms-status-badge--completed">✓ Connected</span>
+                  <span className="ms-status-badge ms-status-badge--completed ms-icon-inline">
+                    <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+                    <span>Connected</span>
+                  </span>
                 ) : oauthProviders?.google.configured ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span className="ms-settings-readonly">Not connected</span>
@@ -1970,7 +1974,10 @@ export function EducatorSettingsPanel({
                   </div>
                 </div>
                 {user.appleConnected ? (
-                  <span className="ms-status-badge ms-status-badge--completed">✓ Connected</span>
+                  <span className="ms-status-badge ms-status-badge--completed ms-icon-inline">
+                    <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+                    <span>Connected</span>
+                  </span>
                 ) : (
                   <span className="ms-settings-readonly">Not connected</span>
                 )}

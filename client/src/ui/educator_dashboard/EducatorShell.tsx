@@ -9,14 +9,19 @@ import {
   FileText,
   FolderCog,
   KeyRound,
+  Keyboard,
   LayoutGrid,
   LogOut,
   Menu,
+  Monitor,
   PanelLeftClose,
   PanelLeftOpen,
+  PenTool,
+  Plus,
   Radio,
   Settings,
   Shield,
+  StickyNote,
   User as UserIcon,
   Users,
   Wind,
@@ -39,13 +44,23 @@ import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { progressService } from '@service/progress_service/index.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/index.js';
+import { useToast } from '@ui/motion/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
+import { BoardViewOverlay } from './BoardViewOverlay.js';
 import { ConnectivityBanner } from './ConnectivityBanner.js';
 import { EducatorDashboard } from './EducatorDashboard.js';
 import { EducatorSettingsPanel } from './EducatorSettingsPanel.js';
 import { GlobalSearchBar } from './GlobalSearchBar.js';
+import { KeyboardShortcutsModal } from './KeyboardShortcutsModal.js';
 import { NotificationBell } from './NotificationBell.js';
+import { QuickNoteModal } from './QuickNoteModal.js';
 import './EducatorDashboard.css';
+
+const WhiteboardView = lazy(() =>
+  import('@ui/whiteboard/WhiteboardView.js').then((m) => ({
+    default: m.WhiteboardView,
+  })),
+);
 
 const ActivitiesCatalogPanel = lazy(() =>
   import('./ActivitiesCatalogPanel.js').then((m) => ({
@@ -98,6 +113,7 @@ function SectionLoadingFallback({ label }: { label: string }) {
 
 export type WorkspaceTab =
   | 'dashboard'
+  | 'whiteboard'
   | 'monitor'
   | 'analytics'
   | 'operations'
@@ -107,6 +123,8 @@ export type WorkspaceTab =
   | 'reports'
   | 'settings'
   | 'admin';
+
+export type BoardScalePreset = '100' | '115' | '125';
 
 interface EducatorShellProps {
   user: User;
@@ -162,7 +180,102 @@ export function EducatorShell({
       return false;
     }
   });
+  const [boardScale, setBoardScale] = useState<BoardScalePreset>(() => {
+    try {
+      const saved = globalThis.localStorage?.getItem('ms_board_scale');
+      if (saved === '115' || saved === '125') return saved;
+    } catch {
+      // ignore
+    }
+    return '100';
+  });
+  const [smartboardMode, setSmartboardMode] = useState<boolean>(() => {
+    try {
+      return globalThis.localStorage?.getItem('ms_smartboard_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [shellQuickNote, setShellQuickNote] = useState<{ open: boolean; studentId?: string }>({
+    open: false,
+  });
+  const [shellBoardViewOpen, setShellBoardViewOpen] = useState<boolean>(false);
+  const doneStorageKey = `ms_dashboard_done_${user.id}`;
+  const [markedDoneIds, setMarkedDoneIds] = useState<Set<string>>(() => {
+    try {
+      const raw = globalThis.sessionStorage?.getItem(doneStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.filter((v): v is string => typeof v === 'string'));
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return new Set();
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const { pushUndoToast } = useToast();
+
+  useEffect(() => {
+    try {
+      const raw = globalThis.sessionStorage?.getItem(doneStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setMarkedDoneIds(new Set(parsed.filter((v): v is string => typeof v === 'string')));
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setMarkedDoneIds(new Set());
+  }, [doneStorageKey]);
+
+  function updateMarkedDoneIds(updater: (prev: Set<string>) => Set<string>) {
+    setMarkedDoneIds((prev) => {
+      const next = updater(prev);
+      try {
+        globalThis.sessionStorage?.setItem(doneStorageKey, JSON.stringify(Array.from(next)));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function handleToggleMarkDone(item: DashboardAssignmentItem) {
+    const isCurrentlyDone = markedDoneIds.has(item.id) || item.status === 'COMPLETED';
+    if (isCurrentlyDone && !markedDoneIds.has(item.id)) {
+      return;
+    }
+    const nextDone = !markedDoneIds.has(item.id);
+    updateMarkedDoneIds((prev) => {
+      const next = new Set(prev);
+      if (nextDone) next.add(item.id);
+      else next.delete(item.id);
+      return next;
+    });
+
+    if (nextDone) {
+      pushUndoToast({
+        title: `Marked "${item.activityTitle}" done for ${item.studentName}`,
+        tone: 'success',
+        onCommit: () => {},
+        onUndo: () => {
+          // Runs in EducatorShell so Undo stays connected to live & persisted state across tab changes
+          updateMarkedDoneIds((prev) => {
+            const next = new Set(prev);
+            next.delete(item.id);
+            return next;
+          });
+        },
+      });
+    }
+  }
   const [profileMenuOpen, setProfileMenuOpen] = useState<boolean>(false);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [footerLegalDoc, setFooterLegalDoc] = useState<'terms' | 'privacy' | null>(null);
@@ -303,6 +416,60 @@ export function EducatorShell({
     });
   }
 
+  function handleCycleBoardScale() {
+    setBoardScale((prev) => {
+      const next: BoardScalePreset = prev === '100' ? '115' : prev === '115' ? '125' : '100';
+      const nextSmart = next !== '100';
+      setSmartboardMode(nextSmart);
+      try {
+        globalThis.localStorage?.setItem('ms_board_scale', next);
+        globalThis.localStorage?.setItem('ms_smartboard_mode', String(nextSmart));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
+  // Global keyboard shortcuts (?, Alt+W Whiteboard, Alt+B Board View, Alt+C Calm Mode)
+  useEffect(() => {
+    function handleGlobalShortcuts(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target?.isContentEditable;
+      if (isEditable) return;
+
+      // Do not trigger workspace shortcuts while another modal dialog is active
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'w') {
+          e.preventDefault();
+          handleNavClick('whiteboard');
+        } else if (lower === 'b') {
+          e.preventDefault();
+          setShellBoardViewOpen((prev) => !prev);
+        } else if (lower === 'c') {
+          e.preventDefault();
+          handleToggleCalmMode();
+        }
+      }
+    }
+    window.addEventListener('keydown', handleGlobalShortcuts);
+    return () => window.removeEventListener('keydown', handleGlobalShortcuts);
+  }, []);
+
   function handleOpenQuickEntry() {
     const activeStudents = (dashboardData?.students ?? []).filter((s) => s.isActive);
     const firstTier = activeStudents[0]?.developmentalTier ?? 'PRIMARY';
@@ -413,7 +580,12 @@ export function EducatorShell({
         classroomCalmMode ? 'ms-shell--calm' : ''
       }`}
       data-classroom-calm={classroomCalmMode ? 'true' : 'false'}
+      data-board-scale={boardScale}
+      data-smartboard-mode={smartboardMode ? 'true' : 'false'}
     >
+      <a href="#ms-main-content" className="ms-skip-link">
+        Skip to main content
+      </a>
       <div
         className={`ms-sidebar-backdrop ${mobileMenuOpen ? 'ms-sidebar-backdrop--open' : ''}`}
         onClick={() => setMobileMenuOpen(false)}
@@ -504,6 +676,20 @@ export function EducatorShell({
                 >
                   <Calendar className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
                   {!sidebarCollapsed && <span>Schedule</span>}
+                </button>
+              </li>
+
+              <li>
+                <button
+                  type="button"
+                  title="Whiteboard"
+                  aria-label="Whiteboard"
+                  className={`ms-nav-btn ${activeTab === 'whiteboard' ? 'ms-nav-btn--active' : ''}`}
+                  aria-current={activeTab === 'whiteboard' ? 'page' : undefined}
+                  onClick={() => handleNavClick('whiteboard')}
+                >
+                  <PenTool className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
+                  {!sidebarCollapsed && <span>Whiteboard</span>}
                 </button>
               </li>
 
@@ -702,7 +888,7 @@ export function EducatorShell({
         </div>
       </aside>
 
-      <main className="ms-workspace">
+      <main id="ms-main-content" tabIndex={-1} className="ms-workspace">
         <header className="ms-topbar">
           <div className="ms-topbar-left">
             <button
@@ -717,7 +903,7 @@ export function EducatorShell({
             </button>
             {activeTab === 'settings' ? (
               <GlobalSearchBar
-                placeholder="Search settings..."
+                placeholder="Search settings…"
                 ariaLabel="Search settings, learners, activities, notes, and reports"
                 value={settingsSearch}
                 onValueChange={setSettingsSearch}
@@ -729,6 +915,23 @@ export function EducatorShell({
           </div>
 
           <div className="ms-topbar-right">
+            <button
+              type="button"
+              className={`ms-board-scale-pill ${smartboardMode ? 'ms-board-scale-pill--active' : ''}`}
+              aria-pressed={smartboardMode}
+              onClick={handleCycleBoardScale}
+              title="Cycle Smartboard front-of-room text scale and reachability dock (100% / 115% / 125%)"
+            >
+              <Monitor size={16} strokeWidth={2} aria-hidden="true" />
+              <span className="ms-board-scale-label">
+                {boardScale === '100'
+                  ? 'Smartboard'
+                  : boardScale === '115'
+                    ? 'Board 115%'
+                    : 'Large 125%'}
+              </span>
+            </button>
+
             <button
               type="button"
               className={`ms-calm-pill ${classroomCalmMode ? 'ms-calm-pill--active' : ''}`}
@@ -746,12 +949,23 @@ export function EducatorShell({
               <button
                 type="button"
                 className="btn ms-quick-signin-btn ms-icon-inline"
+                aria-label="Learner Quick Sign-In"
+                title="Learner Quick Sign-In"
                 onClick={handleOpenQuickEntry}
               >
                 <KeyRound size={17} strokeWidth={2} aria-hidden="true" />
                 <span>Learner Quick Sign-In</span>
               </button>
             )}
+            <button
+              type="button"
+              className="ms-shortcuts-trigger"
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <Keyboard size={18} strokeWidth={2} aria-hidden="true" />
+            </button>
             <NotificationBell
               unreadCount={unreadCount}
               onUnreadCountChange={handleUnreadCountChange}
@@ -775,7 +989,10 @@ export function EducatorShell({
             isLoading={isLoading}
             error={error}
             classroomCalmMode={classroomCalmMode}
+            markedDoneIds={markedDoneIds}
+            onToggleMarkDone={handleToggleMarkDone}
             onToggleCalmMode={handleToggleCalmMode}
+            onOpenWhiteboard={() => handleNavClick('whiteboard')}
             onOpenQuickEntry={
               onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive)
                 ? handleOpenQuickEntry
@@ -791,6 +1008,14 @@ export function EducatorShell({
             onGoToLearners={() => handleNavClick('students')}
             onStartSession={onLaunchLearningSession ? handleStartAssignment : undefined}
           />
+        )}
+
+        {activeTab === 'whiteboard' && (
+          <SectionErrorBoundary sectionName="Classroom Whiteboard" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="classroom whiteboard" />}>
+              <WhiteboardView ownerAccountId={user.id} draftScopeKey="educator" />
+            </Suspense>
+          </SectionErrorBoundary>
         )}
 
         {activeTab === 'monitor' && (
@@ -990,6 +1215,88 @@ export function EducatorShell({
             onClose={() => setQuickEntryOpen(false)}
           />
         </Suspense>
+      )}
+
+      {shortcutsOpen && <KeyboardShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+
+      {shellQuickNote.open && dashboardData && (
+        <QuickNoteModal
+          educatorName={user.fullName}
+          students={dashboardData.students}
+          recentActivity={dashboardData.recentActivity}
+          initialStudentId={shellQuickNote.studentId}
+          onClose={() => setShellQuickNote({ open: false })}
+        />
+      )}
+
+      {shellBoardViewOpen && dashboardData && (
+        <BoardViewOverlay
+          selectedLearner={null}
+          queue={dashboardData.assignments
+            .filter((a) => a.status !== 'COMPLETED' && !markedDoneIds.has(a.id))
+            .sort((a, b) => a.queueOrder - b.queueOrder)}
+          studentsById={new Map(dashboardData.students.map((s) => [s.id, s]))}
+          classroomCalmMode={classroomCalmMode}
+          onStartSession={onLaunchLearningSession ? handleStartAssignment : undefined}
+          onOpenWhiteboard={() => handleNavClick('whiteboard')}
+          onClose={() => setShellBoardViewOpen(false)}
+        />
+      )}
+
+      {/* Workspace-wide Tablet & Smartboard Reachability Dock */}
+      {activeTab !== 'whiteboard' && (
+        <nav className="ms-smartboard-dock pr-no-print" aria-label="Classroom quick actions">
+          <button
+            type="button"
+            className="ms-dock-btn ms-dock-btn--primary"
+            onClick={() => setAssignModal({ open: true })}
+          >
+            <Plus size={18} strokeWidth={2.4} aria-hidden="true" />
+            <span>Assign</span>
+          </button>
+          <button
+            type="button"
+            className="ms-dock-btn"
+            onClick={() => setShellQuickNote({ open: true })}
+            disabled={!dashboardData || dashboardData.students.length === 0}
+          >
+            <StickyNote size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Quick Note</span>
+          </button>
+          <button
+            type="button"
+            className="ms-dock-btn"
+            onClick={() => handleNavClick('whiteboard')}
+          >
+            <PenTool size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Whiteboard</span>
+          </button>
+          {onLaunchLearningSession && (dashboardData?.students ?? []).some((s) => s.isActive) && (
+            <button type="button" className="ms-dock-btn" onClick={handleOpenQuickEntry}>
+              <KeyRound size={18} strokeWidth={2} aria-hidden="true" />
+              <span>Sign-In</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={`ms-dock-btn ${classroomCalmMode ? 'ms-dock-btn--active' : ''}`}
+            aria-label="Toggle Classroom Calm mode"
+            aria-pressed={classroomCalmMode}
+            onClick={handleToggleCalmMode}
+          >
+            <Wind size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Calm</span>
+          </button>
+          <button
+            type="button"
+            className="ms-dock-btn"
+            onClick={() => setShellBoardViewOpen(true)}
+            disabled={!dashboardData}
+          >
+            <Monitor size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Board View</span>
+          </button>
+        </nav>
       )}
     </div>
   );

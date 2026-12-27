@@ -22,3 +22,4 @@ export {
   type ToastTone,
   type UndoToastInput,
 } from './ToastProvider.js';
+export { useDialogFocus } from './useDialogFocus.js';

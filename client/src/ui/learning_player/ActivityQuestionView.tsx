@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lightbulb, Volume2 } from 'lucide-react';
+import { Circle, Lightbulb, Volume2 } from 'lucide-react';
 import {
   TIER_EXPERIENCE_CONFIG,
   type ActivityQuestion,
@@ -232,8 +232,9 @@ export function ActivityQuestionView({
                 <span className="lp-option-label">{option.label}</span>
               )}
               {isNeutralDisabled && (
-                <span className="lp-option-neutral-badge" aria-label="Already tried">
-                  ○ Tried
+                <span className="lp-option-neutral-badge ms-icon-inline" aria-label="Already tried">
+                  <Circle size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Tried</span>
                 </span>
               )}
             </button>

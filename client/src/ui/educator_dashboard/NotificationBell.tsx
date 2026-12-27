@@ -306,6 +306,7 @@ export function NotificationBell({
                               <button
                                 type="button"
                                 className="ms-notif-item-main"
+                                data-swipe-surface="true"
                                 onClick={() => void handleSelectItem(item)}
                               >
                                 <div className="ms-notif-item-top">

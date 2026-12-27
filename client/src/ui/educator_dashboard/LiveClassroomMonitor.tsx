@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
+  Circle,
   Eye,
   Heart,
   HelpCircle,
   Lightbulb,
   Play,
   RefreshCw,
+  Star,
   Unlock,
   Wifi,
   WifiOff,
@@ -16,37 +19,42 @@ import { classroomService, type LiveMonitorResponse } from '@service/classroom_s
 
 const STATUS_BADGE: Record<
   LiveLearnerStatus,
-  { symbol: string; label: string; bg: string; color: string; border: string }
+  { label: string; bg: string; color: string; border: string }
 > = {
   ACTIVE: {
-    symbol: '●',
     label: 'Active',
     bg: '#ECFDF5',
     color: '#065F46',
     border: '#059669',
   },
   NEEDS_PROMPT: {
-    symbol: '▲',
     label: 'Needs Prompt',
     bg: '#FEF3C7',
     color: '#92400E',
     border: '#D97706',
   },
   IN_CALM_CORNER: {
-    symbol: '♥',
     label: 'In Calm Corner',
     bg: '#E8F9FF',
     color: '#075985',
     border: '#0066CC',
   },
   LESSON_COMPLETE: {
-    symbol: '★',
     label: 'Lesson Complete',
     bg: '#F3EAF7',
     color: '#4A154B',
     border: '#4A154B',
   },
 };
+
+function StatusIcon({ status }: { status: LiveLearnerStatus }) {
+  if (status === 'ACTIVE')
+    return <Circle size={11} strokeWidth={2.5} fill="currentColor" aria-hidden="true" />;
+  if (status === 'NEEDS_PROMPT')
+    return <AlertTriangle size={12} strokeWidth={2.2} aria-hidden="true" />;
+  if (status === 'IN_CALM_CORNER') return <Heart size={12} strokeWidth={2.2} aria-hidden="true" />;
+  return <Star size={12} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />;
+}
 
 export function LiveClassroomMonitor() {
   const [monitor, setMonitor] = useState<LiveMonitorResponse | null>(null);
@@ -259,6 +267,7 @@ export function LiveClassroomMonitor() {
                       </div>
                     </div>
                     <span
+                      className="ms-icon-inline"
                       style={{
                         background: badge.bg,
                         color: badge.color,
@@ -271,7 +280,8 @@ export function LiveClassroomMonitor() {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {badge.symbol} {badge.label}
+                      <StatusIcon status={learner.status} />
+                      <span>{badge.label}</span>
                     </span>
                   </div>
 

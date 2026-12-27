@@ -287,12 +287,12 @@ describe('Production Upgrade — Offline Outbox, Fault Injection, Learner UX, Ca
     expect(root.getAttribute('data-focus-mode')).toBe('true');
     expect(root.getAttribute('data-dev-tier')).toBe('KINDERGARTEN');
 
-    // 1st wrong choice disables "Car" neutrally with "○ Tried"
+    // 1st wrong choice disables "Car" neutrally with "Tried"
     const carBtn = screen.getByRole('button', { name: /car/i });
     fireEvent.click(carBtn);
     expect((carBtn as HTMLButtonElement).disabled).toBe(true);
     expect(carBtn.className).toContain('lp-option-neutral-disabled');
-    expect(screen.getByText(/○ tried/i)).toBeTruthy();
+    expect(screen.getByText(/^tried$/i)).toBeTruthy();
 
     // 2nd wrong choice surfaces scaffolded hint banner
     const sunBtn = screen.getByRole('button', { name: /sun/i });
@@ -365,8 +365,8 @@ describe('Production Upgrade — Offline Outbox, Fault Injection, Learner UX, Ca
 
     render(<LiveClassroomMonitor />);
     await waitFor(() => {
-      expect(screen.getByText(/♥ In Calm Corner/i)).toBeTruthy();
-      expect(screen.getByText(/▲ Needs Prompt/i)).toBeTruthy();
+      expect(screen.getByText(/^In Calm Corner$/i)).toBeTruthy();
+      expect(screen.getByText(/^Needs Prompt$/i)).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: /eyes on teacher/i }));
     await waitFor(() => {

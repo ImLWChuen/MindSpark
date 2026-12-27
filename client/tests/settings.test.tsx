@@ -200,7 +200,7 @@ describe('Educator Settings Page', () => {
     expect(screen.getByText('H41-203')).toBeTruthy();
     expect(screen.getByText('+60 4-653 2360')).toBeTruthy();
     expect(screen.getByText('+60 12-345 6789')).toBeTruthy();
-    expect(screen.getByPlaceholderText('Search settings...')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search settings…')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Welcome back/ })).toBeNull();
     expect(screen.getAllByText('Cikgu Amina Updated').length).toBeGreaterThanOrEqual(1);
 
@@ -260,7 +260,7 @@ describe('Educator Settings Page', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Sign-in & security' }));
 
     expect(screen.getByText('Password sign-in enabled')).toBeTruthy();
-    expect(screen.getByText('✓ Connected')).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
     expect(screen.getByText('Not connected')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Send password reset link' }));

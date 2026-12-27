@@ -212,14 +212,15 @@
   padding: 10px 14px;
   border: none;
   border-radius: var(--radius-control);
-  background: linear-gradient(145deg, #0066cc 0%, #3b82f6 55%, #8b7cf6 100%);
+  background: var(--action);
   color: #ffffff;
   font: 600 0.9375rem/1.3 var(--font-ui);
-  box-shadow: 0 6px 16px rgba(0, 102, 204, 0.25);
+  box-shadow: 0 6px 14px rgba(0, 102, 204, 0.22);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
-    filter 140ms ease,
-    transform 140ms ease;
+    background-color 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
 }
 
 .ms-shell--collapsed .ms-sidebar-assign-btn {
@@ -230,9 +231,9 @@
   border-radius: 999px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ms-sidebar-assign-btn:hover {
-    background: linear-gradient(145deg, #005bb8 0%, #2563eb 55%, #7c6df0 100%);
+    background: var(--action-hover);
   }
 }
 
@@ -556,24 +557,33 @@
 
 .ms-topbar-search-input {
   width: 100%;
-  min-height: 40px;
-  padding: 8px 14px 8px 36px;
+  min-height: 44px;
+  padding: 9px 14px 9px 36px;
   border: 1px solid #cbd5e1;
   border-radius: var(--radius-control);
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: 0.875rem;
+  transition:
+    border-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
 }
 
 .ms-topbar-search-input::placeholder {
   color: var(--ink-muted);
 }
 
-.ms-topbar-search-input:focus,
-.ms-topbar-search-input:focus-visible {
-  outline: none;
+.ms-topbar-search-input:focus {
   border-color: var(--apple-blue);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.18);
+}
+
+.ms-topbar-search-input:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 1px;
+  border-color: var(--apple-blue);
+  box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.16);
 }
 
 .ms-mobile-menu-btn {
@@ -4748,6 +4758,289 @@
   }
 
   .ms-smartboard-dock {
+    display: none !important;
+  }
+}
+
+/* ==========================================================================
+   Phase 2 & 3 Refinements: Human Greeting, Smartboard Mode, Shortcuts & Focus
+   ========================================================================== */
+.ms-hero-greeting {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  letter-spacing: -0.005em;
+}
+
+.ms-board-scale-pill {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  font: 600 0.84rem/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.ms-board-scale-pill--active {
+  background: #eff6ff;
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+
+.ms-shortcuts-trigger {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.ms-board-scale-pill:active,
+.ms-shortcuts-trigger:active,
+.ms-dock-btn:active,
+.ms-week-day-pill:active {
+  transform: scale(0.97);
+}
+
+.ms-board-scale-pill:focus-visible,
+.ms-shortcuts-trigger:focus-visible,
+.ms-dock-btn:focus-visible,
+.ms-week-day-pill:focus-visible,
+.ms-month-popover-trigger:focus-visible,
+.ms-kpi-pill-btn:focus-visible,
+.ms-learner-chip:focus-visible,
+.ms-mood-btn:focus-visible,
+.ms-recent-grouped-item:focus-visible {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-board-scale-pill:hover,
+  .ms-shortcuts-trigger:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+  }
+}
+
+/* Explicit Smartboard Front-of-Room Scale Presets (Normal 100% | Board 115% | Large 125%) */
+.ms-shell {
+  --ms-board-scale: 1;
+}
+
+.ms-shell[data-smartboard-mode='true'] .ms-smartboard-dock {
+  display: inline-flex;
+}
+
+.ms-shell[data-smartboard-mode='true'] .ms-workspace {
+  padding-bottom: 96px;
+}
+
+.ms-shell[data-board-scale='115'] {
+  --ms-board-scale: 1.15;
+}
+
+.ms-shell[data-board-scale='125'] {
+  --ms-board-scale: 1.25;
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-greeting,
+.ms-shell[data-board-scale='125'] .ms-hero-greeting {
+  font-size: calc(0.9375rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-title,
+.ms-shell[data-board-scale='125'] .ms-hero-title {
+  font-size: calc(clamp(1.35rem, 2.2vw, 1.85rem) * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-sub,
+.ms-shell[data-board-scale='125'] .ms-hero-sub {
+  font-size: calc(0.95rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-hero-cta-primary,
+.ms-shell[data-board-scale='115'] .ms-hero-cta-secondary,
+.ms-shell[data-board-scale='115'] .ms-hero-cta-ghost,
+.ms-shell[data-board-scale='125'] .ms-hero-cta-primary,
+.ms-shell[data-board-scale='125'] .ms-hero-cta-secondary,
+.ms-shell[data-board-scale='125'] .ms-hero-cta-ghost {
+  font-size: calc(0.9375rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-card-title,
+.ms-shell[data-board-scale='115'] .ms-hero-dark-title,
+.ms-shell[data-board-scale='125'] .ms-card-title,
+.ms-shell[data-board-scale='125'] .ms-hero-dark-title {
+  font-size: calc(1.0625rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-kpi-value,
+.ms-shell[data-board-scale='125'] .ms-kpi-value {
+  font-size: calc(1.85rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-queue-title,
+.ms-shell[data-board-scale='115'] .ms-pulse-name,
+.ms-shell[data-board-scale='115'] .ms-recent-activity-title,
+.ms-shell[data-board-scale='125'] .ms-queue-title,
+.ms-shell[data-board-scale='125'] .ms-pulse-name,
+.ms-shell[data-board-scale='125'] .ms-recent-activity-title {
+  font-size: calc(0.975rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-queue-meta,
+.ms-shell[data-board-scale='125'] .ms-queue-meta {
+  font-size: calc(0.84rem * var(--ms-board-scale));
+}
+
+.ms-shell[data-board-scale='115'] .ms-workspace .btn,
+.ms-shell[data-board-scale='115'] .ms-dock-btn {
+  min-height: 52px;
+}
+
+.ms-shell[data-board-scale='125'] .ms-workspace .btn,
+.ms-shell[data-board-scale='125'] .ms-dock-btn {
+  min-height: 56px;
+  font-size: calc(0.9375rem * var(--ms-board-scale));
+}
+
+/* Keyboard Shortcuts Dialog */
+.ms-shortcuts-modal {
+  max-width: 540px;
+  width: 100%;
+}
+
+.ms-shortcuts-groups {
+  display: grid;
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.ms-shortcuts-heading {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.ms-shortcuts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ms-shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.ms-shortcuts-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ms-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font:
+    700 0.78rem/1.2 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  box-shadow: 0 1px 0 #cbd5e1;
+}
+
+/* Coarse-pointer touch target floor across secondary controls */
+@media (pointer: coarse) {
+  .ms-brand-toggle,
+  .ms-sidebar-account-menu-btn,
+  .ms-month-popover-trigger,
+  .ms-kpi-pill-btn,
+  .ms-search-clear-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .ms-board-scale-label,
+  .ms-shortcuts-trigger {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .ms-workspace {
+    overflow-x: clip;
+  }
+
+  .ms-topbar {
+    gap: 8px;
+  }
+
+  .ms-quick-signin-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@media print {
+  .ms-skip-link,
+  .ms-board-scale-pill,
+  .ms-shortcuts-trigger {
     display: none !important;
   }
 }

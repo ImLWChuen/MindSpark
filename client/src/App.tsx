@@ -92,6 +92,44 @@ function getInitialPublicRoute(): {
   return { route: 'login', resetToken: '', oauthCode: '' };
 }
 
+function clearSharedDeviceSessionDrafts(preserveAccountId?: string): void {
+  try {
+    if (!preserveAccountId) {
+      window.sessionStorage.removeItem('ms_chunk_reload_attempted');
+    }
+    window.sessionStorage.removeItem('ms_whiteboard_draft_v1');
+    for (let i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
+      const key = window.sessionStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith('ms_whiteboard_draft_v1:')) {
+        if (!preserveAccountId || !key.startsWith(`ms_whiteboard_draft_v1:${preserveAccountId}:`)) {
+          window.sessionStorage.removeItem(key);
+        }
+      } else if (key.startsWith('ms_dashboard_done_')) {
+        if (!preserveAccountId || key !== `ms_dashboard_done_${preserveAccountId}`) {
+          window.sessionStorage.removeItem(key);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+function clearLearnerWhiteboardDraft(
+  ownerAccountId: string,
+  studentId: string,
+  activityId: string,
+): void {
+  try {
+    window.sessionStorage.removeItem(
+      `ms_whiteboard_draft_v1:${ownerAccountId}:learner:${studentId}:${activityId}`,
+    );
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(() => profileService.getCurrentUser());
   const initialPublic = getInitialPublicRoute();
@@ -149,6 +187,7 @@ export function App() {
   useEffect(() => {
     function handleAuthExpired() {
       sessionGenerationRef.current += 1;
+      clearSharedDeviceSessionDrafts();
       setUser(null);
       setActiveLearningSession(null);
       setCelebrationData(null);
@@ -161,7 +200,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    // Enforce account isolation on tab reload after cross-tab sign-out or account switch
+    if (!user) {
+      clearSharedDeviceSessionDrafts();
+      return;
+    }
+    clearSharedDeviceSessionDrafts(user.id);
     const syncOfflineData = async () => {
       await learningEngineService.flushOfflineAttempts();
       await feedbackService.flushOfflineRewards();
@@ -207,17 +251,14 @@ export function App() {
     setStickerBookOpen(false);
     setPermissionNotice(null);
     setPublicRoute('login');
-    try {
-      window.sessionStorage.removeItem('ms_chunk_reload_attempted');
-    } catch {
-      // Ignore storage restriction
-    }
+    clearSharedDeviceSessionDrafts();
     if (window.location.hash === '#/admin/create-educator') {
       window.location.hash = '';
     }
   }
 
   function handleAuthSuccess(loggedIn: User) {
+    clearSharedDeviceSessionDrafts(loggedIn.id);
     setUser(loggedIn);
     if (isCreateEducatorRoute() && loggedIn.role === 'ADMIN') {
       setPermissionNotice(null);
@@ -299,6 +340,7 @@ export function App() {
             activity={sessionSnapshot.activity}
             difficulty={sessionSnapshot.difficulty}
             assignmentId={sessionSnapshot.assignmentId}
+            ownerAccountId={user.id}
             initialAssignmentStatus={sessionSnapshot.assignmentStatus}
             onComplete={(payload: LearningCompletionPayload) => {
               // Always persist completion rewards even if the learner navigated back while saving
@@ -318,6 +360,11 @@ export function App() {
               }
             }}
             onExit={() => {
+              clearLearnerWhiteboardDraft(
+                user.id,
+                sessionSnapshot.student.id,
+                sessionSnapshot.activity.id,
+              );
               startMindSparkViewTransition(() => {
                 sessionGenerationRef.current += 1;
                 setCelebrationData(null);
