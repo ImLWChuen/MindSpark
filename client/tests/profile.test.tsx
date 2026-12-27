@@ -157,4 +157,62 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
     expect(payload.animationEnabled).toBe(true);
     expect(payload.sensoryConfig?.visual?.reduceMotion).toBe(false);
   });
+
+  it('toggles visual theme preview and prompts Save/Discard with 15s countdown before saving', async () => {
+    let savedTheme: string | null = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/students') && (!init?.method || init.method === 'GET')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ students: [MOCK_STUDENTS[0]] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.includes('/preferences') && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as {
+          sensoryConfig?: { visual?: { theme?: string } };
+        };
+        savedTheme = body.sensoryConfig?.visual?.theme ?? null;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              preferences: {
+                ...MOCK_STUDENTS[0].preferences,
+                sensoryConfig: body.sensoryConfig,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    render(<StudentManagementPanel userRole="EDUCATOR" />);
+    await waitFor(() => {
+      expect(screen.getAllByText('Aiman').length).toBeGreaterThan(0);
+    });
+
+    // Toggle preview on and off
+    const previewBtn = screen.getByRole('button', { name: 'Preview' });
+    fireEvent.click(previewBtn);
+    expect(screen.getByRole('region', { name: 'Visual theme preview' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide preview' }));
+    expect(screen.queryByRole('region', { name: 'Visual theme preview' })).toBeNull();
+
+    // Selecting Dark Slate shows 15s countdown prompt and does NOT save yet
+    fireEvent.click(screen.getByRole('button', { name: 'Dark Slate' }));
+    expect(screen.getByText(/Discarding in 15s/i)).toBeTruthy();
+    expect(savedTheme).toBeNull();
+    expect(screen.getByRole('region', { name: 'Visual theme preview' })).toBeTruthy();
+
+    // Clicking Save persists the change
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(savedTheme).toBe('dark_slate');
+    });
+    expect(screen.queryByText(/Discarding in/i)).toBeNull();
+  });
 });

@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { BookOpen, Check, ChevronDown, Lock, Minus, Pencil, Plus, Unlock, X } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Lock,
+  Minus,
+  Pencil,
+  Plus,
+  Unlock,
+  X,
+} from 'lucide-react';
 import {
   buildDefaultSensoryConfigFromLegacy,
   DEVELOPMENTAL_TIERS,
@@ -161,10 +173,38 @@ export function StudentManagementPanel({
   const [nameError, setNameError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<MorphState>('idle');
   const [lockSaving, setLockSaving] = useState<boolean>(false);
+  const [themePreviewOn, setThemePreviewOn] = useState<boolean>(false);
+  const [pendingTheme, setPendingTheme] = useState<SensoryConfig['visual']['theme'] | null>(null);
+  const [themeCountdown, setThemeCountdown] = useState<number>(0);
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushToast } = useToast();
 
   const prefSeqByStudentRef = useRef<Record<string, number>>({});
+
+  // Clear pending theme preview when switching learners or locking settings
+  useEffect(() => {
+    setPendingTheme(null);
+    setThemeCountdown(0);
+    setThemePreviewOn(false);
+  }, [selectedStudent?.id, selectedStudent?.preferences.sensoryLocked]);
+
+  // 15-second auto-discard countdown after selecting a new visual theme
+  useEffect(() => {
+    if (!pendingTheme || themeCountdown <= 0) return;
+    const timer = window.setTimeout(() => {
+      if (themeCountdown === 1) {
+        const savedThemeLabel = selectedStudent
+          ? VISUAL_THEME_META[resolveSensoryConfig(selectedStudent.preferences).visual.theme].label
+          : 'previous theme';
+        setPendingTheme(null);
+        setThemeCountdown(0);
+        setStatusMsg(`Changes discarded. Reverted to ${savedThemeLabel}.`);
+      } else {
+        setThemeCountdown((prev) => prev - 1);
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [pendingTheme, themeCountdown, selectedStudent]);
 
   async function loadStudents() {
     setIsLoading(true);
@@ -418,16 +458,32 @@ export function StudentManagementPanel({
     );
   }
 
-  // Single source of truth for High Contrast via Visual Theme (AC09)
+  // Select a visual theme as a pending change with a 15-second Save / Discard countdown
   function handleThemeChange(theme: SensoryConfig['visual']['theme']) {
     if (!selectedStudent || selectedStudent.preferences.sensoryLocked) return;
     const sc = resolveSensoryConfig(selectedStudent.preferences);
-    const isHighContrast = theme === 'high_contrast';
+    if (theme === sc.visual.theme) {
+      setPendingTheme(null);
+      setThemeCountdown(0);
+      return;
+    }
+    setPendingTheme(theme);
+    setThemeCountdown(15);
+    setThemePreviewOn(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+  }
+
+  function handleSavePendingTheme() {
+    if (!selectedStudent || !pendingTheme || selectedStudent.preferences.sensoryLocked) return;
+    const sc = resolveSensoryConfig(selectedStudent.preferences);
+    const chosen = pendingTheme;
+    const isHighContrast = chosen === 'high_contrast';
     const nextSensory: SensoryConfig = {
       ...sc,
       visual: {
         ...sc.visual,
-        theme,
+        theme: chosen,
       },
     };
     const optimisticNext: Preference = {
@@ -435,11 +491,19 @@ export function StudentManagementPanel({
       visualHighContrast: isHighContrast,
       sensoryConfig: nextSensory,
     };
+    setPendingTheme(null);
+    setThemeCountdown(0);
     void commitPreferences(
       { visualHighContrast: isHighContrast, sensoryConfig: nextSensory },
       optimisticNext,
-      `Set visual theme to ${VISUAL_THEME_META[theme].label} for ${selectedStudent.displayName}.`,
+      `Saved ${VISUAL_THEME_META[chosen].label} theme for ${selectedStudent.displayName}.`,
     );
+  }
+
+  function handleDiscardPendingTheme() {
+    setPendingTheme(null);
+    setThemeCountdown(0);
+    setThemePreviewOn(false);
   }
 
   function handleSensoryUpdate(nextSensory: SensoryConfig, label: string) {
@@ -736,10 +800,25 @@ export function StudentManagementPanel({
                     {/* Header */}
                     <div className="ms-ws-prefs-head">
                       <div className="ms-ws-head-copy">
-                        <div className="ms-ws-title-row">
-                          <h2 className="ms-ws-title">Learning &amp; Sensory Preferences</h2>
-                          <span className="ms-ws-learner-chip">{selectedStudent.displayName}</span>
+                        <div className="ms-ws-selected-banner">
+                          <LearnerAvatar
+                            studentId={selectedStudent.id}
+                            displayName={selectedStudent.displayName}
+                            avatarColor={selectedStudent.avatarColor}
+                            size={44}
+                            shape="circle"
+                          />
+                          <div className="ms-ws-selected-banner-copy">
+                            <span className="ms-ws-selected-banner-name">
+                              {selectedStudent.displayName}
+                            </span>
+                            <span className="ms-ws-selected-banner-meta">
+                              {tierLabel} ·{' '}
+                              {formatDifficulty(selectedStudent.preferences.difficulty)}
+                            </span>
+                          </div>
                         </div>
+                        <h2 className="ms-ws-title">Learning &amp; Sensory Preferences</h2>
                         <p className="ms-ws-desc">
                           Changes apply immediately to supervised learning sessions.
                         </p>
@@ -1020,16 +1099,35 @@ export function StudentManagementPanel({
 
                         {/* Visual Theme Grid (single source of truth for High Contrast) */}
                         <div className="ms-ws-subblock">
-                          <div className="ms-ws-setting-copy">
-                            <span className="ms-ws-setting-name">Visual Theme</span>
-                            <span className="ms-ws-setting-desc">
-                              Includes High Contrast and color-vision-safe palettes.
-                            </span>
+                          <div className="ms-ws-value-head">
+                            <div className="ms-ws-setting-copy">
+                              <span className="ms-ws-setting-name">Visual Theme</span>
+                              <span className="ms-ws-setting-desc">
+                                Includes High Contrast and color-vision-safe palettes.
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className={`ms-ws-preview-btn ${
+                                themePreviewOn ? 'ms-ws-preview-btn--active' : ''
+                              }`}
+                              aria-pressed={themePreviewOn}
+                              onClick={() => setThemePreviewOn((prev) => !prev)}
+                            >
+                              {themePreviewOn ? (
+                                <EyeOff size={16} strokeWidth={2} aria-hidden="true" />
+                              ) : (
+                                <Eye size={16} strokeWidth={2} aria-hidden="true" />
+                              )}
+                              <span>{themePreviewOn ? 'Hide preview' : 'Preview'}</span>
+                            </button>
                           </div>
+
                           <div className="ms-ws-theme-grid" role="group" aria-label="Visual Theme">
                             {SENSORY_VISUAL_THEMES.map((themeKey) => {
                               const meta = VISUAL_THEME_META[themeKey];
-                              const active = sc.visual.theme === themeKey;
+                              const displayedTheme = pendingTheme ?? sc.visual.theme;
+                              const active = displayedTheme === themeKey;
                               return (
                                 <button
                                   key={themeKey}
@@ -1067,6 +1165,65 @@ export function StudentManagementPanel({
                               );
                             })}
                           </div>
+
+                          {pendingTheme && (
+                            <div
+                              className="ms-ws-theme-confirm-bar"
+                              role="status"
+                              aria-live="polite"
+                            >
+                              <div className="ms-ws-theme-confirm-copy">
+                                <span>
+                                  Save <strong>{VISUAL_THEME_META[pendingTheme].label}</strong> for{' '}
+                                  {selectedStudent.displayName}?
+                                </span>
+                                <span className="ms-ws-theme-countdown ms-tabular">
+                                  Discarding in {themeCountdown}s
+                                </span>
+                              </div>
+                              <div className="ms-ws-theme-confirm-actions">
+                                <button
+                                  type="button"
+                                  className="ms-ws-btn ms-ws-btn--subtle"
+                                  onClick={handleDiscardPendingTheme}
+                                >
+                                  Discard
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ms-ws-btn ms-ws-btn--primary"
+                                  onClick={handleSavePendingTheme}
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {themePreviewOn && (
+                            <div
+                              className="ms-ws-theme-live-preview"
+                              data-sensory-theme={pendingTheme ?? sc.visual.theme}
+                              role="region"
+                              aria-label="Visual theme preview"
+                            >
+                              <div className="ms-ws-live-preview-eyebrow">
+                                Previewing{' '}
+                                {VISUAL_THEME_META[pendingTheme ?? sc.visual.theme].label}
+                              </div>
+                              <div className="ms-ws-live-preview-card">
+                                <div className="ms-ws-live-preview-prompt">
+                                  Which picture matches the word apple?
+                                </div>
+                                <div className="ms-ws-live-preview-options">
+                                  <span className="ms-ws-live-preview-opt ms-ws-live-preview-opt--accent">
+                                    Apple
+                                  </span>
+                                  <span className="ms-ws-live-preview-opt">Chair</span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Typography */}
