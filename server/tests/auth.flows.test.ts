@@ -287,4 +287,93 @@ describe('Extended Authentication Flows & Security Regressions', () => {
       .send({ token: expiredRaw, newPassword: 'expiredAttempt1' });
     expect(expiredRes.status).toBe(400);
   });
+
+  it('7. admin can revoke and restore educator access (blocking active JWT immediately) and revoke/restore student access', async () => {
+    const suffix = Date.now().toString().slice(-6);
+    const email = `revoke_edu_${suffix}@ppdk.usm.my`;
+
+    const eduCreate = await request(app)
+      .post('/api/admin/educators')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email,
+        fullName: 'Revokable Educator',
+        password: 'password123',
+      });
+    expect(eduCreate.status).toBe(201);
+    const eduId = eduCreate.body.educator.id as string;
+
+    const loginBefore = await request(app)
+      .post('/api/auth/login')
+      .send({ username: email, password: 'password123' });
+    expect(loginBefore.status).toBe(200);
+    const activeToken = loginBefore.body.token as string;
+
+    // Create a student assigned to the educator
+    const stuCreate = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ displayName: `Revoke Learner ${suffix}`, ageGroup: '7-9' });
+    expect(stuCreate.status).toBe(201);
+    const stuId = stuCreate.body.student.id as string;
+
+    await request(app)
+      .post('/api/admin/permissions/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ educatorId: eduId, studentId: stuId });
+
+    const stuListWhileActive = await request(app)
+      .get('/api/students')
+      .set('Authorization', `Bearer ${activeToken}`);
+    expect(stuListWhileActive.status).toBe(200);
+
+    // Revoke educator access -> existing JWT is immediately rejected and login is blocked
+    const revokeEduRes = await request(app)
+      .post(`/api/admin/educators/${eduId}/revoke`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(revokeEduRes.status).toBe(200);
+    expect(revokeEduRes.body.educator.isActive).toBe(false);
+
+    const apiAfterRevoke = await request(app)
+      .get('/api/students')
+      .set('Authorization', `Bearer ${activeToken}`);
+    expect(apiAfterRevoke.status).toBe(401);
+
+    const loginAfterRevoke = await request(app)
+      .post('/api/auth/login')
+      .send({ username: email, password: 'password123' });
+    expect(loginAfterRevoke.status).toBe(403);
+
+    // Restore educator access -> login succeeds again
+    const restoreEduRes = await request(app)
+      .post(`/api/admin/educators/${eduId}/restore`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(restoreEduRes.status).toBe(200);
+    expect(restoreEduRes.body.educator.isActive).toBe(true);
+    expect(restoreEduRes.body.educator.approvalStatus).toBe('APPROVED');
+
+    const loginAfterRestore = await request(app)
+      .post('/api/auth/login')
+      .send({ username: email, password: 'password123' });
+    expect(loginAfterRestore.status).toBe(200);
+
+    // Revoke & restore student access, and revoke all assigned educators
+    const revokeStuRes = await request(app)
+      .post(`/api/admin/students/${stuId}/revoke`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(revokeStuRes.status).toBe(200);
+    expect(revokeStuRes.body.student.isActive).toBe(false);
+
+    const restoreStuRes = await request(app)
+      .post(`/api/admin/students/${stuId}/restore`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(restoreStuRes.status).toBe(200);
+    expect(restoreStuRes.body.student.isActive).toBe(true);
+
+    const revokeAllRes = await request(app)
+      .post(`/api/admin/students/${stuId}/permissions/revoke-all`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(revokeAllRes.status).toBe(200);
+    expect(revokeAllRes.body.student.assignedEducators).toEqual([]);
+  }, 90_000);
 });

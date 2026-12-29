@@ -19,8 +19,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'PPDK Digital Learning Platform',
-        short_name: 'PPDK Learn',
+        name: 'MindSpark',
+        short_name: 'MindSpark',
         description:
           'Accessible tablet/web learning platform for special-needs learners at PPDK USM',
         theme_color: '#1E3A8A',

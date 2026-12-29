@@ -382,5 +382,67 @@ describe('Educator Dashboard', () => {
     });
     expect(container.querySelectorAll('.ms-ref-group-list .ms-ref-group-item')).toHaveLength(5);
     expect(container.querySelectorAll('.ms-ref-table-scroll tbody tr')).toHaveLength(7);
+    expect(screen.queryByText(/Educators:/i)).toBeNull();
+  });
+
+  it('shows Educators counter beside Learners in the profile summary card for ADMIN only', async () => {
+    tokenStorage.setSession('tok', 'ref', {
+      ...EDUCATOR_USER,
+      id: 'admin-1',
+      username: 'admin',
+      email: 'admin@mindspark.my',
+      fullName: 'MindSpark USM Administrator',
+      role: 'ADMIN',
+    });
+    const populated = { ...makePopulatedDashboard(), educatorsCount: 14 };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(populated), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/educators')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ educators: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/students')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ students: populated.students }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ notifications: [], unreadCount: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Dashboard' })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Educator overview' })).toBeTruthy();
+    });
+
+    const statsCard = screen.getByRole('region', { name: 'Educator overview' });
+    expect(statsCard.textContent).toContain('Learners:');
+    expect(statsCard.textContent).toContain('Educators: 14');
+    expect(statsCard.textContent).toContain('Pending:');
   });
 });

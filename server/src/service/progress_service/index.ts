@@ -104,17 +104,26 @@ export class ProgressService {
     const currentIsoWeek = formatIsoWeek(now, appTz);
     const isoWeekWindow = resolveReportWindow({ week: currentIsoWeek, timeZone: appTz, now });
 
-    const [activities, assignments, recentAttempts, windowAttempts, isoWeekAttempts] =
-      await Promise.all([
-        this.activityRepo.list(),
-        this.dashboardRepo.listAssignmentsForStudents(studentIds),
-        this.dashboardRepo.listAttemptsForStudents(studentIds, { limit: 6 }),
-        this.dashboardRepo.listAttemptsForStudents(studentIds, { since: startDay }),
-        this.dashboardRepo.listAttemptsForStudents(studentIds, {
-          since: isoWeekWindow.start,
-          until: isoWeekWindow.end,
-        }),
-      ]);
+    const [
+      activities,
+      assignments,
+      recentAttempts,
+      windowAttempts,
+      isoWeekAttempts,
+      educatorsCount,
+    ] = await Promise.all([
+      this.activityRepo.list(),
+      this.dashboardRepo.listAssignmentsForStudents(studentIds),
+      this.dashboardRepo.listAttemptsForStudents(studentIds, { limit: 6 }),
+      this.dashboardRepo.listAttemptsForStudents(studentIds, { since: startDay }),
+      this.dashboardRepo.listAttemptsForStudents(studentIds, {
+        since: isoWeekWindow.start,
+        until: isoWeekWindow.end,
+      }),
+      actorRole === 'ADMIN'
+        ? this.dashboardRepo.countActiveEducators()
+        : Promise.resolve(undefined),
+    ]);
 
     const dayBuckets = new Map<string, DashboardDailySession>();
     for (let offset = 0; offset < 7; offset += 1) {
@@ -178,6 +187,7 @@ export class ProgressService {
 
     return {
       students: activeStudents,
+      ...(educatorsCount !== undefined ? { educatorsCount } : {}),
       activities,
       weeklySummary: {
         completedActivitiesCount: totalCompleted,
