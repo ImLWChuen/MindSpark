@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Download, KeyRound, Printer, QrCode } from 'lucide-react';
+import { Check, Copy, Download, KeyRound, Printer, QrCode, RotateCcw } from 'lucide-react';
 import type { DevelopmentalTier } from '@shared/models/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { apiFetch } from '@infra/authentication/index.js';
@@ -198,9 +198,6 @@ export function LearnerHomeAccessCard({
       if (result.qrToken) {
         setGeneratedQrToken(result.qrToken);
         onQrIssued?.();
-        setStatusMessage(
-          'New QR sign-in code generated. Any previous QR link for this learner is now revoked.',
-        );
       }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Could not generate QR sign-in code.');
@@ -305,48 +302,78 @@ export function LearnerHomeAccessCard({
               <span className="ms-ws-setting-name">QR Sign-In Card</span>
               <span className="ms-ws-setting-desc">
                 {generatedQrToken && loginUrl
-                  ? 'Shown once. Copy and share securely with family.'
-                  : 'Generate a revocable QR card for quick sign-in on a phone or tablet.'}
+                  ? 'Shown once. Share privately with family.'
+                  : 'Create a scannable card for quick sign-in on a phone or tablet.'}
               </span>
             </div>
 
-            <button
-              type="button"
-              className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
-              disabled={issuingQr || homeConsent !== true}
-              onClick={() => void handleIssueQrToken()}
-            >
-              <QrCode size={15} aria-hidden="true" />
-              <span>
-                {issuingQr
-                  ? 'Generating…'
-                  : generatedQrToken
-                    ? 'Reset QR Code'
-                    : 'Generate QR Sign-In Code'}
-              </span>
-            </button>
+            {generatedQrToken ? (
+              <button
+                type="button"
+                className="ms-ws-qr-ghost-btn"
+                disabled={issuingQr || homeConsent !== true}
+                onClick={() => void handleIssueQrToken()}
+              >
+                <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+                <span>{issuingQr ? 'Resetting…' : 'Reset'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                disabled={issuingQr || homeConsent !== true}
+                onClick={() => void handleIssueQrToken()}
+              >
+                <QrCode size={15} aria-hidden="true" />
+                <span>{issuingQr ? 'Generating…' : 'Generate QR Code'}</span>
+              </button>
+            )}
           </div>
 
           {generatedQrToken && loginUrl && (
             <div className="ms-ws-qr-card">
               {qrDataUrl && (
-                <div className="ms-ws-qr-code-box">
-                  <img
-                    src={qrDataUrl}
-                    alt={`Scannable QR sign-in code for ${studentName}`}
-                    width={148}
-                    height={148}
-                    style={{ display: 'block', width: 148, height: 148 }}
-                  />
-                </div>
+                <img
+                  src={qrDataUrl}
+                  alt={`Scannable QR sign-in code for ${studentName}`}
+                  width={136}
+                  height={136}
+                  className="ms-ws-qr-img"
+                />
               )}
 
               <div className="ms-ws-qr-meta">
+                <div className="ms-ws-qr-meta-head">
+                  <span className="ms-ws-qr-title">{studentName}&apos;s Sign-In Card</span>
+                  <span role="status" className="ms-ws-qr-live-pill">
+                    <span className="ms-ws-qr-live-dot" aria-hidden="true" />
+                    <span>Active · Previous card replaced</span>
+                  </span>
+                </div>
+
                 <p className="ms-ws-setting-desc" style={{ margin: 0 }}>
-                  Parents can scan this QR code directly with their phone or tablet camera, or open
-                  the link below to sign straight in.
+                  Scan with a camera or share the link below.
                 </p>
-                <div className="ms-ws-inline-row">
+
+                <div className="ms-ws-qr-link-row">
+                  <span className="ms-ws-qr-link-text" title={loginUrl}>
+                    {loginUrl}
+                  </span>
+                  <button
+                    type="button"
+                    className="ms-ws-qr-link-copy"
+                    onClick={() => void copyText(loginUrl, 'link')}
+                  >
+                    {copiedTarget === 'link' ? (
+                      <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+                    ) : (
+                      <Copy size={13} strokeWidth={2} aria-hidden="true" />
+                    )}
+                    <span>{copiedTarget === 'link' ? 'Copied' : 'Copy Link'}</span>
+                  </button>
+                </div>
+
+                <div className="ms-ws-qr-actions">
                   <button
                     type="button"
                     className="ms-ws-btn ms-ws-btn--primary ms-ws-btn--compact"
@@ -354,7 +381,7 @@ export function LearnerHomeAccessCard({
                     disabled={!qrDataUrl}
                   >
                     <Download size={14} aria-hidden="true" />
-                    <span>Save QR Image</span>
+                    <span>Save Image</span>
                   </button>
                   <button
                     type="button"
@@ -367,30 +394,17 @@ export function LearnerHomeAccessCard({
                   </button>
                   <button
                     type="button"
-                    className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
-                    onClick={() => void copyText(loginUrl, 'link')}
-                  >
-                    {copiedTarget === 'link' ? (
-                      <Check size={14} aria-hidden="true" />
-                    ) : (
-                      <Copy size={14} aria-hidden="true" />
-                    )}
-                    <span>{copiedTarget === 'link' ? 'Copied Link' : 'Copy Link'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                    className="ms-ws-qr-ghost-btn"
                     onClick={() => void copyText(generatedQrToken, 'code')}
                   >
                     {copiedTarget === 'code' ? (
-                      <Check size={14} aria-hidden="true" />
+                      <Check size={14} strokeWidth={2.4} aria-hidden="true" />
                     ) : (
-                      <Copy size={14} aria-hidden="true" />
+                      <Copy size={14} strokeWidth={2} aria-hidden="true" />
                     )}
-                    <span>{copiedTarget === 'code' ? 'Copied Code' : 'Copy Code'}</span>
+                    <span>{copiedTarget === 'code' ? 'Code Copied' : 'Copy Code'}</span>
                   </button>
                 </div>
-                <code className="ms-ws-qr-url">{loginUrl}</code>
               </div>
             </div>
           )}
