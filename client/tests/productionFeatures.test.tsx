@@ -301,7 +301,7 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     ).toBe(true);
   });
 
-  it('LoginScreen disables unconfigured Google and Apple buttons cleanly without showing unconfigured notice text', async () => {
+  it('LoginScreen disables unconfigured Google button cleanly and hides Sign in with Apple', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -317,13 +317,10 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     const googleBtn = screen.getByRole('button', {
       name: /Continue with Google/i,
     }) as HTMLButtonElement;
-    const appleBtn = screen.getByRole('button', {
-      name: /Sign in with Apple/i,
-    }) as HTMLButtonElement;
+    expect(screen.queryByRole('button', { name: /Sign in with Apple/i })).toBeNull();
 
     await waitFor(() => {
       expect(googleBtn.disabled).toBe(true);
-      expect(appleBtn.disabled).toBe(true);
     });
 
     expect(screen.queryByText(/is not configured in this environment yet/i)).toBeNull();

@@ -18,7 +18,7 @@ describe('LoginScreen (UC-01 + Dual Channel)', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Sign in with QR Code/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Sign in with Apple/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sign in with Apple/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Create an account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Terms of Service' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Privacy Policy' })).toBeTruthy();
