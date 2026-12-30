@@ -334,6 +334,7 @@ export function StickerBookModal({
                   <Crown size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span>
                     Golden Tier ({goldenUnlockedCount}/{goldenStickers.length})
+                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length})
                   </span>
                 </span>
               )}

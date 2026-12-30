@@ -473,10 +473,46 @@ export const profileService = {
     return res.educator;
   },
 
+  async revokeEducator(educatorId: string): Promise<User> {
+    const res = await apiFetch<{ educator: User }>(`/admin/educators/${educatorId}/revoke`, {
+      method: 'POST',
+    });
+    return res.educator;
+  },
+
+  async restoreEducator(educatorId: string): Promise<User> {
+    const res = await apiFetch<{ educator: User }>(`/admin/educators/${educatorId}/restore`, {
+      method: 'POST',
+    });
+    return res.educator;
+  },
+
   // UC-06: Admin Access Permissions
   async listAllStudentsAdmin(): Promise<Student[]> {
     const res = await apiFetch<{ students: Student[] }>('/admin/students');
     return res.students;
+  },
+
+  async revokeStudentAccess(studentId: string): Promise<Student> {
+    const res = await apiFetch<{ student: Student }>(`/admin/students/${studentId}/revoke`, {
+      method: 'POST',
+    });
+    return res.student;
+  },
+
+  async restoreStudentAccess(studentId: string): Promise<Student> {
+    const res = await apiFetch<{ student: Student }>(`/admin/students/${studentId}/restore`, {
+      method: 'POST',
+    });
+    return res.student;
+  },
+
+  async revokeAllStudentEducators(studentId: string): Promise<Student> {
+    const res = await apiFetch<{ student: Student }>(
+      `/admin/students/${studentId}/permissions/revoke-all`,
+      { method: 'POST' },
+    );
+    return res.student;
   },
 
   async assignStudentToEducator(educatorId: string, studentId: string): Promise<void> {

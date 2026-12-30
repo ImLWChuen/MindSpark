@@ -671,6 +671,22 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
       .set('Authorization', `Bearer ${unassignedToken}`);
     expect(forbiddenPdf.status).toBe(403);
 
+    // Ensure data-sharing consent is enforced before generating PDF
+    await request(app)
+      .patch(`/api/cbr/students/${aimanId}/consent`)
+      .set('Authorization', `Bearer ${aminaToken}`)
+      .send({ consentDataSharing: false });
+
+    const missingConsentPdf = await request(app)
+      .get(`/api/progress/students/${aimanId}/pdf?week=${currentWeek}&tz=Asia/Kuala_Lumpur`)
+      .set('Authorization', `Bearer ${aminaToken}`);
+    expect(missingConsentPdf.status).toBe(403);
+
+    await request(app)
+      .patch(`/api/cbr/students/${aimanId}/consent`)
+      .set('Authorization', `Bearer ${aminaToken}`)
+      .send({ consentDataSharing: true });
+
     // Authorized unified Student Progress Report PDF
     const learnerPdfRes = await request(app)
       .get(`/api/progress/students/${aimanId}/pdf?week=${currentWeek}&tz=Asia/Kuala_Lumpur`)

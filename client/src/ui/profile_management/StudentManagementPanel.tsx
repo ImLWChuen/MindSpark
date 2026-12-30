@@ -176,6 +176,7 @@ export function StudentManagementPanel({
   const [students, setStudents] = useState<Student[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [consentVersion, setConsentVersion] = useState(0);
   const [photoConsent, setPhotoConsent] = useState<boolean | null>(null);
   useEffect(() => {
     if (!editingId) {
@@ -183,11 +184,12 @@ export function StudentManagementPanel({
       return;
     }
     let live = true;
+    setPhotoConsent(null);
     void apiFetch<{ consent: { consentPhotoUsage: boolean } }>(
       `/cbr/students/${encodeURIComponent(editingId)}/consent`,
     )
       .then((result) => {
-        if (live) setPhotoConsent(result.consent.consentPhotoUsage);
+        if (live) setPhotoConsent(Boolean(result.consent?.consentPhotoUsage));
       })
       .catch(() => {
         if (live) setPhotoConsent(false);
@@ -195,7 +197,7 @@ export function StudentManagementPanel({
     return () => {
       live = false;
     };
-  }, [editingId]);
+  }, [editingId, consentVersion]);
   const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [profileModalMode, setProfileModalMode] = useState<'create' | 'edit' | null>(null);
   const [archiveCandidate, setArchiveCandidate] = useState<Student | null>(null);
@@ -399,11 +401,20 @@ export function StudentManagementPanel({
     setSaveState('loading');
     try {
       if (editingId) {
-        const updated = await profileService.updateStudent(editingId, {
+        const existingStudent = students.find((s) => s.id === editingId);
+        const updatePayload: Parameters<typeof profileService.updateStudent>[1] = {
           ...parsed.data,
           schoolLevel: schoolLevel.trim() ? schoolLevel.trim() : null,
           classroomGroup: classroomGroup.trim() ? classroomGroup.trim() : null,
-        });
+        };
+        if (
+          existingStudent &&
+          isUploadedAvatarImage(parsed.data.avatarEmoji) &&
+          parsed.data.avatarEmoji === existingStudent.avatarEmoji
+        ) {
+          delete updatePayload.avatarEmoji;
+        }
+        const updated = await profileService.updateStudent(editingId, updatePayload);
         setStatusMsg(`Updated ${updated.displayName}.`);
         pushToast({ title: `Updated ${updated.displayName}`, tone: 'success' });
       } else {
@@ -435,9 +446,13 @@ export function StudentManagementPanel({
       if (selectedStudent?.id === updated.id) {
         setSelectedStudent(updated);
       }
-      const message = nextActive
-        ? `Restored ${updated.displayName}.`
-        : `Archived ${updated.displayName}. You can restore this profile at any time.`;
+      const message = isAdmin
+        ? nextActive
+          ? `Restored learner access for ${updated.displayName}.`
+          : `Revoked learner access for ${updated.displayName}. Progress stays saved and access can be restored at any time.`
+        : nextActive
+          ? `Restored ${updated.displayName}.`
+          : `Archived ${updated.displayName}. You can restore this profile at any time.`;
       setStatusMsg(message);
       pushToast({ title: message, tone: 'success' });
       window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
@@ -747,7 +762,9 @@ export function StudentManagementPanel({
                           <span>Audio Required</span>
                         </span>
                       )}
-                      {!stu.isActive && <span className="ms-ws-tag">Archived</span>}
+                      {!stu.isActive && (
+                        <span className="ms-ws-tag">{isAdmin ? 'Revoked' : 'Archived'}</span>
+                      )}
                     </span>
                     <span className="ms-ws-student-meta">
                       <span>{formatDifficulty(stu.preferences.difficulty)}</span>
@@ -790,7 +807,13 @@ export function StudentManagementPanel({
                     type="button"
                     className="ms-ws-action-btn"
                     aria-label={
-                      stu.isActive ? `Archive ${stu.displayName}` : `Restore ${stu.displayName}`
+                      isAdmin
+                        ? stu.isActive
+                          ? `Revoke access for ${stu.displayName}`
+                          : `Restore access for ${stu.displayName}`
+                        : stu.isActive
+                          ? `Archive ${stu.displayName}`
+                          : `Restore ${stu.displayName}`
                     }
                     onClick={(e) => {
                       e.stopPropagation();
@@ -801,7 +824,13 @@ export function StudentManagementPanel({
                       }
                     }}
                   >
-                    {stu.isActive ? 'Archive' : 'Restore'}
+                    {isAdmin
+                      ? stu.isActive
+                        ? 'Revoke access'
+                        : 'Restore access'
+                      : stu.isActive
+                        ? 'Archive'
+                        : 'Restore'}
                   </button>
                 </div>
               </div>
@@ -901,7 +930,13 @@ export function StudentManagementPanel({
                       aria-pressed={showArchived}
                       onClick={() => setShowArchived((prev) => !prev)}
                     >
-                      {showArchived ? 'Hide archived' : `Archived (${archivedCount})`}
+                      {showArchived
+                        ? isAdmin
+                          ? 'Hide revoked'
+                          : 'Hide archived'
+                        : isAdmin
+                          ? `Revoked (${archivedCount})`
+                          : `Archived (${archivedCount})`}
                     </button>
                   )}
                 </div>
@@ -1694,6 +1729,7 @@ export function StudentManagementPanel({
                           classroomGroup: s.classroomGroup,
                           hasActiveQr: s.hasActiveQr,
                         }))}
+                        onIssued={() => void loadStudents()}
                       />
                     </div>
                     <LearnerHomeAccessCard
@@ -1701,6 +1737,8 @@ export function StudentManagementPanel({
                       studentId={selectedStudent.id}
                       studentName={selectedStudent.displayName}
                       developmentalTier={selectedStudent.developmentalTier}
+                      consentVersion={consentVersion}
+                      onQrIssued={() => void loadStudents()}
                     />
 
                     {/* Section H: CBR Centre & Home Bridge */}
@@ -1708,6 +1746,7 @@ export function StudentManagementPanel({
                       key={`cbr-${selectedStudent.id}`}
                       studentId={selectedStudent.id}
                       studentName={selectedStudent.displayName}
+                      onConsentChanged={() => setConsentVersion((v) => v + 1)}
                     />
                   </>
                 );
@@ -1716,7 +1755,7 @@ export function StudentManagementPanel({
           </section>
         </div>
 
-        {/* Archive Confirmation Dialog */}
+        {/* Archive / Revoke Confirmation Dialog */}
         {archiveCandidate && (
           <div
             className="ms-mgmt-modal-backdrop"
@@ -1728,13 +1767,22 @@ export function StudentManagementPanel({
             <section
               role="dialog"
               aria-modal="true"
-              aria-label={`Archive ${archiveCandidate.displayName}`}
+              aria-label={
+                isAdmin
+                  ? `Revoke access for ${archiveCandidate.displayName}`
+                  : `Archive ${archiveCandidate.displayName}`
+              }
               className="ms-mgmt-card ms-mgmt-modal ms-ws-confirm-modal"
             >
-              <h3 className="ms-ws-title">Archive {archiveCandidate.displayName}?</h3>
+              <h3 className="ms-ws-title">
+                {isAdmin
+                  ? `Revoke access for ${archiveCandidate.displayName}?`
+                  : `Archive ${archiveCandidate.displayName}?`}
+              </h3>
               <p className="ms-ws-desc" style={{ marginTop: '8px' }}>
-                This learner will be hidden from the active list. Their progress and preferences
-                remain saved and can be restored at any time.
+                {isAdmin
+                  ? 'This disables learning sessions, new assignments, and quick sign-in for this learner. All progress and preferences stay preserved and can be restored at any time.'
+                  : 'This learner will be hidden from the active list. Their progress and preferences remain saved and can be restored at any time.'}
               </p>
               <div className="ms-ws-confirm-actions">
                 <button
@@ -1749,7 +1797,7 @@ export function StudentManagementPanel({
                   className="ms-ws-btn ms-ws-btn--danger"
                   onClick={() => void performToggleArchive(archiveCandidate)}
                 >
-                  Archive learner
+                  {isAdmin ? 'Revoke access' : 'Archive learner'}
                 </button>
               </div>
             </section>
@@ -2069,10 +2117,15 @@ export function StudentManagementPanel({
                       </div>
 
                       <div className="ms-avatar-upload-actions">
-                        {photoConsent === false && (
+                        {!editingId ? (
+                          <span role="status">
+                            Save learner and record guardian photo consent before uploading a photo.
+                          </span>
+                        ) : photoConsent === null ? (
+                          <span role="status">Checking photo consent...</span>
+                        ) : photoConsent === false ? (
                           <span role="status">Photo upload disabled (no guardian consent).</span>
-                        )}
-                        {photoConsent !== false && (
+                        ) : (
                           <>
                             <input
                               ref={studentPhotoInputRef}
@@ -2094,24 +2147,24 @@ export function StudentManagementPanel({
                               <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
                               <span>Upload photo</span>
                             </button>
-                            {isUploadedAvatarImage(avatarEmoji) && (
-                              <button
-                                type="button"
-                                className="ms-avatar-remove-btn"
-                                onClick={() => {
-                                  const fallback = resolveAvatarPreset(
-                                    editingId ?? 'new-learner',
-                                    avatarColor,
-                                  );
-                                  setAvatarEmoji(fallback.id);
-                                  setAvatarCategory(fallback.category);
-                                }}
-                              >
-                                <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
-                                <span>Remove photo</span>
-                              </button>
-                            )}
                           </>
+                        )}
+                        {isUploadedAvatarImage(avatarEmoji) && (
+                          <button
+                            type="button"
+                            className="ms-avatar-remove-btn"
+                            onClick={() => {
+                              const fallback = resolveAvatarPreset(
+                                editingId ?? 'new-learner',
+                                avatarColor,
+                              );
+                              setAvatarEmoji(fallback.id);
+                              setAvatarCategory(fallback.category);
+                            }}
+                          >
+                            <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                            <span>Remove photo</span>
+                          </button>
                         )}
                       </div>
                     </div>

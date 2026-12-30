@@ -51,6 +51,7 @@ export function LoginScreen({
   onOAuthCodeConsumed,
   photoSrc,
 }: LoginScreenProps) {
+  const [accountChannel, setAccountChannel] = useState<'staff' | 'learner'>('staff');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -146,10 +147,7 @@ export function LoginScreen({
     setLinkChallenge(res.data);
   }
 
-  const trimmedIdentifier = username.trim();
-  const hasIdentifier = trimmedIdentifier.length > 0;
-  const looksLikeEmail = trimmedIdentifier.includes('@');
-  const isLearnerMode = hasIdentifier && !looksLikeEmail;
+  const isLearnerMode = accountChannel === 'learner';
   const isStaffUiVisible = !isLearnerMode && !showQrPanel;
 
   async function handleSubmit(e: FormEvent) {
@@ -161,12 +159,14 @@ export function LoginScreen({
     const id = username.trim();
     const nextErrors: { username?: string; password?: string } = {};
     if (!id) {
-      nextErrors.username = 'Enter your email or student ID.';
-    } else if (id.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) {
+      nextErrors.username = isLearnerMode
+        ? 'Enter your Student ID.'
+        : 'Enter your email or username.';
+    } else if (!isLearnerMode && id.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) {
       nextErrors.username = 'Enter a valid email address.';
     }
     if (!password) {
-      nextErrors.password = id && !id.includes('@') ? 'Enter your PIN.' : 'Enter your password.';
+      nextErrors.password = isLearnerMode ? 'Enter your PIN.' : 'Enter your password.';
     }
     setFieldErrors(nextErrors);
 
@@ -183,7 +183,7 @@ export function LoginScreen({
 
     setIsSubmitting(true);
     try {
-      if (id.includes('@')) {
+      if (!isLearnerMode) {
         const user = await profileService.login(id, password);
         onLoginSuccess(user);
       } else {
@@ -196,7 +196,7 @@ export function LoginScreen({
       }
     } catch (err) {
       triggerShake();
-      if (id.includes('@')) {
+      if (!isLearnerMode) {
         if (err instanceof ApiClientError) {
           setError(err.message);
         } else {
@@ -540,10 +540,71 @@ export function LoginScreen({
         </form>
       ) : (
         <>
+          <div
+            role="tablist"
+            aria-label="Account type"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '6px',
+              padding: '4px',
+              borderRadius: '12px',
+              background: '#f1f5f9',
+              border: '1px solid #e2e8f0',
+              marginBottom: '16px',
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isLearnerMode}
+              onClick={() => {
+                setAccountChannel('staff');
+                setFieldErrors({});
+                setError(null);
+              }}
+              style={{
+                minHeight: '40px',
+                borderRadius: '9px',
+                border: 'none',
+                fontWeight: 600,
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                background: !isLearnerMode ? '#ffffff' : 'transparent',
+                color: !isLearnerMode ? '#1d4ed8' : '#475569',
+                boxShadow: !isLearnerMode ? '0 1px 3px rgba(15, 23, 42, 0.1)' : 'none',
+              }}
+            >
+              Educator / Admin
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isLearnerMode}
+              onClick={() => {
+                setAccountChannel('learner');
+                setFieldErrors({});
+                setError(null);
+              }}
+              style={{
+                minHeight: '40px',
+                borderRadius: '9px',
+                border: 'none',
+                fontWeight: 600,
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                background: isLearnerMode ? '#ffffff' : 'transparent',
+                color: isLearnerMode ? '#1d4ed8' : '#475569',
+                boxShadow: isLearnerMode ? '0 1px 3px rgba(15, 23, 42, 0.1)' : 'none',
+              }}
+            >
+              Student
+            </button>
+          </div>
           <form onSubmit={handleSubmit} noValidate>
             <div className="ms-login-field-group">
               <label htmlFor="login-username" className="ms-login-label">
-                Email or Student ID
+                {isLearnerMode ? 'Student ID' : 'Email or username'}
               </label>
               <div
                 className={`ms-login-input-wrap ${fieldErrors.username ? shakeClassName : ''}`.trim()}
@@ -572,7 +633,9 @@ export function LoginScreen({
                       setFieldErrors((prev) => ({ ...prev, username: undefined }));
                     }
                   }}
-                  placeholder="name@email.com or student username"
+                  placeholder={
+                    isLearnerMode ? 'Enter your student username' : 'name@email.com or username'
+                  }
                   className="ms-login-input"
                 />
               </div>
@@ -582,7 +645,7 @@ export function LoginScreen({
             <div className="ms-login-field-group">
               <div className="ms-login-label-row">
                 <label htmlFor="login-password" className="ms-login-label">
-                  {looksLikeEmail ? 'Password' : isLearnerMode ? 'PIN' : 'Password or PIN'}
+                  {isLearnerMode ? 'PIN' : 'Password'}
                 </label>
                 {isStaffUiVisible && (
                   <button
@@ -620,13 +683,7 @@ export function LoginScreen({
                       setFieldErrors((prev) => ({ ...prev, password: undefined }));
                     }
                   }}
-                  placeholder={
-                    looksLikeEmail
-                      ? 'Enter your password'
-                      : isLearnerMode
-                        ? 'Enter your PIN'
-                        : 'Enter your password or PIN'
-                  }
+                  placeholder={isLearnerMode ? 'Enter your PIN' : 'Enter your password'}
                   className="ms-login-input ms-login-password-input"
                 />
                 <button

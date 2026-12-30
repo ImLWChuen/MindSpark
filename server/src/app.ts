@@ -2,7 +2,11 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
-import { requireAuth } from '@infra/authentication/index.js';
+import {
+  registerLearnerAccessChecker,
+  registerUserAccessChecker,
+  requireAuth,
+} from '@infra/authentication/index.js';
 import { errorHandler } from '@infra/error_handling/index.js';
 import {
   registerAuditWriter,
@@ -13,6 +17,7 @@ import { registerStudentAccessChecker, requireRole } from '@infra/authorization/
 import { buildHealthPayload, getRouteMetrics, metricsMiddleware } from '@infra/monitoring/index.js';
 import { withTimeout } from '@infra/resilience/index.js';
 import { prisma } from '@data/database_adapter/index.js';
+import type { ApprovalStatus } from '@shared/models/user.model.js';
 import {
   PrismaAuditLogRepository,
   PrismaStudentRepository,
@@ -41,6 +46,32 @@ const studentRepo = new PrismaStudentRepository();
 
 registerAuditWriter(async (entry) => {
   await auditRepo.record(entry);
+});
+
+registerUserAccessChecker(async (userId) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { isActive: true, approvalStatus: true },
+  });
+  return user
+    ? {
+        isActive: user.isActive,
+        approvalStatus: (user.approvalStatus as ApprovalStatus) ?? 'APPROVED',
+      }
+    : null;
+});
+
+registerLearnerAccessChecker(async (studentId) => {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { isActive: true, consentHomePractice: true },
+  });
+  return student
+    ? {
+        isActive: student.isActive,
+        consentHomePractice: student.consentHomePractice,
+      }
+    : null;
 });
 
 registerStudentAccessChecker(async (educatorId, studentId) => {

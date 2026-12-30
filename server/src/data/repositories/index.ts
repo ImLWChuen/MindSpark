@@ -166,7 +166,12 @@ export interface IAssignmentRepository {
 }
 
 export interface ISessionRepository {
-  create(studentId: string, educatorId: string, deviceId: string): Promise<Session>;
+  create(
+    studentId: string,
+    educatorId: string,
+    deviceId: string,
+    source?: 'CLASSROOM' | 'HOME',
+  ): Promise<Session>;
   end(sessionId: string): Promise<Session>;
 }
 

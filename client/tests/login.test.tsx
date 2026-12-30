@@ -86,7 +86,59 @@ describe('LoginScreen (UC-01 + Dual Channel)', () => {
     ).toBe(true);
   });
 
-  it('routes non-email Student ID to learner channel and shows gentle error on mismatch', async () => {
+  it('routes non-email staff username to educator channel in Educator / Admin mode', async () => {
+    const onSuccess = vi.fn();
+    const mockUser = {
+      id: 'u2',
+      username: 'cikgu_amina',
+      email: 'amina@ppdk.usm.my',
+      fullName: 'Cikgu Amina',
+      role: 'EDUCATOR',
+      approvalStatus: 'APPROVED',
+      isActive: true,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/auth/providers')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ google: { configured: false }, apple: { configured: false } }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            accessToken: 'tok-staff',
+            refreshToken: 'ref-staff',
+            user: mockUser,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    });
+
+    render(<LoginScreen onLoginSuccess={onSuccess} onNavigate={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText(/email or username/i), {
+      target: { value: 'cikgu_amina' },
+    });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: 'educator123' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!);
+
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledWith(mockUser);
+    });
+    expect(
+      fetchSpy.mock.calls.some((call) => String(call[0]).includes('/auth/login')),
+    ).toBe(true);
+  });
+
+  it('routes Student tab credentials (with or without @) to learner channel and shows gentle error on mismatch', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/auth/providers')) {
@@ -113,8 +165,9 @@ describe('LoginScreen (UC-01 + Dual Channel)', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText(/email/i), {
-      target: { value: 'aiman01' },
+    fireEvent.click(screen.getByRole('tab', { name: 'Student' }));
+    fireEvent.change(screen.getByLabelText(/student id/i), {
+      target: { value: 'aiman@home' },
     });
     // Staff-only links collapse in learner mode
     expect(screen.queryByRole('button', { name: 'Forgot password?' })).toBeNull();

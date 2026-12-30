@@ -21,6 +21,8 @@ import type { IStudentRepository, IUserRepository } from '@data/repositories/ind
 import {
   generateInternalUsername,
   hashPassword,
+  invalidateLearnerAccessCache,
+  invalidateUserAccessCache,
   sha256Token,
   verifyPassword,
 } from '@infra/authentication/index.js';
@@ -97,6 +99,7 @@ export class ProfileService {
       resource: `USER:${educatorId}`,
       details: `Updated educator ${updated.username}`,
     });
+    invalidateUserAccessCache(educatorId);
     return updated;
   }
 
@@ -109,6 +112,7 @@ export class ProfileService {
       approvalStatus: 'APPROVED',
       isActive: true,
     });
+    invalidateUserAccessCache(educatorId);
     await recordAudit({
       userId: actorUserId,
       action: 'APPROVE_EDUCATOR',
@@ -132,6 +136,7 @@ export class ProfileService {
       approvalStatus: 'REJECTED',
       isActive: false,
     });
+    invalidateUserAccessCache(educatorId);
     await recordAudit({
       userId: actorUserId,
       action: 'REJECT_EDUCATOR',
@@ -141,9 +146,113 @@ export class ProfileService {
     return updated;
   }
 
+  async revokeEducator(actorUserId: string, educatorId: string): Promise<User> {
+    if (actorUserId === educatorId) {
+      throw new ForbiddenError('Administrators cannot revoke their own account.');
+    }
+    const existing = await this.userRepo.findById(educatorId);
+    if (!existing || existing.role !== 'EDUCATOR') {
+      throw new NotFoundError('Educator not found');
+    }
+    const updated = await this.userRepo.update(educatorId, {
+      isActive: false,
+    });
+    invalidateUserAccessCache(educatorId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'REVOKE_EDUCATOR_ACCESS',
+      resource: `USER:${educatorId}`,
+      details: `Revoked platform access for educator ${updated.username}`,
+    });
+    return updated;
+  }
+
+  async restoreEducator(actorUserId: string, educatorId: string): Promise<User> {
+    const existing = await this.userRepo.findById(educatorId);
+    if (!existing || existing.role !== 'EDUCATOR') {
+      throw new NotFoundError('Educator not found');
+    }
+    const updated = await this.userRepo.update(educatorId, {
+      approvalStatus: 'APPROVED',
+      isActive: true,
+    });
+    invalidateUserAccessCache(educatorId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'RESTORE_EDUCATOR_ACCESS',
+      resource: `USER:${educatorId}`,
+      details: `Restored platform access for educator ${updated.username}`,
+    });
+    return updated;
+  }
+
   // --- Admin: Access Permissions (UC-06) ---
   async listAllStudents(): Promise<Student[]> {
     return this.studentRepo.listAll();
+  }
+
+  async revokeStudentAccess(actorUserId: string, studentId: string): Promise<Student> {
+    const existing = await this.studentRepo.findById(studentId);
+    if (!existing) {
+      throw new NotFoundError('Student not found');
+    }
+    const updated = await this.studentRepo.update(
+      studentId,
+      { isActive: false },
+      { actorId: actorUserId, previousTier: existing.developmentalTier ?? null },
+    );
+    invalidateLearnerAccessCache(studentId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'REVOKE_STUDENT_ACCESS',
+      resource: `STUDENT:${studentId}`,
+      details: `Revoked learner access for ${updated.displayName}`,
+    });
+    return updated;
+  }
+
+  async restoreStudentAccess(actorUserId: string, studentId: string): Promise<Student> {
+    const existing = await this.studentRepo.findById(studentId);
+    if (!existing) {
+      throw new NotFoundError('Student not found');
+    }
+    const updated = await this.studentRepo.update(
+      studentId,
+      { isActive: true },
+      { actorId: actorUserId, previousTier: existing.developmentalTier ?? null },
+    );
+    invalidateLearnerAccessCache(studentId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'RESTORE_STUDENT_ACCESS',
+      resource: `STUDENT:${studentId}`,
+      details: `Restored learner access for ${updated.displayName}`,
+    });
+    return updated;
+  }
+
+  async revokeAllEducatorsFromStudent(actorUserId: string, studentId: string): Promise<Student> {
+    const existing = await this.studentRepo.findById(studentId);
+    if (!existing) {
+      throw new NotFoundError('Student not found');
+    }
+    await Promise.all(
+      existing.assignedEducators.map(async (educatorId) => {
+        await this.studentRepo.unassignEducator(studentId, educatorId);
+        await notificationService.revokeStudentNotifications(educatorId, studentId);
+      }),
+    );
+    const updated = (await this.studentRepo.findById(studentId)) ?? {
+      ...existing,
+      assignedEducators: [],
+    };
+    await recordAudit({
+      userId: actorUserId,
+      action: 'REVOKE_ALL_STUDENT_ACCESS',
+      resource: `STUDENT:${studentId}`,
+      details: `Revoked all educator visibility (${existing.assignedEducators.length}) for ${existing.displayName}`,
+    });
+    return updated;
   }
 
   async assignStudentToEducator(
@@ -248,6 +357,9 @@ export class ProfileService {
       previousTier: existing.developmentalTier ?? null,
       reason: input.tierOverrideReason,
     });
+    if (input.isActive !== undefined) {
+      invalidateLearnerAccessCache(studentId);
+    }
     await recordAudit({
       userId: actorUserId,
       action: 'UPDATE_STUDENT',

@@ -10,9 +10,14 @@ import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from 'jose';
 import type { NextFunction, Request, Response } from 'express';
+import type { ApprovalStatus } from '@shared/models/user.model.js';
 import type { AuthTokenPayload, LearnerAuthTokenPayload } from '@shared/types/auth.types.js';
 import { config } from '../configuration/index.js';
-import { TooManyRequestsError, UnauthorizedError } from '../error_handling/index.js';
+import {
+  ForbiddenError,
+  TooManyRequestsError,
+  UnauthorizedError,
+} from '../error_handling/index.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -388,7 +393,31 @@ export async function generateAppleClientSecret(ttlSeconds = 3600): Promise<stri
     .sign(privateKey);
 }
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+export type UserAccessChecker = (
+  userId: string,
+) => Promise<{ isActive: boolean; approvalStatus: ApprovalStatus } | null>;
+
+let userAccessChecker: UserAccessChecker | null = null;
+const USER_ACCESS_CACHE_TTL_MS = 5000;
+const userAccessCache = new Map<
+  string,
+  { isActive: boolean; approvalStatus: ApprovalStatus; expiresAt: number }
+>();
+
+export function registerUserAccessChecker(checker: UserAccessChecker): void {
+  userAccessChecker = checker;
+  userAccessCache.clear();
+}
+
+export function invalidateUserAccessCache(userId?: string): void {
+  if (userId) {
+    userAccessCache.delete(userId);
+  } else {
+    userAccessCache.clear();
+  }
+}
+
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.header('authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     next(new UnauthorizedError('Missing or invalid Authorization header'));
@@ -396,7 +425,28 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   }
   const token = authHeader.slice('Bearer '.length).trim();
   try {
-    req.user = verifyAccessToken(token);
+    const payload = verifyAccessToken(token);
+    if (userAccessChecker) {
+      const now = Date.now();
+      const cached = userAccessCache.get(payload.sub);
+      let status: { isActive: boolean; approvalStatus: ApprovalStatus } | null;
+      if (cached && cached.expiresAt > now) {
+        status = { isActive: cached.isActive, approvalStatus: cached.approvalStatus };
+      } else {
+        status = await userAccessChecker(payload.sub);
+        if (status) {
+          userAccessCache.set(payload.sub, {
+            ...status,
+            expiresAt: now + USER_ACCESS_CACHE_TTL_MS,
+          });
+        }
+      }
+      if (status && (!status.isActive || status.approvalStatus !== 'APPROVED')) {
+        next(new UnauthorizedError('Your account access has been revoked or is inactive.'));
+        return;
+      }
+    }
+    req.user = payload;
     next();
   } catch (err) {
     next(err);
@@ -479,7 +529,34 @@ export function verifyLearnerRefreshToken(token: string): LearnerAuthTokenPayloa
   }
 }
 
-export function requireLearnerAuth(req: Request, _res: Response, next: NextFunction): void {
+export type LearnerAccessChecker = (
+  studentId: string,
+) => Promise<{ isActive: boolean; consentHomePractice: boolean } | null>;
+
+let learnerAccessChecker: LearnerAccessChecker | null = null;
+const learnerAccessCache = new Map<
+  string,
+  { isActive: boolean; consentHomePractice: boolean; expiresAt: number }
+>();
+
+export function registerLearnerAccessChecker(checker: LearnerAccessChecker): void {
+  learnerAccessChecker = checker;
+  learnerAccessCache.clear();
+}
+
+export function invalidateLearnerAccessCache(studentId?: string): void {
+  if (studentId) {
+    learnerAccessCache.delete(studentId);
+  } else {
+    learnerAccessCache.clear();
+  }
+}
+
+export async function requireLearnerAuth(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
   const authHeader = req.header('authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     next(new UnauthorizedError('Missing or invalid Authorization header'));
@@ -488,6 +565,30 @@ export function requireLearnerAuth(req: Request, _res: Response, next: NextFunct
   const token = authHeader.slice('Bearer '.length).trim();
   try {
     const payload = verifyLearnerAccessToken(token);
+    if (learnerAccessChecker) {
+      const now = Date.now();
+      const cached = learnerAccessCache.get(payload.sub);
+      let status: { isActive: boolean; consentHomePractice: boolean } | null;
+      if (cached && cached.expiresAt > now) {
+        status = { isActive: cached.isActive, consentHomePractice: cached.consentHomePractice };
+      } else {
+        status = await learnerAccessChecker(payload.sub);
+        if (status) {
+          learnerAccessCache.set(payload.sub, {
+            ...status,
+            expiresAt: now + USER_ACCESS_CACHE_TTL_MS,
+          });
+        }
+      }
+      if (!status || !status.isActive) {
+        next(new UnauthorizedError('Learner account is not active.'));
+        return;
+      }
+      if (!status.consentHomePractice) {
+        next(new ForbiddenError('Home practice consent is required to access learner sessions.'));
+        return;
+      }
+    }
     req.learnerId = payload.sub;
     req.learnerToken = payload;
     next();

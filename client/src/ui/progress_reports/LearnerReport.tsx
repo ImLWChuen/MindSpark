@@ -192,9 +192,25 @@ export function LearnerReport({
       );
       if (requestId !== requestIdRef.current) return;
       setReport(next);
+      setSourceBreakdown(null);
+      const breakdownParams = new URLSearchParams();
+      if (appliedStartDate && appliedEndDate) {
+        breakdownParams.set('startDate', appliedStartDate);
+        breakdownParams.set('endDate', appliedEndDate);
+      } else if (localWeek) {
+        breakdownParams.set('week', localWeek);
+      } else if (localRange) {
+        breakdownParams.set('range', localRange);
+      }
+      if (next.timeZone) {
+        breakdownParams.set('tz', next.timeZone);
+      }
+      const breakdownQuery = breakdownParams.toString();
       void Promise.all([
         apiFetch<SourceBreakdown>(
-          `/cbr/students/${encodeURIComponent(studentId)}/source-breakdown`,
+          `/cbr/students/${encodeURIComponent(studentId)}/source-breakdown${
+            breakdownQuery ? `?${breakdownQuery}` : ''
+          }`,
         ).catch(() => null),
         apiFetch<{ consent: { consentDataSharing: boolean } }>(
           `/cbr/students/${encodeURIComponent(studentId)}/consent`,
@@ -349,7 +365,7 @@ export function LearnerReport({
   }
 
   async function handleDownloadPdf() {
-    if (!report || pdfState === 'loading') return;
+    if (!report || !dataSharingConsent || pdfState === 'loading') return;
     setPdfState('loading');
     setActionError(null);
     try {
@@ -498,7 +514,7 @@ export function LearnerReport({
             type="button"
             className="btn pr-small-btn ms-icon-inline"
             onClick={() => setThresholdsOpen(true)}
-            disabled={!report || !dataSharingConsent}
+            disabled={!report}
           >
             <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
             <span>Thresholds</span>
@@ -513,11 +529,11 @@ export function LearnerReport({
             errorLabel="Retry PDF"
             idleIcon={<Download size={15} strokeWidth={2} />}
             className="btn btn-primary pr-small-btn ms-icon-inline"
-            disabled={!report}
+            disabled={!report || !dataSharingConsent}
             onClick={() => void handleDownloadPdf()}
           />
           {!dataSharingConsent && (
-            <p role="status">PDF export disabled: guardian data-sharing consent is missing.</p>
+            <p role="status">PDF export disabled. Guardian data-sharing consent is missing.</p>
           )}
 
           <button
@@ -689,7 +705,9 @@ export function LearnerReport({
                 <span className="pr-kpi-label">Classroom Mastery</span>
                 <strong className="pr-kpi-value">
                   {sourceBreakdown?.classroom
-                    ? `${sourceBreakdown.classroom.averageAccuracy}%`
+                    ? sourceBreakdown.classroom.count > 0
+                      ? `${Math.round(sourceBreakdown.classroom.averageAccuracy)}%`
+                      : 'No Data'
                     : formatPercentage(accuracyPct, 'No Data')}
                 </strong>
                 <span className="pr-kpi-sub">
@@ -705,7 +723,9 @@ export function LearnerReport({
               <div className="pr-kpi-card">
                 <span className="pr-kpi-label">Home Practice (Supplementary)</span>
                 <strong className="pr-kpi-value">
-                  {sourceBreakdown?.home ? `${sourceBreakdown.home.averageAccuracy}%` : 'No Data'}
+                  {sourceBreakdown?.home && sourceBreakdown.home.count > 0
+                    ? `${Math.round(sourceBreakdown.home.averageAccuracy)}%`
+                    : 'No Data'}
                 </strong>
                 <span className="pr-kpi-sub">
                   {sourceBreakdown?.home?.count ?? 0} attempts · Practice completed at home (may

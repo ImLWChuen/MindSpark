@@ -1,8 +1,10 @@
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/server.js';
+import { prisma } from '../src/data/database_adapter/index.js';
 import { PrismaStudentRepository } from '../src/data/repositories/prisma.repositories.js';
 import {
+  invalidateLearnerAccessCache,
   signAccessToken,
   signLearnerAccessToken,
   signLearnerRefreshToken,
@@ -12,6 +14,9 @@ import {
 } from '../src/infra/authentication/index.js';
 
 describe('Learner At-Home Auth & Privilege Isolation', () => {
+  beforeEach(() => {
+    invalidateLearnerAccessCache();
+  });
   const learnerAToken = signLearnerAccessToken('student-a');
   const learnerARefresh = signLearnerRefreshToken('student-a');
   const educatorToken = signAccessToken({
@@ -63,43 +68,80 @@ describe('Learner At-Home Auth & Privilege Isolation', () => {
   });
 
   it('blocks LEARNER A from accessing LEARNER B data with 403', async () => {
+    const accessSpy = vi.spyOn(prisma.student, 'findUnique').mockResolvedValue({
+      isActive: true,
+      consentHomePractice: true,
+    } as never);
     const authHeader = `Bearer ${learnerAToken}`;
 
-    const otherPathRes = await request(app)
-      .get('/api/learner-auth/me/students/student-b/assignments')
-      .set('Authorization', authHeader);
-    expect(otherPathRes.status).toBe(403);
+    try {
+      const otherPathRes = await request(app)
+        .get('/api/learner-auth/me/students/student-b/assignments')
+        .set('Authorization', authHeader);
+      expect(otherPathRes.status).toBe(403);
 
-    const otherAwardRes = await request(app)
-      .post('/api/learner-auth/me/rewards/award')
-      .set('Authorization', authHeader)
-      .send({ studentId: 'student-b', clientId: 'client-1' });
-    expect(otherAwardRes.status).toBe(403);
+      const otherAwardRes = await request(app)
+        .post('/api/learner-auth/me/rewards/award')
+        .set('Authorization', authHeader)
+        .send({ studentId: 'student-b', clientId: 'client-1' });
+      expect(otherAwardRes.status).toBe(403);
 
-    const otherSessionRes = await request(app)
-      .post('/api/learner-auth/me/sessions')
-      .set('Authorization', authHeader)
-      .send({ studentId: 'student-b', source: 'HOME' });
-    expect(otherSessionRes.status).toBe(403);
+      const otherSessionRes = await request(app)
+        .post('/api/learner-auth/me/sessions')
+        .set('Authorization', authHeader)
+        .send({ studentId: 'student-b', source: 'HOME' });
+      expect(otherSessionRes.status).toBe(403);
 
-    const otherAttemptRes = await request(app)
-      .post('/api/learner-auth/me/attempts')
-      .set('Authorization', authHeader)
-      .send({
-        clientId: 'client-1',
-        studentId: 'student-b',
-        activityId: 'activity-1',
-        difficulty: 'EASY',
-        status: 'COMPLETED',
-        responses: [],
-        startedAt: '2026-12-30T00:00:00.000Z',
-        completedAt: '2026-12-30T00:01:00.000Z',
-        source: 'HOME',
-      });
-    expect(otherAttemptRes.status).toBe(403);
+      const otherAttemptRes = await request(app)
+        .post('/api/learner-auth/me/attempts')
+        .set('Authorization', authHeader)
+        .send({
+          clientId: 'client-1',
+          studentId: 'student-b',
+          activityId: 'activity-1',
+          difficulty: 'EASY',
+          status: 'COMPLETED',
+          responses: [],
+          startedAt: '2026-12-30T00:00:00.000Z',
+          completedAt: '2026-12-30T00:01:00.000Z',
+          source: 'HOME',
+        });
+      expect(otherAttemptRes.status).toBe(403);
+    } finally {
+      accessSpy.mockRestore();
+    }
+  });
+
+  it('rejects deactivated learner tokens with 401 and revoked home-practice consent with 403', async () => {
+    const accessSpy = vi.spyOn(prisma.student, 'findUnique');
+    try {
+      accessSpy.mockResolvedValueOnce({
+        isActive: false,
+        consentHomePractice: true,
+      } as never);
+      const inactiveRes = await request(app)
+        .get('/api/learner-auth/me')
+        .set('Authorization', `Bearer ${signLearnerAccessToken('student-inactive')}`);
+      expect(inactiveRes.status).toBe(401);
+
+      accessSpy.mockResolvedValueOnce({
+        isActive: true,
+        consentHomePractice: false,
+      } as never);
+      const noConsentRes = await request(app)
+        .get('/api/learner-auth/me')
+        .set('Authorization', `Bearer ${signLearnerAccessToken('student-no-consent')}`);
+      expect(noConsentRes.status).toBe(403);
+    } finally {
+      accessSpy.mockRestore();
+    }
   });
 
   it('rejects PATCH /api/learner-auth/me/preferences with 403 when sensoryLocked is true', async () => {
+    const accessSpy = vi.spyOn(prisma.student, 'findUnique').mockResolvedValue({
+      isActive: true,
+      consentHomePractice: true,
+    } as never);
     const spy = vi.spyOn(PrismaStudentRepository.prototype, 'findById').mockResolvedValueOnce({
       id: 'student-locked',
       displayName: 'Locked Learner',
@@ -128,6 +170,7 @@ describe('Learner At-Home Auth & Privilege Isolation', () => {
       expect(res.status).toBe(403);
     } finally {
       spy.mockRestore();
+      accessSpy.mockRestore();
     }
   });
 });

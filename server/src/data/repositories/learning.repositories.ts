@@ -110,13 +110,18 @@ export class PrismaSessionRepository implements ILearningSessionRepository {
     const row = await prisma.session.findUnique({ where: { id: sessionId } });
     return row ? mapSession(row) : null;
   }
-  async create(studentId: string, educatorId: string, deviceId: string): Promise<Session> {
+  async create(
+    studentId: string,
+    educatorId: string,
+    deviceId: string,
+    source: 'CLASSROOM' | 'HOME' = 'CLASSROOM',
+  ): Promise<Session> {
     const row = await prisma.session.create({
       data: {
         studentId,
         educatorId,
         deviceId,
-        source: 'CLASSROOM',
+        source,
       },
     });
     return mapSession(row);

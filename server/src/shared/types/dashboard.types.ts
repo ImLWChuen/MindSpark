@@ -57,6 +57,7 @@ export interface DashboardRecentActivityItem {
 
 export interface DashboardSummaryResponse {
   students: Student[];
+  educatorsCount?: number;
   activities: Activity[];
   weeklySummary: {
     completedActivitiesCount: number;

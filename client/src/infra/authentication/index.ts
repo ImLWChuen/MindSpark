@@ -9,6 +9,7 @@ import type { ApiErrorBody } from '@shared/types/api.types.js';
 import { clientConfig } from '../configuration/index.js';
 import { ApiClientError } from '../error_handling/index.js';
 import { learnerTokenStorage } from './learnerAuth.js';
+import { bumpSessionGeneration, getSessionGeneration } from './sessionGeneration.js';
 
 export * from './learnerAuth.js';
 
@@ -71,11 +72,13 @@ export const tokenStorage = {
   setSession(token: string, refreshToken: string, user: User): void {
     // Mutual exclusion: never allow an educator session and a learner session to coexist
     learnerTokenStorage.clear();
+    bumpSessionGeneration();
     writeStorage(ACCESS_TOKEN_KEY, token);
     writeStorage(REFRESH_TOKEN_KEY, refreshToken);
     writeStorage(USER_KEY, JSON.stringify(user));
   },
   clear(): void {
+    bumpSessionGeneration();
     removeStorage(ACCESS_TOKEN_KEY);
     removeStorage(REFRESH_TOKEN_KEY);
     removeStorage(USER_KEY);
@@ -223,14 +226,15 @@ async function fetchResilient(
   });
 }
 
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: { gen: number; promise: Promise<string | null> } | null = null;
 
-async function tryRefreshAccessToken(): Promise<string | null> {
+async function tryRefreshAccessToken(expectedGen: number): Promise<string | null> {
+  if (getSessionGeneration() !== expectedGen) return null;
   const refreshToken = tokenStorage.getRefreshToken();
   if (!refreshToken) return null;
 
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
+  if (!refreshPromise || refreshPromise.gen !== expectedGen) {
+    const promise = (async () => {
       try {
         const res = await fetchWithTimeout(
           `${clientConfig.apiBaseUrl}/auth/refresh`,
@@ -241,25 +245,39 @@ async function tryRefreshAccessToken(): Promise<string | null> {
           },
           clientConfig.requestTimeoutMs,
         );
+        if (getSessionGeneration() !== expectedGen) {
+          return null;
+        }
         if (!res.ok) {
-          tokenStorage.clear();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+          if (res.status === 401 || res.status === 403) {
+            tokenStorage.clear();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+            }
           }
           return null;
         }
         const data = (await res.json()) as { token: string; user: User };
-        tokenStorage.setSession(data.token, refreshToken, data.user);
+        if (getSessionGeneration() !== expectedGen) {
+          return null;
+        }
+        // Update tokens in place without bumping generation so concurrent requests from the same session remain valid
+        writeStorage(ACCESS_TOKEN_KEY, data.token);
+        writeStorage(REFRESH_TOKEN_KEY, refreshToken);
+        writeStorage(USER_KEY, JSON.stringify(data.user));
         return data.token;
       } catch {
         return null;
       } finally {
-        refreshPromise = null;
+        if (refreshPromise?.gen === expectedGen) {
+          refreshPromise = null;
+        }
       }
     })();
+    refreshPromise = { gen: expectedGen, promise };
   }
 
-  return refreshPromise;
+  return refreshPromise.promise;
 }
 
 async function buildApiErrorFromResponse(response: Response): Promise<ApiClientError> {
@@ -285,6 +303,7 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number } = {},
 ): Promise<T> {
+  const requestGen = getSessionGeneration();
   const { timeoutMs = clientConfig.requestTimeoutMs, ...fetchInit } = init;
   const buildHeaders = (tokenOverride?: string | null): Headers => {
     const headers = new Headers(fetchInit.headers);
@@ -311,10 +330,11 @@ export async function apiFetch<T>(
     response.status === 401 &&
     !path.startsWith('/auth/login') &&
     !path.startsWith('/auth/refresh') &&
+    getSessionGeneration() === requestGen &&
     tokenStorage.getRefreshToken()
   ) {
-    const newToken = await tryRefreshAccessToken();
-    if (newToken) {
+    const newToken = await tryRefreshAccessToken(requestGen);
+    if (newToken && getSessionGeneration() === requestGen) {
       response = await fetchResilient(
         `${clientConfig.apiBaseUrl}${path}`,
         {
@@ -341,6 +361,7 @@ export async function apiFetchBlob(
   path: string,
   init: RequestInit & { timeoutMs?: number; expectedContentType?: string } = {},
 ): Promise<{ blob: Blob; contentDisposition: string | null }> {
+  const requestGen = getSessionGeneration();
   const { timeoutMs = clientConfig.pdfRequestTimeoutMs, expectedContentType, ...fetchInit } = init;
   const buildHeaders = (tokenOverride?: string | null): Headers => {
     const headers = new Headers(fetchInit.headers);
@@ -360,9 +381,13 @@ export async function apiFetchBlob(
     timeoutMs,
   );
 
-  if (response.status === 401 && tokenStorage.getRefreshToken()) {
-    const newToken = await tryRefreshAccessToken();
-    if (newToken) {
+  if (
+    response.status === 401 &&
+    getSessionGeneration() === requestGen &&
+    tokenStorage.getRefreshToken()
+  ) {
+    const newToken = await tryRefreshAccessToken(requestGen);
+    if (newToken && getSessionGeneration() === requestGen) {
       response = await fetchResilient(
         `${clientConfig.apiBaseUrl}${path}`,
         {

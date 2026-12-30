@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, type Student } from '../src/shared/models/student.model.js';
+import type { User } from '../src/shared/models/user.model.js';
+import { AdminManagementPanel } from '../src/ui/profile_management/AdminManagementPanel.js';
 import { ProfilePhotoCropModal } from '../src/ui/educator_dashboard/ProfilePhotoCropModal.js';
 import { StudentManagementPanel } from '../src/ui/profile_management/StudentManagementPanel.js';
 
@@ -283,6 +285,21 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
           }),
         );
       }
+      if (url.includes('/consent')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              consent: {
+                consentPhotoUsage: true,
+                consentHomePractice: true,
+                consentDataSharing: true,
+                consentSignedAt: null,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     });
 
@@ -299,7 +316,9 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
 
     // Edit modal shows Upload photo and Remove photo buttons
     fireEvent.click(screen.getByRole('button', { name: 'Edit Aiman' }));
-    expect(screen.getByRole('button', { name: 'Upload photo' })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Upload photo' })).toBeTruthy();
+    });
     expect(screen.getByRole('button', { name: 'Remove photo' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
@@ -443,5 +462,196 @@ describe('ProfilePhotoCropModal (mobile touch & pinch-to-zoom)', () => {
     expect(stage.style.height).toBe('232px');
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+  });
+});
+
+describe('Admin access revocation for teachers and students', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('allows admin to revoke and restore educator access, revoke/restore learner access, and revoke all assigned educators', async () => {
+    const educatorsState: User[] = [
+      {
+        id: 'edu-pending',
+        username: 'pending_edu',
+        fullName: 'Pending Educator',
+        email: 'pending@ppdk.usm.my',
+        role: 'EDUCATOR',
+        isActive: false,
+        approvalStatus: 'PENDING',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 'edu-1',
+        username: 'amina',
+        fullName: 'Cikgu Amina',
+        email: 'amina@ppdk.usm.my',
+        role: 'EDUCATOR',
+        isActive: true,
+        approvalStatus: 'APPROVED',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+
+    const studentsState: Student[] = MOCK_STUDENTS.map((s) => ({
+      ...s,
+      assignedEducators: [...s.assignedEducators],
+    }));
+
+    const calledEndpoints: string[] = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      calledEndpoints.push(`${method} ${url}`);
+
+      if (url.endsWith('/admin/educators') && method === 'GET') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ educators: educatorsState }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/students') && method === 'GET') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ students: studentsState }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/educators/edu-1/revoke') && method === 'POST') {
+        educatorsState[1] = { ...educatorsState[1], isActive: false };
+        return Promise.resolve(
+          new Response(JSON.stringify({ educator: educatorsState[1] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/educators/edu-1/restore') && method === 'POST') {
+        educatorsState[1] = { ...educatorsState[1], isActive: true, approvalStatus: 'APPROVED' };
+        return Promise.resolve(
+          new Response(JSON.stringify({ educator: educatorsState[1] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/students/stu-1/revoke') && method === 'POST') {
+        studentsState[0] = { ...studentsState[0], isActive: false };
+        return Promise.resolve(
+          new Response(JSON.stringify({ student: studentsState[0] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/students/stu-1/restore') && method === 'POST') {
+        studentsState[0] = { ...studentsState[0], isActive: true };
+        return Promise.resolve(
+          new Response(JSON.stringify({ student: studentsState[0] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      if (url.endsWith('/admin/students/stu-2/permissions/revoke-all') && method === 'POST') {
+        studentsState[1] = { ...studentsState[1], assignedEducators: [] };
+        return Promise.resolve(
+          new Response(JSON.stringify({ student: studentsState[1] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    render(<AdminManagementPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Revoke access for Cikgu Amina' })).toBeTruthy();
+    });
+
+    // Pending educator is excluded from the Educator assignment select
+    const eduSelect = screen.getByLabelText('Educator') as HTMLSelectElement;
+    expect(Array.from(eduSelect.options).some((opt) => opt.textContent?.includes('Pending'))).toBe(
+      false,
+    );
+
+    // Revoke educator access with confirmation dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke access for Cikgu Amina' }));
+    const eduDialog = screen.getByRole('dialog', { name: 'Revoke access for Cikgu Amina' });
+    expect(eduDialog).toBeTruthy();
+    fireEvent.click(eduDialog.querySelector('button.ms-ws-btn--danger') as HTMLButtonElement);
+
+    await waitFor(() => {
+      expect(calledEndpoints.some((c) => c.endsWith('/admin/educators/edu-1/revoke'))).toBe(true);
+      expect(screen.getByRole('button', { name: 'Restore access for Cikgu Amina' })).toBeTruthy();
+    });
+
+    // Restore educator access
+    fireEvent.click(screen.getByRole('button', { name: 'Restore access for Cikgu Amina' }));
+    await waitFor(() => {
+      expect(calledEndpoints.some((c) => c.endsWith('/admin/educators/edu-1/restore'))).toBe(true);
+      expect(screen.getByRole('button', { name: 'Revoke access for Cikgu Amina' })).toBeTruthy();
+    });
+
+    // Revoke student access for Aiman with confirmation, then restore
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke learner access for Aiman' }));
+    const stuDialog = screen.getByRole('dialog', { name: 'Revoke learner access for Aiman' });
+    fireEvent.click(stuDialog.querySelector('button.ms-ws-btn--danger') as HTMLButtonElement);
+
+    await waitFor(() => {
+      expect(calledEndpoints.some((c) => c.endsWith('/admin/students/stu-1/revoke'))).toBe(true);
+      expect(screen.getByRole('button', { name: 'Restore learner access for Aiman' })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore learner access for Aiman' }));
+    await waitFor(() => {
+      expect(calledEndpoints.some((c) => c.endsWith('/admin/students/stu-1/restore'))).toBe(true);
+    });
+
+    // Revoke all educators for Mei Ling
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke all educators for Mei Ling' }));
+    const revokeAllDialog = screen.getByRole('dialog', {
+      name: 'Revoke all educators for Mei Ling',
+    });
+    fireEvent.click(revokeAllDialog.querySelector('button.ms-ws-btn--danger') as HTMLButtonElement);
+
+    await waitFor(() => {
+      expect(
+        calledEndpoints.some((c) => c.endsWith('/admin/students/stu-2/permissions/revoke-all')),
+      ).toBe(true);
+    });
+  });
+
+  it('shows Revoke access and Restore access on Assigned Students for ADMIN users', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/students') && (!init?.method || init.method === 'GET')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ students: MOCK_STUDENTS }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    render(<StudentManagementPanel userRole="ADMIN" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Revoke access for Aiman' })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke access for Aiman' }));
+    expect(screen.getByRole('dialog', { name: 'Revoke access for Aiman' })).toBeTruthy();
   });
 });

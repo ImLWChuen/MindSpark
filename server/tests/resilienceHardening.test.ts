@@ -2,6 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app.js';
+import { prisma } from '../src/data/database_adapter/index.js';
 import { loadConfig } from '../src/infra/configuration/index.js';
 import { signAccessToken, verifyAccessToken } from '../src/infra/authentication/index.js';
 import {
@@ -221,26 +222,34 @@ describe('Backend configuration, security & fault tolerance', () => {
 
       expect(verifyAccessToken(educatorToken).role).toBe('EDUCATOR');
 
-      const unauthMetrics = await request(app).get('/api/metrics');
-      expect(unauthMetrics.status).toBe(401);
-      expect(unauthMetrics.headers['cache-control']).toBe('no-store');
-      expect(unauthMetrics.headers['x-request-id']).toBeTruthy();
+      const userAccessSpy = vi.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+        isActive: true,
+        approvalStatus: 'APPROVED',
+      } as never);
+      try {
+        const unauthMetrics = await request(app).get('/api/metrics');
+        expect(unauthMetrics.status).toBe(401);
+        expect(unauthMetrics.headers['cache-control']).toBe('no-store');
+        expect(unauthMetrics.headers['x-request-id']).toBeTruthy();
 
-      const eduMetrics = await request(app)
-        .get('/api/metrics')
-        .set('Authorization', `Bearer ${educatorToken}`);
-      expect(eduMetrics.status).toBe(403);
+        const eduMetrics = await request(app)
+          .get('/api/metrics')
+          .set('Authorization', `Bearer ${educatorToken}`);
+        expect(eduMetrics.status).toBe(403);
 
-      const adminMetrics = await request(app)
-        .get('/api/metrics')
-        .set('Authorization', `Bearer ${adminToken}`);
-      expect(adminMetrics.status).toBe(200);
-      expect(Array.isArray(adminMetrics.body.routes)).toBe(true);
+        const adminMetrics = await request(app)
+          .get('/api/metrics')
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(adminMetrics.status).toBe(200);
+        expect(Array.isArray(adminMetrics.body.routes)).toBe(true);
 
-      const eduAudit = await request(app)
-        .get('/api/admin/audit-logs')
-        .set('Authorization', `Bearer ${educatorToken}`);
-      expect(eduAudit.status).toBe(403);
+        const eduAudit = await request(app)
+          .get('/api/admin/audit-logs')
+          .set('Authorization', `Bearer ${educatorToken}`);
+        expect(eduAudit.status).toBe(403);
+      } finally {
+        userAccessSpy.mockRestore();
+      }
     });
   });
 });

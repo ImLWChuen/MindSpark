@@ -30,6 +30,11 @@ interface AdminManagementPanelProps {
   onOpenCreateEducator?: () => void;
 }
 
+type PendingRevokeTarget =
+  | { kind: 'educator'; educator: User }
+  | { kind: 'student'; student: Student }
+  | { kind: 'student_all_educators'; student: Student };
+
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 0) return 'ED';
@@ -59,6 +64,8 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   const [auditSearch, setAuditSearch] = useState('');
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<PendingRevokeTarget | null>(null);
+  const [revokingAction, setRevokingAction] = useState(false);
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushUndoToast, pushToast } = useToast();
 
@@ -89,7 +96,24 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
       ]);
       setEducators(eduList);
       setStudents(stuList);
-      if (!selectedEducatorId && eduList.length > 0) setSelectedEducatorId(eduList[0].id);
+      const firstEligible = eduList.find(
+        (e) => e.isActive && e.approvalStatus !== 'PENDING' && e.approvalStatus !== 'REJECTED',
+      );
+      setSelectedEducatorId((prev) => {
+        if (
+          prev &&
+          eduList.some(
+            (e) =>
+              e.id === prev &&
+              e.isActive &&
+              e.approvalStatus !== 'PENDING' &&
+              e.approvalStatus !== 'REJECTED',
+          )
+        ) {
+          return prev;
+        }
+        return firstEligible?.id ?? '';
+      });
       if (!selectedStudentId && stuList.length > 0) setSelectedStudentId(stuList[0].id);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to load admin data');
@@ -101,6 +125,17 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   useEffect(() => {
     void loadAll();
   }, []);
+
+  useEffect(() => {
+    if (!pendingRevoke || revokingAction) return;
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setPendingRevoke(null);
+      }
+    }
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [pendingRevoke, revokingAction]);
 
   async function handleCreateEducator(e: FormEvent) {
     e.preventDefault();
@@ -136,15 +171,64 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
     }
   }
 
-  async function handleToggleActive(edu: User) {
+  async function handleRestoreEducator(edu: User) {
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      await profileService.updateEducator(edu.id, { isActive: !edu.isActive });
-      setStatusMsg(`${edu.fullName} is now ${!edu.isActive ? 'active' : 'inactive'}.`);
+      await profileService.restoreEducator(edu.id);
+      const msg = `Restored platform access for ${edu.fullName}.`;
+      setStatusMsg(msg);
+      pushToast({ title: msg, tone: 'success' });
       await loadAll();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update educator');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to restore educator access');
+    }
+  }
+
+  async function handleRestoreStudent(stu: Student) {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await profileService.restoreStudentAccess(stu.id);
+      const msg = `Restored learner access for ${stu.displayName}.`;
+      setStatusMsg(msg);
+      pushToast({ title: msg, tone: 'success' });
+      await loadAll();
+      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to restore learner access');
+    }
+  }
+
+  async function handleConfirmPendingRevoke() {
+    if (!pendingRevoke) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setRevokingAction(true);
+    try {
+      if (pendingRevoke.kind === 'educator') {
+        await profileService.revokeEducator(pendingRevoke.educator.id);
+        const msg = `Revoked access for ${pendingRevoke.educator.fullName}.`;
+        setStatusMsg(msg);
+        pushToast({ title: msg, tone: 'info' });
+      } else if (pendingRevoke.kind === 'student') {
+        await profileService.revokeStudentAccess(pendingRevoke.student.id);
+        const msg = `Revoked learner access for ${pendingRevoke.student.displayName}.`;
+        setStatusMsg(msg);
+        pushToast({ title: msg, tone: 'info' });
+        window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
+      } else {
+        await profileService.revokeAllStudentEducators(pendingRevoke.student.id);
+        const msg = `Revoked all educator access for ${pendingRevoke.student.displayName}.`;
+        setStatusMsg(msg);
+        pushToast({ title: msg, tone: 'info' });
+      }
+      setPendingRevoke(null);
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke access');
+    } finally {
+      setRevokingAction(false);
     }
   }
 
@@ -227,6 +311,10 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   const activeEducatorCount = educators.filter(
     (e) => e.isActive && e.approvalStatus !== 'PENDING',
   ).length;
+  const eligibleEducators = educators.filter(
+    (e) => e.isActive && e.approvalStatus !== 'PENDING' && e.approvalStatus !== 'REJECTED',
+  );
+  const activeStudentCount = students.filter((s) => s.isActive).length;
   const normalizedFilter = educatorFilter.trim().toLowerCase();
   const visibleEducators = normalizedFilter
     ? educators.filter(
@@ -277,8 +365,8 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               <ShieldCheck size={20} strokeWidth={2} />
             </span>
             <div>
-              <div className="ms-mgmt-stat-value ms-tabular">{students.length}</div>
-              <div className="ms-mgmt-stat-label">Supervised learners</div>
+              <div className="ms-mgmt-stat-value ms-tabular">{activeStudentCount}</div>
+              <div className="ms-mgmt-stat-label">Active learners ({students.length} total)</div>
             </div>
           </div>
         </div>
@@ -502,12 +590,18 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                                 className={`ms-mgmt-pill ${
                                   status === 'PENDING'
                                     ? 'ms-mgmt-pill--pending'
-                                    : status === 'REJECTED'
+                                    : status === 'REJECTED' || !edu.isActive
                                       ? 'ms-mgmt-pill--rejected'
                                       : 'ms-mgmt-pill--approved'
                                 }`}
                               >
-                                {status}
+                                {status === 'PENDING'
+                                  ? 'PENDING'
+                                  : !edu.isActive
+                                    ? status === 'REJECTED'
+                                      ? 'REJECTED'
+                                      : 'REVOKED'
+                                    : 'ACTIVE'}
                               </span>
                             </div>
                           </div>
@@ -530,18 +624,23 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                               Reject
                             </button>
                           </div>
+                        ) : edu.isActive ? (
+                          <button
+                            type="button"
+                            className="ms-mgmt-btn ms-mgmt-btn--danger-soft"
+                            aria-label={`Revoke access for ${edu.fullName}`}
+                            onClick={() => setPendingRevoke({ kind: 'educator', educator: edu })}
+                          >
+                            Revoke access
+                          </button>
                         ) : (
                           <button
                             type="button"
-                            onClick={() => void handleToggleActive(edu)}
-                            className={`ms-mgmt-status-toggle ${
-                              edu.isActive
-                                ? 'ms-mgmt-status-toggle--active'
-                                : 'ms-mgmt-status-toggle--inactive'
-                            }`}
+                            className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                            aria-label={`Restore access for ${edu.fullName}`}
+                            onClick={() => void handleRestoreEducator(edu)}
                           >
-                            <span className="ms-mgmt-status-dot" aria-hidden="true" />
-                            {edu.isActive ? 'Active' : 'Inactive'}
+                            Restore access
                           </button>
                         )}
                       </div>
@@ -558,7 +657,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               <div>
                 <h3 className="ms-mgmt-title">Learner Access Permissions</h3>
                 <p className="ms-mgmt-subtitle">
-                  Assign or revoke educator visibility for each learner profile.
+                  Assign educators or revoke educator and learner access.
                 </p>
               </div>
             </div>
@@ -570,12 +669,17 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   value={selectedEducatorId}
                   onChange={(e) => setSelectedEducatorId(e.target.value)}
                   className="ms-mgmt-select"
+                  disabled={eligibleEducators.length === 0}
                 >
-                  {educators.map((edu) => (
-                    <option key={edu.id} value={edu.id}>
-                      {edu.fullName} ({edu.email})
-                    </option>
-                  ))}
+                  {eligibleEducators.length === 0 ? (
+                    <option value="">No active educators available</option>
+                  ) : (
+                    eligibleEducators.map((edu) => (
+                      <option key={edu.id} value={edu.id}>
+                        {edu.fullName} ({edu.email})
+                      </option>
+                    ))
+                  )}
                 </select>
               </label>
 
@@ -589,6 +693,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   {students.map((stu) => (
                     <option key={stu.id} value={stu.id}>
                       {stu.displayName}
+                      {!stu.isActive ? ' (Access revoked)' : ''}
                     </option>
                   ))}
                 </select>
@@ -602,11 +707,13 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   loadingLabel="Assigning…"
                   successLabel="Assigned"
                   onClick={() => void handleAssign()}
+                  disabled={!selectedEducatorId || !selectedStudentId}
                   className="ms-mgmt-btn ms-mgmt-btn--primary ms-mgmt-btn--full"
                 />
                 <button
                   type="button"
                   onClick={() => handleUnassign()}
+                  disabled={!selectedEducatorId || !selectedStudentId}
                   className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-mgmt-btn--full"
                 >
                   Remove Access
@@ -619,17 +726,70 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
             ) : (
               <div className="ms-mgmt-list ms-handoff-reveal">
                 {students.map((stu) => (
-                  <div key={stu.id} className="ms-access-row">
-                    <div className="ms-mgmt-person">
-                      <LearnerAvatar
-                        studentId={stu.id}
-                        displayName={stu.displayName}
-                        avatarColor={stu.avatarColor}
-                        avatarPreset={stu.avatarEmoji}
-                        size={36}
-                        shape="circle"
-                      />
-                      <div className="ms-mgmt-person-name">{stu.displayName}</div>
+                  <div
+                    key={stu.id}
+                    className={`ms-access-row ${!stu.isActive ? 'ms-access-row--revoked' : ''}`}
+                  >
+                    <div className="ms-access-row-head">
+                      <div className="ms-mgmt-person">
+                        <LearnerAvatar
+                          studentId={stu.id}
+                          displayName={stu.displayName}
+                          avatarColor={stu.avatarColor}
+                          avatarPreset={stu.avatarEmoji}
+                          size={36}
+                          shape="circle"
+                        />
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div className="ms-mgmt-person-name">{stu.displayName}</div>
+                          {!stu.isActive && (
+                            <span className="ms-mgmt-pill ms-mgmt-pill--rejected">
+                              Access revoked
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="ms-mgmt-btn-row">
+                        {stu.assignedEducators.length > 0 && (
+                          <button
+                            type="button"
+                            className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
+                            aria-label={`Revoke all educators for ${stu.displayName}`}
+                            onClick={() =>
+                              setPendingRevoke({ kind: 'student_all_educators', student: stu })
+                            }
+                          >
+                            Revoke all
+                          </button>
+                        )}
+                        {stu.isActive ? (
+                          <button
+                            type="button"
+                            className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-access-btn-sm"
+                            aria-label={`Revoke learner access for ${stu.displayName}`}
+                            onClick={() => setPendingRevoke({ kind: 'student', student: stu })}
+                          >
+                            Revoke access
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
+                            aria-label={`Restore learner access for ${stu.displayName}`}
+                            onClick={() => void handleRestoreStudent(stu)}
+                          >
+                            Restore access
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="ms-access-chips">
                       {stu.assignedEducators.length === 0 ? (
@@ -779,6 +939,68 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
             </div>
           )}
         </section>
+
+        {pendingRevoke && (
+          <div
+            className="ms-mgmt-modal-backdrop"
+            role="presentation"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !revokingAction) {
+                setPendingRevoke(null);
+              }
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                pendingRevoke.kind === 'educator'
+                  ? `Revoke access for ${pendingRevoke.educator.fullName}`
+                  : pendingRevoke.kind === 'student'
+                    ? `Revoke learner access for ${pendingRevoke.student.displayName}`
+                    : `Revoke all educators for ${pendingRevoke.student.displayName}`
+              }
+              className="ms-mgmt-card ms-mgmt-modal ms-ws-confirm-modal"
+            >
+              <h3 className="ms-ws-title">
+                {pendingRevoke.kind === 'educator'
+                  ? `Revoke access for ${pendingRevoke.educator.fullName}?`
+                  : pendingRevoke.kind === 'student'
+                    ? `Revoke access for ${pendingRevoke.student.displayName}?`
+                    : `Revoke all educators for ${pendingRevoke.student.displayName}?`}
+              </h3>
+              <p className="ms-ws-desc" style={{ marginTop: '8px' }}>
+                {pendingRevoke.kind === 'educator'
+                  ? 'This educator will be signed out and blocked from accessing MindSpark and learner records until restored.'
+                  : pendingRevoke.kind === 'student'
+                    ? 'This disables quick sign-in, new assignments, and learning sessions for this learner. All progress and reports remain saved until restored.'
+                    : 'All educators currently assigned to this learner will lose visibility until reassigned.'}
+              </p>
+              <div className="ms-ws-confirm-actions">
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--subtle"
+                  disabled={revokingAction}
+                  onClick={() => setPendingRevoke(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--danger"
+                  disabled={revokingAction}
+                  onClick={() => void handleConfirmPendingRevoke()}
+                >
+                  {revokingAction
+                    ? 'Revoking…'
+                    : pendingRevoke.kind === 'student_all_educators'
+                      ? 'Revoke all'
+                      : 'Revoke access'}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
       </div>
     </PullToRefresh>
   );
