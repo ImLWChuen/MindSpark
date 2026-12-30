@@ -1300,13 +1300,6 @@ export function LearningPlayer({
                     <p className="lp-feedback-text">
                       {sessionState.lastEvaluation.feedbackMessage}
                     </p>
-                    {sessionState.lastEvaluation.outcome === 'CORRECTIVE_RETRY' && (
-                      <p className="lp-feedback-sub">
-                        {sessionState.lastEvaluation.retriesRemaining === 1
-                          ? '1 try left on this question.'
-                          : `${sessionState.lastEvaluation.retriesRemaining} tries left on this question.`}
-                      </p>
-                    )}
                   </div>
                 </div>
 

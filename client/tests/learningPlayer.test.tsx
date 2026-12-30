@@ -144,9 +144,12 @@ describe('Module 3 — Client Learning Engine & LearningPlayer', () => {
       />,
     );
 
-    // Question 1: wrong answer triggers hint + retry
-    fireEvent.click(screen.getByRole('button', { name: /ball/i }));
+    // Question 1: wrong answer disables clicked wrong choice, shows hint, and hides tries-left countdown
+    const wrongBallBtn = screen.getByRole('button', { name: /ball/i }) as HTMLButtonElement;
+    fireEvent.click(wrongBallBtn);
+    expect(wrongBallBtn.disabled).toBe(true);
     expect(screen.getByText(/A is for Apple\./i)).toBeTruthy();
+    expect(screen.queryByText(/tr(?:y|ies) left on this question/i)).toBeNull();
     expect(screen.getByTestId('latency-badge').textContent).toContain('Local feedback:');
 
     // Retry Question 1 with correct answer
