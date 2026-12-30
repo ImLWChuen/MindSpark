@@ -317,6 +317,9 @@
    -------------------------------------------------------------------------- */
 .ms-ptr-container {
   position: relative;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 
 .ms-ptr-indicator-wrap {

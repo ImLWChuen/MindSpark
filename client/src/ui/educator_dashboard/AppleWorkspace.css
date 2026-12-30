@@ -19,6 +19,8 @@
   display: grid;
   gap: 18px;
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .ap-header {
@@ -87,12 +89,14 @@
 /* Apple Segmented Control */
 .ap-segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 3px;
   background: #eef2f7;
   border: 1px solid #e2e8f0;
   border-radius: 11px;
+  max-width: 100%;
 }
 
 .ap-segmented-btn {
@@ -232,7 +236,9 @@
 
 .ap-select {
   width: auto;
-  min-width: 138px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 138px;
   cursor: pointer;
 }
 
@@ -476,8 +482,9 @@
 /* Live Classroom Learner Cards */
 .ap-live-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 14px;
+  min-width: 0;
 }
 
 .ap-live-card {
@@ -489,6 +496,9 @@
   display: grid;
   gap: 14px;
   align-content: space-between;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   transition:
     border-color 140ms ease,
     box-shadow 140ms ease;
@@ -547,6 +557,8 @@
   font-weight: 600;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ap-live-note {
@@ -557,9 +569,13 @@
 }
 
 .ap-live-card-foot {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.ap-live-card-foot .ap-btn {
+  flex: 1 1 92px;
 }
 
 /* Tables & Heatmap */
@@ -627,13 +643,15 @@
 /* Visual Schedule Module Picker */
 .ap-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
 .ap-field {
   display: grid;
   gap: 6px;
+  min-width: 0;
 }
 
 .ap-field-label {
@@ -643,7 +661,7 @@
 
 .ap-module-picker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   gap: 8px;
   max-height: 290px;
   overflow-y: auto;
@@ -651,6 +669,7 @@
   background: #f8fafc;
   border: 1px solid #e6ecf4;
   border-radius: 14px;
+  min-width: 0;
 }
 
 .ap-module-chip {
