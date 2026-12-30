@@ -347,7 +347,7 @@ export function LearnerHomeAccessCard({
                   <span className="ms-ws-qr-title">{studentName}&apos;s Sign-In Card</span>
                   <span role="status" className="ms-ws-qr-live-pill">
                     <span className="ms-ws-qr-live-dot" aria-hidden="true" />
-                    <span>Active · Previous card replaced</span>
+                    <span>Active</span>
                   </span>
                 </div>
 
@@ -394,7 +394,7 @@ export function LearnerHomeAccessCard({
                   </button>
                   <button
                     type="button"
-                    className="ms-ws-qr-ghost-btn"
+                    className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
                     onClick={() => void copyText(generatedQrToken, 'code')}
                   >
                     {copiedTarget === 'code' ? (

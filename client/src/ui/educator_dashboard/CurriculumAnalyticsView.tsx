@@ -3,12 +3,20 @@ import { AlertTriangle } from 'lucide-react';
 import { MASTERY_STATUS_META, type MasteryStatus } from '@shared/models/index.js';
 import type { CurriculumAnalyticsResponse, ReportRange } from '@shared/types/index.js';
 import { analyticsService } from '@service/analytics_service/index.js';
+import './AppleWorkspace.css';
 
-const CELL_COLORS: Record<MasteryStatus, { bg: string; color: string }> = {
-  NOT_STARTED: { bg: '#F1F5F9', color: '#475569' },
-  EMERGING: { bg: '#FEF3C7', color: '#92400E' },
-  DEVELOPING: { bg: '#E8F9FF', color: '#075985' },
-  MASTERED: { bg: '#ECFDF5', color: '#065F46' },
+const CELL_COLORS: Record<MasteryStatus, { bg: string; color: string; border: string }> = {
+  NOT_STARTED: { bg: '#f8fafc', color: '#64748b', border: '#e8eef6' },
+  EMERGING: { bg: '#fffbeb', color: '#92400e', border: '#fde68a' },
+  DEVELOPING: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+  MASTERED: { bg: '#ecfdf5', color: '#065f46', border: '#bbf7d0' },
+};
+
+const TIER_DISPLAY: Record<string, string> = {
+  KINDERGARTEN: 'Early Years',
+  EARLY_YEARS: 'Early Years',
+  PRIMARY: 'Primary',
+  SECONDARY: 'Secondary',
 };
 
 export function CurriculumAnalyticsView() {
@@ -41,34 +49,19 @@ export function CurriculumAnalyticsView() {
   }, [range]);
 
   return (
-    <section aria-label="Curriculum and Progress Analytics" className="ms-mgmt-stack">
-      <div className="ms-card" style={{ display: 'grid', gap: '16px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '10px',
-          }}
-        >
-          <div>
-            <h2 className="ms-card-title" style={{ margin: 0 }}>
-              View B — Curriculum &amp; Progress Analytics
-            </h2>
-            <p style={{ margin: '4px 0 0', color: 'var(--ink-muted)', fontSize: '0.88rem' }}>
-              Mastered requires ≥{data?.thresholds?.masteredMinPct ?? 80}% independent accuracy
-              across ≥{data?.thresholds?.masteredMinSessions ?? 2} separate sessions. Bottlenecks
-              flag cards where &gt;{data?.thresholds?.bottleneckThresholdPct ?? 40}% of attempted
-              learners required hints or retries.
-            </p>
+    <section aria-label="Curriculum and Progress Analytics" className="ap-stack">
+      <div className="ap-surface">
+        <div className="ap-header">
+          <div className="ap-header-copy">
+            <h2 className="ap-title">Curriculum Analytics</h2>
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+
+          <div className="ap-segmented" role="group" aria-label="Curriculum analytics period">
             {(['7d', '30d', '90d', 'all'] as const).map((r) => (
               <button
                 key={r}
                 type="button"
-                className={`btn ${range === r ? 'btn-primary' : ''}`}
+                className={`ap-segmented-btn ${range === r ? 'ap-segmented-btn--active' : ''}`}
                 aria-pressed={range === r}
                 onClick={() => setRange(r)}
               >
@@ -85,241 +78,161 @@ export function CurriculumAnalyticsView() {
         )}
 
         {isLoading && !data ? (
-          <p style={{ color: 'var(--ink-muted)' }}>Calculating curriculum mastery analytics…</p>
+          <div className="ap-empty">Calculating curriculum mastery analytics…</div>
         ) : !data ? null : (
           <>
             {/* Pacing KPI Row */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                gap: '12px',
-              }}
-            >
-              <div className="ms-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>Term Pacing</div>
-                <div
-                  style={{
-                    fontSize: '1.45rem',
-                    fontWeight: 700,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
+            <div className="ap-kpi-grid ap-kpi-grid--3">
+              <div className="ap-kpi-tile">
+                <span className="ap-kpi-label">Term Pacing</span>
+                <strong className="ap-kpi-value">
                   {data.pacing.completedModules} / {data.pacing.plannedModules}
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                  {data.pacing.completionRatePct}% completed (
-                  {data.pacing.onTrack ? 'On track' : 'Needs pacing review'})
-                </div>
+                </strong>
+                <span className="ap-kpi-sub">
+                  {data.pacing.completionRatePct}% completed ·{' '}
+                  {data.pacing.onTrack ? 'On track' : 'Review pacing'}
+                </span>
               </div>
-              <div className="ms-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                  Tracked Standards
-                </div>
-                <div
-                  style={{
-                    fontSize: '1.45rem',
-                    fontWeight: 700,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {data.columns.length}
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                  Database-backed curriculum mapping
-                </div>
+
+              <div className="ap-kpi-tile">
+                <span className="ap-kpi-label">Tracked Standards</span>
+                <strong className="ap-kpi-value">{data.columns.length}</strong>
+                <span className="ap-kpi-sub">Active curriculum domains</span>
               </div>
-              <div className="ms-card" style={{ padding: '14px' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                  Flagged Bottlenecks
-                </div>
-                <div
-                  style={{
-                    fontSize: '1.45rem',
-                    fontWeight: 700,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {data.topBottlenecks.length}
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                  &gt;{data.thresholds?.bottleneckThresholdPct ?? 40}% class hints/retries threshold
-                </div>
+
+              <div className="ap-kpi-tile">
+                <span className="ap-kpi-label">Flagged Bottlenecks</span>
+                <strong className="ap-kpi-value">{data.topBottlenecks.length}</strong>
+                <span className="ap-kpi-sub">
+                  Above {data.thresholds?.bottleneckThresholdPct ?? 40}% hint or retry rate
+                </span>
               </div>
             </div>
 
-            {/* Skill Mastery Heatmap (Non-color-only: Symbol + Label + Color) */}
-            <div style={{ overflowX: 'auto' }}>
-              <h3 style={{ margin: '4px 0 8px', fontSize: '1rem' }}>Skill Mastery Heatmap</h3>
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '10px',
-                  flexWrap: 'wrap',
-                  marginBottom: '10px',
-                  fontSize: '0.8rem',
-                }}
-              >
-                {(['NOT_STARTED', 'EMERGING', 'DEVELOPING', 'MASTERED'] as const).map((st) => {
-                  const meta = MASTERY_STATUS_META[st];
-                  const palette = CELL_COLORS[st];
-                  return (
-                    <span
-                      key={st}
-                      style={{
-                        background: palette.bg,
-                        color: palette.color,
-                        padding: '3px 8px',
-                        borderRadius: '8px',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {meta.symbol} {meta.label}
-                    </span>
-                  );
-                })}
+            {/* Skill Mastery Heatmap */}
+            <div className="ap-group">
+              <div className="ap-header">
+                <h3 className="ap-section-title">Skill Mastery Heatmap</h3>
+                <div className="ap-actions">
+                  {(['NOT_STARTED', 'EMERGING', 'DEVELOPING', 'MASTERED'] as const).map((st) => {
+                    const meta = MASTERY_STATUS_META[st];
+                    const palette = CELL_COLORS[st];
+                    return (
+                      <span
+                        key={st}
+                        className="ap-pill"
+                        style={{
+                          background: palette.bg,
+                          color: palette.color,
+                          border: `1px solid ${palette.border}`,
+                        }}
+                      >
+                        {meta.symbol} {meta.label}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
 
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
-                <thead>
-                  <tr>
-                    <th
-                      style={{
-                        position: 'sticky',
-                        left: 0,
-                        zIndex: 1,
-                        background: '#ffffff',
-                        textAlign: 'left',
-                        padding: '8px',
-                        borderBottom: '2px solid #cbd5e1',
-                      }}
-                    >
-                      Learner
-                    </th>
-                    {data.columns.map((col) => (
-                      <th
-                        key={col.standardId}
-                        style={{
-                          textAlign: 'left',
-                          padding: '8px',
-                          borderBottom: '2px solid #cbd5e1',
-                        }}
-                      >
-                        <div>{col.domain}</div>
-                        <div
-                          style={{
-                            fontWeight: 400,
-                            color: 'var(--ink-muted)',
-                            fontSize: '0.76rem',
-                          }}
-                        >
-                          {col.skill}
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.heatmap.map((row) => (
-                    <tr key={row.studentId}>
-                      <td
-                        style={{
-                          position: 'sticky',
-                          left: 0,
-                          zIndex: 1,
-                          background: '#ffffff',
-                          padding: '8px',
-                          borderBottom: '1px solid #e2e8f0',
-                          fontWeight: 600,
-                        }}
-                      >
-                        {row.displayName}{' '}
-                        <span
-                          style={{
-                            fontWeight: 400,
-                            color: 'var(--ink-muted)',
-                            fontSize: '0.76rem',
-                          }}
-                        >
-                          ({row.developmentalTier})
-                        </span>
-                      </td>
-                      {row.cells.map((cell) => {
-                        const meta = MASTERY_STATUS_META[cell.status];
-                        const palette = CELL_COLORS[cell.status];
-                        return (
-                          <td
-                            key={cell.standardId}
-                            style={{ padding: '6px', borderBottom: '1px solid #e2e8f0' }}
+              <div className="ap-table-card">
+                <table className="ap-table">
+                  <thead>
+                    <tr>
+                      <th className="ap-sticky-col">Learner</th>
+                      {data.columns.map((col) => (
+                        <th key={col.standardId}>
+                          <div style={{ color: '#0f172a', fontWeight: 600 }}>{col.domain}</div>
+                          <div
+                            style={{
+                              fontWeight: 400,
+                              color: '#64748b',
+                              fontSize: '0.74rem',
+                              marginTop: '2px',
+                            }}
                           >
-                            <div
-                              style={{
-                                background: palette.bg,
-                                color: palette.color,
-                                borderRadius: '8px',
-                                padding: '6px 8px',
-                                fontWeight: 600,
-                              }}
-                              aria-label={`${row.displayName} ${cell.skill}: ${meta.ariaLabel}`}
-                            >
-                              <span>
-                                {meta.symbol} {meta.label}
-                              </span>
-                              <div style={{ fontSize: '0.74rem', fontWeight: 500 }}>
-                                {cell.independentRatePct === null
-                                  ? 'No attempts'
-                                  : `${cell.independentRatePct}% indep. (${cell.sessionsAttempted} sess.)`}
-                              </div>
-                            </div>
-                          </td>
-                        );
-                      })}
+                            {col.skill}
+                          </div>
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.heatmap.map((row) => (
+                      <tr key={row.studentId}>
+                        <td className="ap-sticky-col">
+                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{row.displayName}</div>
+                          <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                            {TIER_DISPLAY[row.developmentalTier] ?? row.developmentalTier}
+                          </div>
+                        </td>
+                        {row.cells.map((cell) => {
+                          const meta = MASTERY_STATUS_META[cell.status];
+                          const palette = CELL_COLORS[cell.status];
+                          return (
+                            <td key={cell.standardId} style={{ padding: '7px' }}>
+                              <div
+                                className="ap-heat-cell"
+                                style={{
+                                  background: palette.bg,
+                                  color: palette.color,
+                                  border: `1px solid ${palette.border}`,
+                                }}
+                                aria-label={`${row.displayName} ${cell.skill}: ${meta.ariaLabel}`}
+                              >
+                                <span>
+                                  {meta.symbol} {meta.label}
+                                </span>
+                                <div className="ap-heat-sub">
+                                  {cell.independentRatePct === null
+                                    ? 'No attempts'
+                                    : `${cell.independentRatePct}% indep. · ${cell.sessionsAttempted} sess.`}
+                                </div>
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            {/* Top 3 Bottlenecks */}
-            <div>
-              <h3 style={{ margin: '4px 0 8px', fontSize: '1rem' }}>
-                <AlertTriangle size={15} aria-hidden="true" /> Top 3 Learning Bottlenecks
-              </h3>
+            {/* Top Bottlenecks */}
+            <div className="ap-group">
+              <div className="ap-group-divider">
+                <span className="ap-group-label" style={{ display: 'inline-flex', gap: '6px' }}>
+                  <AlertTriangle size={13} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Top Learning Bottlenecks</span>
+                </span>
+                <span className="ap-group-line" aria-hidden="true" />
+                <span className="ap-group-count">{data.topBottlenecks.length} flagged</span>
+              </div>
+
               {data.topBottlenecks.length === 0 ? (
-                <p style={{ color: 'var(--ink-muted)', margin: 0 }}>
-                  No lesson cards exceeded the {data.thresholds?.bottleneckThresholdPct ?? 40}%
-                  class hint/retry bottleneck threshold in this period.
-                </p>
-              ) : (
-                <div style={{ display: 'grid', gap: '8px' }}>
-                  {data.topBottlenecks.map((b) => (
-                    <div
-                      key={`${b.activityId}-${b.cardId}`}
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: '12px',
-                        background: '#FEF3C7',
-                        color: '#78350F',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        gap: '12px',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <span>
-                        <strong>
-                          #{b.rank} {b.activityTitle}
-                        </strong>{' '}
-                        (Card {b.cardId} · {b.domain})
-                      </span>
-                      <span>
-                        <strong>{b.affectedClassPct}%</strong> needed hints/retries (
-                        {b.affectedLearnersCount}/{b.totalLearnersAttempted} learners, avg{' '}
-                        {b.avgRetries} retries)
-                      </span>
-                    </div>
-                  ))}
+                <div className="ap-empty">
+                  No lesson cards exceeded the {data.thresholds?.bottleneckThresholdPct ?? 40}% hint
+                  or retry threshold in this period.
                 </div>
+              ) : (
+                <ul className="ap-inset-list">
+                  {data.topBottlenecks.map((b) => (
+                    <li key={`${b.activityId}-${b.cardId}`} className="ap-inset-row">
+                      <div className="ap-row-body">
+                        <span className="ap-row-title">
+                          #{b.rank} {b.activityTitle}
+                        </span>
+                        <span className="ap-row-meta">
+                          Card {b.cardId} · {b.domain} · {b.affectedLearnersCount}/
+                          {b.totalLearnersAttempted} learners · avg {b.avgRetries} retries
+                        </span>
+                      </div>
+                      <span className="ap-pill ap-pill--amber">
+                        {b.affectedClassPct}% needed support
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </>

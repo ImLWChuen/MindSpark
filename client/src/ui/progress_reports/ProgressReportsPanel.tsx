@@ -212,10 +212,13 @@ export function ProgressReportsPanel({
   return (
     <div className="pr-panel">
       <div className="pr-toolbar pr-no-print">
-        <div>
+        <div className="pr-header-copy">
           <h1 className="pr-page-title">Progress reports</h1>
           <p className="pr-meta">
-            Select a learner to view their student progress report and download the A4 PDF.
+            {overview?.periodLabel ?? RANGE_LABELS[range]}
+            {loadedAt
+              ? ` · Updated ${loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+              : ''}
           </p>
         </div>
 
@@ -301,36 +304,6 @@ export function ProgressReportsPanel({
         </div>
       )}
 
-      <div className="pr-index-bar pr-no-print">
-        <div className="pr-search-wrap">
-          <Search size={16} strokeWidth={2} className="pr-search-icon" aria-hidden="true" />
-          <input
-            type="search"
-            className="ms-input pr-search-input"
-            placeholder="Search learners..."
-            aria-label="Search learners"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="pr-search-clear"
-              aria-label="Clear search"
-              onClick={() => setSearchQuery('')}
-            >
-              <X size={14} strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-        <span className="pr-meta">
-          {overview?.periodLabel ?? RANGE_LABELS[range]}
-          {loadedAt
-            ? ` · Updated ${loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
-            : ''}
-        </span>
-      </div>
-
       {error && (
         <div role="alert" className="ms-alert-error">
           {error}{' '}
@@ -343,11 +316,36 @@ export function ProgressReportsPanel({
       <PullToRefresh onRefresh={loadOverview}>
         <DeviceSyncPanel status={deviceSync} learnerName={learnerName} onSyncNow={syncNow} />
 
-        <section className="ms-card pr-stack" aria-label="Learners">
-          <div className="pr-row">
-            <h2 className="ms-card-title" style={{ margin: 0 }}>
-              Learners ({filteredLearners.length})
-            </h2>
+        <section className="ms-card pr-stack pr-surface-card" aria-label="Learners">
+          <div className="pr-list-header">
+            <div className="pr-list-title-group">
+              <h2 className="pr-section-title" style={{ margin: 0 }}>
+                Learners
+              </h2>
+              <span className="pr-count-pill">{filteredLearners.length}</span>
+            </div>
+
+            <div className="pr-search-wrap pr-no-print">
+              <Search size={15} strokeWidth={2} className="pr-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="ms-input pr-search-input"
+                placeholder="Search learners..."
+                aria-label="Search learners"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="pr-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X size={14} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
 
           {isLoading && !overview && (

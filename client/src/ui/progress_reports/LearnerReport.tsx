@@ -454,114 +454,124 @@ export function LearnerReport({
 
   return (
     <div className="pr-panel">
-      {/* Unified Top Bar */}
-      <div className="pr-report-topbar pr-no-print">
-        <div className="pr-topbar-left">
-          <button type="button" className="btn pr-small-btn ms-icon-inline" onClick={onBack}>
-            <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
-            <span>All learners</span>
-          </button>
+      {/* Unified Apple 2-Tier Top Bar */}
+      <div className="pr-report-nav pr-no-print">
+        <div className="pr-report-nav-row">
+          <div className="pr-topbar-left">
+            <button type="button" className="btn pr-small-btn ms-icon-inline" onClick={onBack}>
+              <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
+              <span>All learners</span>
+            </button>
 
-          {learners && learners.length > 0 && onSelectStudent && (
-            <label className="pr-learner-switcher">
-              <span className="pr-sr-only">Select learner</span>
-              <select
-                aria-label="Select learner"
-                className="ms-input pr-switcher-select"
-                value={studentId}
-                onChange={(e) => onSelectStudent(e.target.value)}
-              >
-                {learners.map((l) => (
-                  <option key={l.studentId} value={l.studentId}>
-                    {l.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        <div className="pr-topbar-controls">
-          <div className="pr-range" role="group" aria-label="Reporting period">
-            {REPORT_RANGES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                className={`pr-range-btn ${
-                  !localWeek && !hasCustomApplied && localRange === r ? 'pr-range-btn--on' : ''
-                }`}
-                aria-pressed={!localWeek && !hasCustomApplied && localRange === r}
-                onClick={() => handleSelectRange(r)}
-              >
-                {RANGE_LABELS[r]}
-              </button>
-            ))}
+            {learners && learners.length > 0 && onSelectStudent && (
+              <label className="pr-learner-switcher">
+                <span className="pr-sr-only">Select learner</span>
+                <select
+                  aria-label="Select learner"
+                  className="ms-input pr-switcher-select"
+                  value={studentId}
+                  onChange={(e) => onSelectStudent(e.target.value)}
+                >
+                  {learners.map((l) => (
+                    <option key={l.studentId} value={l.studentId}>
+                      {l.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
 
-          <button
-            type="button"
-            className={`btn pr-small-btn ms-icon-inline ${hasCustomApplied || customOpen ? 'btn-primary' : ''}`}
-            aria-expanded={customOpen}
-            onClick={() => setCustomOpen((o) => !o)}
-          >
-            <Calendar size={15} strokeWidth={2} aria-hidden="true" />
-            <span>
-              {hasCustomApplied ? `${appliedStartDate} to ${appliedEndDate}` : 'Custom dates'}
-            </span>
-          </button>
+          <div className="pr-topbar-actions">
+            <button
+              type="button"
+              className="btn pr-small-btn ms-icon-inline"
+              onClick={() => setThresholdsOpen(true)}
+              disabled={!report}
+            >
+              <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Thresholds</span>
+            </button>
 
-          <button
-            type="button"
-            className="btn pr-small-btn ms-icon-inline"
-            onClick={() => setThresholdsOpen(true)}
-            disabled={!report}
-          >
-            <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
-            <span>Thresholds</span>
-          </button>
+            <button
+              type="button"
+              className="btn pr-small-btn ms-icon-inline"
+              onClick={() => window.print()}
+              disabled={!report}
+            >
+              <Printer size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Print</span>
+            </button>
 
-          <MorphButton
-            type="button"
-            state={pdfState}
-            idleLabel="Download PDF"
-            loadingLabel="Preparing PDF..."
-            successLabel="Downloaded"
-            errorLabel="Retry PDF"
-            idleIcon={<Download size={15} strokeWidth={2} />}
-            className="btn btn-primary pr-small-btn ms-icon-inline"
-            disabled={!report || !dataSharingConsent}
-            onClick={() => void handleDownloadPdf()}
-          />
-          {!dataSharingConsent && (
-            <p role="status">PDF export disabled. Guardian data-sharing consent is missing.</p>
-          )}
+            <button
+              type="button"
+              className="btn pr-small-btn pr-icon-only-btn"
+              aria-label="Refresh report"
+              onClick={() => void load()}
+              disabled={isLoading}
+            >
+              <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
 
-          <button
-            type="button"
-            className="btn pr-small-btn ms-icon-inline"
-            onClick={() => window.print()}
-            disabled={!report}
-          >
-            <Printer size={15} strokeWidth={2} aria-hidden="true" />
-            <span>Print</span>
-          </button>
+            <MorphButton
+              type="button"
+              state={pdfState}
+              idleLabel="Download PDF"
+              loadingLabel="Preparing PDF..."
+              successLabel="Downloaded"
+              errorLabel="Retry PDF"
+              idleIcon={<Download size={15} strokeWidth={2} />}
+              className="btn btn-primary pr-small-btn ms-icon-inline"
+              disabled={!report || !dataSharingConsent}
+              onClick={() => void handleDownloadPdf()}
+            />
+          </div>
+        </div>
 
-          <button
-            type="button"
-            className="btn pr-small-btn ms-icon-inline"
-            aria-label="Refresh report"
-            onClick={() => void load()}
-            disabled={isLoading}
-          >
-            <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
-          </button>
+        <div className="pr-report-nav-row pr-report-nav-row--sub">
+          <div className="pr-topbar-controls">
+            <div className="pr-range" role="group" aria-label="Reporting period">
+              {REPORT_RANGES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`pr-range-btn ${
+                    !localWeek && !hasCustomApplied && localRange === r ? 'pr-range-btn--on' : ''
+                  }`}
+                  aria-pressed={!localWeek && !hasCustomApplied && localRange === r}
+                  onClick={() => handleSelectRange(r)}
+                >
+                  {RANGE_LABELS[r]}
+                </button>
+              ))}
+            </div>
 
-          {loadedAt && (
-            <span className="pr-meta pr-updated-stamp">
-              Last updated{' '}
-              {loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
+            <button
+              type="button"
+              className={`btn pr-small-btn ms-icon-inline ${hasCustomApplied || customOpen ? 'btn-primary' : ''}`}
+              aria-expanded={customOpen}
+              onClick={() => setCustomOpen((o) => !o)}
+            >
+              <Calendar size={15} strokeWidth={2} aria-hidden="true" />
+              <span>
+                {hasCustomApplied ? `${appliedStartDate} to ${appliedEndDate}` : 'Custom dates'}
+              </span>
+            </button>
+          </div>
+
+          <div className="pr-topbar-meta">
+            {!dataSharingConsent && (
+              <p role="status" className="pr-meta pr-consent-note">
+                PDF export disabled. Guardian data-sharing consent is missing.
+              </p>
+            )}
+            {loadedAt && (
+              <span className="pr-meta pr-updated-stamp">
+                Updated{' '}
+                {loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -721,15 +731,14 @@ export function LearnerReport({
                 </span>
               </div>
               <div className="pr-kpi-card">
-                <span className="pr-kpi-label">Home Practice (Supplementary)</span>
+                <span className="pr-kpi-label">Home Practice</span>
                 <strong className="pr-kpi-value">
                   {sourceBreakdown?.home && sourceBreakdown.home.count > 0
                     ? `${Math.round(sourceBreakdown.home.averageAccuracy)}%`
                     : 'No Data'}
                 </strong>
                 <span className="pr-kpi-sub">
-                  {sourceBreakdown?.home?.count ?? 0} attempts · Practice completed at home (may
-                  include caregiver assistance).
+                  {sourceBreakdown?.home?.count ?? 0} home attempts (supplementary)
                 </span>
               </div>
 
@@ -906,10 +915,6 @@ export function LearnerReport({
                   <h2 id="sec-independence" className="pr-section-title">
                     Independence and assistance
                   </h2>
-                  <p className="pr-meta">
-                    Correct responses and assistance levels are tracked separately so prompted work
-                    is never confused with independent work.
-                  </p>
                 </div>
               </div>
 
@@ -969,10 +974,6 @@ export function LearnerReport({
                 <h2 id="sec-history" className="pr-section-title">
                   Learning history
                 </h2>
-                <p className="pr-meta">
-                  Chronological sessions and activities. Select a session to view details or add an
-                  observation.
-                </p>
               </div>
             </div>
 
@@ -1138,10 +1139,6 @@ export function LearnerReport({
                 <h2 id="sec-observations" className="pr-section-title">
                   Teacher observations and comments
                 </h2>
-                <p className="pr-meta">
-                  Teacher-written observations and next teaching steps. No automated text is
-                  generated.
-                </p>
               </div>
             </div>
 

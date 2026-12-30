@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { BehavioralTelemetryResponse, ReportRange } from '@shared/types/index.js';
 import { analyticsService } from '@service/analytics_service/index.js';
+import './AppleWorkspace.css';
+
+function cleanDashCopy(text: string): string {
+  return text.replace(/\s*[—–]\s*/g, '. ');
+}
+
+function cleanTimeLabel(label: string): string {
+  return label.replace(/[—–]/g, ' to ');
+}
 
 export function BehavioralTelemetryView() {
   const [range, setRange] = useState<ReportRange>('30d');
@@ -31,33 +40,25 @@ export function BehavioralTelemetryView() {
     };
   }, [range]);
 
+  const observationNotice = cleanDashCopy(
+    data?.observationNotice ?? 'System interaction observations only. Not a clinical diagnosis.',
+  );
+
   return (
-    <section aria-label="Behavioral and Sensory Telemetry" className="ms-mgmt-stack">
-      <div className="ms-card" style={{ display: 'grid', gap: '16px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '10px',
-          }}
-        >
-          <div>
-            <h2 className="ms-card-title" style={{ margin: 0 }}>
-              View C — Behavioral &amp; Sensory Telemetry
-            </h2>
-            <p style={{ margin: '4px 0 0', color: 'var(--ink-muted)', fontSize: '0.88rem' }}>
-              {data?.observationNotice ??
-                'System interaction observations only — never a clinical diagnosis.'}
-            </p>
+    <section aria-label="Behavioral and Sensory Telemetry" className="ap-stack">
+      <div className="ap-surface">
+        <div className="ap-header">
+          <div className="ap-header-copy">
+            <h2 className="ap-title">Behavioral &amp; Sensory Telemetry</h2>
+            <p className="ap-subtitle">{observationNotice}</p>
           </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
+
+          <div className="ap-segmented" role="group" aria-label="Telemetry period">
             {(['7d', '30d', '90d', 'all'] as const).map((r) => (
               <button
                 key={r}
                 type="button"
-                className={`btn ${range === r ? 'btn-primary' : ''}`}
+                className={`ap-segmented-btn ${range === r ? 'ap-segmented-btn--active' : ''}`}
                 aria-pressed={range === r}
                 onClick={() => setRange(r)}
               >
@@ -74,166 +75,107 @@ export function BehavioralTelemetryView() {
         )}
 
         {isLoading && !data ? (
-          <p style={{ color: 'var(--ink-muted)' }}>Loading telemetry summary…</p>
+          <div className="ap-empty">Loading telemetry summary…</div>
         ) : !data ? null : (
           <>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
-                gap: '12px',
-              }}
-            >
+            <div className="ap-kpi-grid ap-kpi-grid--4">
               {[
                 { label: 'Independent Correct', value: data.totals.independentCorrect },
-                { label: 'Hint-Assisted Correct', value: data.totals.hintAssistedCorrect },
+                { label: 'Hint-Assisted', value: data.totals.hintAssistedCorrect },
                 { label: 'Guided Retries', value: data.totals.guidedRetries },
                 { label: 'Prompt Dependency', value: `${data.totals.promptDependencyRatioPct}%` },
-                { label: 'Rapid-Tap (>4/2s)', value: data.totals.rapidTapEvents },
-                { label: 'Stalled / Drop-offs', value: data.totals.stalledSessions },
+                { label: 'Rapid-Tap Events', value: data.totals.rapidTapEvents },
+                { label: 'Stalled Sessions', value: data.totals.stalledSessions },
                 {
                   label: 'Calm Corner Breaks',
-                  value: `${data.totals.calmCornerBreaks} (avg ${data.totals.avgCalmCornerSeconds}s)`,
+                  value: data.totals.calmCornerBreaks,
+                  sub: `Avg ${data.totals.avgCalmCornerSeconds}s per break`,
                 },
               ].map((kpi) => (
-                <div key={kpi.label} className="ms-card" style={{ padding: '12px' }}>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{kpi.label}</div>
-                  <div
-                    style={{
-                      fontSize: '1.25rem',
-                      fontWeight: 700,
-                      marginTop: '4px',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {kpi.value}
-                  </div>
+                <div key={kpi.label} className="ap-kpi-tile">
+                  <span className="ap-kpi-label">{kpi.label}</span>
+                  <strong className="ap-kpi-value">{kpi.value}</strong>
+                  {kpi.sub && <span className="ap-kpi-sub">{kpi.sub}</span>}
                 </div>
               ))}
             </div>
 
             {/* Time-of-day Analysis */}
-            <div>
-              <h3 style={{ margin: '4px 0 8px', fontSize: '1rem' }}>
-                Time-of-Day Interaction Patterns ({data.timeZone})
-              </h3>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                  gap: '10px',
-                }}
-              >
+            <div className="ap-group">
+              <div className="ap-group-divider">
+                <span className="ap-group-label">Time-of-Day Patterns</span>
+                <span className="ap-group-line" aria-hidden="true" />
+                <span className="ap-group-count">{data.timeZone}</span>
+              </div>
+
+              <div className="ap-kpi-grid ap-kpi-grid--3">
                 {data.timeOfDay.map((slot) => (
-                  <div
-                    key={slot.slot}
-                    style={{
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '12px',
-                      padding: '12px',
-                      background: 'var(--surface)',
-                    }}
-                  >
-                    <strong>{slot.label}</strong>
-                    <div
-                      style={{ fontSize: '0.84rem', color: 'var(--ink-muted)', marginTop: '4px' }}
-                    >
-                      Independent:{' '}
+                  <div key={slot.slot} className="ap-kpi-tile">
+                    <span className="ap-kpi-label">{cleanTimeLabel(slot.label)}</span>
+                    <strong className="ap-kpi-value" style={{ fontSize: '1.3rem' }}>
+                      {slot.independentRatePct === null ? 'No data' : `${slot.independentRatePct}%`}
+                    </strong>
+                    <span className="ap-kpi-sub">
                       {slot.independentRatePct === null
                         ? 'Insufficient data'
-                        : `${slot.independentRatePct}% (${slot.independentCorrect}/${slot.totalResponses})`}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
+                        : `${slot.independentCorrect} of ${slot.totalResponses} independent`}
+                    </span>
+                    <span className="ap-kpi-sub">
                       Rapid-taps: {slot.rapidTapCount} · Calm Corner: {slot.calmCornerCount}
-                    </div>
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Active Sensory Snapshot Context */}
-            <div>
-              <h3 style={{ margin: '4px 0 8px', fontSize: '1rem' }}>
-                Observed Sensory Configuration Contexts
-              </h3>
+            <div className="ap-group">
+              <div className="ap-group-divider">
+                <span className="ap-group-label">Sensory Contexts</span>
+                <span className="ap-group-line" aria-hidden="true" />
+                <span className="ap-group-count">{data.sensoryContexts.length} profiles</span>
+              </div>
+
               {data.sensoryContexts.length === 0 ? (
-                <p style={{ color: 'var(--ink-muted)', margin: 0 }}>
+                <div className="ap-empty">
                   No sensory-tagged learning events recorded in this period yet.
-                </p>
+                </div>
               ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
-                  <thead>
-                    <tr>
-                      <th
-                        style={{
-                          textAlign: 'left',
-                          padding: '8px',
-                          borderBottom: '2px solid #cbd5e1',
-                        }}
-                      >
-                        Theme &amp; Typography
-                      </th>
-                      <th
-                        style={{
-                          textAlign: 'left',
-                          padding: '8px',
-                          borderBottom: '2px solid #cbd5e1',
-                        }}
-                      >
-                        Motion / Focus
-                      </th>
-                      <th
-                        style={{
-                          textAlign: 'left',
-                          padding: '8px',
-                          borderBottom: '2px solid #cbd5e1',
-                        }}
-                      >
-                        Events
-                      </th>
-                      <th
-                        style={{
-                          textAlign: 'left',
-                          padding: '8px',
-                          borderBottom: '2px solid #cbd5e1',
-                        }}
-                      >
-                        Independent %
-                      </th>
-                      <th
-                        style={{
-                          textAlign: 'left',
-                          padding: '8px',
-                          borderBottom: '2px solid #cbd5e1',
-                        }}
-                      >
-                        Calm Corner
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.sensoryContexts.map((ctx, idx) => (
-                      <tr key={`${ctx.theme}-${ctx.fontFamily}-${idx}`}>
-                        <td style={{ padding: '8px', borderBottom: '1px solid #e2e8f0' }}>
-                          {ctx.theme} / {ctx.fontFamily}
-                        </td>
-                        <td style={{ padding: '8px', borderBottom: '1px solid #e2e8f0' }}>
-                          ReduceMotion: {ctx.reduceMotion ? 'On' : 'Off'} · Focus:{' '}
-                          {ctx.focusMode ? 'On' : 'Off'}
-                        </td>
-                        <td style={{ padding: '8px', borderBottom: '1px solid #e2e8f0' }}>
-                          {ctx.eventsCount}
-                        </td>
-                        <td style={{ padding: '8px', borderBottom: '1px solid #e2e8f0' }}>
-                          {ctx.independentRatePct === null ? '—' : `${ctx.independentRatePct}%`}
-                        </td>
-                        <td style={{ padding: '8px', borderBottom: '1px solid #e2e8f0' }}>
-                          {ctx.calmCornerEntries}
-                        </td>
+                <div className="ap-table-card">
+                  <table className="ap-table">
+                    <thead>
+                      <tr>
+                        <th>Theme &amp; Typography</th>
+                        <th>Motion / Focus</th>
+                        <th>Events</th>
+                        <th>Independent %</th>
+                        <th>Calm Corner</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {data.sensoryContexts.map((ctx, idx) => (
+                        <tr key={`${ctx.theme}-${ctx.fontFamily}-${idx}`}>
+                          <td style={{ fontWeight: 600, color: '#0f172a' }}>
+                            {ctx.theme} / {ctx.fontFamily}
+                          </td>
+                          <td>
+                            Reduce Motion: {ctx.reduceMotion ? 'On' : 'Off'} · Focus:{' '}
+                            {ctx.focusMode ? 'On' : 'Off'}
+                          </td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>{ctx.eventsCount}</td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {ctx.independentRatePct === null
+                              ? 'No data'
+                              : `${ctx.independentRatePct}%`}
+                          </td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {ctx.calmCornerEntries}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </>

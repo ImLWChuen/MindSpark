@@ -16,7 +16,6 @@ import {
   Shield,
   User as UserIcon,
   Users,
-  Volume2,
 } from 'lucide-react';
 import type {
   Activity,
@@ -46,6 +45,7 @@ import { EducatorSettingsPanel } from './EducatorSettingsPanel.js';
 import { GlobalSearchBar } from './GlobalSearchBar.js';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal.js';
 import { NotificationBell } from './NotificationBell.js';
+import { SchedulePanel } from './SchedulePanel.js';
 import './EducatorDashboard.css';
 
 const WhiteboardView = lazyWithRecovery(() =>
@@ -914,102 +914,13 @@ export function EducatorShell({
         )}
 
         {activeTab === 'schedule' && (
-          <section className="ms-card" aria-label="Session schedule">
-            <div className="ms-card-header">
-              <h2 className="ms-card-title">Schedule</h2>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setAssignModal({ open: true })}
-              >
-                Assign activity
-              </button>
-            </div>
-            {!dashboardData || dashboardData.assignments.length === 0 ? (
-              <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
-                No scheduled assignments yet. Assign an activity to populate your schedule.
-              </p>
-            ) : (
-              <ul className="ms-next-list">
-                {dashboardData.assignments.map((item) => {
-                  const audioReq =
-                    Boolean(item.studentAudioCuesRequired) ||
-                    Boolean(
-                      dashboardData.students.find((s) => s.id === item.studentId)
-                        ?.audioCuesRequired,
-                    );
-                  const levelLabel = item.difficulty;
-
-                  return (
-                    <li
-                      key={item.id}
-                      className="ms-next-row"
-                      style={{ flexWrap: 'wrap', gap: '10px' }}
-                    >
-                      <div style={{ minWidth: '180px', flex: '1 1 220px' }}>
-                        <div
-                          style={{
-                            fontWeight: 600,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <span>{item.activityTitle}</span>
-                          {audioReq && (
-                            <span
-                              className="ms-icon-inline"
-                              style={{
-                                fontSize: '0.72rem',
-                                fontWeight: 700,
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                background: '#eff6ff',
-                                border: '1px solid #bfdbfe',
-                                color: '#1d4ed8',
-                              }}
-                            >
-                              <Volume2 size={12} strokeWidth={2.2} aria-hidden="true" />
-                              <span>Audio Required</span>
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)' }}>
-                          {item.studentName} · {levelLabel} · Assigned{' '}
-                          {new Date(item.assignedAt).toLocaleDateString('en-GB', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {onLaunchLearningSession && (
-                          <button
-                            type="button"
-                            className="btn btn-primary ms-open-btn"
-                            style={{ minHeight: '48px' }}
-                            onClick={() => handleStartAssignment(item)}
-                          >
-                            Start
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn ms-open-btn"
-                          style={{ minHeight: '48px' }}
-                          onClick={() => onOpenLearner(item.studentId)}
-                        >
-                          Open learner
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          <SchedulePanel
+            assignments={dashboardData?.assignments ?? []}
+            students={dashboardData?.students ?? []}
+            onAssignActivity={() => setAssignModal({ open: true })}
+            onStartAssignment={onLaunchLearningSession ? handleStartAssignment : undefined}
+            onOpenLearner={onOpenLearner}
+          />
         )}
 
         {activeTab === 'students' && renderLearnersView()}
