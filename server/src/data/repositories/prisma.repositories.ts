@@ -1500,6 +1500,16 @@ export interface ScopedAttemptRow {
 }
 
 export class PrismaDashboardRepository {
+  async countActiveEducators(): Promise<number> {
+    return prisma.user.count({
+      where: {
+        role: 'EDUCATOR',
+        isActive: true,
+        approvalStatus: 'APPROVED',
+      },
+    });
+  }
+
   async listAssignmentsForStudents(studentIds: string[]): Promise<ScopedAssignmentRow[]> {
     if (studentIds.length === 0) return [];
     const rows = await prisma.assignment.findMany({

@@ -435,9 +435,13 @@ export function StudentManagementPanel({
       if (selectedStudent?.id === updated.id) {
         setSelectedStudent(updated);
       }
-      const message = nextActive
-        ? `Restored ${updated.displayName}.`
-        : `Archived ${updated.displayName}. You can restore this profile at any time.`;
+      const message = isAdmin
+        ? nextActive
+          ? `Restored learner access for ${updated.displayName}.`
+          : `Revoked learner access for ${updated.displayName}. Progress stays saved and access can be restored at any time.`
+        : nextActive
+          ? `Restored ${updated.displayName}.`
+          : `Archived ${updated.displayName}. You can restore this profile at any time.`;
       setStatusMsg(message);
       pushToast({ title: message, tone: 'success' });
       window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
@@ -747,7 +751,9 @@ export function StudentManagementPanel({
                           <span>Audio Required</span>
                         </span>
                       )}
-                      {!stu.isActive && <span className="ms-ws-tag">Archived</span>}
+                      {!stu.isActive && (
+                        <span className="ms-ws-tag">{isAdmin ? 'Revoked' : 'Archived'}</span>
+                      )}
                     </span>
                     <span className="ms-ws-student-meta">
                       <span>{formatDifficulty(stu.preferences.difficulty)}</span>
@@ -790,7 +796,13 @@ export function StudentManagementPanel({
                     type="button"
                     className="ms-ws-action-btn"
                     aria-label={
-                      stu.isActive ? `Archive ${stu.displayName}` : `Restore ${stu.displayName}`
+                      isAdmin
+                        ? stu.isActive
+                          ? `Revoke access for ${stu.displayName}`
+                          : `Restore access for ${stu.displayName}`
+                        : stu.isActive
+                          ? `Archive ${stu.displayName}`
+                          : `Restore ${stu.displayName}`
                     }
                     onClick={(e) => {
                       e.stopPropagation();
@@ -801,7 +813,13 @@ export function StudentManagementPanel({
                       }
                     }}
                   >
-                    {stu.isActive ? 'Archive' : 'Restore'}
+                    {isAdmin
+                      ? stu.isActive
+                        ? 'Revoke access'
+                        : 'Restore access'
+                      : stu.isActive
+                        ? 'Archive'
+                        : 'Restore'}
                   </button>
                 </div>
               </div>
@@ -901,7 +919,13 @@ export function StudentManagementPanel({
                       aria-pressed={showArchived}
                       onClick={() => setShowArchived((prev) => !prev)}
                     >
-                      {showArchived ? 'Hide archived' : `Archived (${archivedCount})`}
+                      {showArchived
+                        ? isAdmin
+                          ? 'Hide revoked'
+                          : 'Hide archived'
+                        : isAdmin
+                          ? `Revoked (${archivedCount})`
+                          : `Archived (${archivedCount})`}
                     </button>
                   )}
                 </div>
@@ -1716,7 +1740,7 @@ export function StudentManagementPanel({
           </section>
         </div>
 
-        {/* Archive Confirmation Dialog */}
+        {/* Archive / Revoke Confirmation Dialog */}
         {archiveCandidate && (
           <div
             className="ms-mgmt-modal-backdrop"
@@ -1728,13 +1752,22 @@ export function StudentManagementPanel({
             <section
               role="dialog"
               aria-modal="true"
-              aria-label={`Archive ${archiveCandidate.displayName}`}
+              aria-label={
+                isAdmin
+                  ? `Revoke access for ${archiveCandidate.displayName}`
+                  : `Archive ${archiveCandidate.displayName}`
+              }
               className="ms-mgmt-card ms-mgmt-modal ms-ws-confirm-modal"
             >
-              <h3 className="ms-ws-title">Archive {archiveCandidate.displayName}?</h3>
+              <h3 className="ms-ws-title">
+                {isAdmin
+                  ? `Revoke access for ${archiveCandidate.displayName}?`
+                  : `Archive ${archiveCandidate.displayName}?`}
+              </h3>
               <p className="ms-ws-desc" style={{ marginTop: '8px' }}>
-                This learner will be hidden from the active list. Their progress and preferences
-                remain saved and can be restored at any time.
+                {isAdmin
+                  ? 'This disables learning sessions, new assignments, and quick sign-in for this learner. All progress and preferences stay preserved and can be restored at any time.'
+                  : 'This learner will be hidden from the active list. Their progress and preferences remain saved and can be restored at any time.'}
               </p>
               <div className="ms-ws-confirm-actions">
                 <button
@@ -1749,7 +1782,7 @@ export function StudentManagementPanel({
                   className="ms-ws-btn ms-ws-btn--danger"
                   onClick={() => void performToggleArchive(archiveCandidate)}
                 >
-                  Archive learner
+                  {isAdmin ? 'Revoke access' : 'Archive learner'}
                 </button>
               </div>
             </section>

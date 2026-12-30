@@ -597,6 +597,11 @@ export function EducatorDashboard({
               <span>
                 Learners: <strong>{students.length}</strong>
               </span>
+              {user.role === 'ADMIN' && (
+                <span>
+                  Educators: <strong>{data?.educatorsCount ?? 0}</strong>
+                </span>
+              )}
               <span>
                 Pending: <strong>{pendingAssignments.length}</strong>
               </span>

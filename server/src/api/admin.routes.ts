@@ -114,11 +114,71 @@ adminRouter.post('/educators/:educatorId/reject', async (req, res, next) => {
   }
 });
 
+adminRouter.post('/educators/:educatorId/revoke', async (req, res, next) => {
+  try {
+    const educator = await profileService.revokeEducator(
+      req.user!.sub,
+      String(req.params.educatorId),
+    );
+    res.json({ educator });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/educators/:educatorId/restore', async (req, res, next) => {
+  try {
+    const educator = await profileService.restoreEducator(
+      req.user!.sub,
+      String(req.params.educatorId),
+    );
+    res.json({ educator });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // UC-06: Manage Access Permissions
 adminRouter.get('/students', async (_req, res, next) => {
   try {
     const students = await profileService.listAllStudents();
     res.json({ students });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/students/:studentId/revoke', async (req, res, next) => {
+  try {
+    const student = await profileService.revokeStudentAccess(
+      req.user!.sub,
+      String(req.params.studentId),
+    );
+    res.json({ student });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/students/:studentId/restore', async (req, res, next) => {
+  try {
+    const student = await profileService.restoreStudentAccess(
+      req.user!.sub,
+      String(req.params.studentId),
+    );
+    res.json({ student });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.post('/students/:studentId/permissions/revoke-all', async (req, res, next) => {
+  try {
+    const student = await profileService.revokeAllEducatorsFromStudent(
+      req.user!.sub,
+      String(req.params.studentId),
+    );
+    res.json({ student });
   } catch (err) {
     next(err);
   }
