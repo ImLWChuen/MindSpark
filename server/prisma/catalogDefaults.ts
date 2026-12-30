@@ -7,6 +7,10 @@ export const DEFAULT_CURRICULUM_FRAMEWORK = {
     'Structured inclusive learning standards aligned with Malaysian Special Education (KSSRPK) and individualized RPI/IEP milestones.',
 };
 
+/**
+ * Every built-in activity counts towards exactly one skill in the Skill Mastery Heatmap.
+ * Existing databases get the same links from migration 20261230110000_link_all_activities_to_standards.
+ */
 export const DEFAULT_CURRICULUM_STANDARDS = [
   {
     code: 'LIT-01-PHONICS',
@@ -14,7 +18,7 @@ export const DEFAULT_CURRICULUM_STANDARDS = [
     skill: 'Letter & Sound Recognition',
     description: 'Identify uppercase/lowercase letters and match initial phoneme sounds with visual cues.',
     recommendedTier: 'KINDERGARTEN',
-    activityCodes: ['LIT-01'],
+    activityCodes: ['LIT-01', 'EY-LIT-01', 'PRI-LIT-01'],
   },
   {
     code: 'LIT-02-WORDS',
@@ -30,7 +34,7 @@ export const DEFAULT_CURRICULUM_STANDARDS = [
     skill: 'One-to-One Counting & Cardinality',
     description: 'Count familiar objects accurately and select the matching numeral.',
     recommendedTier: 'KINDERGARTEN',
-    activityCodes: ['NUM-01'],
+    activityCodes: ['NUM-01', 'EY-NUM-01'],
   },
   {
     code: 'NUM-02-COMPARE',
@@ -38,7 +42,7 @@ export const DEFAULT_CURRICULUM_STANDARDS = [
     skill: 'Quantity Comparison & Simple Operations',
     description: 'Compare quantities (more/less/equal) and solve everyday functional math prompts.',
     recommendedTier: 'PRIMARY',
-    activityCodes: ['NUM-02'],
+    activityCodes: ['NUM-02', 'PRI-NUM-01'],
   },
   {
     code: 'VIS-01-SHAPES',
@@ -46,7 +50,7 @@ export const DEFAULT_CURRICULUM_STANDARDS = [
     skill: 'Shape & Color Categorization',
     description: 'Distinguish and pair geometric shapes and colors using non-color cues.',
     recommendedTier: 'KINDERGARTEN',
-    activityCodes: ['VIS-01'],
+    activityCodes: ['VIS-01', 'EY-VIS-01'],
   },
   {
     code: 'VIS-02-PATTERNS',
@@ -54,7 +58,79 @@ export const DEFAULT_CURRICULUM_STANDARDS = [
     skill: 'Sequencing & Pattern Completion',
     description: 'Recognize multi-step visual patterns and complete logical sequences.',
     recommendedTier: 'TEEN',
-    activityCodes: ['VIS-02'],
+    activityCodes: ['EY-NUM-02'],
+  },
+  {
+    code: 'LIT-03-READING',
+    domain: 'Literacy',
+    skill: 'Reading & Understanding Text',
+    description:
+      'Understand short stories, build clear sentences, and read everyday signs, labels, and forms.',
+    recommendedTier: 'PRIMARY',
+    activityCodes: ['PRI-LIT-02', 'PRI-LIT-03', 'SEC-LIT-01'],
+  },
+  {
+    code: 'NUM-03-MONEY-TIME',
+    domain: 'Numeracy',
+    skill: 'Money, Time & Measurement',
+    description:
+      'Use ringgit and sen, read clocks, plan time, and compare length, mass, and volume.',
+    recommendedTier: 'PRIMARY',
+    activityCodes: ['PRI-NUM-02', 'PRI-NUM-03', 'SEC-NUM-01', 'SEC-EF-01'],
+  },
+  {
+    code: 'VIS-03-GROUPING',
+    domain: 'Visual Perception',
+    skill: 'Grouping Familiar Objects',
+    description:
+      'Sort everyday objects into groups such as food, animals, and clothes.',
+    recommendedTier: 'KINDERGARTEN',
+    activityCodes: ['EY-CAT-01'],
+  },
+  {
+    code: 'COM-01-REQUESTS',
+    domain: 'Communication',
+    skill: 'Requests & Respectful Talk',
+    description:
+      'Ask for needs with pictures or words, and speak respectfully with peers and co-workers.',
+    recommendedTier: null,
+    activityCodes: ['EY-COM-01', 'SEC-SEL-01'],
+  },
+  {
+    code: 'SEL-01-FEELINGS',
+    domain: 'Social & Emotional',
+    skill: 'Feelings & Kind Choices',
+    description:
+      'Recognise feelings and choose kind, calm responses with others.',
+    recommendedTier: null,
+    activityCodes: ['VIS-02', 'EY-SEL-01', 'PRI-SEL-01'],
+  },
+  {
+    code: 'LIFE-01-ROUTINES',
+    domain: 'Life Skills',
+    skill: 'Daily Routines & Home Care',
+    description:
+      'Follow self-care routines and look after belongings and the home.',
+    recommendedTier: null,
+    activityCodes: ['EY-LIFE-01', 'SEC-LIFE-01'],
+  },
+  {
+    code: 'LIFE-02-STEPS',
+    domain: 'Life Skills',
+    skill: 'Following Steps & Work Tasks',
+    description:
+      'Follow multi-step directions and complete classroom or workplace checklists.',
+    recommendedTier: null,
+    activityCodes: ['PRI-EF-01', 'SEC-VOC-01'],
+  },
+  {
+    code: 'LIFE-03-SAFETY',
+    domain: 'Life Skills',
+    skill: 'Community & Online Safety',
+    description:
+      'Move safely around the community and protect private information online.',
+    recommendedTier: 'TEEN',
+    activityCodes: ['SEC-COM-01', 'SEC-DIG-01'],
   },
 ] as const;
 

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { BookMarked, CalendarClock, ImagePlus, Trash2 } from 'lucide-react';
+import { CalendarClock, ImagePlus, Trash2 } from 'lucide-react';
 import type {
   Activity,
-  CurriculumStandard,
   LessonAssetRecord,
   LessonAssetType,
   Student,
@@ -15,7 +14,6 @@ import { activityCatalogService } from '@service/activity_catalog/index.js';
 export function EducatorOperationsPanel() {
   const [students, setStudents] = useState<Student[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
-  const [standards, setStandards] = useState<CurriculumStandard[]>([]);
   const [schedules, setSchedules] = useState<VisualScheduleRecord[]>([]);
   const [assets, setAssets] = useState<LessonAssetRecord[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -25,10 +23,6 @@ export function EducatorOperationsPanel() {
   const [scheduleTitle, setScheduleTitle] = useState('Morning Learning Strip');
   const [scheduleStudentId, setScheduleStudentId] = useState('');
   const [selectedActivityIds, setSelectedActivityIds] = useState<string[]>([]);
-
-  // Curriculum Mapping Form
-  const [mapActivityId, setMapActivityId] = useState('');
-  const [mapStandardId, setMapStandardId] = useState('');
 
   // Private AAC/Media Asset Form
   const [assetType, setAssetType] = useState<LessonAssetType>('AAC_SYMBOL');
@@ -42,24 +36,20 @@ export function EducatorOperationsPanel() {
 
   async function loadAll() {
     try {
-      const [stuList, actList, stdList, schedList, assetList] = await Promise.all([
+      const [stuList, actList, schedList, assetList] = await Promise.all([
         profileService.listStudents(),
         activityCatalogService.listActivities(),
-        classroomService.listStandards().catch(() => []),
         classroomService.listVisualSchedules().catch(() => []),
         classroomService.listAssets().catch(() => []),
       ]);
       const activeStudents = stuList.filter((s) => s.isActive);
       setStudents(activeStudents);
       setActivities(actList);
-      setStandards(stdList);
       setSchedules(schedList);
       setAssets(assetList);
       if (activeStudents[0] && !activeStudents.some((s) => s.id === scheduleStudentId)) {
         setScheduleStudentId(activeStudents[0].id);
       }
-      if (actList[0] && !mapActivityId) setMapActivityId(actList[0].id);
-      if (stdList[0] && !mapStandardId) setMapStandardId(stdList[0].id);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load classroom operations data.');
     }
@@ -110,22 +100,6 @@ export function EducatorOperationsPanel() {
     }
   }
 
-  async function handleMapCurriculum(e: FormEvent) {
-    e.preventDefault();
-    setErrorMsg(null);
-    setStatusMsg(null);
-    if (!mapActivityId || !mapStandardId) return;
-    try {
-      await classroomService.mapActivityStandard({
-        activityId: mapActivityId,
-        standardId: mapStandardId,
-      });
-      setStatusMsg('Mapped activity module to curriculum standard.');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save curriculum mapping.');
-    }
-  }
-
   async function handleUploadAsset(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
@@ -136,7 +110,6 @@ export function EducatorOperationsPanel() {
     }
     try {
       await classroomService.uploadAsset({
-        activityId: mapActivityId || undefined,
         assetType,
         title: assetTitle.trim(),
         altText: assetAltText.trim(),
@@ -263,47 +236,6 @@ export function EducatorOperationsPanel() {
             ))}
           </div>
         )}
-      </section>
-
-      {/* Curriculum Mapping */}
-      <section className="ms-card" aria-label="Curriculum Mapping">
-        <h3 className="ms-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <BookMarked size={18} aria-hidden="true" /> Curriculum Standard Mapping
-        </h3>
-        <form
-          onSubmit={handleMapCurriculum}
-          style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '10px' }}
-        >
-          <select
-            aria-label="Activity module"
-            className="ms-input"
-            style={{ maxWidth: '280px' }}
-            value={mapActivityId}
-            onChange={(e) => setMapActivityId(e.target.value)}
-          >
-            {activities.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} — {a.title}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Curriculum standard"
-            className="ms-input"
-            style={{ maxWidth: '340px' }}
-            value={mapStandardId}
-            onChange={(e) => setMapStandardId(e.target.value)}
-          >
-            {standards.map((std) => (
-              <option key={std.id} value={std.id}>
-                {std.code} ({std.domain}: {std.skill})
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="btn btn-primary">
-            Link Standard
-          </button>
-        </form>
       </section>
 
       {/* Private Lesson AAC / Photo / Voiceover Uploads */}

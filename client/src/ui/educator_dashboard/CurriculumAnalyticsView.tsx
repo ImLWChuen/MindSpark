@@ -185,6 +185,10 @@ export function CurriculumAnalyticsView() {
                   <tr>
                     <th
                       style={{
+                        position: 'sticky',
+                        left: 0,
+                        zIndex: 1,
+                        background: '#ffffff',
                         textAlign: 'left',
                         padding: '8px',
                         borderBottom: '2px solid #cbd5e1',
@@ -220,6 +224,10 @@ export function CurriculumAnalyticsView() {
                     <tr key={row.studentId}>
                       <td
                         style={{
+                          position: 'sticky',
+                          left: 0,
+                          zIndex: 1,
+                          background: '#ffffff',
                           padding: '8px',
                           borderBottom: '1px solid #e2e8f0',
                           fontWeight: 600,

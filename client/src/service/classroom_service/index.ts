@@ -76,12 +76,6 @@ export const classroomService = {
     return res.frameworks;
   },
 
-  async listStandards(frameworkId?: string): Promise<CurriculumStandard[]> {
-    const qs = frameworkId ? `?frameworkId=${encodeURIComponent(frameworkId)}` : '';
-    const res = await apiFetch<{ standards: CurriculumStandard[] }>(`/curriculum/standards${qs}`);
-    return res.standards;
-  },
-
   async createStandard(input: {
     frameworkId: string;
     code: string;
@@ -174,21 +168,6 @@ export const classroomService = {
       `/curriculum/activity-mappings${qs}`,
     );
     return res.mappings;
-  },
-
-  async mapActivityStandard(input: {
-    activityId: string;
-    standardId: string;
-    iepGoalId?: string;
-  }): Promise<ActivityCurriculumMapRecord> {
-    const res = await apiFetch<{ mapping: ActivityCurriculumMapRecord }>(
-      '/curriculum/activity-mappings',
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      },
-    );
-    return res.mapping;
   },
 
   // --- Visual Schedules (1-4 ordered modules) ---
