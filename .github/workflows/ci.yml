@@ -64,8 +64,13 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
-      - name: Run unit and API tests
-        run: npm test
+      - name: Run client tests
+        run: npm run test --workspace=client
+        timeout-minutes: 10
+
+      - name: Run server and API tests
+        run: npm run test --workspace=server
+        timeout-minutes: 15
 
       - name: Build client and server
         run: npm run build
