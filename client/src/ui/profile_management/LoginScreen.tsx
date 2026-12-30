@@ -525,39 +525,16 @@ export function LoginScreen({
         </form>
       ) : (
         <>
-          <div
-            role="tablist"
-            aria-label="Account type"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '6px',
-              padding: '4px',
-              borderRadius: '12px',
-              background: '#f1f5f9',
-              border: '1px solid #e2e8f0',
-              marginBottom: '16px',
-            }}
-          >
+          <div role="tablist" aria-label="Account type" className="ms-channel-switch">
             <button
               type="button"
               role="tab"
               aria-selected={!isLearnerMode}
+              className="ms-channel-tab"
               onClick={() => {
                 setAccountChannel('staff');
                 setFieldErrors({});
                 setError(null);
-              }}
-              style={{
-                minHeight: '40px',
-                borderRadius: '9px',
-                border: 'none',
-                fontWeight: 600,
-                fontSize: '0.88rem',
-                cursor: 'pointer',
-                background: !isLearnerMode ? '#ffffff' : 'transparent',
-                color: !isLearnerMode ? '#1d4ed8' : '#475569',
-                boxShadow: !isLearnerMode ? '0 1px 3px rgba(15, 23, 42, 0.1)' : 'none',
               }}
             >
               Educator / Admin
@@ -566,21 +543,11 @@ export function LoginScreen({
               type="button"
               role="tab"
               aria-selected={isLearnerMode}
+              className="ms-channel-tab"
               onClick={() => {
                 setAccountChannel('learner');
                 setFieldErrors({});
                 setError(null);
-              }}
-              style={{
-                minHeight: '40px',
-                borderRadius: '9px',
-                border: 'none',
-                fontWeight: 600,
-                fontSize: '0.88rem',
-                cursor: 'pointer',
-                background: isLearnerMode ? '#ffffff' : 'transparent',
-                color: isLearnerMode ? '#1d4ed8' : '#475569',
-                boxShadow: isLearnerMode ? '0 1px 3px rgba(15, 23, 42, 0.1)' : 'none',
               }}
             >
               Student
