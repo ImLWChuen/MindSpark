@@ -230,8 +230,15 @@ export function RewardCelebrationModal({
     celebration.newlyUnlockedStickers.includes(s.code),
   );
 
-  const favoriteBuddy =
-    STICKER_CATALOG.find((s) => s.code === celebration.favoriteBuddyCode) ?? null;
+  const earnedStickers = STICKER_CATALOG.filter(
+    (s) =>
+      celebration.summary.totalStars >= getRequiredStars(s as unknown as Record<string, unknown>) ||
+      celebration.summary.badges.includes(s.code),
+  );
+
+  const favoriteBuddyCodeResolved =
+    celebration.favoriteBuddyCode ?? feedbackService.getFavoriteBuddy(student.id);
+  const favoriteBuddy = STICKER_CATALOG.find((s) => s.code === favoriteBuddyCodeResolved) ?? null;
 
   // Golden Sparkle progression once all 6 base stickers (18 stars) are unlocked
   const maxBaseStars = 18;
@@ -327,33 +334,15 @@ export function RewardCelebrationModal({
 
               {favoriteBuddy && (
                 <div className="rf-buddy-pill">
-                  <StickerArtwork code={favoriteBuddy.code} size={26} />
+                  <StickerArtwork code={favoriteBuddy.code} size={28} />
                   <span>{favoriteBuddy.name} is cheering for you!</span>
                 </div>
               )}
 
               <h2 className="rf-title">Well Done, {student.displayName}!</h2>
-              <p>Brave Lion is proud of you!</p>
-              {(() => {
-                const buddyCode = feedbackService.getFavoriteBuddy(student.id);
-                const buddy = buddyCode ? STICKER_CATALOG.find((s) => s.code === buddyCode) : null;
-                if (!buddy) return null;
-                return (
-                  <p
-                    style={{
-                      margin: '4px 0 0',
-                      fontSize: '0.92rem',
-                      fontWeight: 600,
-                      color: 'var(--lp-muted, #4b5873)',
-                    }}
-                  >
-                    {buddy.emoji} {buddy.name} is proud of you!
-                  </p>
-                );
-              })()}
             </div>
 
-            {unlockedItems.length > 0 && (
+            {unlockedItems.length > 0 ? (
               <div className="rf-sticker-spotlight">
                 <span className="rf-sticker-spotlight-heading">
                   <Sparkles size={16} strokeWidth={2.2} aria-hidden="true" />
@@ -362,10 +351,33 @@ export function RewardCelebrationModal({
                 <div className="rf-sticker-unlock-row">
                   {unlockedItems.map((sticker) => (
                     <span key={sticker.code} className="rf-sticker-unlock-chip">
-                      <StickerArtwork code={sticker.code} size={56} />
+                      <StickerArtwork code={sticker.code} size={64} />
                       <span>{sticker.name}</span>
                     </span>
                   ))}
+                </div>
+              </div>
+            ) : (
+              <div className="rf-sticker-spotlight rf-sticker-spotlight--collection">
+                <span className="rf-sticker-spotlight-heading">
+                  <Sparkles size={16} strokeWidth={2.2} aria-hidden="true" />
+                  <span>
+                    {earnedStickers.length > 0 ? 'Your Earned Stickers' : 'Next Sticker Goal'}
+                  </span>
+                </span>
+                <div className="rf-sticker-unlock-row">
+                  {earnedStickers.slice(-4).map((sticker) => (
+                    <span key={sticker.code} className="rf-sticker-earned-chip">
+                      <StickerArtwork code={sticker.code} size={52} />
+                      <span>{sticker.name}</span>
+                    </span>
+                  ))}
+                  {nextSticker && (
+                    <span className="rf-sticker-earned-chip rf-sticker-earned-chip--next">
+                      <StickerArtwork code={nextSticker.code} size={52} locked />
+                      <span>Next: {nextSticker.name}</span>
+                    </span>
+                  )}
                 </div>
               </div>
             )}
@@ -537,6 +549,13 @@ export function RewardCelebrationModal({
                 </div>
               ) : (
                 <div className="rf-next-sticker">
+                  <StickerArtwork
+                    code={
+                      STICKER_CATALOG[Math.min(goldenRank, STICKER_CATALOG.length - 1)]?.code ??
+                      'DINO_BUDDY'
+                    }
+                    size={46}
+                  />
                   <div className="rf-next-sticker-body">
                     <div className="rf-next-sticker-row">
                       <span className="ms-icon-inline">

@@ -80,6 +80,7 @@ import {
   ActivityCoverArt,
   CartoonArt,
   SparkBuddy,
+  StickerArtwork,
   type MotifKey,
 } from '@ui/learning_player/artwork/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
@@ -87,7 +88,6 @@ import { CalmCornerModal } from '@ui/learning_player/CalmCornerModal.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
 import { StickerBookModal } from '@ui/rewards_feedback/StickerBookModal.js';
 import { TokenBoardTrack } from '@ui/rewards_feedback/TokenBoardTrack.js';
-import { BuddyCompanion } from '@ui/rewards_feedback/BuddyCompanion.js';
 import './LearnerHome.css';
 
 export interface LaunchLearnerActivityPayload {
@@ -198,7 +198,6 @@ export function LearnerHomeShell({
     }
     return readStoredLearnerBackground(student.id) ?? 'default';
   });
-  const [lionHappy, setLionHappy] = useState(false);
   const [displayDrawerOpen, setDisplayDrawerOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
@@ -216,7 +215,6 @@ export function LearnerHomeShell({
     [student, isCalmMode],
   );
   const isSensoryLocked = Boolean(student.preferences.sensoryLocked);
-  const reduceMotion = resolvedTheme.isReducedMotion || !student.preferences.animationEnabled;
 
   const refreshSyncBadge = useCallback(() => {
     const queued = getOfflineAttemptQueue(student.id).length;
@@ -462,36 +460,25 @@ export function LearnerHomeShell({
       )}
       <div className="ms-learner-home-inner">
         <header className="ms-learner-header">
-          <div
-            className="ms-calm-decorative"
-            style={{ position: 'absolute', right: 18, top: 16, zIndex: 2 }}
-          >
-            <BuddyCompanion
-              favoriteBuddyCode={favoriteBuddyCode}
-              unlockedStickerCodes={STICKER_CATALOG.filter(
-                (s) =>
-                  s.series === 'starter' &&
-                  (totalStars >= s.requiredStars ||
-                    Boolean(rewardSummary?.badges.includes(s.code))),
-              ).map((s) => s.code)}
-              mood={lionHappy && !reduceMotion ? 'happy' : 'idle'}
-              reduceMotion={reduceMotion}
-              size={76}
-              onClick={() => {
-                if (reduceMotion || !favoriteBuddyCode) return;
-                setLionHappy(true);
-                window.setTimeout(() => setLionHappy(false), 550);
-              }}
-            />
-          </div>
           <div className="ms-learner-identity">
-            <LearnerAvatar
-              studentId={student.id}
-              displayName={student.displayName}
-              avatarPreset={student.avatarEmoji}
-              avatarColor={student.avatarColor}
-              size={76}
-            />
+            <div className="ms-avatar-buddy-wrap">
+              <LearnerAvatar
+                studentId={student.id}
+                displayName={student.displayName}
+                avatarPreset={student.avatarEmoji}
+                avatarColor={student.avatarColor}
+                size={76}
+              />
+              {favoriteBuddy && (
+                <span
+                  className="ms-avatar-buddy-badge"
+                  title={`Buddy: ${favoriteBuddy.name}`}
+                  aria-label={`Learning buddy: ${favoriteBuddy.name}`}
+                >
+                  <StickerArtwork code={favoriteBuddy.code} size={28} />
+                </span>
+              )}
+            </div>
             <div className="ms-learner-greeting">
               <h1 className="ms-learner-name">
                 {t('home.greeting')}, {student.displayName}!
@@ -501,12 +488,6 @@ export function LearnerHomeShell({
                   <Star size={16} fill="currentColor" aria-hidden="true" />
                   {totalStars} {totalStars === 1 ? t('home.star') : t('home.stars')}
                 </span>
-                {favoriteBuddy && (
-                  <span className="ms-learner-meta-pill" title={favoriteBuddy.name}>
-                    <span aria-hidden="true">{favoriteBuddy.emoji}</span>
-                    Buddy
-                  </span>
-                )}
 
                 {syncStatus === 'offline' && (
                   <span
@@ -544,7 +525,7 @@ export function LearnerHomeShell({
             <div className="ms-learner-control-dock" role="toolbar" aria-label="Learner tools">
               <button
                 type="button"
-                className="ms-dock-icon-btn"
+                className="ms-hover-pill-btn"
                 title="Whiteboard"
                 aria-label="Whiteboard"
                 onClick={() => {
@@ -554,11 +535,12 @@ export function LearnerHomeShell({
                 }}
               >
                 <PenTool size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">Whiteboard</span>
               </button>
               {!isSensoryLocked && (
                 <button
                   type="button"
-                  className={`ms-dock-icon-btn ${backgroundPickerOpen ? 'ms-dock-icon-btn--active' : ''}`}
+                  className={`ms-hover-pill-btn ${backgroundPickerOpen ? 'ms-hover-pill-btn--active' : ''}`}
                   title="Background"
                   aria-label="Background"
                   aria-expanded={backgroundPickerOpen}
@@ -569,20 +551,25 @@ export function LearnerHomeShell({
                   }}
                 >
                   <Palette size={17} strokeWidth={2} aria-hidden="true" />
+                  <span className="ms-hover-pill-label">Background</span>
                 </button>
               )}
               <button
                 type="button"
-                className={`ms-dock-calm-btn ${isCalmMode ? 'ms-dock-calm-btn--active' : ''}`}
+                className={`ms-hover-pill-btn ${isCalmMode ? 'ms-hover-pill-btn--calm-on' : ''}`}
+                title={isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                aria-label={isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
                 aria-pressed={isCalmMode}
                 onClick={toggleCalmMode}
               >
-                <Wind size={15} strokeWidth={2.1} aria-hidden="true" />
-                <span>{isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}</span>
+                <Wind size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">
+                  {isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                </span>
               </button>
               <button
                 type="button"
-                className={`ms-dock-icon-btn ${settingsMenuOpen || displayDrawerOpen ? 'ms-dock-icon-btn--active' : ''}`}
+                className={`ms-hover-pill-btn ${settingsMenuOpen || displayDrawerOpen ? 'ms-hover-pill-btn--active' : ''}`}
                 title="Settings"
                 aria-expanded={settingsMenuOpen}
                 aria-haspopup="menu"
@@ -590,6 +577,7 @@ export function LearnerHomeShell({
                 onClick={() => setSettingsMenuOpen((prev) => !prev)}
               >
                 <Settings size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">Settings</span>
               </button>
             </div>
             {settingsMenuOpen && (

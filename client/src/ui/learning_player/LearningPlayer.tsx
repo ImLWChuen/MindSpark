@@ -56,7 +56,9 @@ import {
 } from '@service/learning_engine/index.js';
 import { offlineSyncManager } from '@service/sync_manager/index.js';
 import { classroomService } from '@service/classroom_service/index.js';
-import { evaluateAdaptiveReward } from '@service/feedback_service/index.js';
+import { evaluateAdaptiveReward, feedbackService } from '@service/feedback_service/index.js';
+import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
+import { StickerArtwork } from './artwork/index.js';
 import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { useI18n } from '@shared/i18n/index.js';
 import { useCalmMode, useDialogFocus } from '@ui/motion/index.js';
@@ -127,7 +129,12 @@ function WhiteboardDrawerDialog({
       <div
         ref={drawerRef}
         tabIndex={-1}
-        style={{ width: 'min(1080px, 100%)', display: 'flex', justifyContent: 'center' }}
+        style={{
+          width: 'min(1120px, 100%)',
+          height: 'min(88vh, 800px)',
+          display: 'flex',
+          justifyContent: 'center',
+        }}
       >
         {children}
       </div>
@@ -929,6 +936,11 @@ export function LearningPlayer({
     !pendingCheckpoint &&
     sessionState.status === 'IN_PROGRESS';
 
+  const favoriteBuddy = useMemo(() => {
+    const code = feedbackService.getFavoriteBuddy(student.id);
+    return code ? (STICKER_CATALOG.find((s) => s.code === code) ?? null) : null;
+  }, [student.id]);
+
   return (
     <div
       className={shellClasses}
@@ -938,14 +950,25 @@ export function LearningPlayer({
     >
       <header className="lp-topbar">
         <div className="lp-learner-chip">
-          <LearnerAvatar
-            studentId={student.id}
-            displayName={student.displayName}
-            avatarColor={student.avatarColor}
-            avatarPreset={student.avatarEmoji}
-            size={40}
-            shape="circle"
-          />
+          <div className="lp-avatar-buddy-wrap">
+            <LearnerAvatar
+              studentId={student.id}
+              displayName={student.displayName}
+              avatarColor={student.avatarColor}
+              avatarPreset={student.avatarEmoji}
+              size={44}
+              shape="circle"
+            />
+            {favoriteBuddy && (
+              <span
+                className="lp-avatar-buddy-badge"
+                title={`Buddy: ${favoriteBuddy.name}`}
+                aria-label={`Learning buddy: ${favoriteBuddy.name}`}
+              >
+                <StickerArtwork code={favoriteBuddy.code} size={20} />
+              </span>
+            )}
+          </div>
           <div className="lp-learner-meta">
             <div className="lp-learner-name-row">
               <span className="lp-learner-name">{student.displayName}</span>
@@ -965,133 +988,153 @@ export function LearningPlayer({
         </div>
 
         <div className="lp-topbar-actions">
-          {(showSessionTools || developmentalTier === 'KINDERGARTEN') && (
-            <div className="lp-utility-menu-wrap" ref={moreMenuRef}>
+          <div className="lp-control-dock" role="toolbar" aria-label="Activity tools">
+            {(showSessionTools || developmentalTier === 'KINDERGARTEN') && (
+              <div className="lp-utility-menu-wrap" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  className="lp-hover-pill-btn lp-more-btn"
+                  aria-label="More session tools"
+                  title="More tools"
+                  aria-expanded={moreMenuOpen}
+                  onClick={() => setMoreMenuOpen((prev) => !prev)}
+                >
+                  <MoreHorizontal size={17} strokeWidth={2.2} aria-hidden="true" />
+                  <span className="lp-hover-pill-label">More</span>
+                </button>
+
+                <div
+                  className={`lp-utility-cluster ${moreMenuOpen ? 'lp-utility-cluster--open' : ''}`}
+                >
+                  {showSessionTools && (
+                    <>
+                      <button
+                        type="button"
+                        className="lp-hover-pill-btn"
+                        title={t('tutorial.title')}
+                        aria-label={t('tutorial.title')}
+                        onClick={handleOpenTutorial}
+                      >
+                        <HelpCircle size={17} strokeWidth={2} aria-hidden="true" />
+                        <span className="lp-hover-pill-label">{t('tutorial.title')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="lp-hover-pill-btn"
+                        title="Whiteboard"
+                        aria-label="Open quick whiteboard"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setWhiteboardOpen(true);
+                        }}
+                      >
+                        <PenTool size={17} strokeWidth={2} aria-hidden="true" />
+                        <span className="lp-hover-pill-label">Whiteboard</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="lp-hover-pill-btn"
+                        title="Calm Corner"
+                        aria-label="Open Calm Corner"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          handleOpenCalmCorner();
+                        }}
+                      >
+                        <Heart size={17} strokeWidth={2} aria-hidden="true" />
+                        <span className="lp-hover-pill-label">Calm Corner</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`lp-hover-pill-btn ${isCalmMode ? 'lp-hover-pill-btn--active' : ''}`}
+                        title={isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                        aria-label={isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                        aria-pressed={isCalmMode}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          toggleCalmMode();
+                        }}
+                      >
+                        <Wind size={17} strokeWidth={2} aria-hidden="true" />
+                        <span className="lp-hover-pill-label">
+                          {isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                        </span>
+                      </button>
+                    </>
+                  )}
+
+                  {developmentalTier === 'KINDERGARTEN' && (
+                    <button
+                      type="button"
+                      className={`lp-hover-pill-btn ${zeroTextMode ? 'lp-hover-pill-btn--active' : ''}`}
+                      title={zeroTextMode ? 'Picture Mode: On' : 'Picture Mode'}
+                      aria-label={zeroTextMode ? 'Picture Mode: On' : 'Picture Mode'}
+                      aria-pressed={zeroTextMode}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setZeroTextMode((prev) => !prev);
+                      }}
+                    >
+                      <ImageIcon size={17} strokeWidth={2} aria-hidden="true" />
+                      <span className="lp-hover-pill-label">
+                        {zeroTextMode ? 'Picture Mode: On' : 'Picture Mode'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {audioCuesRequired ? (
               <button
                 type="button"
-                className="btn lp-more-btn ms-icon-inline"
-                aria-label="More session tools"
-                aria-expanded={moreMenuOpen}
-                onClick={() => setMoreMenuOpen((prev) => !prev)}
+                className="lp-hover-pill-btn lp-hover-pill-btn--active"
+                disabled
+                aria-disabled="true"
+                aria-label="Audio: Required"
+                title="Audio prompts are required for this learner profile"
               >
-                <MoreHorizontal size={18} strokeWidth={2.2} aria-hidden="true" />
-                <span>More</span>
+                <Lock size={16} strokeWidth={2} aria-hidden="true" />
+                <span className="lp-hover-pill-label">Audio: Required</span>
               </button>
-
-              <div
-                className={`lp-utility-cluster ${moreMenuOpen ? 'lp-utility-cluster--open' : ''}`}
+            ) : (
+              <button
+                type="button"
+                className={`lp-hover-pill-btn ${audioEnabled ? 'lp-hover-pill-btn--active' : ''}`}
+                title={audioEnabled ? 'Audio: On' : 'Audio: Off'}
+                aria-label={audioEnabled ? 'Audio: On' : 'Audio: Off'}
+                onClick={() => setAudioEnabled((prev) => !prev)}
+                aria-pressed={audioEnabled}
               >
-                {showSessionTools && (
+                {audioEnabled ? (
                   <>
-                    <button
-                      type="button"
-                      className="btn lp-tool-btn ms-icon-inline"
-                      onClick={handleOpenTutorial}
-                    >
-                      <HelpCircle size={18} strokeWidth={2.2} aria-hidden="true" />
-                      <span>{t('tutorial.title')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn lp-tool-btn ms-icon-inline"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setWhiteboardOpen(true);
-                      }}
-                      aria-label="Open quick whiteboard"
-                    >
-                      <PenTool size={16} strokeWidth={2} aria-hidden="true" />
-                      <span>Whiteboard</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn lp-tool-btn ms-icon-inline"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        handleOpenCalmCorner();
-                      }}
-                      aria-label="Open Calm Corner"
-                    >
-                      <Heart size={16} strokeWidth={2} aria-hidden="true" />
-                      <span>Calm Corner</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn lp-tool-btn ms-icon-inline ${isCalmMode ? 'lp-audio-pill--on' : ''}`}
-                      aria-pressed={isCalmMode}
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        toggleCalmMode();
-                      }}
-                    >
-                      <Wind size={16} strokeWidth={2} aria-hidden="true" />
-                      <span>{isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}</span>
-                    </button>
+                    <Volume2 size={17} strokeWidth={2} aria-hidden="true" />
+                    <span className="lp-hover-pill-label">Audio: On</span>
+                  </>
+                ) : (
+                  <>
+                    <VolumeX size={17} strokeWidth={2} aria-hidden="true" />
+                    <span className="lp-hover-pill-label">Audio: Off</span>
                   </>
                 )}
-
-                {developmentalTier === 'KINDERGARTEN' && (
-                  <button
-                    type="button"
-                    className="btn lp-tool-btn ms-icon-inline"
-                    aria-pressed={zeroTextMode}
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setZeroTextMode((prev) => !prev);
-                    }}
-                  >
-                    <ImageIcon size={16} strokeWidth={2} aria-hidden="true" />
-                    <span>{zeroTextMode ? 'Picture Mode: On' : 'Picture Mode'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {audioCuesRequired ? (
-            <button
-              type="button"
-              className="btn lp-audio-pill ms-icon-inline"
-              disabled
-              aria-disabled="true"
-              title="Audio prompts are required for this learner profile"
-            >
-              <Lock size={15} strokeWidth={2} aria-hidden="true" />
-              <span>Audio: Required</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`btn lp-audio-pill ms-icon-inline ${audioEnabled ? 'lp-audio-pill--on' : ''}`}
-              onClick={() => setAudioEnabled((prev) => !prev)}
-              aria-pressed={audioEnabled}
-            >
-              {audioEnabled ? (
-                <>
-                  <Volume2 size={16} strokeWidth={2} aria-hidden="true" />
-                  <span>Audio: On</span>
-                </>
-              ) : (
-                <>
-                  <VolumeX size={16} strokeWidth={2} aria-hidden="true" />
-                  <span>Audio: Off</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {!checkingSavedProgress &&
-            !pendingCheckpoint &&
-            sessionState.status === 'IN_PROGRESS' && (
-              <button
-                type="button"
-                className="btn lp-exit-btn ms-icon-inline"
-                onClick={() => setConfirmingExit((prev) => !prev)}
-              >
-                <LogOut size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Pause &amp; Exit</span>
               </button>
             )}
+
+            {!checkingSavedProgress &&
+              !pendingCheckpoint &&
+              sessionState.status === 'IN_PROGRESS' && (
+                <button
+                  type="button"
+                  className="lp-hover-pill-btn"
+                  title="Pause & Exit"
+                  aria-label="Pause & Exit"
+                  onClick={() => setConfirmingExit((prev) => !prev)}
+                >
+                  <LogOut size={17} strokeWidth={2} aria-hidden="true" />
+                  <span className="lp-hover-pill-label">Pause &amp; Exit</span>
+                </button>
+              )}
+          </div>
         </div>
       </header>
 
@@ -1548,36 +1591,82 @@ export function LearningPlayer({
                   </div>
                 </div>
 
-                {completionRewardPreview && (
-                  <div className="lp-completion-reward-strip">
-                    <div className="lp-completion-reward-item">
-                      <span className="lp-completion-reward-icon lp-completion-reward-icon--star">
-                        <Star size={18} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
-                      </span>
-                      <div>
-                        <div className="lp-completion-reward-val ms-tabular">
-                          +{completionRewardPreview.starsEarned}{' '}
-                          {completionRewardPreview.starsEarned === 1 ? 'Star' : 'Stars'} Earned
-                        </div>
-                        <div className="lp-completion-reward-sub">Added to your Sticker Book</div>
-                      </div>
-                    </div>
+                {completionRewardPreview &&
+                  (() => {
+                    const cachedSummary = feedbackService.getCachedSummary(student.id);
+                    const projectedStars =
+                      cachedSummary.totalStars + completionRewardPreview.starsEarned;
+                    const newlyUnlocked = STICKER_CATALOG.find(
+                      (s) =>
+                        s.requiredStars > cachedSummary.totalStars &&
+                        s.requiredStars <= projectedStars,
+                    );
+                    const featuredSticker =
+                      newlyUnlocked ??
+                      favoriteBuddy ??
+                      STICKER_CATALOG.filter((s) => projectedStars >= s.requiredStars).slice(
+                        -1,
+                      )[0] ??
+                      STICKER_CATALOG[0];
+                    const isStickerUnlocked =
+                      Boolean(newlyUnlocked) ||
+                      projectedStars >= (featuredSticker?.requiredStars ?? 3);
 
-                    <div className="lp-completion-reward-item">
-                      <span className="lp-completion-reward-icon lp-completion-reward-icon--award">
-                        <Award size={18} strokeWidth={2.2} aria-hidden="true" />
-                      </span>
-                      <div>
-                        <div className="lp-completion-reward-val">
-                          {completionRewardPreview.title}
+                    return (
+                      <div className="lp-completion-reward-strip">
+                        <div className="lp-completion-reward-item">
+                          <span className="lp-completion-reward-icon lp-completion-reward-icon--star">
+                            <Star
+                              size={18}
+                              strokeWidth={2.2}
+                              fill="currentColor"
+                              aria-hidden="true"
+                            />
+                          </span>
+                          <div>
+                            <div className="lp-completion-reward-val ms-tabular">
+                              +{completionRewardPreview.starsEarned}{' '}
+                              {completionRewardPreview.starsEarned === 1 ? 'Star' : 'Stars'} Earned
+                            </div>
+                            <div className="lp-completion-reward-sub">
+                              Added to your Sticker Book
+                            </div>
+                          </div>
                         </div>
-                        <div className="lp-completion-reward-sub">
-                          {completionRewardPreview.effortBadges[0]?.label ?? 'Activity Completed'}
+
+                        <div className="lp-completion-reward-item">
+                          {featuredSticker ? (
+                            <span className="lp-completion-sticker-badge">
+                              <StickerArtwork
+                                code={featuredSticker.code}
+                                size={42}
+                                locked={!isStickerUnlocked}
+                              />
+                            </span>
+                          ) : (
+                            <span className="lp-completion-reward-icon lp-completion-reward-icon--award">
+                              <Award size={18} strokeWidth={2.2} aria-hidden="true" />
+                            </span>
+                          )}
+                          <div>
+                            <div className="lp-completion-reward-val">
+                              {newlyUnlocked
+                                ? `Unlocked: ${newlyUnlocked.name}`
+                                : completionRewardPreview.title}
+                            </div>
+                            <div className="lp-completion-reward-sub">
+                              {newlyUnlocked
+                                ? 'New sticker achievement!'
+                                : featuredSticker
+                                  ? `${featuredSticker.name} · ${completionRewardPreview.effortBadges[0]?.label ?? 'Activity Completed'}`
+                                  : (completionRewardPreview.effortBadges[0]?.label ??
+                                    'Activity Completed')}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </div>
-                )}
+                    );
+                  })()}
 
                 {persistenceStatus === 'offline_queued' && (
                   <p className="lp-sync-pill" role="status">

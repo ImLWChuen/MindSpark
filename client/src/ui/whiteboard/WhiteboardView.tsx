@@ -653,7 +653,7 @@ export function WhiteboardView({
       aria-label="Classroom Whiteboard"
       data-testid="whiteboard-view"
     >
-      <div className="pr-sr-only" role="status" aria-live="polite">
+      <div className="ms-wb-sr-only" role="status" aria-live="polite">
         {statusMessage}
       </div>
 
@@ -661,7 +661,7 @@ export function WhiteboardView({
         ref={imageInputRef}
         type="file"
         accept="image/*"
-        className="pr-sr-only"
+        className="ms-wb-sr-only"
         aria-label="Upload image to whiteboard"
         onChange={handleImageUploadChange}
       />

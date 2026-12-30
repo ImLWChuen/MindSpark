@@ -121,8 +121,31 @@
 .ms-learner-identity {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
+}
+
+.ms-avatar-buddy-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-avatar-buddy-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--lp-surface, #ffffff);
+  border: 2px solid var(--lp-border, #dce4f5);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
 }
 
 .ms-learner-greeting {
@@ -191,7 +214,7 @@
   gap: 8px;
 }
 
-/* Unified Minimal Pill Control Dock */
+/* Unified Minimal Icon-Only Pill Dock (Hover/Focus Reveals Text) */
 .ms-learner-control-dock {
   display: inline-flex;
   align-items: center;
@@ -202,11 +225,80 @@
   border: 1px solid var(--lp-border, #dce4f5);
 }
 
-.ms-dock-icon-btn {
-  width: 40px;
+.ms-hover-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 40px;
   min-width: 40px;
-  min-height: 40px;
+  padding: 0 11px;
+  gap: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lp-muted, #4b5873);
+  cursor: pointer;
+  transition:
+    padding 180ms ease,
+    gap 180ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.ms-hover-pill-label {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.84rem;
+  font-weight: 700;
+  transition:
+    max-width 200ms ease,
+    opacity 150ms ease;
+}
+
+.ms-hover-pill-btn:hover,
+.ms-hover-pill-btn:focus-visible {
+  padding: 0 14px;
+  gap: 6px;
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-ink, #172033);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.ms-hover-pill-btn:hover .ms-hover-pill-label,
+.ms-hover-pill-btn:focus-visible .ms-hover-pill-label {
+  max-width: 140px;
+  opacity: 1;
+}
+
+.ms-hover-pill-btn--active {
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-accent, #2563eb);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.ms-hover-pill-btn--calm-on {
+  background: var(--lp-accent, #2563eb);
+  color: var(--lp-accent-ink, #ffffff);
+}
+
+.ms-hover-pill-btn--calm-on:hover,
+.ms-hover-pill-btn--calm-on:focus-visible {
+  background: var(--lp-accent, #2563eb);
+  color: var(--lp-accent-ink, #ffffff);
+}
+
+.ms-hover-pill-btn:focus-visible {
+  outline: 2.5px solid var(--lp-focus-ring, #2563eb);
+  outline-offset: 2px;
+}
+
+.ms-dock-icon-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 0;
   border: none;
   border-radius: 999px;
@@ -215,53 +307,14 @@
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease;
 }
 
 .ms-dock-icon-btn:hover {
-  background: var(--lp-surface, #ffffff);
+  background: var(--lp-surface-2, #f4f7ff);
   color: var(--lp-ink, #172033);
-}
-
-.ms-dock-icon-btn--active {
-  background: var(--lp-surface, #ffffff);
-  color: var(--lp-accent, #2563eb);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-}
-
-.ms-dock-calm-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--lp-ink, #172033);
-  font-size: 0.85rem;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease;
-}
-
-.ms-dock-calm-btn:hover {
-  background: var(--lp-surface, #ffffff);
-}
-
-.ms-dock-calm-btn--active {
-  background: var(--lp-accent, #2563eb);
-  color: var(--lp-accent-ink, #ffffff);
 }
 
 .ms-dock-icon-btn:focus-visible,
-.ms-dock-calm-btn:focus-visible,
 .ms-seg-btn:focus-visible {
   outline: 2.5px solid var(--lp-focus-ring, #2563eb);
   outline-offset: 2px;
@@ -1351,18 +1404,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(8px, 2vw, 20px);
+  padding: clamp(10px, 2vw, 24px);
   z-index: 70;
 }
 
 .ms-learner-wb-dialog {
-  width: 100%;
-  max-width: 1200px;
-  height: min(90vh, 860px);
-  border-radius: 22px;
+  width: min(1120px, 100%);
+  height: min(90vh, 820px);
+  margin: 0 auto;
+  border-radius: 24px;
   overflow: hidden;
-  background: var(--lp-surface, #ffffff);
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  background: transparent;
   display: flex;
   flex-direction: column;
 }
