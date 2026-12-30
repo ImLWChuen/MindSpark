@@ -459,8 +459,15 @@
 .pr-learner-stat {
   display: grid;
   gap: 2px;
+  justify-items: end;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.pr-learner-stat-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .pr-chevron {
@@ -476,23 +483,31 @@
   min-width: 0;
 }
 
-/* Editorial Report Header + Identity Strip */
+/* Editorial Apple Health Hero Header + Identity Strip */
 .pr-doc-intro {
   display: grid;
-  gap: 20px;
+  gap: 18px;
+}
+
+.pr-health-hero {
+  background:
+    radial-gradient(620px 260px at 92% -10%, rgba(0, 122, 255, 0.12), transparent 65%),
+    radial-gradient(480px 220px at 72% 10%, rgba(88, 86, 214, 0.09), transparent 62%),
+    var(--pr-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
 .pr-doc-header-top {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px 24px;
+  align-items: center;
+  gap: 12px 20px;
 }
 
 .pr-doc-brand {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 
 .pr-doc-eyebrow {
@@ -502,29 +517,23 @@
   letter-spacing: 0.02em;
 }
 
-.pr-doc-meta-list {
-  margin: 0;
-  display: grid;
-  gap: 6px;
-  text-align: right;
-}
-
-.pr-doc-meta-list > div {
+.pr-doc-meta-chips {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  font-size: 0.8125rem;
 }
 
-.pr-doc-meta-list dt {
-  color: var(--pr-ink-3);
-  font-weight: 500;
-}
-
-.pr-doc-meta-list dd {
-  margin: 0;
-  color: var(--pr-ink);
-  font-weight: 600;
+.pr-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid var(--pr-sep);
+  font: 500 0.78125rem/1.2 var(--pr-font);
+  color: var(--pr-ink-2);
 }
 
 .pr-identity-strip {
@@ -532,13 +541,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 16px;
-  padding-top: 20px;
-  border-top: 1px solid var(--pr-sep);
+  padding-top: 16px;
+  border-top: 1px solid rgba(229, 229, 234, 0.85);
 }
 
 .pr-identity-main {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
   flex: 1 1 240px;
 }
@@ -546,15 +555,75 @@
 .pr-identity-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  font: 400 0.875rem/1.4 var(--pr-font);
+  gap: 6px 8px;
+}
+
+.pr-fact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 245, 247, 0.9);
+  border: 1px solid rgba(229, 229, 234, 0.9);
+  font: 500 0.8125rem/1.25 var(--pr-font);
   color: var(--pr-ink-2);
+}
+
+/* Apple Health Category Colour Tokens & Badges */
+.pr-cat--blue {
+  color: #007aff;
+}
+
+.pr-cat--green {
+  color: #248a3d;
+}
+
+.pr-cat--indigo {
+  color: #5856d6;
+}
+
+.pr-cat--teal {
+  color: #0d9488;
+}
+
+.pr-cat--amber {
+  color: #d97706;
+}
+
+.pr-cat-icon-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.pr-cat-icon-badge--blue {
+  background: rgba(0, 122, 255, 0.12);
+  color: #007aff;
+}
+
+.pr-cat-icon-badge--green {
+  background: rgba(36, 138, 61, 0.12);
+  color: #248a3d;
+}
+
+.pr-cat-icon-badge--indigo {
+  background: rgba(88, 86, 214, 0.12);
+  color: #5856d6;
+}
+
+.pr-cat-icon-badge--amber {
+  background: rgba(217, 119, 6, 0.12);
+  color: #d97706;
 }
 
 /* Section Layout */
 .pr-section {
   display: grid;
-  gap: 20px;
+  gap: 18px;
 }
 
 .pr-section-head {
@@ -565,7 +634,26 @@
   gap: 12px 16px;
 }
 
-/* 5-Column Apple Health KPI Overview */
+/* Apple Health Pinned Summary Tiles */
+.pr-health-pinned {
+  display: grid;
+  gap: 12px;
+}
+
+.pr-health-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.pr-health-group-title {
+  margin: 0;
+  font: 700 1.1875rem/1.25 var(--pr-font);
+  letter-spacing: -0.02em;
+  color: var(--pr-ink);
+}
+
 .pr-kpi-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -573,14 +661,22 @@
 }
 
 .pr-kpi-item {
-  display: grid;
-  gap: 6px;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 16px;
-  border-radius: 14px;
-  background: var(--pr-surface-2);
+  border-radius: 16px;
+  background: var(--pr-surface);
   border: 1px solid var(--pr-sep);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   min-width: 0;
+}
+
+.pr-kpi-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 0.8125rem/1.2 var(--pr-font);
 }
 
 .pr-kpi-label {
@@ -589,51 +685,145 @@
 }
 
 .pr-kpi-value {
-  font: 700 1.875rem/1.15 var(--pr-font);
+  font: 700 1.75rem/1.1 var(--pr-font);
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   color: var(--pr-ink);
 }
 
+.pr-kpi-mini-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: #ececf0;
+  overflow: hidden;
+}
+
+.pr-kpi-mini-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.pr-kpi-mini-fill--blue {
+  background: #007aff;
+}
+
+.pr-kpi-mini-fill--green {
+  background: #248a3d;
+}
+
+.pr-kpi-mini-fill--indigo {
+  background: #5856d6;
+}
+
+.pr-kpi-mini-fill--teal {
+  background: #0d9488;
+}
+
+.pr-kpi-mini-fill--muted {
+  background: #aeaeb2;
+}
+
 .pr-kpi-sub {
-  font: 400 0.8125rem/1.35 var(--pr-font);
+  font: 400 0.78125rem/1.3 var(--pr-font);
+  color: var(--pr-ink-2);
+  margin-top: auto;
+}
+
+/* Equal-Height Two-Column Apple Health Cards */
+.pr-two-col-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.pr-health-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  padding: 20px 22px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.pr-health-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.pr-health-cat-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pr-health-card-title {
+  margin: 0;
+  font: 600 1.0625rem/1.25 var(--pr-font);
+  letter-spacing: -0.015em;
+  color: var(--pr-ink);
+}
+
+.pr-health-card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pr-health-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 12px;
+  margin-top: auto;
+  border-top: 1px solid var(--pr-sep);
+  font: 400 0.78125rem/1.35 var(--pr-font);
   color: var(--pr-ink-2);
 }
 
-/* Two-Column Apple Health Layout: Learning Progress + Independence */
-.pr-two-col-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
+.pr-empty-inline {
+  margin: auto 0;
+  padding: 24px 0;
+  text-align: center;
 }
 
-/* Structured Skill Progress Rows with Apple Health Circular Rings */
+/* Compact Icon-Led Skill Progress Rows with Apple Health Rings */
 .pr-skill-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  justify-content: space-between;
 }
 
 .pr-skill-row {
   display: grid;
-  gap: 10px;
-  padding: 16px 0;
+  gap: 8px;
+  padding: 11px 0;
 }
 
 .pr-skill-row--ring {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .pr-skill-row:first-child {
-  padding-top: 4px;
+  padding-top: 2px;
 }
 
 .pr-skill-row:last-child {
-  padding-bottom: 4px;
+  padding-bottom: 2px;
 }
 
 .pr-skill-row + .pr-skill-row {
@@ -642,8 +832,8 @@
 
 .pr-skill-ring {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 46px;
+  height: 46px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -655,102 +845,73 @@
 
 .pr-ring-label {
   position: absolute;
-  font: 700 0.72rem/1 var(--pr-font);
+  font: 700 0.6875rem/1 var(--pr-font);
   font-variant-numeric: tabular-nums;
   color: var(--pr-ink);
 }
 
 .pr-skill-body {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
-.pr-skill-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.pr-skill-top,
-.pr-skill-foot {
+.pr-skill-top {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 8px 16px;
-}
-
-.pr-skill-identity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  min-width: 0;
+  align-items: center;
+  gap: 6px 12px;
 }
 
 .pr-skill-name {
-  font: 600 1rem/1.35 var(--pr-font);
+  font: 600 0.9375rem/1.3 var(--pr-font);
   color: var(--pr-ink);
 }
 
-.pr-skill-right {
+.pr-skill-icon-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.pr-icon-stat {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+  font: 500 0.78125rem/1.2 var(--pr-font);
+  color: var(--pr-ink-2);
 }
 
-.pr-skill-pct {
-  font: 700 1rem/1 var(--pr-font);
-  font-variant-numeric: tabular-nums;
-  color: var(--pr-ink);
+.pr-icon-stat--up {
+  color: var(--pr-green);
 }
 
-.pr-bar-track {
-  width: 100%;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--pr-surface-2);
-  border: 1px solid var(--pr-sep);
-  overflow: hidden;
+.pr-icon-stat--down {
+  color: var(--pr-amber);
 }
 
-.pr-bar-track--insufficient {
-  background: repeating-linear-gradient(-45deg, #f5f5f7, #f5f5f7 6px, #ececf0 6px, #ececf0 12px);
+.pr-icon-stat--flat {
+  color: var(--pr-ink-3);
 }
 
-.pr-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 220ms ease;
-}
-
-.pr-bar-fill--green {
-  background: var(--pr-green);
-}
-
-.pr-bar-fill--blue {
-  background: var(--pr-developing);
-}
-
-.pr-bar-fill--amber {
-  background: var(--pr-amber);
-}
-
-.pr-bar-fill--muted,
-.pr-bar-fill--insufficient {
-  background: var(--pr-neutral);
-  opacity: 0.55;
+.pr-icon-stat--info {
+  margin-left: auto;
+  color: var(--pr-ink-3);
+  cursor: help;
 }
 
 /* Status Badges */
 .pr-badge {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 2px 10px;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px 9px;
   border-radius: 999px;
-  font: 600 0.75rem/1.2 var(--pr-font);
+  font: 600 0.72rem/1.2 var(--pr-font);
+  white-space: nowrap;
 }
 
 .pr-badge--green {
@@ -773,19 +934,282 @@
   color: var(--pr-ink-2);
 }
 
-/* Activity Comparison Subsection */
-.pr-subsection {
+/* Right Card: Independence & Assistance (Segmented Bar + 2x3 Icon Tiles) */
+.pr-indep-head-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pr-indep-head-pct {
+  font: 700 1.375rem/1 var(--pr-font);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pr-ink);
+}
+
+.pr-indep-body {
+  gap: 16px;
+}
+
+.pr-indep-bar-block {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--pr-surface-2);
+  border: 1px solid rgba(229, 229, 234, 0.8);
+}
+
+.pr-segment-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--pr-sep);
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+
+.pr-segment-bar-slice {
+  height: 100%;
+  min-width: 4px;
+  display: block;
+}
+
+.pr-segment-bar-slice--indep {
+  background: var(--pr-green);
+}
+
+.pr-segment-bar-slice--prompted {
+  background: var(--pr-developing);
+}
+
+.pr-segment-bar-slice--guided {
+  background: var(--pr-amber);
+}
+
+.pr-segment-bar-slice--unrecorded {
+  background: #c7c7cc;
+}
+
+.pr-segment-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  font: 500 0.72rem/1.2 var(--pr-font);
+  color: var(--pr-ink-2);
+}
+
+.pr-segment-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pr-segment-legend strong {
+  color: var(--pr-ink);
+  font-weight: 600;
+}
+
+.pr-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.pr-legend-dot--indep {
+  background: var(--pr-green);
+}
+
+.pr-legend-dot--prompted {
+  background: var(--pr-developing);
+}
+
+.pr-legend-dot--guided {
+  background: var(--pr-amber);
+}
+
+.pr-legend-dot--unrecorded {
+  background: #c7c7cc;
+}
+
+.pr-assist-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  flex: 1 1 auto;
+  align-content: stretch;
+}
+
+.pr-assist-tile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: var(--pr-surface-2);
+  border: 1px solid rgba(229, 229, 234, 0.85);
+  min-width: 0;
+}
+
+.pr-tile-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.pr-tile-icon--green {
+  background: rgba(36, 138, 61, 0.14);
+  color: #248a3d;
+}
+
+.pr-tile-icon--blue {
+  background: rgba(0, 122, 255, 0.13);
+  color: #007aff;
+}
+
+.pr-tile-icon--indigo {
+  background: rgba(88, 86, 214, 0.13);
+  color: #5856d6;
+}
+
+.pr-tile-icon--teal {
+  background: rgba(13, 148, 136, 0.13);
+  color: #0d9488;
+}
+
+.pr-tile-icon--amber {
+  background: rgba(178, 80, 0, 0.13);
+  color: #b25000;
+}
+
+.pr-tile-icon--orange {
+  background: rgba(234, 88, 12, 0.13);
+  color: #ea580c;
+}
+
+.pr-tile-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pr-tile-label {
+  font: 500 0.78125rem/1.2 var(--pr-font);
+  color: var(--pr-ink-2);
+}
+
+.pr-tile-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pr-tile-count {
+  font: 700 1.25rem/1.1 var(--pr-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--pr-ink);
+}
+
+.pr-tile-sub {
+  font: 500 0.75rem/1 var(--pr-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--pr-ink-2);
+}
+
+/* Apple Health Trends / Activity Comparison Cards */
+.pr-trends-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pr-trend-card {
   display: grid;
   gap: 14px;
-  padding-top: 20px;
-  border-top: 1px solid var(--pr-sep);
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--pr-surface-2);
+  border: 1px solid rgba(229, 229, 234, 0.9);
+  min-width: 0;
 }
 
-.pr-subsection-head {
+.pr-trend-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+
+.pr-trend-card-title-wrap {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pr-trend-compare-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pr-trend-point {
   display: grid;
   gap: 4px;
+  min-width: 78px;
+  flex: 1 1 0;
 }
 
+.pr-trend-point--latest {
+  text-align: right;
+}
+
+.pr-trend-point-label {
+  font: 500 0.72rem/1.2 var(--pr-font);
+  color: var(--pr-ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pr-trend-point-val {
+  font: 700 1.25rem/1.1 var(--pr-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--pr-ink);
+}
+
+.pr-trend-arrow-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font: 600 0.75rem/1 var(--pr-font);
+  white-space: nowrap;
+}
+
+.pr-trend-arrow-badge--up {
+  background: rgba(36, 138, 61, 0.14);
+  color: #248a3d;
+}
+
+.pr-trend-arrow-badge--down {
+  background: rgba(178, 80, 0, 0.14);
+  color: #b25000;
+}
+
+.pr-trend-arrow-badge--flat {
+  background: #e9e9ee;
+  color: var(--pr-ink-2);
+}
+
+/* Comparison Table (retained for modal & responsive usage) */
 .pr-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -842,148 +1266,6 @@
 .pr-trend--flat {
   color: var(--pr-ink-2);
   font-weight: 500;
-}
-
-/* Independence and Assistance Summary Box + Segmented Proportion Bar */
-.pr-indep-summary-box {
-  display: grid;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 14px;
-  background: var(--pr-surface-2);
-  border: 1px solid var(--pr-sep);
-}
-
-.pr-indep-summary-top {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-
-.pr-independence-hero-value {
-  font: 700 1.875rem/1.1 var(--pr-font);
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--pr-ink);
-}
-
-.pr-segment-bar {
-  width: 100%;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--pr-sep);
-  overflow: hidden;
-  display: flex;
-  gap: 2px;
-}
-
-.pr-segment-bar-slice {
-  height: 100%;
-  min-width: 4px;
-  display: block;
-}
-
-.pr-segment-bar-slice--indep {
-  background: var(--pr-green);
-}
-
-.pr-segment-bar-slice--prompted {
-  background: var(--pr-developing);
-}
-
-.pr-segment-bar-slice--guided {
-  background: var(--pr-amber);
-}
-
-.pr-segment-bar-slice--unrecorded {
-  background: #c7c7cc;
-}
-
-.pr-segment-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  font: 500 0.75rem/1.2 var(--pr-font);
-  color: var(--pr-ink-2);
-}
-
-.pr-segment-legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.pr-legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  display: inline-block;
-}
-
-.pr-legend-dot--indep {
-  background: var(--pr-green);
-}
-
-.pr-legend-dot--prompted {
-  background: var(--pr-developing);
-}
-
-.pr-legend-dot--guided {
-  background: var(--pr-amber);
-}
-
-.pr-legend-dot--unrecorded {
-  background: #c7c7cc;
-}
-
-.pr-assist-breakdown {
-  display: grid;
-  border-top: 1px solid var(--pr-sep);
-}
-
-.pr-assist-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 2px;
-  border-bottom: 1px solid var(--pr-sep);
-}
-
-.pr-assist-row--muted {
-  color: var(--pr-ink-2);
-}
-
-.pr-assist-name {
-  font: 500 0.9375rem/1.4 var(--pr-font);
-  color: var(--pr-ink);
-}
-
-.pr-assist-row--muted .pr-assist-name {
-  color: var(--pr-ink-2);
-}
-
-.pr-assist-meta {
-  font: 400 0.8125rem/1.35 var(--pr-font);
-  color: var(--pr-ink-2);
-}
-
-.pr-assist-count {
-  font: 600 1rem/1 var(--pr-font);
-  font-variant-numeric: tabular-nums;
-  color: var(--pr-ink);
-  text-align: right;
-}
-
-.pr-info-panel {
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--pr-sep);
-  background: var(--pr-surface-2);
-  color: var(--pr-ink-2);
-  font: 400 0.84375rem/1.45 var(--pr-font);
 }
 
 /* Learning History Timeline */
@@ -1487,7 +1769,8 @@
 
   .pr-history-filters,
   .pr-comments-grid,
-  .pr-compare-summary {
+  .pr-compare-summary,
+  .pr-trends-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1526,6 +1809,7 @@
 
   .pr-learner-stat {
     flex: 1 1 76px;
+    justify-items: start;
     text-align: left;
     padding-top: 8px;
     border-top: 1px solid var(--pr-sep);

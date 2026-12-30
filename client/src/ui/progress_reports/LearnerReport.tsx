@@ -1,16 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  Activity,
+  AlertCircle,
+  ArrowDownRight,
   ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Award,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Download,
+  Eye,
+  GraduationCap,
+  Hand,
+  History,
+  Home,
+  Info,
+  MessageSquareText,
+  Minus,
+  NotebookPen,
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
+  TrendingUp,
+  User as UserIcon,
+  Users,
+  Volume2,
 } from 'lucide-react';
 import type { EducatorNote, SessionComparisonEntry, User } from '@shared/models/index.js';
 import {
@@ -726,26 +749,27 @@ export function LearnerReport({
 
       {report && (
         <article className="pr-document" aria-label="Student Progress Report">
-          {/* Editorial Report Header + Student Identity */}
-          <header className="pr-surface pr-doc-intro">
+          {/* Apple Health-inspired Editorial Profile Header */}
+          <header className="pr-surface pr-doc-intro pr-health-hero">
             <div className="pr-doc-header-top">
               <div className="pr-doc-brand">
                 <p className="pr-doc-eyebrow">MindSpark · PPDK Universiti Sains Malaysia</p>
                 <h1 className="pr-doc-title">Student Progress Report</h1>
-                <p className="pr-supporting">
-                  Reporting period: {report.periodLabel ?? RANGE_LABELS[localRange]}
-                </p>
               </div>
-              <dl className="pr-doc-meta-list">
-                <div>
-                  <dt>Report date</dt>
-                  <dd>{formatDate(report.generatedAt)}</dd>
-                </div>
-                <div>
-                  <dt>Educator</dt>
-                  <dd>{report.assignedEducatorName ?? user.fullName}</dd>
-                </div>
-              </dl>
+              <div className="pr-doc-meta-chips">
+                <span className="pr-meta-chip">
+                  <Calendar size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{report.periodLabel ?? RANGE_LABELS[localRange]}</span>
+                </span>
+                <span className="pr-meta-chip">
+                  <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{formatDate(report.generatedAt)}</span>
+                </span>
+                <span className="pr-meta-chip">
+                  <UserIcon size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{report.assignedEducatorName ?? user.fullName}</span>
+                </span>
+              </div>
             </div>
 
             <div className="pr-identity-strip" aria-labelledby="sec-overview">
@@ -754,7 +778,7 @@ export function LearnerReport({
                 displayName={report.student.displayName}
                 avatarColor={report.student.avatarColor}
                 avatarPreset={report.student.avatarEmoji}
-                size={52}
+                size={60}
                 shape="circle"
               />
               <div className="pr-identity-main">
@@ -762,89 +786,158 @@ export function LearnerReport({
                   {report.student.displayName}
                 </h2>
                 <div className="pr-identity-facts">
-                  <span>Age {report.student.ageGroup}</span>
-                  {educationLevelText && <span>{educationLevelText}</span>}
-                  <span>
-                    {report.summary.sessionsCount} recorded{' '}
-                    {report.summary.sessionsCount === 1 ? 'session' : 'sessions'}
+                  <span className="pr-fact-pill">
+                    <UserIcon size={13} strokeWidth={2} aria-hidden="true" />
+                    <span>Age {report.student.ageGroup}</span>
                   </span>
-                  <span>
-                    {report.summary.lastSessionAt
-                      ? `Last activity ${formatDate(report.summary.lastSessionAt)}`
-                      : 'No activities recorded'}
+                  {educationLevelText && (
+                    <span className="pr-fact-pill">
+                      <GraduationCap size={13} strokeWidth={2} aria-hidden="true" />
+                      <span>{educationLevelText}</span>
+                    </span>
+                  )}
+                  <span className="pr-fact-pill">
+                    <Activity size={13} strokeWidth={2} aria-hidden="true" />
+                    <span>
+                      {report.summary.sessionsCount}{' '}
+                      {report.summary.sessionsCount === 1 ? 'session' : 'sessions'}
+                    </span>
+                  </span>
+                  <span className="pr-fact-pill">
+                    <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                    <span>
+                      {report.summary.lastSessionAt
+                        ? formatDate(report.summary.lastSessionAt)
+                        : 'No recent activity'}
+                    </span>
                   </span>
                 </div>
               </div>
             </div>
           </header>
 
-          {/* Performance Overview (5 Consistent KPIs) */}
-          <section className="pr-surface pr-section" aria-labelledby="sec-kpis">
-            <div className="pr-section-head">
-              <h2 id="sec-kpis" className="pr-section-title">
-                Performance overview
+          {/* Apple Health Pinned Summary Tiles */}
+          <section className="pr-health-pinned" aria-labelledby="sec-kpis">
+            <div className="pr-health-group-head">
+              <h2 id="sec-kpis" className="pr-health-group-title">
+                Summary
               </h2>
             </div>
 
             <div className="pr-kpi-grid">
               <div className="pr-kpi-item">
-                <span className="pr-kpi-label">Activities completed</span>
+                <div className="pr-kpi-cat pr-cat--blue">
+                  <CheckCircle2 size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Activities</span>
+                </div>
                 <strong className="pr-kpi-value">
                   {report.summary.completedAttempts}/{report.summary.totalAttempts}
                 </strong>
+                <div className="pr-kpi-mini-bar" aria-hidden="true">
+                  <span
+                    className="pr-kpi-mini-fill pr-kpi-mini-fill--blue"
+                    style={{ width: `${Math.min(100, Math.round(completionPct ?? 0))}%` }}
+                  />
+                </div>
                 <span className="pr-kpi-sub">
-                  {completionPct !== null
-                    ? `${Math.round(completionPct)}% completion rate`
-                    : 'No attempts in period'}
+                  {completionPct !== null ? `${Math.round(completionPct)}% completed` : 'No data'}
                 </span>
               </div>
 
               <div className="pr-kpi-item">
-                <span className="pr-kpi-label">Classroom mastery</span>
+                <div className="pr-kpi-cat pr-cat--green">
+                  <Award size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Classroom</span>
+                </div>
                 <strong className="pr-kpi-value">{classroomMasteryValue}</strong>
+                <div className="pr-kpi-mini-bar" aria-hidden="true">
+                  <span
+                    className="pr-kpi-mini-fill pr-kpi-mini-fill--green"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          sourceBreakdown
+                            ? sourceBreakdown.classroom.attempts > 0
+                              ? sourceBreakdown.classroom.accuracy
+                              : 0
+                            : (accuracyPct ?? 0),
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
                 <span className="pr-kpi-sub">{classroomMasterySub}</span>
               </div>
 
               <div className="pr-kpi-item">
-                <span className="pr-kpi-label">Home practice</span>
+                <div className="pr-kpi-cat pr-cat--indigo">
+                  <Home size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Home practice</span>
+                </div>
                 <strong className="pr-kpi-value">{homePracticeValue}</strong>
+                <div className="pr-kpi-mini-bar" aria-hidden="true">
+                  <span
+                    className="pr-kpi-mini-fill pr-kpi-mini-fill--indigo"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          sourceBreakdown && sourceBreakdown.home.attempts > 0
+                            ? sourceBreakdown.home.accuracy
+                            : 0,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
                 <span className="pr-kpi-sub">{homePracticeSub}</span>
               </div>
 
               <div className="pr-kpi-item">
-                <span className="pr-kpi-label">Independent response rate</span>
+                <div className="pr-kpi-cat pr-cat--teal">
+                  <ShieldCheck size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Independence</span>
+                </div>
                 <strong className="pr-kpi-value">
                   {formatPercentage(independentPct, 'No Data')}
                 </strong>
+                <div className="pr-kpi-mini-bar" aria-hidden="true">
+                  <span
+                    className="pr-kpi-mini-fill pr-kpi-mini-fill--teal"
+                    style={{ width: `${Math.min(100, Math.round(independentPct ?? 0))}%` }}
+                  />
+                </div>
                 <span className="pr-kpi-sub">
                   {independence && independence.knownAssistanceResponses > 0
-                    ? `${independence.independentResponses} of ${independence.knownAssistanceResponses} classified responses`
-                    : 'Assistance not classified'}
+                    ? `${independence.independentResponses}/${independence.knownAssistanceResponses} classified`
+                    : 'Unclassified'}
                 </span>
               </div>
 
               <div className="pr-kpi-item">
-                <span className="pr-kpi-label">Recorded observations</span>
+                <div className="pr-kpi-cat pr-cat--amber">
+                  <NotebookPen size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Observations</span>
+                </div>
                 <strong className="pr-kpi-value">{report.summary.notesCount}</strong>
-                <span className="pr-kpi-sub">Educator notes in period</span>
+                <span className="pr-kpi-sub">Educator notes</span>
               </div>
             </div>
           </section>
 
-          {/* Two-Column Apple Health Summary: Learning Progress (left) + Independence & Assistance (right) */}
+          {/* Equal-Height Two-Column Apple Health Cards: Learning Progress + Independence & Support */}
           <div className="pr-two-col-overview">
-            {/* Learning Progress with Apple Health-style Progress Rings */}
-            <section className="pr-surface pr-section" aria-labelledby="sec-learning-progress">
-              <div className="pr-section-head">
-                <div>
-                  <h2 id="sec-learning-progress" className="pr-section-title">
+            {/* Left Card: Learning Progress with Apple Health Rings & Icon Metrics */}
+            <section className="pr-surface pr-health-card" aria-labelledby="sec-learning-progress">
+              <div className="pr-health-card-head">
+                <div className="pr-health-cat-title pr-cat--blue">
+                  <span className="pr-cat-icon-badge pr-cat-icon-badge--blue" aria-hidden="true">
+                    <TrendingUp size={16} strokeWidth={2.2} />
+                  </span>
+                  <h2 id="sec-learning-progress" className="pr-health-card-title">
                     Learning progress
                   </h2>
-                  <p className="pr-meta">
-                    Consistent {thresholds.consistentMinPct}%+, Developing{' '}
-                    {thresholds.developingMinPct}%+, min {thresholds.minValidResponses} responses
-                    across {thresholds.minDistinctSessions} sessions.
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -856,385 +949,523 @@ export function LearnerReport({
                 </button>
               </div>
 
-              {skillProgress.length === 0 ? (
-                <p className="pr-meta">No skill activity recorded in this reporting period.</p>
-              ) : (
-                <ul className="pr-skill-list">
-                  {skillProgress.map((skill) => {
-                    const meta = CLASSIFICATION_META[skill.classification];
-                    const isInsufficient = skill.classification === 'INSUFFICIENT_DATA';
-                    const ringPct =
-                      skill.accuracyPct !== null
-                        ? Math.max(0, Math.min(100, Math.round(skill.accuracyPct)))
-                        : 0;
-                    const radius = 21;
-                    const circumference = 2 * Math.PI * radius;
-                    const dashOffset = circumference * (1 - ringPct / 100);
-                    const ringColor = isInsufficient
-                      ? '#8E8E93'
-                      : meta.tone === 'green'
-                        ? '#248A3D'
-                        : meta.tone === 'blue'
-                          ? '#2870CF'
-                          : '#B25000';
+              <div className="pr-health-card-body">
+                {skillProgress.length === 0 ? (
+                  <p className="pr-meta pr-empty-inline">
+                    No skill activity recorded in this period.
+                  </p>
+                ) : (
+                  <ul className="pr-skill-list">
+                    {skillProgress.map((skill) => {
+                      const meta = CLASSIFICATION_META[skill.classification];
+                      const isInsufficient = skill.classification === 'INSUFFICIENT_DATA';
+                      const ringPct =
+                        skill.accuracyPct !== null
+                          ? Math.max(0, Math.min(100, Math.round(skill.accuracyPct)))
+                          : 0;
+                      const radius = 19;
+                      const circumference = 2 * Math.PI * radius;
+                      const dashOffset = circumference * (1 - ringPct / 100);
+                      const ringColor = isInsufficient
+                        ? '#8E8E93'
+                        : meta.tone === 'green'
+                          ? '#248A3D'
+                          : meta.tone === 'blue'
+                            ? '#007AFF'
+                            : '#D97706';
+                      const delta =
+                        skill.comparableDeltaPts !== null
+                          ? Math.round(skill.comparableDeltaPts)
+                          : null;
 
-                    return (
-                      <li key={skill.skillKey} className="pr-skill-row pr-skill-row--ring">
-                        <div
-                          className="pr-skill-ring"
-                          role="progressbar"
-                          aria-label={`${skill.skillName}: ${formatPercentage(skill.accuracyPct, 'No Data')}, ${skill.classificationLabel}`}
-                          aria-valuenow={ringPct}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
+                      return (
+                        <li
+                          key={skill.skillKey}
+                          className="pr-skill-row pr-skill-row--ring"
+                          title={skill.evidenceNote}
                         >
-                          <svg
-                            width="52"
-                            height="52"
-                            viewBox="0 0 52 52"
-                            aria-hidden="true"
-                            className="pr-ring-svg"
+                          <div
+                            className="pr-skill-ring"
+                            role="progressbar"
+                            aria-label={`${skill.skillName}: ${formatPercentage(skill.accuracyPct, 'No Data')}, ${skill.classificationLabel}`}
+                            aria-valuenow={ringPct}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
                           >
-                            <circle
-                              cx="26"
-                              cy="26"
-                              r={radius}
-                              fill="none"
-                              stroke="#E5E5EA"
-                              strokeWidth="5"
-                              strokeDasharray={isInsufficient ? '3 3' : undefined}
-                            />
-                            {skill.accuracyPct !== null && (
+                            <svg
+                              width="46"
+                              height="46"
+                              viewBox="0 0 46 46"
+                              aria-hidden="true"
+                              className="pr-ring-svg"
+                            >
                               <circle
-                                cx="26"
-                                cy="26"
+                                cx="23"
+                                cy="23"
                                 r={radius}
                                 fill="none"
-                                stroke={ringColor}
-                                strokeWidth="5"
-                                strokeLinecap="round"
-                                strokeDasharray={circumference}
-                                strokeDashoffset={dashOffset}
-                                opacity={isInsufficient ? 0.45 : 1}
-                                transform="rotate(-90 26 26)"
+                                stroke="#E5E5EA"
+                                strokeWidth="4.5"
+                                strokeDasharray={isInsufficient ? '3 3' : undefined}
                               />
-                            )}
-                          </svg>
-                          <span className="pr-ring-label">
-                            {formatPercentage(skill.accuracyPct, '--')}
-                          </span>
-                        </div>
+                              {skill.accuracyPct !== null && (
+                                <circle
+                                  cx="23"
+                                  cy="23"
+                                  r={radius}
+                                  fill="none"
+                                  stroke={ringColor}
+                                  strokeWidth="4.5"
+                                  strokeLinecap="round"
+                                  strokeDasharray={circumference}
+                                  strokeDashoffset={dashOffset}
+                                  opacity={isInsufficient ? 0.45 : 1}
+                                  transform="rotate(-90 23 23)"
+                                />
+                              )}
+                            </svg>
+                            <span className="pr-ring-label">
+                              {formatPercentage(skill.accuracyPct, '--')}
+                            </span>
+                          </div>
 
-                        <div className="pr-skill-body">
-                          <div className="pr-skill-top">
-                            <span className="pr-skill-name">{skill.skillName}</span>
-                            <span className={`pr-badge pr-badge--${meta.tone}`}>
-                              {skill.classificationLabel}
-                            </span>
-                          </div>
-                          <div className="pr-skill-counts">
-                            <span className="pr-meta pr-tabular">
-                              {skill.totalQuestions > 0
-                                ? `${skill.totalCorrect} of ${skill.totalQuestions} correct, ${skill.sessionsCount} ${skill.sessionsCount === 1 ? 'session' : 'sessions'}`
-                                : `${skill.attemptsCount} incomplete`}
-                            </span>
-                            {skill.comparableDeltaPts !== null && (
-                              <span className="pr-meta">
-                                Same-task: {trendLabel(skill.comparableDeltaPts).text}
+                          <div className="pr-skill-body">
+                            <div className="pr-skill-top">
+                              <span className="pr-skill-name">{skill.skillName}</span>
+                              <span
+                                className={`pr-badge pr-badge--${meta.tone}`}
+                                title={skill.evidenceNote}
+                              >
+                                {isInsufficient ? (
+                                  <Clock size={11} strokeWidth={2.2} aria-hidden="true" />
+                                ) : meta.tone === 'green' ? (
+                                  <CheckCircle2 size={11} strokeWidth={2.2} aria-hidden="true" />
+                                ) : meta.tone === 'blue' ? (
+                                  <TrendingUp size={11} strokeWidth={2.2} aria-hidden="true" />
+                                ) : (
+                                  <AlertCircle size={11} strokeWidth={2.2} aria-hidden="true" />
+                                )}
+                                <span>{skill.classificationLabel}</span>
                               </span>
-                            )}
+                            </div>
+
+                            <div className="pr-skill-icon-stats">
+                              <span
+                                className="pr-icon-stat"
+                                title={
+                                  skill.totalQuestions > 0
+                                    ? `${skill.totalCorrect} of ${skill.totalQuestions} correct`
+                                    : `${skill.attemptsCount} incomplete`
+                                }
+                              >
+                                <CheckCircle2 size={13} strokeWidth={2} aria-hidden="true" />
+                                <span className="pr-tabular">
+                                  {skill.totalQuestions > 0
+                                    ? `${skill.totalCorrect}/${skill.totalQuestions}`
+                                    : `${skill.attemptsCount}`}
+                                </span>
+                              </span>
+
+                              <span
+                                className="pr-icon-stat"
+                                title={`${skill.sessionsCount} ${skill.sessionsCount === 1 ? 'session' : 'sessions'}`}
+                              >
+                                <Calendar size={13} strokeWidth={2} aria-hidden="true" />
+                                <span className="pr-tabular">{skill.sessionsCount}</span>
+                              </span>
+
+                              {delta !== null && (
+                                <span
+                                  className={`pr-icon-stat pr-icon-stat--${delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat'}`}
+                                  title={`Same-task change: ${trendLabel(delta).text}`}
+                                >
+                                  {delta > 0 ? (
+                                    <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
+                                  ) : delta < 0 ? (
+                                    <ArrowDownRight
+                                      size={13}
+                                      strokeWidth={2.2}
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Minus size={13} strokeWidth={2.2} aria-hidden="true" />
+                                  )}
+                                  <span className="pr-tabular">
+                                    {delta > 0 ? `+${delta} pts` : delta < 0 ? `${delta} pts` : '0'}
+                                  </span>
+                                </span>
+                              )}
+
+                              <span
+                                className="pr-icon-stat pr-icon-stat--info"
+                                title={skill.evidenceNote}
+                                aria-label={skill.evidenceNote}
+                              >
+                                <Info size={13} strokeWidth={2} aria-hidden="true" />
+                              </span>
+                            </div>
                           </div>
-                          <p className="pr-supporting">{skill.evidenceNote}</p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              <div className="pr-health-card-foot">
+                <SlidersHorizontal size={13} strokeWidth={2} aria-hidden="true" />
+                <span>
+                  Consistent {thresholds.consistentMinPct}%+ · Developing{' '}
+                  {thresholds.developingMinPct}%+ · Min {thresholds.minValidResponses} resp /{' '}
+                  {thresholds.minDistinctSessions} sess
+                </span>
+              </div>
             </section>
 
-            {/* Independence and Assistance (Right Column) */}
+            {/* Right Card: Independence and Assistance with Icon Tiles & Segmented Bar */}
             {independence && (
-              <section className="pr-surface pr-section" aria-labelledby="sec-independence">
-                <div className="pr-section-head">
-                  <div>
-                    <h2 id="sec-independence" className="pr-section-title">
+              <section className="pr-surface pr-health-card" aria-labelledby="sec-independence">
+                <div className="pr-health-card-head">
+                  <div className="pr-health-cat-title pr-cat--green">
+                    <span className="pr-cat-icon-badge pr-cat-icon-badge--green" aria-hidden="true">
+                      <ShieldCheck size={16} strokeWidth={2.2} />
+                    </span>
+                    <h2 id="sec-independence" className="pr-health-card-title">
                       Independence and assistance
                     </h2>
-                    <p className="pr-meta">
-                      Correctness and support tracked separately. Unrecorded metadata is never
-                      counted as independent.
-                    </p>
+                  </div>
+                  <div className="pr-indep-head-stat">
+                    <strong className="pr-indep-head-pct">
+                      {formatPercentage(independence.independentRatePct, 'No Data')}
+                    </strong>
+                    <span className="pr-meta pr-tabular">
+                      {independence.knownAssistanceResponses > 0
+                        ? `${independence.independentResponses}/${independence.knownAssistanceResponses}`
+                        : '0/0'}
+                    </span>
                   </div>
                 </div>
 
-                {/* Apple Health-style Summary Card + Proportion Bar */}
-                {(() => {
-                  const totalTracked = Math.max(
-                    1,
-                    independence.independentResponses +
-                      independence.verbalPromptResponses +
-                      independence.visualPromptResponses +
+                <div className="pr-health-card-body pr-indep-body">
+                  {/* Apple Health-style Segmented Proportion Bar */}
+                  {(() => {
+                    const promptedCount =
+                      independence.verbalPromptResponses + independence.visualPromptResponses;
+                    const guidedCount =
                       independence.gestureAssistanceResponses +
                       independence.physicalAssistanceResponses +
-                      independence.guidedRetryResponses +
-                      independence.missingAssistanceResponses,
-                  );
-                  const indepW = (independence.independentResponses / totalTracked) * 100;
-                  const promptedW =
-                    ((independence.verbalPromptResponses + independence.visualPromptResponses) /
-                      totalTracked) *
-                    100;
-                  const guidedW =
-                    ((independence.gestureAssistanceResponses +
-                      independence.physicalAssistanceResponses +
-                      independence.guidedRetryResponses) /
-                      totalTracked) *
-                    100;
-                  const unrecW = (independence.missingAssistanceResponses / totalTracked) * 100;
+                      independence.guidedRetryResponses;
+                    const totalTracked = Math.max(
+                      1,
+                      independence.independentResponses +
+                        promptedCount +
+                        guidedCount +
+                        independence.missingAssistanceResponses,
+                    );
+                    const indepW = (independence.independentResponses / totalTracked) * 100;
+                    const promptedW = (promptedCount / totalTracked) * 100;
+                    const guidedW = (guidedCount / totalTracked) * 100;
+                    const unrecW = (independence.missingAssistanceResponses / totalTracked) * 100;
 
-                  return (
-                    <div className="pr-indep-summary-box">
-                      <div className="pr-indep-summary-top">
-                        <div>
-                          <span className="pr-kpi-label">Independent response rate</span>
-                          <div className="pr-meta">
-                            {independence.knownAssistanceResponses > 0
-                              ? `${independence.independentResponses} of ${independence.knownAssistanceResponses} classified responses`
-                              : 'No classified responses in period'}
-                          </div>
+                    return (
+                      <div className="pr-indep-bar-block">
+                        <div
+                          className="pr-segment-bar"
+                          role="img"
+                          aria-label={`Response distribution: ${independence.independentResponses} independent, ${promptedCount} prompted, ${guidedCount} guided, ${independence.missingAssistanceResponses} unrecorded`}
+                        >
+                          {indepW > 0 && (
+                            <span
+                              className="pr-segment-bar-slice pr-segment-bar-slice--indep"
+                              style={{ width: `${indepW}%` }}
+                            />
+                          )}
+                          {promptedW > 0 && (
+                            <span
+                              className="pr-segment-bar-slice pr-segment-bar-slice--prompted"
+                              style={{ width: `${promptedW}%` }}
+                            />
+                          )}
+                          {guidedW > 0 && (
+                            <span
+                              className="pr-segment-bar-slice pr-segment-bar-slice--guided"
+                              style={{ width: `${guidedW}%` }}
+                            />
+                          )}
+                          {unrecW > 0 && (
+                            <span
+                              className="pr-segment-bar-slice pr-segment-bar-slice--unrecorded"
+                              style={{ width: `${unrecW}%` }}
+                            />
+                          )}
                         </div>
-                        <strong className="pr-independence-hero-value">
-                          {formatPercentage(independence.independentRatePct, 'No Data')}
-                        </strong>
-                      </div>
 
-                      <div
-                        className="pr-segment-bar"
-                        role="img"
-                        aria-label={`Response distribution: ${independence.independentResponses} independent, ${independence.verbalPromptResponses + independence.visualPromptResponses} prompted, ${independence.gestureAssistanceResponses + independence.physicalAssistanceResponses + independence.guidedRetryResponses} guided, ${independence.missingAssistanceResponses} unrecorded`}
-                      >
-                        {indepW > 0 && (
-                          <span
-                            className="pr-segment-bar-slice pr-segment-bar-slice--indep"
-                            style={{ width: `${indepW}%` }}
-                          />
-                        )}
-                        {promptedW > 0 && (
-                          <span
-                            className="pr-segment-bar-slice pr-segment-bar-slice--prompted"
-                            style={{ width: `${promptedW}%` }}
-                          />
-                        )}
-                        {guidedW > 0 && (
-                          <span
-                            className="pr-segment-bar-slice pr-segment-bar-slice--guided"
-                            style={{ width: `${guidedW}%` }}
-                          />
-                        )}
-                        {unrecW > 0 && (
-                          <span
-                            className="pr-segment-bar-slice pr-segment-bar-slice--unrecorded"
-                            style={{ width: `${unrecW}%` }}
-                          />
-                        )}
+                        <div className="pr-segment-legend">
+                          <span>
+                            <i className="pr-legend-dot pr-legend-dot--indep" aria-hidden="true" />
+                            Independent{' '}
+                            <strong className="pr-tabular">
+                              {independence.independentResponses}
+                            </strong>
+                          </span>
+                          <span>
+                            <i
+                              className="pr-legend-dot pr-legend-dot--prompted"
+                              aria-hidden="true"
+                            />
+                            Prompted <strong className="pr-tabular">{promptedCount}</strong>
+                          </span>
+                          <span>
+                            <i className="pr-legend-dot pr-legend-dot--guided" aria-hidden="true" />
+                            Guided <strong className="pr-tabular">{guidedCount}</strong>
+                          </span>
+                          <span>
+                            <i
+                              className="pr-legend-dot pr-legend-dot--unrecorded"
+                              aria-hidden="true"
+                            />
+                            Unrecorded{' '}
+                            <strong className="pr-tabular">
+                              {independence.missingAssistanceResponses}
+                            </strong>
+                          </span>
+                        </div>
                       </div>
+                    );
+                  })()}
 
-                      <div className="pr-segment-legend">
-                        <span>
-                          <i className="pr-legend-dot pr-legend-dot--indep" aria-hidden="true" />
-                          Independent
-                        </span>
-                        <span>
-                          <i className="pr-legend-dot pr-legend-dot--prompted" aria-hidden="true" />
-                          Prompted
-                        </span>
-                        <span>
-                          <i className="pr-legend-dot pr-legend-dot--guided" aria-hidden="true" />
-                          Guided
-                        </span>
-                        <span>
-                          <i
-                            className="pr-legend-dot pr-legend-dot--unrecorded"
-                            aria-hidden="true"
-                          />
-                          Unrecorded
-                        </span>
+                  {/* Icon-Led 2x3 Metric Tiles (Apple Health Pinned Grid Style) */}
+                  <div className="pr-assist-tile-grid">
+                    <div
+                      className="pr-assist-tile"
+                      title="Responses completed without educator prompts or guidance"
+                    >
+                      <span className="pr-tile-icon pr-tile-icon--green" aria-hidden="true">
+                        <CheckCircle2 size={16} strokeWidth={2.2} />
+                      </span>
+                      <div className="pr-tile-text">
+                        <span className="pr-tile-label">Independent</span>
+                        <div className="pr-tile-metric">
+                          <strong className="pr-tile-count">
+                            {independence.independentResponses}
+                          </strong>
+                          <span className="pr-tile-sub">
+                            {formatPercentage(independence.independentRatePct, '--')}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  );
-                })()}
 
-                <div className="pr-assist-breakdown">
-                  <div className="pr-assist-row">
-                    <div>
-                      <div className="pr-assist-name">Independent responses</div>
-                      <div className="pr-assist-meta">
-                        {independence.knownAssistanceResponses > 0
-                          ? `${formatPercentage(independence.independentRatePct, 'No Data')} of classified responses`
-                          : 'No classified responses'}
+                    <div className="pr-assist-tile" title="Spoken cues or reminders">
+                      <span className="pr-tile-icon pr-tile-icon--blue" aria-hidden="true">
+                        <Volume2 size={16} strokeWidth={2.2} />
+                      </span>
+                      <div className="pr-tile-text">
+                        <span className="pr-tile-label">Verbal</span>
+                        <div className="pr-tile-metric">
+                          <strong className="pr-tile-count">
+                            {independence.verbalPromptResponses}
+                          </strong>
+                        </div>
                       </div>
                     </div>
-                    <strong className="pr-assist-count">{independence.independentResponses}</strong>
-                  </div>
-                  <div className="pr-assist-row">
-                    <div>
-                      <div className="pr-assist-name">Verbal prompts</div>
-                      <div className="pr-assist-meta">Spoken cues or reminders</div>
-                    </div>
-                    <strong className="pr-assist-count">
-                      {independence.verbalPromptResponses}
-                    </strong>
-                  </div>
-                  <div className="pr-assist-row">
-                    <div>
-                      <div className="pr-assist-name">Visual prompts</div>
-                      <div className="pr-assist-meta">On-screen hints or visual cues</div>
-                    </div>
-                    <strong className="pr-assist-count">
-                      {independence.visualPromptResponses}
-                    </strong>
-                  </div>
-                  <div className="pr-assist-row">
-                    <div>
-                      <div className="pr-assist-name">Gesture or physical assistance</div>
-                      <div className="pr-assist-meta">Pointing, modelling or hand guidance</div>
-                    </div>
-                    <strong className="pr-assist-count">
-                      {independence.gestureAssistanceResponses +
-                        independence.physicalAssistanceResponses}
-                    </strong>
-                  </div>
-                  <div className="pr-assist-row">
-                    <div>
-                      <div className="pr-assist-name">Guided responses</div>
-                      <div className="pr-assist-meta">Completed with educator guidance</div>
-                    </div>
-                    <strong className="pr-assist-count">{independence.guidedRetryResponses}</strong>
-                  </div>
-                  <div className="pr-assist-row">
-                    <div>
-                      <div className="pr-assist-name">Retries recorded</div>
-                      <div className="pr-assist-meta">
-                        {independence.retryResponses} responses with retry (
-                        {formatPercentage(independence.retryRatePct, 'No Data')})
+
+                    <div className="pr-assist-tile" title="On-screen hints or visual cues">
+                      <span className="pr-tile-icon pr-tile-icon--indigo" aria-hidden="true">
+                        <Eye size={16} strokeWidth={2.2} />
+                      </span>
+                      <div className="pr-tile-text">
+                        <span className="pr-tile-label">Visual</span>
+                        <div className="pr-tile-metric">
+                          <strong className="pr-tile-count">
+                            {independence.visualPromptResponses}
+                          </strong>
+                        </div>
                       </div>
                     </div>
-                    <strong className="pr-assist-count">{independence.totalRetries}</strong>
-                  </div>
-                  <div className="pr-assist-row pr-assist-row--muted">
-                    <div>
-                      <div className="pr-assist-name">Unrecorded assistance metadata</div>
-                      <div className="pr-assist-meta">Excluded from independent response rate</div>
+
+                    <div
+                      className="pr-assist-tile"
+                      title="Pointing, modelling or physical guidance"
+                    >
+                      <span className="pr-tile-icon pr-tile-icon--teal" aria-hidden="true">
+                        <Hand size={16} strokeWidth={2.2} />
+                      </span>
+                      <div className="pr-tile-text">
+                        <span className="pr-tile-label">Physical</span>
+                        <div className="pr-tile-metric">
+                          <strong className="pr-tile-count">
+                            {independence.gestureAssistanceResponses +
+                              independence.physicalAssistanceResponses}
+                          </strong>
+                        </div>
+                      </div>
                     </div>
-                    <strong className="pr-assist-count">
-                      {independence.missingAssistanceResponses}
-                    </strong>
+
+                    <div className="pr-assist-tile" title="Completed with educator guidance">
+                      <span className="pr-tile-icon pr-tile-icon--amber" aria-hidden="true">
+                        <Users size={16} strokeWidth={2.2} />
+                      </span>
+                      <div className="pr-tile-text">
+                        <span className="pr-tile-label">Guided</span>
+                        <div className="pr-tile-metric">
+                          <strong className="pr-tile-count">
+                            {independence.guidedRetryResponses}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className="pr-assist-tile"
+                      title={`${independence.retryResponses} responses with retry (${formatPercentage(independence.retryRatePct, 'No Data')})`}
+                    >
+                      <span className="pr-tile-icon pr-tile-icon--orange" aria-hidden="true">
+                        <RotateCcw size={16} strokeWidth={2.2} />
+                      </span>
+                      <div className="pr-tile-text">
+                        <span className="pr-tile-label">Retries</span>
+                        <div className="pr-tile-metric">
+                          <strong className="pr-tile-count">{independence.totalRetries}</strong>
+                          <span className="pr-tile-sub">
+                            {formatPercentage(independence.retryRatePct, '--')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                {independence.missingAssistanceResponses > 0 && (
-                  <div className="pr-info-panel" role="note">
-                    {independence.missingAssistanceResponses} scored{' '}
-                    {independence.missingAssistanceResponses === 1
-                      ? 'response has'
-                      : 'responses have'}{' '}
-                    unrecorded assistance metadata and{' '}
-                    {independence.missingAssistanceResponses === 1 ? 'is' : 'are'} excluded from the
-                    independent response rate.
-                  </div>
-                )}
+                <div className="pr-health-card-foot" role="note">
+                  <Info size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>
+                    {independence.missingAssistanceResponses > 0
+                      ? `${independence.missingAssistanceResponses} unrecorded ${independence.missingAssistanceResponses === 1 ? 'response' : 'responses'} excluded from independence rate`
+                      : 'All scored responses have recorded assistance data'}
+                  </span>
+                </div>
               </section>
             )}
           </div>
 
-          {/* Like-for-like Activity Comparison Table */}
+          {/* Apple Health Trends: Like-for-like Activity Comparison */}
           {historicalComparisons.length > 0 && (
             <section className="pr-surface pr-section" aria-labelledby="sec-comparison">
-              <div className="pr-section-head">
-                <div>
-                  <h2 id="sec-comparison" className="pr-section-title">
-                    Like-for-like activity comparison
+              <div className="pr-health-card-head">
+                <div className="pr-health-cat-title pr-cat--indigo">
+                  <span className="pr-cat-icon-badge pr-cat-icon-badge--indigo" aria-hidden="true">
+                    <Activity size={16} strokeWidth={2.2} />
+                  </span>
+                  <h2 id="sec-comparison" className="pr-health-card-title">
+                    Activity trends
                   </h2>
-                  <p className="pr-meta">
-                    Compares completed attempts only within the same activity and difficulty level.
-                  </p>
                 </div>
+                <span className="pr-meta">Same activity and difficulty</span>
               </div>
-              <div className="pr-table-wrap">
-                <table className="pr-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Activity</th>
-                      <th scope="col">Difficulty</th>
-                      <th scope="col">Completed</th>
-                      <th scope="col">First to latest</th>
-                      <th scope="col">Change</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historicalComparisons.map((group) => {
-                      const canCompare = group.completedCount >= 2;
-                      const trend = canCompare ? trendLabel(group.accuracyDeltaPts) : null;
-                      return (
-                        <tr key={`${group.activityId}-${group.difficulty}`}>
-                          <td className="pr-activity-cell">
-                            <span className="pr-strong">{group.activityTitle}</span>
-                            <div className="pr-meta">
-                              {group.activityCode} · {CATEGORY_LABELS[group.activityType]}
+
+              <div className="pr-trends-grid">
+                {historicalComparisons.map((group) => {
+                  const canCompare = group.completedCount >= 2;
+                  const trend = canCompare ? trendLabel(group.accuracyDeltaPts) : null;
+                  const firstPct = Math.round(group.firstAccuracyPct);
+                  const latestPct = Math.round(group.latestAccuracyPct);
+
+                  return (
+                    <div key={`${group.activityId}-${group.difficulty}`} className="pr-trend-card">
+                      <div className="pr-trend-card-head">
+                        <div className="pr-trend-card-title-wrap">
+                          <span className="pr-strong">{group.activityTitle}</span>
+                          <span className="pr-meta">
+                            {group.activityCode} · {DIFFICULTY_LABELS[group.difficulty]} ·{' '}
+                            {group.completedCount}{' '}
+                            {group.completedCount === 1 ? 'attempt' : 'attempts'}
+                          </span>
+                        </div>
+
+                        {canCompare ? (
+                          <button
+                            type="button"
+                            className="pr-btn pr-btn--subtle pr-btn--sm"
+                            onClick={() =>
+                              setComparing({
+                                activityId: group.activityId,
+                                activityTitle: group.activityTitle,
+                                difficulty: group.difficulty,
+                              })
+                            }
+                          >
+                            <span>Compare</span>
+                            <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <span className="pr-badge pr-badge--muted">1 attempt</span>
+                        )}
+                      </div>
+
+                      <div className="pr-trend-compare-strip">
+                        <div className="pr-trend-point">
+                          <span className="pr-trend-point-label">
+                            {canCompare ? 'First' : 'Latest'}
+                          </span>
+                          <strong className="pr-trend-point-val">{firstPct}%</strong>
+                          <div className="pr-kpi-mini-bar" aria-hidden="true">
+                            <span
+                              className="pr-kpi-mini-fill pr-kpi-mini-fill--muted"
+                              style={{ width: `${Math.min(100, firstPct)}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {canCompare && trend ? (
+                          <>
+                            <div
+                              className={`pr-trend-arrow-badge pr-trend-arrow-badge--${trend.tone}`}
+                              title={trend.text}
+                            >
+                              {trend.tone === 'up' ? (
+                                <ArrowUpRight size={16} strokeWidth={2.4} aria-hidden="true" />
+                              ) : trend.tone === 'down' ? (
+                                <ArrowDownRight size={16} strokeWidth={2.4} aria-hidden="true" />
+                              ) : (
+                                <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
+                              )}
+                              <span>{trend.text}</span>
                             </div>
-                          </td>
-                          <td>{DIFFICULTY_LABELS[group.difficulty]}</td>
-                          <td className="pr-tabular">{group.completedCount}</td>
-                          <td className="pr-tabular">
-                            {canCompare
-                              ? `${Math.round(group.firstAccuracyPct)}% to ${Math.round(group.latestAccuracyPct)}%`
-                              : `${Math.round(group.latestAccuracyPct)}%`}
-                          </td>
-                          <td>
-                            {trend ? (
-                              <span className={`pr-trend pr-trend--${trend.tone}`}>
-                                {trend.symbol} {trend.text}
-                              </span>
-                            ) : (
-                              <span className="pr-meta">Not enough attempts</span>
-                            )}
-                          </td>
-                          <td>
-                            {canCompare ? (
-                              <button
-                                type="button"
-                                className="pr-btn pr-btn--subtle pr-btn--sm"
-                                onClick={() =>
-                                  setComparing({
-                                    activityId: group.activityId,
-                                    activityTitle: group.activityTitle,
-                                    difficulty: group.difficulty,
-                                  })
-                                }
-                              >
-                                Compare
-                              </button>
-                            ) : (
-                              <span className="pr-meta">Need 2 completed attempts to compare</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+
+                            <div className="pr-trend-point pr-trend-point--latest">
+                              <span className="pr-trend-point-label">Latest</span>
+                              <strong className="pr-trend-point-val">{latestPct}%</strong>
+                              <div className="pr-kpi-mini-bar" aria-hidden="true">
+                                <span
+                                  className="pr-kpi-mini-fill pr-kpi-mini-fill--blue"
+                                  style={{ width: `${Math.min(100, latestPct)}%` }}
+                                />
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <span className="pr-meta">Need 2 completed attempts to compare</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
 
           {/* Learning History */}
           <section className="pr-surface pr-section" aria-labelledby="sec-history">
-            <div className="pr-section-head">
-              <h2 id="sec-history" className="pr-section-title">
-                Learning history
-              </h2>
+            <div className="pr-health-card-head">
+              <div className="pr-health-cat-title pr-cat--indigo">
+                <span className="pr-cat-icon-badge pr-cat-icon-badge--indigo" aria-hidden="true">
+                  <History size={16} strokeWidth={2.2} />
+                </span>
+                <h2 id="sec-history" className="pr-health-card-title">
+                  Learning history
+                </h2>
+              </div>
+              <span className="pr-count-pill">{filteredSessions.length} sessions</span>
             </div>
 
             <div className="pr-history-filters">
@@ -1412,10 +1643,16 @@ export function LearnerReport({
 
           {/* Teacher Observations and Comments */}
           <section className="pr-surface pr-section" aria-labelledby="sec-observations">
-            <div className="pr-section-head">
-              <h2 id="sec-observations" className="pr-section-title">
-                Teacher observations and comments
-              </h2>
+            <div className="pr-health-card-head">
+              <div className="pr-health-cat-title pr-cat--amber">
+                <span className="pr-cat-icon-badge pr-cat-icon-badge--amber" aria-hidden="true">
+                  <MessageSquareText size={16} strokeWidth={2.2} />
+                </span>
+                <h2 id="sec-observations" className="pr-health-card-title">
+                  Teacher observations and comments
+                </h2>
+              </div>
+              <span className="pr-count-pill">{allNotes.length} notes</span>
             </div>
 
             {allNotes.length === 0 ? (
