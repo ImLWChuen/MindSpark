@@ -1,15 +1,46 @@
+import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
+import type Mail from 'nodemailer/lib/mailer/index.js';
 import { config } from './index.js';
 import { CircuitBreaker } from '@infra/resilience/index.js';
 import { logger } from '@infra/logging_audit/index.js';
+import {
+  buildEducatorApprovedEmail,
+  buildNotificationEventEmail,
+  buildPasswordResetEmail,
+  buildTestNotificationEmail,
+  EMAIL_DESIGN_TOKENS,
+  MINDSPARK_SUPPORT_EMAIL,
+  renderTransactionalEmailHtml,
+  renderTransactionalEmailText,
+  type EmailCallout,
+  type EmailSecurityNote,
+  type RenderedTransactionalEmail,
+  type TransactionalEmailOptions,
+} from './emailTemplates.js';
 
-export const DEFAULT_SUPPORT_EMAIL = 'mindspark.usm.support@gmail.com';
+export const DEFAULT_SUPPORT_EMAIL = MINDSPARK_SUPPORT_EMAIL;
+
+export {
+  buildEducatorApprovedEmail,
+  buildNotificationEventEmail,
+  buildPasswordResetEmail,
+  buildTestNotificationEmail,
+  EMAIL_DESIGN_TOKENS,
+  renderTransactionalEmailHtml,
+  renderTransactionalEmailText,
+  type EmailCallout,
+  type EmailSecurityNote,
+  type RenderedTransactionalEmail,
+  type TransactionalEmailOptions,
+};
 
 export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  headers?: Record<string, string>;
 }
 
 export interface EmailDeliveryResult {
@@ -50,13 +81,67 @@ export function isEmailDeliveryConfigured(): boolean {
   return true;
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+export function extractSenderDomain(sender: string): string {
+  const angleMatch = /<([^<>]+)>/.exec(sender);
+  const address = (angleMatch ? angleMatch[1] : sender).trim();
+  const atIdx = address.lastIndexOf('@');
+  if (atIdx !== -1) {
+    const domain = address
+      .slice(atIdx + 1)
+      .trim()
+      .toLowerCase();
+    if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
+      return domain;
+    }
+  }
+  return 'gmail.com';
+}
+
+export function buildMessageId(sender: string, now: Date = new Date()): string {
+  const domain = extractSenderDomain(sender);
+  const uniquePart = `${now.getTime()}.${crypto.randomBytes(12).toString('hex')}`;
+  return `<${uniquePart}@${domain}>`;
+}
+
+export function formatRfc5322Date(now: Date = new Date()): string {
+  return now.toUTCString();
+}
+
+export function buildEmailHeaders(customHeaders?: Record<string, string>): Record<string, string> {
+  const merged: Record<string, string> = {};
+  let hasAutoSubmitted = false;
+
+  if (customHeaders) {
+    for (const [key, value] of Object.entries(customHeaders)) {
+      if (key.toLowerCase() === 'auto-submitted') {
+        hasAutoSubmitted = true;
+      }
+      merged[key] = value;
+    }
+  }
+
+  if (!hasAutoSubmitted) {
+    merged['Auto-Submitted'] = 'auto-generated';
+  }
+
+  return merged;
+}
+
+export function buildTransportMailOptions(
+  message: EmailMessage,
+  sender: string,
+  now: Date = new Date(),
+): Mail.Options {
+  return {
+    from: sender,
+    to: message.to,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+    date: formatRfc5322Date(now),
+    messageId: buildMessageId(sender, now),
+    headers: buildEmailHeaders(message.headers),
+  };
 }
 
 export function buildMindSparkEmailHtml(params: {
@@ -65,48 +150,25 @@ export function buildMindSparkEmailHtml(params: {
   body: string;
   ctaLabel?: string;
   ctaUrl?: string;
+  showCtaFallbackUrl?: boolean;
+  eyebrow?: string;
+  preheader?: string;
+  callout?: EmailCallout;
+  securityNote?: EmailSecurityNote;
   footerNote?: string;
+  appOrigin?: string;
 }): string {
-  const greeting = params.recipientName ? `Hi ${escapeHtml(params.recipientName)},` : 'Hello,';
-  const safeTitle = escapeHtml(params.title);
-  const safeBody = escapeHtml(params.body).replace(/\n/g, '<br />');
-  const safeFooter = escapeHtml(
-    params.footerNote ??
-      'You received this email because email notifications are enabled in your MindSpark Profile settings.',
-  );
-  const ctaBlock =
-    params.ctaLabel && params.ctaUrl
-      ? `<p style="margin:24px 0 8px;"><a href="${escapeHtml(params.ctaUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:8px;font-size:14px;">${escapeHtml(params.ctaLabel)}</a></p>`
-      : '';
-
-  return [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<body style="margin:0;padding:24px;background:#f4f7fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827;">',
-    '<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">',
-    '<div style="background:#1e3a8a;color:#ffffff;padding:18px 24px;">',
-    '<div style="font-size:18px;font-weight:700;letter-spacing:0.2px;">MindSpark · PPDK USM</div>',
-    '</div>',
-    '<div style="padding:24px;">',
-    `<p style="margin:0 0 12px;font-size:14px;color:#475569;">${greeting}</p>`,
-    `<h1 style="margin:0 0 12px;font-size:18px;line-height:1.35;color:#0f172a;">${safeTitle}</h1>`,
-    `<p style="margin:0;font-size:15px;line-height:1.6;color:#334155;">${safeBody}</p>`,
-    ctaBlock,
-    '</div>',
-    '<div style="padding:16px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.5;color:#64748b;">',
-    `<p style="margin:0 0 4px;">${safeFooter}</p>`,
-    `<p style="margin:0;">MindSpark Support · ${escapeHtml(DEFAULT_SUPPORT_EMAIL)}</p>`,
-    '</div>',
-    '</div>',
-    '</body>',
-    '</html>',
-  ].join('');
+  return renderTransactionalEmailHtml({
+    ...params,
+    appOrigin: params.appOrigin ?? config.CLIENT_ORIGIN,
+  });
 }
 
 export async function sendEmail(message: EmailMessage): Promise<EmailDeliveryResult> {
   const sender = getEmailSenderAddress();
+  const normalizedHeaders = buildEmailHeaders(message.headers);
   if (customEmailSender) {
-    await customEmailSender(message);
+    await customEmailSender({ ...message, headers: normalizedHeaders });
     return { delivered: true, sender };
   }
 
@@ -136,13 +198,7 @@ export async function sendEmail(message: EmailMessage): Promise<EmailDeliveryRes
   });
 
   try {
-    await transporter.sendMail({
-      from: sender,
-      to: message.to,
-      subject: message.subject,
-      text: message.text,
-      html: message.html,
-    });
+    await transporter.sendMail(buildTransportMailOptions(message, sender));
     smtpCircuitBreaker.recordSuccess();
     return { delivered: true, sender };
   } catch (err) {
