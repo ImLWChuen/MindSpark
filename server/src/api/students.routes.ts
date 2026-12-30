@@ -11,6 +11,7 @@ import {
 import { ProfileService } from '@service/profile_service/index.js';
 import {
   DEVELOPMENTAL_TIERS,
+  LEARNER_BACKGROUNDS,
   SENSORY_FONT_FAMILIES,
   SENSORY_INPUT_MODES,
   SENSORY_TONE_PROFILES,
@@ -36,6 +37,7 @@ const sensoryConfigSchema = z.object({
     fontScale: z.number().min(1.0).max(2.0),
     reduceMotion: z.boolean(),
     focusMode: z.boolean(),
+    homeBackground: z.enum(LEARNER_BACKGROUNDS as unknown as [string, ...string[]]).optional(),
   }),
   motor: z.object({
     inputMode: z.enum(SENSORY_INPUT_MODES as unknown as [string, ...string[]]),

@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DEFAULT_SENSORY_CONFIG, type Activity, type Student } from '../src/shared/models/index.js';
 import { CalmModeProvider, useCalmMode } from '../src/ui/motion/CalmModeProvider.js';
 import { resolveLearnerTheme } from '../src/ui/learning_player/learnerTheme.js';
 import { LearningPlayer } from '../src/ui/learning_player/LearningPlayer.js';
+import { LearnerHomeShell } from '../src/ui/learner_home/LearnerHomeShell.js';
+import { learnerAuthService } from '../src/service/learner_auth/index.js';
+import { feedbackService } from '../src/service/feedback_service/index.js';
+import { ToastProvider } from '../src/ui/motion/index.js';
 
 const MOCK_STUDENT: Student = {
   id: 'stu-calm-1',
@@ -217,5 +221,104 @@ describe('Global Calm Mode & Personalised Sensory Adaptations', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Calm Mode: On$/i }));
     expect(player.getAttribute('data-calm-mode')).toBe('false');
     expect(screen.getByText('Which picture starts with B?')).toBeTruthy();
+  });
+
+  it('saves student background on LearnerHomeShell, disables fancy background in Calm Mode, and preserves tutorial launch and Whiteboard', async () => {
+    const updatePrefsSpy = vi
+      .spyOn(learnerAuthService, 'updateMyPreferences')
+      .mockImplementation(async (patch) => ({
+        ...MOCK_STUDENT.preferences,
+        ...patch,
+      }));
+    vi.spyOn(learnerAuthService, 'listMyAssignments').mockResolvedValue([
+      {
+        id: 'assign-1',
+        studentId: MOCK_STUDENT.id,
+        activityId: MOCK_ACTIVITY.id,
+        assignedByEducatorId: 'edu-1',
+        difficulty: 'EASY',
+        status: 'PENDING',
+        queueOrder: 0,
+        showTutorial: true,
+        assignedAt: '2026-12-30T00:00:00.000Z',
+        activity: MOCK_ACTIVITY,
+      },
+    ]);
+    vi.spyOn(learnerAuthService, 'listMyVisualSchedules').mockResolvedValue([]);
+    vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
+      studentId: MOCK_STUDENT.id,
+      totalStars: 12,
+      totalPoints: 120,
+      badges: [],
+      hasProvisionalRewards: false,
+    });
+    vi.spyOn(feedbackService, 'fetchTokenBoardFromServer').mockResolvedValue({
+      studentId: MOCK_STUDENT.id,
+      tokensEarned: 3,
+      targetTokens: 5,
+      goalLabel: '5 minutes free play',
+      goalsCompletedCount: 0,
+      updatedAt: '2026-12-30T00:00:00.000Z',
+    });
+    vi.spyOn(feedbackService, 'fetchPraiseFromServer').mockResolvedValue(null);
+
+    const onLaunchActivity = vi.fn();
+    const { container } = render(
+      <ToastProvider>
+        <CalmModeProvider>
+          <LearnerHomeShell
+            student={MOCK_STUDENT}
+            onStudentUpdated={vi.fn()}
+            onLaunchActivity={onLaunchActivity}
+            onLogout={vi.fn()}
+          />
+        </CalmModeProvider>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText('Letter & Picture Match')).toBeTruthy();
+
+    // Open Background picker and select Happy Farm scene
+    fireEvent.click(screen.getByRole('button', { name: /Background/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Happy Farm/i }));
+
+    const homeRoot = container.querySelector('.ms-learner-home');
+    expect(homeRoot?.getAttribute('data-home-bg')).toBe('scene_happy_farm');
+    expect(container.querySelector('.ms-learner-scene-backdrop')).toBeTruthy();
+    await waitFor(() => {
+      expect(updatePrefsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sensoryConfig: expect.objectContaining({
+            visual: expect.objectContaining({
+              homeBackground: 'scene_happy_farm',
+            }),
+          }),
+        }),
+      );
+    });
+
+    // Enable Calm Mode -> fancy scene background disabled immediately without losing saved preference
+    fireEvent.click(screen.getByRole('button', { name: /^Calm Mode$/i }));
+    expect(homeRoot?.getAttribute('data-calm-mode')).toBe('true');
+    expect(homeRoot?.getAttribute('data-home-bg')).toBe('default');
+    expect(container.querySelector('.ms-learner-scene-backdrop')).toBeNull();
+
+    // Turn Calm Mode back off -> student's saved Happy Farm scene is restored
+    fireEvent.click(screen.getByRole('button', { name: /^Calm Mode: On$/i }));
+    expect(homeRoot?.getAttribute('data-home-bg')).toBe('scene_happy_farm');
+    expect(container.querySelector('.ms-learner-scene-backdrop')).toBeTruthy();
+
+    // Launching activity preserves showTutorial: true
+    fireEvent.click(screen.getByRole('button', { name: /Start/i }));
+    expect(onLaunchActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activity: MOCK_ACTIVITY,
+        showTutorial: true,
+        assignmentId: 'assign-1',
+      }),
+    );
+
+    // Whiteboard button is available on LearnerHomeShell
+    expect(screen.getByRole('button', { name: /Whiteboard/i })).toBeTruthy();
   });
 });

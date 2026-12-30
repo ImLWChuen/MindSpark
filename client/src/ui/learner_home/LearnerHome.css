@@ -1,4 +1,5 @@
 .ms-learner-home {
+  position: relative;
   min-height: 100vh;
   background: var(--lp-bg, #f4f7ff);
   color: var(--lp-ink, #172033);
@@ -8,9 +9,82 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  isolation: isolate;
   transition:
     background-color 180ms ease,
     color 180ms ease;
+}
+
+.ms-learner-scene-backdrop {
+  position: fixed;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ms-learner-scene-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(244, 247, 255, 0.42) 55%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+}
+
+.ms-learner-home[data-sensory-theme='dark_slate'] .ms-learner-scene-backdrop::after {
+  background: rgba(15, 23, 42, 0.68);
+}
+
+.ms-learner-home--scene-bg .ms-learner-header,
+.ms-learner-home--scene-bg .ms-learner-now-card,
+.ms-learner-home--scene-bg .ms-learner-next-card,
+.ms-learner-home--scene-bg .ms-learner-panel,
+.ms-learner-home--scene-bg .ms-learner-empty,
+.ms-learner-home--scene-bg .ms-learner-sensory-drawer,
+.ms-learner-home--scene-bg .ms-bg-picker {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg .ms-learner-header,
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg .ms-learner-now-card,
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg .ms-learner-next-card,
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg .ms-learner-panel,
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg .ms-learner-empty,
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg
+  .ms-learner-sensory-drawer,
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg .ms-bg-picker {
+  background: rgba(30, 41, 59, 0.94);
+}
+
+/* Calm Mode strictly disables fancy gradients, scene imagery, and 3D Duolingo bevel motion */
+.ms-learner-home[data-calm-mode='true'] {
+  background: var(--lp-bg, #f4f7ff) !important;
+}
+
+.ms-learner-home[data-calm-mode='true'] .ms-learner-scene-backdrop {
+  display: none !important;
+}
+
+.ms-learner-home[data-calm-mode='true'] .ms-duo-unit-banner {
+  background: var(--lp-surface, #ffffff) !important;
+  color: var(--lp-ink, #172033) !important;
+  border: 1.5px solid var(--lp-border, #dce4f5) !important;
+  box-shadow: none !important;
+}
+
+.ms-learner-home[data-calm-mode='true'] .ms-duo-surface,
+.ms-learner-home[data-calm-mode='true'] .ms-duo-btn-primary,
+.ms-learner-home[data-calm-mode='true'] .ms-duo-btn-secondary,
+.ms-learner-home[data-calm-mode='true'] .ms-duo-audio-btn {
+  border-bottom-width: 1.5px !important;
+  box-shadow: none !important;
+  transform: none !important;
 }
 
 .ms-learner-home[data-reduce-motion='true'] *,
@@ -151,6 +225,23 @@
   background: var(--lp-accent-soft, #dbeafe);
   border-color: var(--lp-accent, #2563eb);
   color: var(--lp-accent-soft-ink, #1d4ed8);
+}
+
+.ms-learner-action-btn--whiteboard {
+  background: #f5f3ff;
+  border-color: #c4b5fd;
+  color: #5b21b6;
+}
+
+.ms-learner-action-btn--whiteboard:hover {
+  background: #ede9fe;
+  border-color: #a78bfa;
+}
+
+.ms-learner-home[data-sensory-theme='dark_slate'] .ms-learner-action-btn--whiteboard {
+  background: rgba(139, 92, 246, 0.18);
+  border-color: rgba(167, 139, 250, 0.45);
+  color: #ddd6fe;
 }
 
 .ms-learner-action-btn--subtle {
@@ -829,4 +920,333 @@
 .ms-sensory-root .ms-learner-mood-btn,
 .ms-sensory-root .ms-learner-action-btn--lg {
   min-height: max(var(--ms-tier-target, 48px), 64px);
+}
+
+/* Background Picker Panel */
+.ms-bg-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--lp-surface, #ffffff);
+  border: 2px solid var(--lp-border, #dce4f5);
+  border-radius: 20px;
+  box-shadow: var(--lp-card-shadow, 0 10px 28px rgba(37, 99, 235, 0.08));
+}
+
+.ms-bg-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ms-bg-picker-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--lp-ink, #172033);
+}
+
+.ms-bg-picker-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.ms-bg-picker-calm-note {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--lp-surface-2, #f4f7ff);
+  border: 1px solid var(--lp-border, #dce4f5);
+  color: var(--lp-muted, #4b5873);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ms-bg-picker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ms-bg-picker-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--lp-muted, #4b5873);
+}
+
+.ms-bg-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+.ms-bg-swatch-grid--scenes {
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+}
+
+.ms-bg-swatch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 2px solid var(--lp-border, #dce4f5);
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-ink, #172033);
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition:
+    transform 130ms ease,
+    border-color 130ms ease;
+}
+
+.ms-bg-swatch-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--lp-accent, #3b82f6);
+}
+
+.ms-bg-swatch-card--active {
+  border-color: var(--lp-accent, #2563eb);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+.ms-bg-swatch-preview {
+  width: 100%;
+  height: 44px;
+  border-radius: 11px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  display: block;
+}
+
+.ms-bg-swatch-preview--scene {
+  height: 68px;
+  background-size: cover;
+  background-position: center;
+}
+
+.ms-bg-swatch-label {
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* Duolingo-Inspired Tactile Activities Section */
+.ms-duo-progress-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #15803d;
+  border: 1.5px solid #bbf7d0;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.ms-duo-unit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+  color: #ffffff;
+  border-bottom: 4px solid #2563eb;
+  box-shadow: 0 8px 20px rgba(59, 130, 246, 0.2);
+}
+
+.ms-duo-unit-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ms-duo-unit-kicker {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.9;
+}
+
+.ms-duo-unit-sub {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.ms-duo-step-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ms-duo-step-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.ms-duo-step-dot--done {
+  background: #86efac;
+}
+
+.ms-duo-step-dot--current {
+  width: 26px;
+  background: #ffffff;
+}
+
+.ms-duo-surface {
+  border-width: 2px;
+  border-bottom-width: 5px;
+}
+
+.ms-duo-btn-primary {
+  border-bottom: 5px solid #1d4ed8 !important;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.26);
+  transition:
+    transform 100ms ease,
+    box-shadow 100ms ease;
+}
+
+.ms-duo-btn-primary:hover {
+  transform: translateY(-1px);
+}
+
+.ms-duo-btn-primary:active {
+  transform: translateY(2px);
+  border-bottom-width: 2px !important;
+}
+
+.ms-duo-btn-secondary {
+  border-width: 2px;
+  border-bottom-width: 4px;
+  transition:
+    transform 100ms ease,
+    background-color 140ms ease;
+}
+
+.ms-duo-btn-secondary:active {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.ms-duo-audio-btn {
+  width: 64px;
+  min-height: 64px;
+  padding: 0;
+  border-radius: 20px;
+  border-width: 2px;
+  border-bottom-width: 4px;
+  color: var(--lp-accent, #2563eb);
+}
+
+.ms-duo-step-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 2px solid #bfdbfe;
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.ms-learner-badge--tutorial {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.84rem;
+}
+
+/* Duolingo-style Routine Stepping Stones */
+.ms-duo-routine-track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ms-duo-routine-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 8px 16px 8px 10px;
+  border-radius: 18px;
+  border: 2px solid var(--lp-border, #dce4f5);
+  border-bottom-width: 4px;
+  background: var(--lp-surface-2, #f4f7ff);
+  color: var(--lp-ink, #172033);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.ms-duo-routine-step--done {
+  border-color: #86efac;
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.ms-duo-routine-node {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--lp-surface, #ffffff);
+  border: 2px solid var(--lp-border-strong, #c2cff0);
+  display: inline-grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.88rem;
+  flex-shrink: 0;
+}
+
+.ms-duo-routine-step--done .ms-duo-routine-node {
+  background: #22c55e;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.ms-duo-routine-label {
+  text-align: left;
+}
+
+/* Learner Whiteboard Drawer */
+.ms-learner-wb-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--lp-overlay, rgba(15, 23, 42, 0.56));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 2vw, 20px);
+  z-index: 70;
+}
+
+.ms-learner-wb-dialog {
+  width: 100%;
+  max-width: 1200px;
+  height: min(90vh, 860px);
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--lp-surface, #ffffff);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
 }
