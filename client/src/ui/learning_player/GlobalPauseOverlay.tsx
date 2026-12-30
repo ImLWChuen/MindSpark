@@ -74,7 +74,7 @@ export function GlobalPauseOverlay({ command, onEducatorResume }: GlobalPauseOve
             margin: '0 auto 14px',
             borderRadius: '50%',
             background: 'var(--lp-accent-soft, #eaf2ff)',
-            border: '3px solid var(--lp-accent, #2563eb)',
+            border: '2px solid var(--lp-border-strong, #c2cff0)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

@@ -149,7 +149,7 @@
 
 .ms-learner-action-btn--accent {
   background: var(--lp-accent-soft, #dbeafe);
-  border-color: var(--lp-accent, #2563eb);
+  border-color: var(--lp-border-strong, #c2cff0);
   color: var(--lp-accent-soft-ink, #1d4ed8);
 }
 
@@ -320,7 +320,7 @@
   padding: 0 26px 26px;
   overflow: hidden;
   background: var(--lp-surface, #ffffff);
-  border: 2.5px solid var(--lp-accent, #2563eb);
+  border: var(--lp-card-border-width, 1.5px) solid var(--lp-border, #dce4f5);
   border-radius: 24px;
   box-shadow: var(--lp-card-shadow, 0 10px 28px rgba(37, 99, 235, 0.08));
 }
@@ -539,7 +539,7 @@
 
 .ms-learner-token-slot--filled {
   border-style: solid;
-  border-color: var(--lp-accent, #2563eb);
+  border-color: var(--lp-border-strong, #c2cff0);
   background: var(--lp-accent-soft, #dbeafe);
   color: var(--lp-accent-soft-ink, #1d4ed8);
 }
@@ -626,7 +626,7 @@
 }
 
 .ms-learner-mood-btn[aria-pressed='true'] {
-  border-color: var(--lp-accent, #2563eb);
+  border-color: var(--lp-border-strong, #c2cff0);
   background: var(--lp-accent-soft, #dbeafe);
   color: var(--lp-accent-soft-ink, #1d4ed8);
 }

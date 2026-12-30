@@ -228,7 +228,7 @@
 
 .ms-sidebar-account-pill--active {
   background: linear-gradient(135deg, rgba(232, 249, 255, 0.94), rgba(196, 217, 255, 0.72));
-  border-color: rgba(0, 102, 204, 0.36);
+  border-color: rgba(255, 255, 255, 0.92);
   box-shadow:
     0 10px 22px rgba(0, 102, 204, 0.16),
     inset 0 1px 0 rgba(255, 255, 255, 0.92);
@@ -332,7 +332,7 @@
 
   .ms-sidebar-account-pill--active {
     background: #e8f3ff;
-    border-color: var(--action);
+    border-color: #cbd5e1;
   }
 }
 

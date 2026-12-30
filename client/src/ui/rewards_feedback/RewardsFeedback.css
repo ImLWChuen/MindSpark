@@ -459,7 +459,7 @@
 }
 
 .rf-mood-box--nudge {
-  box-shadow: 0 0 0 2px var(--lp-accent, #2563eb);
+  box-shadow: 0 0 0 2px var(--lp-border-strong, #c2cff0);
 }
 
 .rf-mood-grid {
@@ -520,7 +520,7 @@
 }
 
 .rf-mood-card--selected {
-  border-color: var(--lp-accent, #2563eb);
+  border-color: var(--lp-border-strong, #c2cff0);
   box-shadow: 0 0 0 3px var(--lp-accent-soft, #e8f0ff);
 }
 
@@ -729,7 +729,7 @@
 }
 
 .rf-chip-btn--active {
-  border-color: var(--lp-accent, #2563eb);
+  border-color: var(--lp-border-strong, #c2cff0);
   background-color: var(--lp-accent-soft, #e8f0ff);
   color: var(--lp-accent-soft-ink, #1d4ed8);
 }
@@ -899,8 +899,8 @@
 }
 
 .sb-sticker-card--selected {
-  border-color: var(--lp-accent, #2563eb);
-  border-bottom-color: var(--lp-accent-lip, #1e40af);
+  border-color: var(--lp-border-strong, #c2cff0);
+  border-bottom-color: var(--lp-border-strong, #c2cff0);
 }
 
 .sb-sticker-card--locked {

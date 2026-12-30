@@ -92,8 +92,8 @@
 }
 
 .ms-cat-dropdown-trigger[aria-expanded='true'] {
-  border-color: var(--action);
-  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.14);
+  border-color: #94a3b8;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
 }
 
 .ms-cat-dropdown-trigger:disabled {
@@ -339,7 +339,7 @@
 }
 
 .ms-cat-filter-trigger--active {
-  border-color: var(--action);
+  border-color: #cbd5e1;
   background: #eff6ff;
   color: var(--action);
 }

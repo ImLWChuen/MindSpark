@@ -37,7 +37,7 @@ const STATUS_BADGE: Record<
     label: 'In Calm Corner',
     bg: '#E8F9FF',
     color: '#075985',
-    border: '#0066CC',
+    border: '#CBD5E1',
   },
   LESSON_COMPLETE: {
     label: 'Lesson Complete',
