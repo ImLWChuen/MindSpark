@@ -29,7 +29,7 @@ import {
   verifyRefreshToken,
 } from '@infra/authentication/index.js';
 import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
-import { buildMindSparkEmailHtml, sendEmail } from '@infra/configuration/email.js';
+import { buildPasswordResetEmail, sendEmail } from '@infra/configuration/email.js';
 import {
   AppError,
   ConflictError,
@@ -284,18 +284,17 @@ authRouter.post('/forgot-password', recoveryRateLimiter(), async (req, res, next
       await userRepo.createPasswordResetToken(user.id, tokenHash, expiresAt);
 
       const resetUrl = `${config.CLIENT_ORIGIN}/#/reset-password?token=${rawToken}`;
+      const resetEmail = buildPasswordResetEmail({
+        recipientName: user.fullName,
+        resetUrl,
+        expiresMinutes: config.PASSWORD_RESET_TTL_MINUTES,
+        appOrigin: config.CLIENT_ORIGIN,
+      });
       await sendEmail({
         to: user.email,
-        subject: 'Reset your MindSpark password',
-        text: `Use this link to set a new MindSpark password (valid for ${config.PASSWORD_RESET_TTL_MINUTES} minutes): ${resetUrl}`,
-        html: buildMindSparkEmailHtml({
-          recipientName: user.fullName,
-          title: 'Reset your MindSpark password',
-          body: `We received a request to reset your MindSpark password. This link is valid for ${config.PASSWORD_RESET_TTL_MINUTES} minutes. If you did not request this, you can safely ignore this email.`,
-          ctaLabel: 'Reset password',
-          ctaUrl: resetUrl,
-          footerNote: 'This is a security email sent from PPDK USM MindSpark.',
-        }),
+        subject: resetEmail.subject,
+        text: resetEmail.text,
+        html: resetEmail.html,
       });
 
       await recordAudit({
