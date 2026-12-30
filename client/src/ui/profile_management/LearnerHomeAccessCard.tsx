@@ -22,12 +22,6 @@ function defaultPinTypeForTier(tier?: DevelopmentalTier): PinType {
   return 'NUMERIC_PIN';
 }
 
-const PIN_HELP: Record<PinType, string> = {
-  NUMERIC_PIN: 'Exactly 4 digits (e.g. 1234).',
-  USERNAME_PIN: '4 to 32 characters.',
-  EMOJI_PIN: '2 or 3 picture codes joined with "-" (SUN, STAR, APPLE, CAT, FLOWER, CAR).',
-};
-
 export function LearnerHomeAccessCard({
   studentId,
   studentName,
@@ -245,13 +239,7 @@ export function LearnerHomeAccessCard({
         )}
 
         <form onSubmit={handleSaveCredentials} className="ms-ws-panel-row">
-          <div className="ms-ws-setting-copy">
-            <span className="ms-ws-setting-name">Username &amp; PIN</span>
-            <span className="ms-ws-setting-desc">
-              Assign credentials so {studentName} can practise at home without accessing educator
-              views. {PIN_HELP[quickPinType]}
-            </span>
-          </div>
+          <span className="ms-ws-setting-name">Username &amp; PIN</span>
 
           <div className="ms-ws-field-grid">
             <label className="ms-ws-field">
