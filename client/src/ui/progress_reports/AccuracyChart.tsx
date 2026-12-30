@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface AccuracyPoint {
   id: string;
-  /** Short x-axis label, e.g. "5 Dec". */
+  /** Short x-axis label, e.g. "5 Dec" or "5 Dec, 14:10". */
   label: string;
-  /** Accuracy 0–100. */
+  /** Accuracy percentage in [0, 100]. */
   value: number;
-  /** Hollow marker = attempt stopped early / no completed attempts. */
-  hollow?: boolean;
+  /** Primary tooltip title, e.g. "Attempt 1 - 5 Dec, 14:10". */
   title: string;
+  /** Supporting tooltip metadata lines (score, retries, assistance). */
   details: string[];
 }
 
@@ -17,27 +17,48 @@ interface AccuracyChartProps {
   /** Accessible description of what the chart shows. */
   ariaLabel: string;
   height?: number;
-  /** Optional baseline percentage reference line (0-100). */
-  baselinePct?: number | null;
-  /** Optional teacher-defined target goal percentage line (0-100). */
-  targetPct?: number | null;
 }
 
-const PAD = { top: 18, right: 44, bottom: 30, left: 44 };
-const GRID = [0, 50, 100];
+const PAD = { top: 24, right: 28, bottom: 38, left: 48 };
+const Y_TICKS = [0, 50, 100] as const;
 
 /**
- * Single-series accuracy line (0–100%) across sessions or attempts. One axis, thin 2px line,
- * 10px markers with a surface ring, a direct label on the latest point only, and a
- * hover/focus tooltip. The data is also listed in a table elsewhere on the page.
+ * Picks between 2 and 5 evenly distributed tick indices (always including first and last)
+ * so date labels stay readable and never overlap regardless of container width.
  */
-export function AccuracyChart({
-  points,
-  ariaLabel,
-  height = 220,
-  baselinePct,
-  targetPct,
-}: AccuracyChartProps) {
+function pickVisibleTickIndices(
+  count: number,
+  plotWidth: number,
+  maxLabelChars: number,
+): Set<number> {
+  if (count <= 0) return new Set();
+  if (count === 1) return new Set([0]);
+  if (count === 2) return new Set([0, 1]);
+
+  const approxLabelPx = Math.max(54, maxLabelChars * 6.8 + 18);
+  const maxByWidth = Math.max(2, Math.floor(plotWidth / approxLabelPx) + 1);
+  const targetTicks = Math.min(5, count, maxByWidth);
+
+  if (targetTicks >= count) {
+    return new Set(Array.from({ length: count }, (_, i) => i));
+  }
+
+  const chosen = new Set<number>([0, count - 1]);
+  const interiorSlots = targetTicks - 2;
+  for (let s = 1; s <= interiorSlots; s += 1) {
+    const idx = Math.round((s / (interiorSlots + 1)) * (count - 1));
+    chosen.add(idx);
+  }
+  return chosen;
+}
+
+/**
+ * Simple chronological Cartesian line chart (0% to 100% correctness).
+ * Uses straight line segments (no curved smoothing, no area fill, no closed polygons),
+ * subtle horizontal gridlines at 0%, 50%, and 100%, circular data markers, and
+ * accessible hover/focus/tap tooltips.
+ */
+export function AccuracyChart({ points, ariaLabel, height = 240 }: AccuracyChartProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -45,169 +66,170 @@ export function AccuracyChart({
   useEffect(() => {
     const el = wrapRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const next = Math.floor(el.getBoundingClientRect().width);
+      if (next > 0) setWidth(next);
+    };
+    measure();
     const observer = new ResizeObserver((entries) => {
-      const next = Math.floor(entries[0]?.contentRect.width ?? 640);
+      const next = Math.floor(entries[0]?.contentRect.width ?? 0);
       if (next > 0) setWidth(next);
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  const plotW = Math.max(120, width - PAD.left - PAD.right);
-  const plotH = height - PAD.top - PAD.bottom;
-  const xFor = (i: number) =>
-    PAD.left + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
-  const yFor = (v: number) => PAD.top + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+  const chartWidth = Math.max(280, width);
+  const plotW = Math.max(160, chartWidth - PAD.left - PAD.right);
+  const plotH = Math.max(120, height - PAD.top - PAD.bottom);
 
-  const coords = points.map((p, i) => ({ ...p, x: xFor(i), y: yFor(p.value) }));
-  const path = coords
-    .map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+  const coords = useMemo(() => {
+    const xFor = (i: number) =>
+      PAD.left + (points.length <= 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
+    const yFor = (v: number) => PAD.top + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+    return points.map((p, i) => ({
+      ...p,
+      clampedValue: Math.max(0, Math.min(100, p.value)),
+      x: xFor(i),
+      y: yFor(p.value),
+    }));
+  }, [points, plotW, plotH]);
+
+  if (points.length < 2) {
+    return (
+      <div className="pr-chart-empty" role="status">
+        <p className="pr-meta">
+          At least two completed attempts are needed to display a progress line chart.
+        </p>
+      </div>
+    );
+  }
+
+  const yFor = (v: number) => PAD.top + plotH - (v / 100) * plotH;
+  const linePath = coords
+    .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
     .join(' ');
-  // Only draw axis labels that fit: all of them when spaced widely enough, otherwise the
-  // first and last (or just the last on very narrow charts). The tooltip carries the rest.
-  const longestLabel = Math.max(...points.map((p) => p.label.length), 1);
-  const labelWidth = longestLabel * 6.5 + 12;
-  const step = points.length > 1 ? plotW / (points.length - 1) : plotW;
-  // Edge labels are anchored start/end, so neighbours need 1.5 label widths of spacing.
-  const showEveryLabel = step >= labelWidth * 1.5;
-  const showFirstLabel = showEveryLabel || plotW >= labelWidth * 2;
-  const latest = coords[coords.length - 1];
+
+  const maxLabelChars = Math.max(...points.map((p) => p.label.length), 6);
+  const visibleTicks = pickVisibleTickIndices(points.length, plotW, maxLabelChars);
   const active = coords.find((c) => c.id === activeId) ?? null;
 
   return (
     <div className="pr-chart" ref={wrapRef}>
       <svg
-        width={width}
+        width="100%"
         height={height}
+        viewBox={`0 0 ${chartWidth} ${height}`}
         role="img"
         aria-label={ariaLabel}
         className="pr-chart-svg"
         onPointerLeave={() => setActiveId(null)}
       >
-        {GRID.map((g) => (
-          <g key={g}>
-            <line
-              x1={PAD.left}
-              x2={PAD.left + plotW}
-              y1={yFor(g)}
-              y2={yFor(g)}
-              className={g === 0 ? 'pr-chart-baseline' : 'pr-chart-grid'}
-            />
-            <text
-              x={PAD.left - 8}
-              y={yFor(g)}
-              className="pr-chart-axis"
-              textAnchor="end"
-              dominantBaseline="middle"
-            >
-              {g}%
-            </text>
-          </g>
-        ))}
+        {/* Horizontal gridlines & Y-axis labels (0%, 50%, 100%) */}
+        {Y_TICKS.map((tick) => {
+          const y = yFor(tick);
+          return (
+            <g key={tick}>
+              <line
+                x1={PAD.left}
+                x2={PAD.left + plotW}
+                y1={y}
+                y2={y}
+                fill="none"
+                stroke={tick === 0 ? '#D1D1D6' : '#E5E5EA'}
+                strokeWidth={1}
+                className={tick === 0 ? 'pr-chart-baseline' : 'pr-chart-grid'}
+              />
+              <text
+                x={PAD.left - 10}
+                y={y}
+                fill="#6E6E73"
+                fontSize={12}
+                textAnchor="end"
+                dominantBaseline="middle"
+                className="pr-chart-axis"
+              >
+                {tick}%
+              </text>
+            </g>
+          );
+        })}
 
+        {/* X-axis chronological labels (3 to 5 non-overlapping labels) */}
         {coords.map((c, i) =>
-          showEveryLabel || (i === 0 && showFirstLabel) || i === coords.length - 1 ? (
+          visibleTicks.has(i) ? (
             <text
               key={`x-${c.id}`}
               x={c.x}
-              y={height - 8}
+              y={height - 10}
+              fill="#6E6E73"
+              fontSize={11.5}
+              textAnchor={i === 0 ? 'start' : i === coords.length - 1 ? 'end' : 'middle'}
               className="pr-chart-axis"
-              textAnchor={
-                points.length === 1
-                  ? 'middle'
-                  : i === 0
-                    ? 'start'
-                    : i === coords.length - 1
-                      ? 'end'
-                      : 'middle'
-              }
             >
               {c.label}
             </text>
           ) : null,
         )}
 
-        {coords.length > 1 && <path d={path} className="pr-chart-line" />}
-
-        {typeof baselinePct === 'number' && Number.isFinite(baselinePct) && (
-          <g>
-            <line
-              x1={PAD.left}
-              x2={PAD.left + plotW}
-              y1={yFor(baselinePct)}
-              y2={yFor(baselinePct)}
-              className="pr-chart-ref-baseline"
-            />
-            <text x={PAD.left + 4} y={yFor(baselinePct) - 5} className="pr-chart-ref-label">
-              Baseline {Math.round(baselinePct)}%
-            </text>
-          </g>
-        )}
-
-        {typeof targetPct === 'number' && Number.isFinite(targetPct) && (
-          <g>
-            <line
-              x1={PAD.left}
-              x2={PAD.left + plotW}
-              y1={yFor(targetPct)}
-              y2={yFor(targetPct)}
-              className="pr-chart-ref-target"
-            />
-            <text
-              x={PAD.left + plotW - 4}
-              y={yFor(targetPct) - 5}
-              textAnchor="end"
-              className="pr-chart-ref-label pr-chart-ref-label--target"
-            >
-              Target {Math.round(targetPct)}%
-            </text>
-          </g>
-        )}
-
+        {/* Active vertical guide */}
         {active && (
           <line
             x1={active.x}
             x2={active.x}
             y1={PAD.top}
             y2={PAD.top + plotH}
+            fill="none"
+            stroke="#C7C7CC"
+            strokeWidth={1}
+            strokeDasharray="3 3"
             className="pr-chart-crosshair"
           />
         )}
 
-        {coords.map((c) => (
-          <g key={c.id}>
-            <circle
-              cx={c.x}
-              cy={c.y}
-              r={5}
-              className={c.hollow ? 'pr-chart-dot pr-chart-dot--hollow' : 'pr-chart-dot'}
-            />
-            {/* Larger invisible hit target for touch, pointer and keyboard focus */}
-            <circle
-              cx={c.x}
-              cy={c.y}
-              r={16}
-              className="pr-chart-hit"
-              tabIndex={0}
-              role="button"
-              aria-label={`${c.title}: ${Math.round(c.value)}%. ${c.details.join('. ')}`}
-              onPointerEnter={() => setActiveId(c.id)}
-              onFocus={() => setActiveId(c.id)}
-              onBlur={() => setActiveId((cur) => (cur === c.id ? null : cur))}
-            />
-          </g>
-        ))}
+        {/* Open straight-segment blue line (strictly fill="none", never a closed polygon) */}
+        <path
+          d={linePath}
+          fill="none"
+          stroke="#007AFF"
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="pr-chart-line"
+        />
 
-        {latest && (
-          <text
-            x={Math.min(latest.x + 10, PAD.left + plotW + PAD.right - 4)}
-            y={latest.y - 10}
-            className="pr-chart-direct"
-            textAnchor={points.length === 1 ? 'start' : 'end'}
-          >
-            {Math.round(latest.value)}%
-          </text>
-        )}
+        {/* Circular data-point markers + accessible transparent hit targets */}
+        {coords.map((c) => {
+          const isFocused = active?.id === c.id;
+          return (
+            <g key={c.id}>
+              <circle
+                cx={c.x}
+                cy={c.y}
+                r={isFocused ? 6.5 : 5}
+                fill="#007AFF"
+                stroke="#FFFFFF"
+                strokeWidth={2.5}
+                className="pr-chart-dot"
+              />
+              <circle
+                cx={c.x}
+                cy={c.y}
+                r={18}
+                fill="transparent"
+                stroke="none"
+                className="pr-chart-hit"
+                tabIndex={0}
+                role="button"
+                aria-label={`${c.title}: ${Math.round(c.clampedValue)}%. ${c.details.join('. ')}`}
+                onPointerEnter={() => setActiveId(c.id)}
+                onClick={() => setActiveId((cur) => (cur === c.id ? null : c.id))}
+                onFocus={() => setActiveId(c.id)}
+                onBlur={() => setActiveId((cur) => (cur === c.id ? null : cur))}
+              />
+            </g>
+          );
+        })}
       </svg>
 
       {active && (
@@ -215,14 +237,16 @@ export function AccuracyChart({
           className={`pr-chart-tooltip ${active.y < 110 ? 'pr-chart-tooltip--below' : ''}`}
           role="status"
           style={{
-            left: Math.min(Math.max(active.x, 90), width - 90),
-            top: active.y < 110 ? active.y + 14 : active.y - 12,
+            left: `${Math.min(Math.max(active.x, 104), chartWidth - 104)}px`,
+            top: `${active.y < 110 ? active.y + 16 : active.y - 14}px`,
           }}
         >
-          <strong>{active.title}</strong>
-          <span className="pr-chart-tooltip-value">{Math.round(active.value)}%</span>
-          {active.details.map((d) => (
-            <span key={d}>{d}</span>
+          <strong className="pr-chart-tooltip-title">{active.title}</strong>
+          <span className="pr-chart-tooltip-value">{Math.round(active.clampedValue)}%</span>
+          {active.details.map((line) => (
+            <span key={line} className="pr-chart-tooltip-meta">
+              {line}
+            </span>
           ))}
         </div>
       )}

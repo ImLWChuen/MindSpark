@@ -21,6 +21,11 @@ import {
 import { resolveReportWindow } from '../src/shared/utils/reportWindow.js';
 import { ProgressReportsPanel } from '../src/ui/progress_reports/ProgressReportsPanel.js';
 import { LearnerReport } from '../src/ui/progress_reports/LearnerReport.js';
+import {
+  ComparisonDialog,
+  sortAttemptsChronologically,
+} from '../src/ui/progress_reports/ComparisonDialog.js';
+import { AccuracyChart } from '../src/ui/progress_reports/AccuracyChart.js';
 import { tokenStorage } from '../src/infra/authentication/index.js';
 import { ToastProvider } from '../src/ui/motion/index.js';
 
@@ -318,7 +323,10 @@ describe('Canonical Student Progress Report — Deterministic Calculations & Uni
   });
 
   it('round-trips categorised observations and teacher comment envelopes without schema changes', () => {
-    const encodedObs = composeObservationText('Identified five objects accurately.', 'Communication');
+    const encodedObs = composeObservationText(
+      'Identified five objects accurately.',
+      'Communication',
+    );
     expect(parseObservationText(encodedObs)).toEqual({
       category: 'Communication',
       text: 'Identified five objects accurately.',
@@ -422,16 +430,20 @@ describe('Canonical Student Progress Report — Deterministic Calculations & Uni
     expect(await screen.findByText('Student Progress Report')).toBeTruthy();
     expect(screen.getByText('6/6')).toBeTruthy();
     expect(screen.getByText('82%')).toBeTruthy();
-    expect(screen.getByText('90%')).toBeTruthy();
+    expect(screen.getAllByText('90%').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Alphabet recognition')).toBeTruthy();
     expect(screen.getAllByText('Early numeracy').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Insufficient observations')).toBeTruthy();
     expect(screen.getByText('Independent performance')).toBeTruthy();
 
-    // Removed workflows must NOT appear
+    // Removed workflows & duplicate controls must NOT appear
     expect(screen.queryByText(/Parent Summary/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /Weekly PDF/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /2-Page Progress PDF/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Print$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Thresholds$/i })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Configure rules/i })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Download PDF/i })).toHaveLength(1);
 
     // Save teacher comments
     const saveBtn = screen.getByRole('button', { name: /Save comments/i });
@@ -439,5 +451,103 @@ describe('Canonical Student Progress Report — Deterministic Calculations & Uni
     await waitFor(() => {
       expect(screen.getByText(/Comments saved/i)).toBeTruthy();
     });
+  });
+
+  it('sorts comparison attempts chronologically, renders open blue line chart without black polygons, and disables comparison for single-attempt activities', async () => {
+    const outOfOrder = [
+      {
+        attemptId: 'att-3',
+        activityId: 'lit-1',
+        activityCode: 'LIT-01',
+        activityTitle: 'Letter & Picture Match',
+        activityType: 'LITERACY' as const,
+        difficulty: 'EASY' as const,
+        status: 'COMPLETED' as const,
+        accuracy: 100,
+        correctCount: 2,
+        totalQuestions: 2,
+        retries: 0,
+        startedAt: '2026-12-27T09:00:00.000Z',
+        completedAt: '2026-12-27T09:05:00.000Z',
+        educatorNotes: [],
+      },
+      {
+        attemptId: 'att-1',
+        activityId: 'lit-1',
+        activityCode: 'LIT-01',
+        activityTitle: 'Letter & Picture Match',
+        activityType: 'LITERACY' as const,
+        difficulty: 'EASY' as const,
+        status: 'COMPLETED' as const,
+        accuracy: 50,
+        correctCount: 1,
+        totalQuestions: 2,
+        retries: 1,
+        startedAt: '2026-12-20T09:00:00.000Z',
+        completedAt: '2026-12-20T09:04:00.000Z',
+        educatorNotes: [],
+      },
+      {
+        attemptId: 'att-2',
+        activityId: 'lit-1',
+        activityCode: 'LIT-01',
+        activityTitle: 'Letter & Picture Match',
+        activityType: 'LITERACY' as const,
+        difficulty: 'EASY' as const,
+        status: 'COMPLETED' as const,
+        accuracy: 75,
+        correctCount: 3,
+        totalQuestions: 4,
+        retries: 0,
+        startedAt: '2026-12-24T09:00:00.000Z',
+        completedAt: '2026-12-24T09:04:00.000Z',
+        educatorNotes: [],
+      },
+    ];
+
+    const sorted = sortAttemptsChronologically(outOfOrder);
+    expect(sorted.map((s) => s.attemptId)).toEqual(['att-1', 'att-2', 'att-3']);
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          studentId: 'stu-aiman',
+          activityId: 'lit-1',
+          activityTitle: 'Letter & Picture Match',
+          difficulty: 'EASY',
+          sessions: outOfOrder,
+          accuracyTrendDelta: 50,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const { container } = render(
+      <ComparisonDialog
+        studentId="stu-aiman"
+        studentName="Aiman"
+        activityId="lit-1"
+        activityTitle="Letter & Picture Match"
+        difficulty="EASY"
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText(/Improvement: \+50 percentage points/i)).toBeTruthy();
+    const linePath = container.querySelector('path.pr-chart-line');
+    expect(linePath).toBeTruthy();
+    expect(linePath?.getAttribute('fill')).toBe('none');
+    expect(linePath?.getAttribute('stroke')).toBe('#007AFF');
+    expect(linePath?.getAttribute('d')).not.toContain('Z');
+
+    const hitCircles = container.querySelectorAll('circle.pr-chart-hit');
+    expect(hitCircles.length).toBe(3);
+    hitCircles.forEach((circle) => {
+      expect(circle.getAttribute('fill')).toBe('transparent');
+    });
+
+    // Insufficient chart data renders an informative empty state instead of an invalid line
+    const emptyChart = render(<AccuracyChart points={[]} ariaLabel="Empty chart" />);
+    expect(emptyChart.getByText(/At least two completed attempts are needed/i)).toBeTruthy();
   });
 });

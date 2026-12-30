@@ -1,30 +1,59 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   CheckCircle2,
   Clock,
   CloudOff,
   CloudUpload,
   Heart,
+  Image as ImageIcon,
   Lock,
   LogOut,
+  Palette,
+  PenTool,
   Play,
   Settings,
   SlidersHorizontal,
   Sparkles,
   Star,
   Trophy,
+  Video,
   Volume2,
   Wind,
+  X,
 } from 'lucide-react';
 import type {
   Activity,
   AssignmentStatus,
   DifficultyLevel,
+  LearnerBackgroundId,
   ProgressionLevel,
   RewardSummary,
   SensoryVisualTheme,
   Student,
 } from '@shared/models/index.js';
+import { SectionErrorBoundary } from '@infra/error_handling/index.js';
+import {
+  getLearnerBackgroundOption,
+  LEARNER_BACKGROUND_OPTIONS,
+  readStoredLearnerBackground,
+  writeStoredLearnerBackground,
+} from './learnerBackgrounds.js';
+
+const WhiteboardView = lazy(() =>
+  import('@ui/whiteboard/WhiteboardView.js').then((m) => ({
+    default: m.WhiteboardView,
+  })),
+);
 import {
   learnerAuthService,
   type HydratedLearnerAssignment,
@@ -44,12 +73,14 @@ import {
   OFFLINE_QUEUE_CHANGED_EVENT,
 } from '@service/learning_engine/index.js';
 import { useI18n, type AppLocale } from '@shared/i18n/index.js';
+import { useCalmMode } from '@ui/motion/index.js';
 import { useDialogFocus } from '@ui/motion/useDialogFocus.js';
 import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import {
   ActivityCoverArt,
   CartoonArt,
   SparkBuddy,
+  StickerArtwork,
   type MotifKey,
 } from '@ui/learning_player/artwork/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
@@ -57,7 +88,6 @@ import { CalmCornerModal } from '@ui/learning_player/CalmCornerModal.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
 import { StickerBookModal } from '@ui/rewards_feedback/StickerBookModal.js';
 import { TokenBoardTrack } from '@ui/rewards_feedback/TokenBoardTrack.js';
-import { BuddyCompanion } from '@ui/rewards_feedback/BuddyCompanion.js';
 import './LearnerHome.css';
 
 export interface LaunchLearnerActivityPayload {
@@ -159,7 +189,15 @@ export function LearnerHomeShell({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stickerBookOpen, setStickerBookOpen] = useState(false);
   const [calmCornerOpen, setCalmCornerOpen] = useState(false);
-  const [lionHappy, setLionHappy] = useState(false);
+  const [whiteboardOpen, setWhiteboardOpen] = useState(false);
+  const [backgroundPickerOpen, setBackgroundPickerOpen] = useState(false);
+  const [selectedBackground, setSelectedBackground] = useState<LearnerBackgroundId>(() => {
+    const fromProfile = student.preferences.sensoryConfig?.visual.homeBackground;
+    if (fromProfile && LEARNER_BACKGROUND_OPTIONS.some((o) => o.id === fromProfile)) {
+      return fromProfile;
+    }
+    return readStoredLearnerBackground(student.id) ?? 'default';
+  });
   const [displayDrawerOpen, setDisplayDrawerOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
@@ -170,10 +208,13 @@ export function LearnerHomeShell({
   const [parentNoteSending, setParentNoteSending] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
   const { locale, setLocale, t } = useI18n();
+  const { isCalmMode, toggleCalmMode } = useCalmMode();
 
-  const resolvedTheme = useMemo(() => resolveLearnerTheme(student), [student]);
+  const resolvedTheme = useMemo(
+    () => resolveLearnerTheme(student, { calmMode: isCalmMode }),
+    [student, isCalmMode],
+  );
   const isSensoryLocked = Boolean(student.preferences.sensoryLocked);
-  const reduceMotion = resolvedTheme.isReducedMotion || !student.preferences.animationEnabled;
 
   const refreshSyncBadge = useCallback(() => {
     const queued = getOfflineAttemptQueue(student.id).length;
@@ -259,13 +300,48 @@ export function LearnerHomeShell({
   useEffect(() => {
     if (isSensoryLocked) {
       setDisplayDrawerOpen(false);
+      setBackgroundPickerOpen(false);
     }
   }, [isSensoryLocked]);
+
+  useEffect(() => {
+    const fromProfile = student.preferences.sensoryConfig?.visual.homeBackground;
+    if (fromProfile && LEARNER_BACKGROUND_OPTIONS.some((o) => o.id === fromProfile)) {
+      setSelectedBackground(fromProfile);
+      writeStoredLearnerBackground(student.id, fromProfile);
+    } else {
+      const stored = readStoredLearnerBackground(student.id);
+      setSelectedBackground(stored ?? 'default');
+    }
+  }, [student.id, student.preferences.sensoryConfig?.visual.homeBackground]);
 
   const activeQueue = useMemo(
     () => assignments.filter((a) => a.status !== 'COMPLETED').slice(0, 3),
     [assignments],
   );
+  const completedCount = useMemo(
+    () => assignments.filter((a) => a.status === 'COMPLETED').length,
+    [assignments],
+  );
+  const totalAssignedCount = assignments.length;
+
+  const effectiveBackgroundId: LearnerBackgroundId =
+    isCalmMode || resolvedTheme.theme === 'high_contrast' ? 'default' : selectedBackground;
+  const activeBackgroundOption = useMemo(
+    () => getLearnerBackgroundOption(effectiveBackgroundId),
+    [effectiveBackgroundId],
+  );
+  const hasFancyBackground = activeBackgroundOption.kind !== 'default';
+  const hasSceneBackground =
+    activeBackgroundOption.kind === 'scene' && Boolean(activeBackgroundOption.imageUrl);
+
+  const rootStyle = useMemo<CSSProperties>(() => {
+    const base: CSSProperties = { ...resolvedTheme.cssVars };
+    if (activeBackgroundOption.kind === 'gradient' && activeBackgroundOption.canvasBackground) {
+      base.background = activeBackgroundOption.canvasBackground;
+    }
+    return base;
+  }, [resolvedTheme.cssVars, activeBackgroundOption]);
 
   const draftResumeMap = useMemo(() => {
     const map: Record<string, boolean> = {};
@@ -327,6 +403,28 @@ export function LearnerHomeShell({
     }
   }
 
+  async function handleBackgroundChange(homeBackground: LearnerBackgroundId) {
+    if (isSensoryLocked) return;
+    setSelectedBackground(homeBackground);
+    writeStoredLearnerBackground(student.id, homeBackground);
+    if (savingPref) return;
+    setSavingPref(true);
+    try {
+      const nextSensory = {
+        ...resolvedTheme.sensoryConfig,
+        visual: { ...resolvedTheme.sensoryConfig.visual, homeBackground },
+      };
+      const updatedPrefs = await learnerAuthService.updateMyPreferences({
+        sensoryConfig: nextSensory,
+      });
+      onStudentUpdated({ ...student, preferences: updatedPrefs });
+    } catch {
+      // Keep local choice saved for this student if offline or unavailable
+    } finally {
+      setSavingPref(false);
+    }
+  }
+
   function handleMoodSelect(mood: LearnerMood) {
     if (selectedMood === mood) return;
     setSelectedMood(mood);
@@ -348,39 +446,39 @@ export function LearnerHomeShell({
 
   return (
     <div
-      className="ms-learner-home ms-sensory-root"
+      className={`ms-learner-home ms-sensory-root ${hasFancyBackground ? 'ms-learner-home--custom-bg' : ''} ${hasSceneBackground ? 'ms-learner-home--scene-bg' : ''}`}
       {...resolvedTheme.dataAttributes}
-      style={resolvedTheme.cssVars}
+      data-home-bg={effectiveBackgroundId}
+      style={rootStyle}
     >
+      {hasSceneBackground && activeBackgroundOption.imageUrl && (
+        <div
+          className="ms-learner-scene-backdrop ms-calm-decorative"
+          aria-hidden="true"
+          style={{ backgroundImage: `url("${activeBackgroundOption.imageUrl}")` }}
+        />
+      )}
       <div className="ms-learner-home-inner">
         <header className="ms-learner-header">
-          <div style={{ position: 'absolute', right: 18, top: 16, zIndex: 2 }}>
-            <BuddyCompanion
-              favoriteBuddyCode={favoriteBuddyCode}
-              unlockedStickerCodes={STICKER_CATALOG.filter(
-                (s) =>
-                  s.series === 'starter' &&
-                  (totalStars >= s.requiredStars ||
-                    Boolean(rewardSummary?.badges.includes(s.code))),
-              ).map((s) => s.code)}
-              mood={lionHappy && !reduceMotion ? 'happy' : 'idle'}
-              reduceMotion={reduceMotion}
-              size={76}
-              onClick={() => {
-                if (reduceMotion || !favoriteBuddyCode) return;
-                setLionHappy(true);
-                window.setTimeout(() => setLionHappy(false), 550);
-              }}
-            />
-          </div>
           <div className="ms-learner-identity">
-            <LearnerAvatar
-              studentId={student.id}
-              displayName={student.displayName}
-              avatarPreset={student.avatarEmoji}
-              avatarColor={student.avatarColor}
-              size={76}
-            />
+            <div className="ms-avatar-buddy-wrap">
+              <LearnerAvatar
+                studentId={student.id}
+                displayName={student.displayName}
+                avatarPreset={student.avatarEmoji}
+                avatarColor={student.avatarColor}
+                size={76}
+              />
+              {favoriteBuddy && (
+                <span
+                  className="ms-avatar-buddy-badge"
+                  title={`Buddy: ${favoriteBuddy.name}`}
+                  aria-label={`Learning buddy: ${favoriteBuddy.name}`}
+                >
+                  <StickerArtwork code={favoriteBuddy.code} size={28} />
+                </span>
+              )}
+            </div>
             <div className="ms-learner-greeting">
               <h1 className="ms-learner-name">
                 {t('home.greeting')}, {student.displayName}!
@@ -390,12 +488,6 @@ export function LearnerHomeShell({
                   <Star size={16} fill="currentColor" aria-hidden="true" />
                   {totalStars} {totalStars === 1 ? t('home.star') : t('home.stars')}
                 </span>
-                {favoriteBuddy && (
-                  <span className="ms-learner-meta-pill" title={favoriteBuddy.name}>
-                    <span aria-hidden="true">{favoriteBuddy.emoji}</span>
-                    Buddy
-                  </span>
-                )}
 
                 {syncStatus === 'offline' && (
                   <span
@@ -430,16 +522,64 @@ export function LearnerHomeShell({
           </div>
 
           <div className="ms-learner-header-actions" style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="ms-learner-action-btn ms-learner-action-btn--subtle"
-              aria-expanded={settingsMenuOpen}
-              aria-haspopup="menu"
-              aria-label="Parent and display settings"
-              onClick={() => setSettingsMenuOpen((prev) => !prev)}
-            >
-              <Settings size={19} aria-hidden="true" />
-            </button>
+            <div className="ms-learner-control-dock" role="toolbar" aria-label="Learner tools">
+              <button
+                type="button"
+                className="ms-hover-pill-btn"
+                title="Whiteboard"
+                aria-label="Whiteboard"
+                onClick={() => {
+                  stopSpeech();
+                  setSettingsMenuOpen(false);
+                  setWhiteboardOpen(true);
+                }}
+              >
+                <PenTool size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">Whiteboard</span>
+              </button>
+              {!isSensoryLocked && (
+                <button
+                  type="button"
+                  className={`ms-hover-pill-btn ${backgroundPickerOpen ? 'ms-hover-pill-btn--active' : ''}`}
+                  title="Background"
+                  aria-label="Background"
+                  aria-expanded={backgroundPickerOpen}
+                  onClick={() => {
+                    setSettingsMenuOpen(false);
+                    setDisplayDrawerOpen(false);
+                    setBackgroundPickerOpen((prev) => !prev);
+                  }}
+                >
+                  <Palette size={17} strokeWidth={2} aria-hidden="true" />
+                  <span className="ms-hover-pill-label">Background</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className={`ms-hover-pill-btn ${isCalmMode ? 'ms-hover-pill-btn--calm-on' : ''}`}
+                title={isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                aria-label={isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                aria-pressed={isCalmMode}
+                onClick={toggleCalmMode}
+              >
+                <Wind size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">
+                  {isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`ms-hover-pill-btn ${settingsMenuOpen || displayDrawerOpen ? 'ms-hover-pill-btn--active' : ''}`}
+                title="Settings"
+                aria-expanded={settingsMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Parent and display settings"
+                onClick={() => setSettingsMenuOpen((prev) => !prev)}
+              >
+                <Settings size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">Settings</span>
+              </button>
+            </div>
             {settingsMenuOpen && (
               <div className="ms-learner-settings-popover" role="menu" aria-label="Settings menu">
                 {!isSensoryLocked && (
@@ -449,6 +589,7 @@ export function LearnerHomeShell({
                     className="ms-learner-menu-item"
                     onClick={() => {
                       setSettingsMenuOpen(false);
+                      setBackgroundPickerOpen(false);
                       setDisplayDrawerOpen((prev) => !prev);
                     }}
                   >
@@ -490,49 +631,138 @@ export function LearnerHomeShell({
           <section className="ms-learner-sensory-drawer" aria-label={t('home.displaySettings')}>
             <div className="ms-learner-sensory-group">
               <span className="ms-learner-sensory-label">{t('home.theme')}</span>
-              {THEME_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className="ms-learner-chip-btn"
-                  aria-pressed={resolvedTheme.theme === opt.value}
-                  disabled={savingPref}
-                  onClick={() => void handleThemeChange(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              <div className="ms-seg-track" role="group" aria-label={t('home.theme')}>
+                {THEME_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="ms-seg-btn"
+                    aria-pressed={resolvedTheme.theme === opt.value}
+                    disabled={savingPref}
+                    onClick={() => void handleThemeChange(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="ms-learner-sensory-group">
               <span className="ms-learner-sensory-label">{t('home.textSize')}</span>
-              {FONT_SCALE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className="ms-learner-chip-btn"
-                  aria-pressed={
-                    Math.abs(resolvedTheme.sensoryConfig.visual.fontScale - opt.value) < 0.05
-                  }
-                  disabled={savingPref}
-                  onClick={() => void handleFontScaleChange(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              <div className="ms-seg-track" role="group" aria-label={t('home.textSize')}>
+                {FONT_SCALE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="ms-seg-btn"
+                    aria-pressed={
+                      Math.abs(resolvedTheme.sensoryConfig.visual.fontScale - opt.value) < 0.05
+                    }
+                    disabled={savingPref}
+                    onClick={() => void handleFontScaleChange(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="ms-learner-sensory-group">
               <span className="ms-learner-sensory-label">{t('home.language')}</span>
-              {(['en', 'ms'] as AppLocale[]).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className="ms-learner-chip-btn"
-                  aria-pressed={locale === code}
-                  onClick={() => setLocale(code)}
-                >
-                  {code === 'en' ? 'EN' : 'BM'}
-                </button>
-              ))}
+              <div className="ms-seg-track" role="group" aria-label={t('home.language')}>
+                {(['en', 'ms'] as AppLocale[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className="ms-seg-btn"
+                    aria-pressed={locale === code}
+                    onClick={() => setLocale(code)}
+                  >
+                    {code === 'en' ? 'EN' : 'BM'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="ms-dock-icon-btn"
+              title="Close display settings"
+              aria-label="Close display settings"
+              onClick={() => setDisplayDrawerOpen(false)}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </section>
+        )}
+
+        {!isSensoryLocked && backgroundPickerOpen && (
+          <section className="ms-bg-picker" aria-label="Choose your background">
+            <div className="ms-bg-picker-head">
+              <div className="ms-bg-picker-title-wrap">
+                <Palette size={17} strokeWidth={2.2} aria-hidden="true" />
+                <h2 className="ms-bg-picker-title">Choose Background</h2>
+                {isCalmMode && (
+                  <span className="ms-bg-picker-calm-note">
+                    Calm Mode is on. Decorative backgrounds are paused until Calm Mode is off.
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="ms-learner-action-btn ms-learner-action-btn--subtle"
+                aria-label="Close background picker"
+                onClick={() => setBackgroundPickerOpen(false)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="ms-bg-picker-section">
+              <span className="ms-bg-picker-group-label">Gradients</span>
+              <div className="ms-bg-swatch-grid">
+                {LEARNER_BACKGROUND_OPTIONS.filter((opt) => opt.kind !== 'scene').map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`ms-bg-swatch-card ${selectedBackground === opt.id ? 'ms-bg-swatch-card--active' : ''}`}
+                    aria-pressed={selectedBackground === opt.id}
+                    onClick={() => void handleBackgroundChange(opt.id)}
+                  >
+                    <span
+                      className="ms-bg-swatch-preview"
+                      style={{ background: opt.previewCss }}
+                      aria-hidden="true"
+                    />
+                    <span className="ms-bg-swatch-label">{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="ms-bg-picker-section">
+              <span className="ms-bg-picker-group-label">
+                <ImageIcon size={13} aria-hidden="true" />
+                <span>Illustrated Scenes</span>
+              </span>
+              <div className="ms-bg-swatch-grid ms-bg-swatch-grid--scenes">
+                {LEARNER_BACKGROUND_OPTIONS.filter((opt) => opt.kind === 'scene').map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`ms-bg-swatch-card ms-bg-swatch-card--scene ${selectedBackground === opt.id ? 'ms-bg-swatch-card--active' : ''}`}
+                    aria-pressed={selectedBackground === opt.id}
+                    onClick={() => void handleBackgroundChange(opt.id)}
+                  >
+                    <span
+                      className="ms-bg-swatch-preview ms-bg-swatch-preview--scene"
+                      style={{
+                        backgroundColor: opt.previewCss,
+                        backgroundImage: opt.imageUrl ? `url("${opt.imageUrl}")` : undefined,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className="ms-bg-swatch-label">{opt.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </section>
         )}
@@ -545,11 +775,22 @@ export function LearnerHomeShell({
             <h2 id="my-activities-heading" className="ms-learner-section-title">
               {t('home.myActivities')}
             </h2>
+            {totalAssignedCount > 0 && (
+              <span
+                className="ms-duo-progress-pill"
+                aria-label={`${completedCount} of ${totalAssignedCount} completed`}
+              >
+                <CheckCircle2 size={15} strokeWidth={2.3} aria-hidden="true" />
+                <span>
+                  {completedCount}/{totalAssignedCount} Done
+                </span>
+              </span>
+            )}
           </div>
 
           {loading ? (
             <div className="ms-learner-empty" role="status" aria-busy="true">
-              <p style={{ margin: 0, fontWeight: 600 }}>Loading your activities…</p>
+              <p style={{ margin: 0, fontWeight: 600 }}>Loading your activities...</p>
             </div>
           ) : loadError ? (
             <div className="ms-learner-empty" role="alert">
@@ -563,8 +804,8 @@ export function LearnerHomeShell({
               </button>
             </div>
           ) : !nowItem ? (
-            <div className="ms-learner-empty">
-              <SparkBuddy pose="cheer" size={168} />
+            <div className="ms-learner-empty ms-duo-surface">
+              <SparkBuddy pose="cheer" size={160} />
               <h3 className="ms-learner-empty-title">{t('home.allDone')}</h3>
 
               <div className="ms-learner-mood-row" role="group" aria-label="How are you feeling?">
@@ -572,11 +813,11 @@ export function LearnerHomeShell({
                   <button
                     key={opt.value}
                     type="button"
-                    className="ms-learner-mood-btn"
+                    className="ms-learner-mood-btn ms-duo-btn-secondary"
                     aria-pressed={selectedMood === opt.value}
                     onClick={() => handleMoodSelect(opt.value)}
                   >
-                    <CartoonArt motif={opt.motif} size={64} />
+                    <CartoonArt motif={opt.motif} size={58} />
                     <span>{t(`mood.${opt.value}` as Parameters<typeof t>[0], opt.label)}</span>
                   </button>
                 ))}
@@ -585,7 +826,7 @@ export function LearnerHomeShell({
               <div className="ms-learner-dual-exits">
                 <button
                   type="button"
-                  className="ms-learner-start-btn"
+                  className="ms-learner-start-btn ms-duo-btn-primary"
                   onClick={() => setStickerBookOpen(true)}
                 >
                   <Sparkles size={20} aria-hidden="true" />
@@ -593,10 +834,21 @@ export function LearnerHomeShell({
                 </button>
                 <button
                   type="button"
-                  className="ms-learner-action-btn ms-learner-action-btn--lg"
+                  className="ms-learner-action-btn ms-learner-action-btn--lg ms-duo-btn-secondary"
+                  onClick={() => {
+                    stopSpeech();
+                    setWhiteboardOpen(true);
+                  }}
+                >
+                  <PenTool size={20} aria-hidden="true" />
+                  Whiteboard
+                </button>
+                <button
+                  type="button"
+                  className="ms-learner-action-btn ms-learner-action-btn--lg ms-duo-btn-secondary"
                   onClick={() => setCalmCornerOpen(true)}
                 >
-                  <Wind size={20} aria-hidden="true" />
+                  <Heart size={20} aria-hidden="true" />
                   {t('home.calmCorner')}
                 </button>
               </div>
@@ -608,7 +860,36 @@ export function LearnerHomeShell({
             </div>
           ) : (
             <>
-              <article className="ms-learner-now-card" aria-label="Current activity">
+              {/* Duolingo-style Unit Banner */}
+              <div className="ms-duo-unit-banner">
+                <div className="ms-duo-unit-copy">
+                  <span className="ms-duo-unit-kicker">
+                    Step {Math.min(completedCount + 1, Math.max(1, totalAssignedCount))} of{' '}
+                    {Math.max(1, totalAssignedCount)}
+                  </span>
+                  <span className="ms-duo-unit-sub">
+                    {activeQueue.length === 1
+                      ? '1 activity ready to play'
+                      : `${activeQueue.length} activities queued`}
+                  </span>
+                </div>
+                <div className="ms-duo-step-dots" aria-hidden="true">
+                  {Array.from({ length: Math.min(6, Math.max(1, totalAssignedCount)) }).map(
+                    (_, idx) => {
+                      const isDone = idx < completedCount;
+                      const isCurrent = idx === completedCount;
+                      return (
+                        <span
+                          key={idx}
+                          className={`ms-duo-step-dot ${isDone ? 'ms-duo-step-dot--done' : ''} ${isCurrent ? 'ms-duo-step-dot--current' : ''}`}
+                        />
+                      );
+                    },
+                  )}
+                </div>
+              </div>
+
+              <article className="ms-learner-now-card ms-duo-surface" aria-label="Current activity">
                 <ActivityCoverArt
                   activity={nowItem.activity}
                   className="ms-learner-now-cover"
@@ -622,6 +903,12 @@ export function LearnerHomeShell({
                       <Clock size={12} aria-hidden="true" />~
                       {estimateDurationMinutes(nowItem.activity)} min
                     </span>
+                    {nowItem.showTutorial && (
+                      <span className="ms-learner-badge ms-learner-badge--tutorial">
+                        <Video size={12} aria-hidden="true" />
+                        Tutorial
+                      </span>
+                    )}
                     {draftResumeMap[nowItem.id] && (
                       <span className="ms-learner-badge ms-learner-badge--resume">
                         {t('home.continue')}
@@ -637,7 +924,7 @@ export function LearnerHomeShell({
                   {student.preferences.audioEnabled && (
                     <button
                       type="button"
-                      className="ms-learner-action-btn"
+                      className="ms-learner-action-btn ms-duo-audio-btn"
                       aria-label={`Read aloud ${nowItem.activity.title}`}
                       onClick={() =>
                         speakPrompt(
@@ -646,15 +933,15 @@ export function LearnerHomeShell({
                         )
                       }
                     >
-                      <Volume2 size={28} aria-hidden="true" />
+                      <Volume2 size={26} aria-hidden="true" />
                     </button>
                   )}
                   <button
                     type="button"
-                    className="ms-learner-start-btn"
+                    className="ms-learner-start-btn ms-duo-btn-primary"
                     onClick={() => launchAssignment(nowItem)}
                   >
-                    <Play size={28} fill="currentColor" aria-hidden="true" />
+                    <Play size={26} fill="currentColor" aria-hidden="true" />
                     {draftResumeMap[nowItem.id] ? t('home.continue') : t('home.start')}
                   </button>
                 </div>
@@ -662,8 +949,8 @@ export function LearnerHomeShell({
 
               {nextItems.length > 0 && (
                 <div className="ms-learner-next-grid" aria-label="Next activities">
-                  {nextItems.map((item) => (
-                    <article key={item.id} className="ms-learner-next-card">
+                  {nextItems.map((item, idx) => (
+                    <article key={item.id} className="ms-learner-next-card ms-duo-surface">
                       <ActivityCoverArt
                         activity={item.activity}
                         className="ms-learner-next-cover"
@@ -672,6 +959,9 @@ export function LearnerHomeShell({
                       />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div className="ms-learner-card-badges">
+                          <span className="ms-duo-step-chip" aria-hidden="true">
+                            {idx + 2}
+                          </span>
                           <span className="ms-learner-badge ms-learner-badge--next">
                             {t('home.next')}
                           </span>
@@ -679,15 +969,21 @@ export function LearnerHomeShell({
                             <Clock size={12} aria-hidden="true" />~
                             {estimateDurationMinutes(item.activity)} min
                           </span>
+                          {item.showTutorial && (
+                            <span className="ms-learner-badge ms-learner-badge--tutorial">
+                              <Video size={11} aria-hidden="true" />
+                              Video
+                            </span>
+                          )}
                         </div>
                         <h3 className="ms-learner-next-title">{item.activity.title}</h3>
                       </div>
                       <button
                         type="button"
-                        className="ms-learner-next-btn"
+                        className="ms-learner-next-btn ms-duo-btn-secondary"
                         onClick={() => launchAssignment(item)}
                       >
-                        <Play size={16} aria-hidden="true" />
+                        <Play size={16} fill="currentColor" aria-hidden="true" />
                         {draftResumeMap[item.id] ? t('home.continue') : t('home.start')}
                       </button>
                     </article>
@@ -736,29 +1032,32 @@ export function LearnerHomeShell({
             </div>
             <p className="ms-learner-praise-quote">{praiseText}</p>
             {latestPraise?.educatorName && (
-              <p className="ms-learner-praise-meta">— {latestPraise.educatorName}</p>
+              <p className="ms-learner-praise-meta">From {latestPraise.educatorName}</p>
             )}
           </div>
         </section>
 
         {schedules.length > 0 && schedules[0].items.length > 0 && (
-          <section className="ms-learner-panel" aria-label="Daily routine">
+          <section className="ms-learner-panel ms-duo-surface" aria-label="Daily routine">
             <h3 className="ms-learner-panel-title">{schedules[0].title}</h3>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {schedules[0].items.map((item) => {
+            <div className="ms-duo-routine-track">
+              {schedules[0].items.map((item, idx) => {
                 const done = Boolean(checkedItems[item.id]);
+                const stepLabel = item.label?.trim() || `Step ${idx + 1}`;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className="ms-learner-mood-btn"
+                    className={`ms-duo-routine-step ${done ? 'ms-duo-routine-step--done' : ''}`}
                     aria-pressed={done}
                     onClick={() =>
                       setCheckedItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                     }
                   >
-                    <CheckCircle2 size={15} aria-hidden="true" />
-                    <span>{item.label}</span>
+                    <span className="ms-duo-routine-node" aria-hidden="true">
+                      {done ? <CheckCircle2 size={18} strokeWidth={2.5} /> : idx + 1}
+                    </span>
+                    <span className="ms-duo-routine-label">{stepLabel}</span>
                   </button>
                 );
               })}
@@ -766,6 +1065,33 @@ export function LearnerHomeShell({
           </section>
         )}
       </div>
+
+      {whiteboardOpen && (
+        <LearnerWhiteboardDrawer onClose={() => setWhiteboardOpen(false)}>
+          <SectionErrorBoundary
+            sectionName="Whiteboard"
+            resetKey={`${student.id}:home`}
+            onReset={() => setWhiteboardOpen(false)}
+          >
+            <Suspense
+              fallback={
+                <div className="ms-learner-modal-card" role="status">
+                  Loading whiteboard...
+                </div>
+              }
+            >
+              <WhiteboardView
+                mode="drawer"
+                ownerAccountId={student.id}
+                draftScopeKey={`learner:${student.id}:home`}
+                contextLabel={`${student.displayName} · Whiteboard`}
+                learnerTheme={resolvedTheme.theme}
+                onCloseDrawer={() => setWhiteboardOpen(false)}
+              />
+            </Suspense>
+          </SectionErrorBoundary>
+        </LearnerWhiteboardDrawer>
+      )}
 
       {stickerBookOpen && (
         <StickerBookModal
@@ -846,6 +1172,37 @@ export function LearnerHomeShell({
           }}
         />
       )}
+    </div>
+  );
+}
+
+function LearnerWhiteboardDrawer({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus({ containerRef: drawerRef, onClose });
+  return (
+    <div
+      className="ms-learner-wb-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={drawerRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Learner Whiteboard"
+        className="ms-learner-wb-dialog"
+      >
+        {children}
+      </div>
     </div>
   );
 }

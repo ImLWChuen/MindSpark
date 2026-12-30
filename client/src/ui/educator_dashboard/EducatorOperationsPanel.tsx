@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CalendarClock, ImagePlus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { CalendarClock, ImagePlus, Search, Trash2, X } from 'lucide-react';
 import type {
   Activity,
+  LearningStage,
   LessonAssetRecord,
   LessonAssetType,
   Student,
@@ -10,6 +11,23 @@ import type {
 import { classroomService } from '@service/classroom_service/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { activityCatalogService } from '@service/activity_catalog/index.js';
+import './AppleWorkspace.css';
+
+type StageFilter = 'ALL' | LearningStage;
+
+const STAGE_OPTIONS: Array<{ value: StageFilter; label: string }> = [
+  { value: 'ALL', label: 'All' },
+  { value: 'EARLY_YEARS', label: 'Early Years' },
+  { value: 'PRIMARY', label: 'Primary' },
+  { value: 'SECONDARY', label: 'Secondary' },
+];
+
+const TIER_DISPLAY: Record<string, string> = {
+  KINDERGARTEN: 'Early Years',
+  EARLY_YEARS: 'Early Years',
+  PRIMARY: 'Primary',
+  SECONDARY: 'Secondary',
+};
 
 export function EducatorOperationsPanel() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -23,6 +41,8 @@ export function EducatorOperationsPanel() {
   const [scheduleTitle, setScheduleTitle] = useState('Morning Learning Strip');
   const [scheduleStudentId, setScheduleStudentId] = useState('');
   const [selectedActivityIds, setSelectedActivityIds] = useState<string[]>([]);
+  const [moduleSearch, setModuleSearch] = useState('');
+  const [stageFilter, setStageFilter] = useState<StageFilter>('ALL');
 
   // Private AAC/Media Asset Form
   const [assetType, setAssetType] = useState<LessonAssetType>('AAC_SYMBOL');
@@ -59,6 +79,17 @@ export function EducatorOperationsPanel() {
     void loadAll();
   }, []);
 
+  const filteredActivities = useMemo(() => {
+    const q = moduleSearch.trim().toLowerCase();
+    return activities.filter((act) => {
+      if (stageFilter !== 'ALL' && act.learningStage && act.learningStage !== stageFilter) {
+        return false;
+      }
+      if (q && !act.title.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [activities, moduleSearch, stageFilter]);
+
   function toggleScheduleActivity(actId: string) {
     setSelectedActivityIds((prev) => {
       if (prev.includes(actId)) return prev.filter((id) => id !== actId);
@@ -92,7 +123,7 @@ export function EducatorOperationsPanel() {
           sortOrder: idx,
         })),
       });
-      setStatusMsg('Visual schedule saved and ordered for learner.');
+      setStatusMsg('Visual schedule saved for learner.');
       setSelectedActivityIds([]);
       await loadAll();
     } catch (err) {
@@ -122,7 +153,7 @@ export function EducatorOperationsPanel() {
       setAssetAltText('');
       setAssetAacCode('');
       setAssetFileData(null);
-      setStatusMsg('Private lesson media uploaded with short-lived signed URL protection.');
+      setStatusMsg('Private lesson media uploaded.');
       await loadAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Media upload failed.');
@@ -130,7 +161,7 @@ export function EducatorOperationsPanel() {
   }
 
   return (
-    <div className="ms-mgmt-stack">
+    <div className="ap-stack">
       {errorMsg && (
         <div role="alert" className="ms-alert-error">
           {errorMsg}
@@ -142,122 +173,179 @@ export function EducatorOperationsPanel() {
         </div>
       )}
 
-      {/* Visual Schedule Builder (1-4 Ordered Modules) */}
-      <section className="ms-card" aria-label="Visual Schedule Builder">
-        <h3 className="ms-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <CalendarClock size={18} aria-hidden="true" /> Visual Schedule (1–4 Ordered Modules)
-        </h3>
-        <form
-          onSubmit={handleCreateSchedule}
-          style={{ display: 'grid', gap: '12px', marginTop: '12px' }}
-        >
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '10px',
-            }}
+      {/* Visual Schedule Builder */}
+      <section className="ap-surface" aria-label="Visual Schedule Builder">
+        <div className="ap-header">
+          <div className="ap-title-row">
+            <CalendarClock size={19} strokeWidth={2} color="#2563eb" aria-hidden="true" />
+            <h2 className="ap-title">Visual Schedule</h2>
+          </div>
+          <span
+            className={`ap-pill ${selectedActivityIds.length > 0 ? 'ap-pill--blue' : 'ap-pill--slate'}`}
           >
-            <label>
-              <span className="ms-mgmt-label">Schedule Title</span>
+            {selectedActivityIds.length} of 4 selected
+          </span>
+        </div>
+
+        <form onSubmit={handleCreateSchedule} className="ap-stack" style={{ gap: '16px' }}>
+          <div className="ap-form-grid">
+            <label className="ap-field">
+              <span className="ap-field-label">Schedule Title</span>
               <input
-                className="ms-input"
+                className="ap-input"
                 value={scheduleTitle}
                 onChange={(e) => setScheduleTitle(e.target.value)}
               />
             </label>
-            <label>
-              <span className="ms-mgmt-label">Target Learner</span>
+            <label className="ap-field">
+              <span className="ap-field-label">Target Learner</span>
               <select
-                className="ms-input"
+                className="ap-input"
                 value={scheduleStudentId}
                 onChange={(e) => setScheduleStudentId(e.target.value)}
               >
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.displayName} ({s.developmentalTier ?? 'PRIMARY'})
+                    {s.displayName} (
+                    {TIER_DISPLAY[s.developmentalTier ?? 'PRIMARY'] ??
+                      s.developmentalTier ??
+                      'Primary'}
+                    )
                   </option>
                 ))}
               </select>
             </label>
           </div>
 
-          <div>
-            <span className="ms-mgmt-label">
-              Select 1–4 Modules in Order ({selectedActivityIds.length}/4)
-            </span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
-              {activities.map((act) => {
+          <div className="ap-group">
+            <div className="ap-filter-bar">
+              <div className="ap-search-wrap">
+                <Search size={15} strokeWidth={2} className="ap-search-icon" aria-hidden="true" />
+                <input
+                  type="search"
+                  className="ap-search-input"
+                  placeholder="Filter modules..."
+                  aria-label="Filter visual schedule modules"
+                  value={moduleSearch}
+                  onChange={(e) => setModuleSearch(e.target.value)}
+                />
+                {moduleSearch && (
+                  <button
+                    type="button"
+                    className="ap-search-clear"
+                    aria-label="Clear module filter"
+                    onClick={() => setModuleSearch('')}
+                  >
+                    <X size={14} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <div className="ap-segmented" role="group" aria-label="Filter modules by stage">
+                {STAGE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`ap-segmented-btn ${stageFilter === opt.value ? 'ap-segmented-btn--active' : ''}`}
+                    aria-pressed={stageFilter === opt.value}
+                    onClick={() => setStageFilter(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="ap-module-picker-grid">
+              {filteredActivities.map((act) => {
                 const orderIdx = selectedActivityIds.indexOf(act.id);
                 const selected = orderIdx >= 0;
                 return (
                   <button
                     key={act.id}
                     type="button"
-                    className={`btn ${selected ? 'btn-primary' : ''}`}
+                    className={`ap-module-chip ${selected ? 'ap-module-chip--selected' : ''}`}
                     aria-pressed={selected}
                     onClick={() => toggleScheduleActivity(act.id)}
                   >
-                    {selected ? `#${orderIdx + 1} ` : ''}
-                    {act.title}
+                    <span>{act.title}</span>
+                    {selected && <span className="ap-step-badge">{orderIdx + 1}</span>}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" style={{ justifySelf: 'start' }}>
-            Save Visual Schedule
-          </button>
+          <div className="ap-actions">
+            <button type="submit" className="ap-btn ap-btn--primary">
+              Save Visual Schedule
+            </button>
+            {selectedActivityIds.length > 0 && (
+              <button type="button" className="ap-btn" onClick={() => setSelectedActivityIds([])}>
+                Clear selection
+              </button>
+            )}
+          </div>
         </form>
 
         {schedules.length > 0 && (
-          <div style={{ marginTop: '14px', display: 'grid', gap: '8px' }}>
-            {schedules.slice(0, 4).map((sched) => (
-              <div
-                key={sched.id}
-                style={{
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '12px',
-                  padding: '10px 12px',
-                }}
-              >
-                <strong>
-                  {sched.title} ({sched.scheduledDate})
-                </strong>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
-                  {sched.items.map((item) => (
-                    <span key={item.id} className="ms-mgmt-pill ms-mgmt-pill--muted">
-                      {item.sortOrder + 1}. {item.activityTitle ?? item.activityId} ({item.status})
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
+          <div className="ap-group">
+            <div className="ap-group-divider">
+              <span className="ap-group-label">Saved Schedules</span>
+              <span className="ap-group-line" aria-hidden="true" />
+              <span className="ap-group-count">{Math.min(schedules.length, 4)} recent</span>
+            </div>
+
+            <ul className="ap-inset-list">
+              {schedules.slice(0, 4).map((sched) => (
+                <li key={sched.id} className="ap-inset-row" style={{ alignItems: 'flex-start' }}>
+                  <div className="ap-row-body" style={{ width: '100%', gap: '8px' }}>
+                    <div className="ap-row-title-line" style={{ justifyContent: 'space-between' }}>
+                      <span className="ap-row-title">{sched.title}</span>
+                      <span className="ap-row-meta">{sched.scheduledDate}</span>
+                    </div>
+                    <div className="ap-actions">
+                      {sched.items.map((item) => (
+                        <span
+                          key={item.id}
+                          className={`ap-pill ${
+                            item.status === 'CURRENT'
+                              ? 'ap-pill--blue'
+                              : item.status === 'COMPLETED'
+                                ? 'ap-pill--green'
+                                : 'ap-pill--slate'
+                          }`}
+                        >
+                          {item.sortOrder + 1}. {item.activityTitle ?? item.activityId}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </section>
 
-      {/* Private Lesson AAC / Photo / Voiceover Uploads */}
-      <section className="ms-card" aria-label="Custom Lesson Assets">
-        <h3 className="ms-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <ImagePlus size={18} aria-hidden="true" /> Private AAC Symbols, Photos &amp; Voiceovers
-        </h3>
-        <form
-          onSubmit={handleUploadAsset}
-          style={{ display: 'grid', gap: '10px', marginTop: '10px' }}
-        >
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: '10px',
-            }}
-          >
-            <label>
-              <span className="ms-mgmt-label">Asset Type</span>
+      {/* Private Lesson Assets */}
+      <section className="ap-surface" aria-label="Custom Lesson Assets">
+        <div className="ap-header">
+          <div className="ap-title-row">
+            <ImagePlus size={19} strokeWidth={2} color="#2563eb" aria-hidden="true" />
+            <h2 className="ap-title">Lesson Assets</h2>
+          </div>
+          <span className="ap-count-pill">
+            {assets.length} {assets.length === 1 ? 'asset' : 'assets'}
+          </span>
+        </div>
+
+        <form onSubmit={handleUploadAsset} className="ap-stack" style={{ gap: '14px' }}>
+          <div className="ap-form-grid">
+            <label className="ap-field">
+              <span className="ap-field-label">Asset Type</span>
               <select
-                className="ms-input"
+                className="ap-input"
                 value={assetType}
                 onChange={(e) => setAssetType(e.target.value as LessonAssetType)}
               >
@@ -266,38 +354,40 @@ export function EducatorOperationsPanel() {
                 <option value="VOICEOVER">Teacher Voiceover</option>
               </select>
             </label>
-            <label>
-              <span className="ms-mgmt-label">Title</span>
+            <label className="ap-field">
+              <span className="ap-field-label">Title</span>
               <input
-                className="ms-input"
+                className="ap-input"
                 value={assetTitle}
                 onChange={(e) => setAssetTitle(e.target.value)}
                 placeholder="e.g. Apple AAC Card"
               />
             </label>
-            <label>
-              <span className="ms-mgmt-label">Accessible Alt Description</span>
+            <label className="ap-field">
+              <span className="ap-field-label">Accessible Alt Description</span>
               <input
-                className="ms-input"
+                className="ap-input"
                 value={assetAltText}
                 onChange={(e) => setAssetAltText(e.target.value)}
                 placeholder="Red apple on a white background"
               />
             </label>
-            <label>
-              <span className="ms-mgmt-label">AAC Code (Optional)</span>
+            <label className="ap-field">
+              <span className="ap-field-label">AAC Code (Optional)</span>
               <input
-                className="ms-input"
+                className="ap-input"
                 value={assetAacCode}
                 onChange={(e) => setAssetAacCode(e.target.value)}
                 placeholder="e.g. ARASAAC-2462"
               />
             </label>
           </div>
-          <label>
-            <span className="ms-mgmt-label">Media File (Private, max 1.5 MB)</span>
+
+          <label className="ap-field">
+            <span className="ap-field-label">Media File (Private, max 1.5 MB)</span>
             <input
               type="file"
+              className="ap-input"
               accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/mp4,audio/wav,audio/webm"
               onChange={(e) => {
                 const readGen = ++fileReadGenRef.current;
@@ -320,43 +410,35 @@ export function EducatorOperationsPanel() {
               }}
             />
           </label>
-          <button type="submit" className="btn btn-primary" style={{ justifySelf: 'start' }}>
-            Upload Private Asset
-          </button>
+
+          <div className="ap-actions">
+            <button type="submit" className="ap-btn ap-btn--primary">
+              Upload Private Asset
+            </button>
+          </div>
         </form>
 
         {assets.length > 0 && (
-          <div style={{ marginTop: '12px', display: 'grid', gap: '8px' }}>
+          <ul className="ap-inset-list">
             {assets.map((asset) => (
-              <div
-                key={asset.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '10px',
-                  padding: '8px 12px',
-                  gap: '10px',
-                }}
-              >
-                <div>
-                  <strong>{asset.title}</strong> ({asset.assetType} · {asset.language})
-                  <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                    {asset.altText}
-                  </div>
+              <li key={asset.id} className="ap-inset-row">
+                <div className="ap-row-body">
+                  <span className="ap-row-title">{asset.title}</span>
+                  <span className="ap-row-meta">
+                    {asset.assetType} · {asset.language} · {asset.altText}
+                  </span>
                 </div>
                 <button
                   type="button"
-                  className="btn"
+                  className="ap-btn ap-btn--icon"
                   aria-label={`Delete ${asset.title}`}
                   onClick={() => void classroomService.deleteAsset(asset.id).then(() => loadAll())}
                 >
-                  <Trash2 size={15} aria-hidden="true" />
+                  <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
                 </button>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>

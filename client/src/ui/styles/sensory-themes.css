@@ -562,15 +562,17 @@
 
 .ms-bubble-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(56px, 1fr));
+  grid-template-columns: repeat(4, 64px);
+  justify-content: center;
   gap: 12px;
   margin: 16px auto;
-  max-width: 340px;
 }
 
 .ms-bubble-btn {
-  min-height: 60px;
-  min-width: 60px;
+  width: 64px;
+  height: 64px;
+  min-height: 64px;
+  min-width: 64px;
   border-radius: 50%;
   border: 1.5px solid var(--lp-border-strong, #c2cff0);
   border-bottom-width: 3px;
@@ -578,6 +580,8 @@
   color: var(--lp-accent-soft-ink, #1d4ed8);
   font-weight: 800;
   cursor: pointer;
+  display: inline-grid;
+  place-items: center;
 }
 
 .ms-bubble-btn--popped {
@@ -586,4 +590,356 @@
   border-bottom-width: 1.5px;
   color: var(--lp-purple-soft-ink, #5b21b6);
   transform: scale(0.94);
+}
+
+/* Calm Corner — Gentle Clicker Minigame */
+.ms-clicker-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0 6px;
+}
+
+.ms-clicker-categories {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--lp-surface-2, #f4f7ff);
+  border: 1px solid var(--lp-border, #dce4f5);
+}
+
+.ms-clicker-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lp-muted, #4b5873);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ms-clicker-cat-btn--active {
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-accent, #2563eb);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.ms-clicker-picker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ms-clicker-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 5px 12px 5px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--lp-border, #dce4f5);
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-ink, #172033);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ms-clicker-choice--active {
+  border-color: var(--lp-accent, #2563eb);
+  background: var(--lp-accent-soft, #e8f0ff);
+  color: var(--lp-accent-soft-ink, #1d4ed8);
+}
+
+.ms-clicker-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.ms-clicker-counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: var(--lp-purple-soft, #f3eeff);
+  border: 1.5px solid var(--lp-purple-border, #d8c8fb);
+  color: var(--lp-purple-soft-ink, #5b21b6);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.ms-clicker-counter strong {
+  font-size: 1.65rem;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.ms-clicker-counter--pop {
+  animation: ms-clicker-counter-pop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-clicker-pad-wrap {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  display: inline-grid;
+  place-items: center;
+}
+
+.ms-clicker-pad {
+  position: relative;
+  z-index: 2;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  border: 2.5px solid var(--lp-border-strong, #c2cff0);
+  border-bottom-width: 5px;
+  background: var(--lp-surface-2, #f4f7ff);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 140ms ease,
+    border-color 160ms ease;
+}
+
+.ms-clicker-pad:hover {
+  border-color: var(--lp-accent, #2563eb);
+}
+
+.ms-clicker-pad:active {
+  transform: translateY(2px) scale(0.97);
+  border-bottom-width: 3px;
+}
+
+.ms-clicker-avatar-bob {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+}
+
+.ms-clicker-avatar-bob--active {
+  animation: ms-clicker-bob 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-clicker-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  z-index: 3;
+}
+
+.ms-clicker-ripple {
+  position: absolute;
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  border: 3px solid rgba(59, 130, 246, 0.45);
+  animation: ms-clicker-ripple 520ms ease-out forwards;
+}
+
+.ms-clicker-particle {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: ms-clicker-particle 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ms-clicker-plus-one {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--lp-accent, #2563eb);
+  color: var(--lp-accent-ink, #ffffff);
+  font-size: 0.85rem;
+  font-weight: 800;
+  pointer-events: none;
+  animation: ms-clicker-float 520ms ease-out forwards;
+}
+
+/* Allow direct user-initiated Gentle Clicker tap feedback outside Calm Mode */
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-avatar-bob--active,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-avatar-bob--active {
+  animation-duration: 380ms !important;
+}
+
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-ripple,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-ripple,
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-plus-one,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-plus-one {
+  animation-duration: 520ms !important;
+}
+
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-particle,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-particle {
+  animation-duration: 560ms !important;
+}
+
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-counter--pop,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-counter--pop {
+  animation-duration: 240ms !important;
+}
+
+@keyframes ms-clicker-bob {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  28% {
+    transform: translateY(-16px) scale(1.08, 0.94);
+  }
+  58% {
+    transform: translateY(4px) scale(0.95, 1.05);
+  }
+  80% {
+    transform: translateY(-5px) scale(1.02, 0.99);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes ms-clicker-ripple {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes ms-clicker-particle {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes ms-clicker-counter-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ms-clicker-float {
+  from {
+    opacity: 1;
+    transform: translateY(6px) scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-22px) scale(1.06);
+  }
+}
+
+/* ==========================================================================
+   Global Personalised Calm Mode Adaptations
+   Preserves the learner's active visual theme, contrast, typography, and
+   instructional elements while eliminating decorative motion, gradients,
+   visual clutter, and competing shadows.
+   ========================================================================== */
+[data-calm-mode='true'] .ms-sensory-root,
+.ms-sensory-root[data-calm-mode='true'] {
+  --lp-card-shadow: none;
+  background-image: none !important;
+}
+
+[data-calm-mode='true'] .ms-sensory-root *,
+[data-calm-mode='true'] .ms-sensory-root *::before,
+[data-calm-mode='true'] .ms-sensory-root *::after,
+.ms-sensory-root[data-calm-mode='true'] *,
+.ms-sensory-root[data-calm-mode='true'] *::before,
+.ms-sensory-root[data-calm-mode='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Hide strictly decorative chrome in Calm Mode without removing instructional content */
+[data-calm-mode='true'] .ms-calm-decorative,
+.ms-sensory-root[data-calm-mode='true'] .ms-calm-decorative {
+  display: none !important;
+}
+
+/* Soften gradient surfaces in Calm Mode while retaining clear theme contrast */
+[data-calm-mode='true'] .ms-learner-home,
+.ms-learner-home[data-calm-mode='true'],
+[data-calm-mode='true'] .lp-shell,
+.lp-shell[data-calm-mode='true'] {
+  background: var(--lp-bg, #f4f7ff) !important;
+  background-image: none !important;
+}
+
+[data-calm-mode='true'] .ms-learner-now-card,
+.ms-sensory-root[data-calm-mode='true'] .ms-learner-now-card,
+[data-calm-mode='true'] .ms-learner-next-card,
+.ms-sensory-root[data-calm-mode='true'] .ms-learner-next-card,
+[data-calm-mode='true'] .ms-learner-panel,
+.ms-sensory-root[data-calm-mode='true'] .ms-learner-panel,
+[data-calm-mode='true'] .lp-question-card,
+.ms-sensory-root[data-calm-mode='true'] .lp-question-card,
+[data-calm-mode='true'] .lp-option-card,
+.ms-sensory-root[data-calm-mode='true'] .lp-option-card {
+  box-shadow: none !important;
+}
+
+/* Clear Calm Mode toggle button indicator (text + icon + border, never colour alone) */
+.ms-calm-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--ms-tier-target, 48px);
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--lp-border-strong, #c2cff0);
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-ink, #172033);
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.ms-calm-toggle-btn--active {
+  border-color: var(--lp-accent, #2563eb);
+  background: var(--lp-accent-soft, #e8f0ff);
+  color: var(--lp-accent-soft-ink, #1d4ed8);
+}
+
+.ms-calm-toggle-btn:focus-visible {
+  outline: 3px solid var(--lp-focus-ring, #2563eb);
+  outline-offset: 2px;
 }

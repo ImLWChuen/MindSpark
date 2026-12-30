@@ -423,8 +423,7 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     });
   });
 
-  it('LearnerReport triggers window.print() and disables exports when period changes before reload completes', async () => {
-    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+  it('LearnerReport removes Print button and keeps Download PDF ready across period changes', async () => {
     let resolveSecondWeek!: (res: Response) => void;
     let callCount = 0;
 
@@ -454,15 +453,10 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     );
 
     expect(await screen.findByText('Learning progress')).toBeTruthy();
-    const printBtn = screen.getByRole('button', { name: 'Print' }) as HTMLButtonElement;
+    expect(screen.queryByRole('button', { name: /^Print$/i })).toBeNull();
     const pdfBtn = screen.getByRole('button', { name: 'Download PDF' }) as HTMLButtonElement;
-    expect(printBtn.disabled).toBe(false);
     expect(pdfBtn.disabled).toBe(false);
 
-    fireEvent.click(printBtn);
-    expect(printSpy).toHaveBeenCalledTimes(1);
-
-    // Switch to 2026-W51 while request is still in-flight: both actions stay disabled while loading
     rerender(
       <LearnerReport
         user={MOCK_USER}
@@ -481,9 +475,6 @@ describe('Phase 4 & 6 & 7 UI — Search Bar, Notifications, OAuth Disabled State
     );
 
     await waitFor(() => {
-      expect((screen.getByRole('button', { name: 'Print' }) as HTMLButtonElement).disabled).toBe(
-        false,
-      );
       expect(
         (screen.getByRole('button', { name: 'Download PDF' }) as HTMLButtonElement).disabled,
       ).toBe(false);

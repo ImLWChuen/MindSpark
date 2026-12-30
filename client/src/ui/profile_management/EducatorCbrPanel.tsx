@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import {
-  ClipboardList,
-  Heart,
-  Home,
-  MessageSquare,
-  School,
-  ShieldCheck,
-  Trophy,
-} from 'lucide-react';
+import { Home, School } from 'lucide-react';
 import { apiFetch } from '@infra/authentication/index.js';
 
 export interface EducatorCbrPanelProps {
@@ -205,339 +197,370 @@ export function EducatorCbrPanel({
   }
 
   return (
-    <div className="ms-ws-section" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div className="ms-ws-head-copy">
-        <div className="ms-ws-title-row">
-          <h3 className="ms-ws-section-title" style={{ margin: 0 }}>
-            CBR Centre &amp; Home Bridge
-          </h3>
-          <span className="ms-ws-meta-tag">Synced to Home View</span>
-        </div>
-        <p className="ms-ws-desc" style={{ margin: '4px 0 0' }}>
-          Manage {studentName}’s classroom vs. home mastery, encouragement, token board, PDPA
-          consent, and caregiver/shift handover notes.
-        </p>
-      </div>
+    <>
+      {/* Section: Centre & Home Bridge */}
+      <div className="ms-ws-section">
+        <h3 className="ms-ws-section-title">Centre &amp; Home Bridge</h3>
+        <div className="ms-ws-group-card">
+          {/* Classroom vs Home Breakdown */}
+          {(breakdown || failedLoads.breakdown) && (
+            <div className="ms-ws-panel-row">
+              <div className="ms-ws-setting-copy">
+                <span className="ms-ws-setting-name">Practice Summary</span>
+                <span className="ms-ws-setting-desc">
+                  Separate tracking for supervised classroom sessions and home practice for{' '}
+                  {studentName}.
+                </span>
+              </div>
 
-      {/* Classroom vs Home Breakdown */}
-      {failedLoads.breakdown && !breakdown && (
-        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span className="ms-ws-desc" style={{ margin: 0, color: '#b91c1c' }}>
-            Could not load classroom and home practice summary.
-          </span>
-          <button
-            type="button"
-            className="ms-ws-btn ms-ws-btn--subtle"
-            disabled={loading}
-            onClick={() => void loadAll()}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-      {breakdown && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-            gap: 10,
-          }}
-        >
-          <div className="ms-ws-card" style={{ padding: 12 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontWeight: 700,
-                fontSize: '0.84rem',
-              }}
-            >
-              <School size={15} aria-hidden="true" />
-              Classroom Mastery
-            </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
-              {breakdown?.classroom && breakdown.classroom.count > 0
-                ? `${Math.round(breakdown.classroom.averageAccuracy)}%`
-                : 'No Data'}
-            </div>
-            <div className="ms-ws-desc" style={{ fontSize: '0.78rem' }}>
-              {breakdown?.classroom?.count ?? 0} classroom attempts
-            </div>
-          </div>
-          <div className="ms-ws-card" style={{ padding: 12 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontWeight: 700,
-                fontSize: '0.84rem',
-              }}
-            >
-              <Home size={15} aria-hidden="true" />
-              Home Practice
-            </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
-              {breakdown?.home?.count ?? 0}
-            </div>
-            <div className="ms-ws-desc" style={{ fontSize: '0.78rem' }}>
-              May include caregiver support
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Teacher Encouragement */}
-      <form
-        onSubmit={handleSendPraise}
-        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-      >
-        <label
-          className="ms-mgmt-label"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <Heart size={14} aria-hidden="true" />
-          Encouragement Note (shown on Student Home)
-        </label>
-        {latestPraise && (
-          <p className="ms-ws-desc" style={{ margin: 0, fontStyle: 'italic' }}>
-            Current: “{latestPraise}”
-          </p>
-        )}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input
-            type="text"
-            className="ms-mgmt-input"
-            style={{ flex: '1 1 240px' }}
-            placeholder="e.g. Great focus today! Keep practising at home."
-            value={praiseDraft}
-            onChange={(e) => setPraiseDraft(e.target.value)}
-            disabled={busy}
-          />
-          <button type="submit" className="ms-ws-btn ms-ws-btn--primary" disabled={busy}>
-            Send Note
-          </button>
-        </div>
-      </form>
-
-      {/* Token Board Controls */}
-      {tokenBoard && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span
-            className="ms-mgmt-label"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Trophy size={14} aria-hidden="true" />
-            Token Board ({tokenBoard.tokensEarned}/{tokenBoard.targetTokens} earned)
-          </span>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input
-              type="text"
-              className="ms-mgmt-input"
-              style={{ flex: '1 1 200px' }}
-              value={goalDraft}
-              onChange={(e) => setGoalDraft(e.target.value)}
-              disabled={busy}
-            />
-            <button
-              type="button"
-              className="ms-ws-btn ms-ws-btn--subtle"
-              disabled={busy}
-              onClick={() =>
-                void saveTokenBoard({ goalLabel: goalDraft.trim() }, 'Saved token goal.')
-              }
-            >
-              Save Goal
-            </button>
-            <button
-              type="button"
-              className="ms-ws-btn ms-ws-btn--primary"
-              disabled={busy}
-              onClick={() =>
-                void saveTokenBoard(
-                  { tokensEarned: Math.min(tokenBoard.targetTokens, tokenBoard.tokensEarned + 1) },
-                  'Added 1 token.',
+              {failedLoads.breakdown && !breakdown ? (
+                <div role="alert" className="ms-ws-inline-banner ms-ws-inline-banner--error">
+                  <span>Could not load classroom and home practice summary.</span>
+                  <button
+                    type="button"
+                    className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                    disabled={loading}
+                    onClick={() => void loadAll()}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                breakdown && (
+                  <div className="ms-ws-cbr-stats">
+                    <div className="ms-ws-cbr-stat">
+                      <span className="ms-ws-cbr-stat-head">
+                        <School size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Classroom Mastery</span>
+                      </span>
+                      <span className="ms-ws-cbr-stat-val">
+                        {breakdown.classroom && breakdown.classroom.count > 0
+                          ? `${Math.round(breakdown.classroom.averageAccuracy)}%`
+                          : 'No Data'}
+                      </span>
+                      <span className="ms-ws-setting-desc">
+                        {breakdown.classroom?.count ?? 0} classroom attempts
+                      </span>
+                    </div>
+                    <div className="ms-ws-cbr-stat">
+                      <span className="ms-ws-cbr-stat-head">
+                        <Home size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Home Practice</span>
+                      </span>
+                      <span className="ms-ws-cbr-stat-val">{breakdown.home?.count ?? 0}</span>
+                      <span className="ms-ws-setting-desc">May include caregiver support</span>
+                    </div>
+                  </div>
                 )
-              }
-            >
-              +1 Token
-            </button>
-            <button
-              type="button"
-              className="ms-ws-btn ms-ws-btn--subtle"
-              disabled={busy}
-              onClick={() => void saveTokenBoard({ resetTokens: true }, 'Token board reset.')}
-            >
-              Reset
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Guardian PDPA Digital Consent */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <span
-          className="ms-mgmt-label"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <ShieldCheck size={14} aria-hidden="true" />
-          Guardian PDPA Consent
-        </span>
-        {failedLoads.consent && !consent ? (
-          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="ms-ws-desc" style={{ margin: 0, color: '#b91c1c' }}>
-              Could not load guardian consent settings.
-            </span>
-            <button
-              type="button"
-              className="ms-ws-btn ms-ws-btn--subtle"
-              disabled={loading}
-              onClick={() => void loadAll()}
-            >
-              Retry
-            </button>
-          </div>
-        ) : consent ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-            <label
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}
-            >
-              <input
-                type="checkbox"
-                checked={consent.consentPhotoUsage}
-                disabled={busy}
-                onChange={() => void handleToggleConsent('consentPhotoUsage')}
-              />
-              Photo / avatar usage
-            </label>
-            <label
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}
-            >
-              <input
-                type="checkbox"
-                checked={consent.consentHomePractice}
-                disabled={busy}
-                onChange={() => void handleToggleConsent('consentHomePractice')}
-              />
-              At-home practice access
-            </label>
-            <label
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}
-            >
-              <input
-                type="checkbox"
-                checked={consent.consentDataSharing}
-                disabled={busy}
-                onChange={() => void handleToggleConsent('consentDataSharing')}
-              />
-              Centre report sharing
-            </label>
-          </div>
-        ) : (
-          <p className="ms-ws-desc" style={{ margin: 0 }}>
-            Loading guardian consent settings...
-          </p>
-        )}
-      </div>
-
-      {/* Caregiver Notes from Home */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span
-          className="ms-mgmt-label"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <MessageSquare size={14} aria-hidden="true" />
-          Caregiver Notes from Home ({caregiverNotes.length})
-        </span>
-        {failedLoads.caregiverNotes ? (
-          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="ms-ws-desc" style={{ margin: 0, color: '#b91c1c' }}>
-              Could not load caregiver notes.
-            </span>
-            <button
-              type="button"
-              className="ms-ws-btn ms-ws-btn--subtle"
-              disabled={loading}
-              onClick={() => void loadAll()}
-            >
-              Retry
-            </button>
-          </div>
-        ) : caregiverNotes.length === 0 ? (
-          <p className="ms-ws-desc" style={{ margin: 0 }}>
-            No notes from home yet.
-          </p>
-        ) : (
-          caregiverNotes.slice(0, 3).map((note) => (
-            <div
-              key={note.id}
-              style={{
-                fontSize: '0.86rem',
-                padding: '6px 10px',
-                borderRadius: 10,
-                background: 'var(--ms-surface-muted, #f8fafc)',
-              }}
-            >
-              <strong>{note.authorName}:</strong> {note.message}
+              )}
             </div>
-          ))
-        )}
+          )}
+
+          {/* Teacher Encouragement */}
+          <form onSubmit={handleSendPraise} className="ms-ws-panel-row">
+            <div className="ms-ws-setting-copy">
+              <label htmlFor={`cbr-praise-${studentId}`} className="ms-ws-setting-name">
+                Encouragement Note
+              </label>
+              <span className="ms-ws-setting-desc">
+                {latestPraise
+                  ? `Shown on ${studentName}'s home screen. Current note: "${latestPraise}"`
+                  : `Shown directly on ${studentName}'s home screen.`}
+              </span>
+            </div>
+            <div className="ms-ws-inline-row">
+              <input
+                id={`cbr-praise-${studentId}`}
+                type="text"
+                className="ms-ws-input ms-ws-inline-input"
+                placeholder="e.g. Great focus today! Keep practising at home."
+                value={praiseDraft}
+                onChange={(e) => setPraiseDraft(e.target.value)}
+                disabled={busy}
+              />
+              <button
+                type="submit"
+                className="ms-ws-btn ms-ws-btn--primary ms-ws-btn--compact"
+                disabled={busy || !praiseDraft.trim()}
+              >
+                Send Note
+              </button>
+            </div>
+          </form>
+
+          {/* Token Board Controls */}
+          {tokenBoard && (
+            <div className="ms-ws-panel-row">
+              <div className="ms-ws-setting-copy">
+                <label htmlFor={`cbr-goal-${studentId}`} className="ms-ws-setting-name">
+                  Token Board
+                </label>
+                <span className="ms-ws-setting-desc">
+                  {tokenBoard.tokensEarned} of {tokenBoard.targetTokens} tokens earned toward the
+                  reward goal.
+                </span>
+              </div>
+              <div className="ms-ws-inline-row">
+                <input
+                  id={`cbr-goal-${studentId}`}
+                  type="text"
+                  className="ms-ws-input ms-ws-inline-input"
+                  value={goalDraft}
+                  onChange={(e) => setGoalDraft(e.target.value)}
+                  disabled={busy}
+                />
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                  disabled={busy || !goalDraft.trim()}
+                  onClick={() =>
+                    void saveTokenBoard({ goalLabel: goalDraft.trim() }, 'Saved token goal.')
+                  }
+                >
+                  Save Goal
+                </button>
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--primary ms-ws-btn--compact"
+                  disabled={busy}
+                  onClick={() =>
+                    void saveTokenBoard(
+                      {
+                        tokensEarned: Math.min(
+                          tokenBoard.targetTokens,
+                          tokenBoard.tokensEarned + 1,
+                        ),
+                      },
+                      'Added 1 token.',
+                    )
+                  }
+                >
+                  +1 Token
+                </button>
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                  disabled={busy}
+                  onClick={() => void saveTokenBoard({ resetTokens: true }, 'Token board reset.')}
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Shift Handover Notes */}
-      <form
-        onSubmit={handleAddHandover}
-        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-      >
-        <span
-          className="ms-mgmt-label"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <ClipboardList size={14} aria-hidden="true" />
-          Shift Handover Notes
-        </span>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input
-            type="text"
-            className="ms-mgmt-input"
-            style={{ flex: '1 1 240px' }}
-            placeholder="e.g. Slept late today; prefers shorter breaks."
-            value={handoverDraft}
-            onChange={(e) => setHandoverDraft(e.target.value)}
-            disabled={busy}
-          />
-          <button type="submit" className="ms-ws-btn ms-ws-btn--subtle" disabled={busy}>
-            Add Handover
-          </button>
-        </div>
-        {handoverNotes.slice(0, 3).map((note) => (
-          <div key={note.id} style={{ fontSize: '0.84rem', color: 'var(--ink-muted, #475569)' }}>
-            <strong>
-              {note.educatorName}
-              {note.staffTitle ? ` (${note.staffTitle})` : ''}:
-            </strong>{' '}
-            {note.message}
-          </div>
-        ))}
-      </form>
+      {/* Section: Guardian PDPA Consent (matches Learning & Feedback switch rows) */}
+      <div className="ms-ws-section">
+        <h3 className="ms-ws-section-title">Guardian PDPA Consent</h3>
+        <div className="ms-ws-group-card">
+          {failedLoads.consent && !consent ? (
+            <div className="ms-ws-panel-row">
+              <div role="alert" className="ms-ws-inline-banner ms-ws-inline-banner--error">
+                <span>Could not load guardian consent settings.</span>
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                  disabled={loading}
+                  onClick={() => void loadAll()}
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : consent ? (
+            <>
+              <div className="ms-ws-setting-row">
+                <div className="ms-ws-setting-copy">
+                  <span className="ms-ws-setting-name">Photo &amp; Avatar Usage</span>
+                  <span className="ms-ws-setting-desc">
+                    Allows uploading a custom profile photo for {studentName}.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={consent.consentPhotoUsage}
+                  aria-label="Photo and avatar usage consent"
+                  disabled={busy}
+                  className="ms-ws-switch-btn"
+                  onClick={() => void handleToggleConsent('consentPhotoUsage')}
+                >
+                  <span
+                    className={`ms-switch-track ${
+                      consent.consentPhotoUsage ? 'ms-switch-track--on' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <span className="ms-switch-thumb" />
+                  </span>
+                </button>
+              </div>
 
-      {notice && (
-        <p
-          role="status"
-          style={{ margin: 0, fontSize: '0.85rem', color: '#15803d', fontWeight: 600 }}
-        >
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p
-          role="alert"
-          style={{ margin: 0, fontSize: '0.85rem', color: '#b91c1c', fontWeight: 600 }}
-        >
-          {error}
-        </p>
-      )}
-    </div>
+              <div className="ms-ws-setting-row">
+                <div className="ms-ws-setting-copy">
+                  <span className="ms-ws-setting-name">At-Home Practice Access</span>
+                  <span className="ms-ws-setting-desc">
+                    Allows PIN and QR sign-in for supervised learning at home.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={consent.consentHomePractice}
+                  aria-label="At-home practice access consent"
+                  disabled={busy}
+                  className="ms-ws-switch-btn"
+                  onClick={() => void handleToggleConsent('consentHomePractice')}
+                >
+                  <span
+                    className={`ms-switch-track ${
+                      consent.consentHomePractice ? 'ms-switch-track--on' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <span className="ms-switch-thumb" />
+                  </span>
+                </button>
+              </div>
+
+              <div className="ms-ws-setting-row">
+                <div className="ms-ws-setting-copy">
+                  <span className="ms-ws-setting-name">Centre Report Sharing</span>
+                  <span className="ms-ws-setting-desc">
+                    Allows exporting and sharing PDF progress reports with guardians.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={consent.consentDataSharing}
+                  aria-label="Centre report sharing consent"
+                  disabled={busy}
+                  className="ms-ws-switch-btn"
+                  onClick={() => void handleToggleConsent('consentDataSharing')}
+                >
+                  <span
+                    className={`ms-switch-track ${
+                      consent.consentDataSharing ? 'ms-switch-track--on' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <span className="ms-switch-thumb" />
+                  </span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="ms-ws-panel-row">
+              <span className="ms-ws-setting-desc">Loading guardian consent settings...</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Section: Caregiver & Shift Notes */}
+      <div className="ms-ws-section">
+        <h3 className="ms-ws-section-title">Caregiver &amp; Shift Notes</h3>
+        <div className="ms-ws-group-card">
+          {/* Caregiver Notes from Home */}
+          <div className="ms-ws-panel-row">
+            <div className="ms-ws-setting-copy">
+              <span className="ms-ws-setting-name">
+                Caregiver Notes from Home ({caregiverNotes.length})
+              </span>
+              <span className="ms-ws-setting-desc">
+                Recent updates submitted by family members from the learner portal.
+              </span>
+            </div>
+
+            {failedLoads.caregiverNotes ? (
+              <div role="alert" className="ms-ws-inline-banner ms-ws-inline-banner--error">
+                <span>Could not load caregiver notes.</span>
+                <button
+                  type="button"
+                  className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                  disabled={loading}
+                  onClick={() => void loadAll()}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : caregiverNotes.length === 0 ? (
+              <span className="ms-ws-setting-desc">No notes from home yet.</span>
+            ) : (
+              <div className="ms-ws-note-list">
+                {caregiverNotes.slice(0, 3).map((note) => (
+                  <div key={note.id} className="ms-ws-note-item">
+                    <strong>{note.authorName}:</strong> {note.message}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Shift Handover Notes */}
+          <form onSubmit={handleAddHandover} className="ms-ws-panel-row">
+            <div className="ms-ws-setting-copy">
+              <label htmlFor={`cbr-handover-${studentId}`} className="ms-ws-setting-name">
+                Shift Handover Notes
+              </label>
+              <span className="ms-ws-setting-desc">
+                Internal notes shared between educators across centre shifts.
+              </span>
+            </div>
+
+            <div className="ms-ws-inline-row">
+              <input
+                id={`cbr-handover-${studentId}`}
+                type="text"
+                className="ms-ws-input ms-ws-inline-input"
+                placeholder="e.g. Slept late today, prefers shorter breaks."
+                value={handoverDraft}
+                onChange={(e) => setHandoverDraft(e.target.value)}
+                disabled={busy}
+              />
+              <button
+                type="submit"
+                className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
+                disabled={busy || !handoverDraft.trim()}
+              >
+                Add Handover
+              </button>
+            </div>
+
+            {handoverNotes.length > 0 && (
+              <div className="ms-ws-note-list">
+                {handoverNotes.slice(0, 3).map((note) => (
+                  <div key={note.id} className="ms-ws-note-item">
+                    <strong>
+                      {note.educatorName}
+                      {note.staffTitle ? ` (${note.staffTitle})` : ''}:
+                    </strong>{' '}
+                    {note.message}
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+
+          {(notice || error) && (
+            <div className="ms-ws-panel-row">
+              {notice && (
+                <div role="status" className="ms-ws-inline-banner ms-ws-inline-banner--success">
+                  <span>{notice}</span>
+                </div>
+              )}
+              {error && (
+                <div role="alert" className="ms-ws-inline-banner ms-ws-inline-banner--error">
+                  <span>{error}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
   );
 }

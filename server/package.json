@@ -15,6 +15,7 @@
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "^4.5.15",
     "@fontsource/unifont": "^5.3.1",
     "@prisma/client": "^5.22.0",
     "@vercel/functions": "^4.0.8",
