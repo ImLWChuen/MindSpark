@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Car,
   Check,
@@ -12,7 +12,7 @@ import {
   Wind,
 } from 'lucide-react';
 import type { SensoryConfig } from '@shared/models/index.js';
-import { BuddyCompanion } from '@ui/rewards_feedback/BuddyCompanion.js';
+import { useCalmMode } from '@ui/motion/index.js';
 import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import { StickerArtwork } from './artwork/RewardArtwork.js';
 
@@ -158,13 +158,27 @@ function ClickerIllustration({ item, size }: { item: ClickerItem; size: number }
   );
 }
 
-export function CalmCornerModal({
-  studentName,
-  sensoryConfig,
-  favoriteBuddyCode,
-  unlockedStickerCodes,
-  onResume,
-}: CalmCornerModalProps) {
+interface ClickerBurst {
+  id: number;
+}
+
+const BURST_PARTICLES: ReadonlyArray<{
+  dx: string;
+  dy: string;
+  color: string;
+  shape: 'star' | 'heart' | 'dot';
+  delay: string;
+}> = [
+  { dx: '-56px', dy: '-44px', color: '#60A5FA', shape: 'star', delay: '0ms' },
+  { dx: '56px', dy: '-46px', color: '#A78BFA', shape: 'heart', delay: '20ms' },
+  { dx: '-68px', dy: '6px', color: '#34D399', shape: 'dot', delay: '10ms' },
+  { dx: '68px', dy: '8px', color: '#FBBF24', shape: 'star', delay: '30ms' },
+  { dx: '-42px', dy: '52px', color: '#F472B6', shape: 'heart', delay: '25ms' },
+  { dx: '46px', dy: '50px', color: '#38BDF8', shape: 'dot', delay: '15ms' },
+];
+
+export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCornerModalProps) {
+  const { isCalmMode } = useCalmMode();
   const [activityTab, setActivityTab] = useState<CalmActivityTab>('breathing');
   const [countdownMinutes, setCountdownMinutes] = useState<1 | 2 | 3>(1);
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
@@ -176,11 +190,13 @@ export function CalmCornerModal({
   const [clickerCategory, setClickerCategory] = useState<ClickerCategory>('animal');
   const [selectedItemId, setSelectedItemId] = useState<string>('bunny');
   const [tapCount, setTapCount] = useState<number>(0);
-  const [tapPulse, setTapPulse] = useState<boolean>(false);
-  const pulseTimerRef = useRef<number | null>(null);
+  const [bursts, setBursts] = useState<ClickerBurst[]>([]);
+  const burstIdRef = useRef<number>(0);
+  const cleanupTimersRef = useRef<number[]>([]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const reduceMotion = sensoryConfig.visual.reduceMotion;
+  const suppressClickerEffects = isCalmMode;
 
   const categoryItems = CLICKER_ITEMS.filter((item) => item.category === clickerCategory);
   const selectedItem =
@@ -220,9 +236,10 @@ export function CalmCornerModal({
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      if (pulseTimerRef.current !== null) {
-        window.clearTimeout(pulseTimerRef.current);
+      for (const timer of cleanupTimersRef.current) {
+        window.clearTimeout(timer);
       }
+      cleanupTimersRef.current = [];
       previouslyFocused?.focus?.();
     };
   }, []);
@@ -263,15 +280,14 @@ export function CalmCornerModal({
 
   function handleClickerTap() {
     setTapCount((prev) => prev + 1);
-    if (reduceMotion) return;
-    if (pulseTimerRef.current !== null) {
-      window.clearTimeout(pulseTimerRef.current);
-    }
-    setTapPulse(false);
-    window.requestAnimationFrame(() => {
-      setTapPulse(true);
-      pulseTimerRef.current = window.setTimeout(() => setTapPulse(false), 260);
-    });
+    if (suppressClickerEffects) return;
+    const id = ++burstIdRef.current;
+    setBursts((prev) => [...prev.slice(-4), { id }]);
+    const timer = window.setTimeout(() => {
+      setBursts((prev) => prev.filter((b) => b.id !== id));
+      cleanupTimersRef.current = cleanupTimersRef.current.filter((t) => t !== timer);
+    }, 620);
+    cleanupTimersRef.current.push(timer);
   }
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
@@ -297,13 +313,6 @@ export function CalmCornerModal({
           }}
         >
           <div>
-            <BuddyCompanion
-              favoriteBuddyCode={favoriteBuddyCode}
-              unlockedStickerCodes={unlockedStickerCodes}
-              mood="calm"
-              reduceMotion={reduceMotion}
-              size={112}
-            />
             <span className="lp-type-pill">
               <Heart size={14} aria-hidden="true" /> Calm Corner
             </span>
@@ -492,29 +501,75 @@ export function CalmCornerModal({
             </div>
 
             <div className="ms-clicker-center">
-              <div className="ms-clicker-counter" aria-live="polite" data-testid="clicker-counter">
+              <div
+                key={`counter-${tapCount}`}
+                className={`ms-clicker-counter ${tapCount > 0 && !suppressClickerEffects ? 'ms-clicker-counter--pop' : ''}`}
+                aria-live="polite"
+                data-testid="clicker-counter"
+              >
                 <strong className="ms-tabular">{tapCount}</strong>
                 <span>{tapCount === 1 ? 'tap' : 'taps'}</span>
               </div>
 
-              <button
-                type="button"
-                className={`ms-clicker-pad ${tapPulse ? 'ms-clicker-pad--pulse' : ''}`}
-                aria-label={`Tap ${selectedItem.label}. Current count ${tapCount}`}
-                onClick={handleClickerTap}
-              >
-                {tapPulse && !reduceMotion && (
-                  <span className="ms-clicker-plus-one" aria-hidden="true">
-                    +1
+              <div className="ms-clicker-pad-wrap">
+                {!suppressClickerEffects &&
+                  bursts.map((burst) => (
+                    <div key={burst.id} className="ms-clicker-burst" aria-hidden="true">
+                      <span className="ms-clicker-ripple" />
+                      <span className="ms-clicker-plus-one">+1</span>
+                      {BURST_PARTICLES.map((p, idx) => (
+                        <span
+                          key={idx}
+                          className="ms-clicker-particle"
+                          style={
+                            {
+                              '--dx': p.dx,
+                              '--dy': p.dy,
+                              color: p.color,
+                              animationDelay: p.delay,
+                            } as CSSProperties
+                          }
+                        >
+                          {p.shape === 'star' ? (
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 1L9.9 5.5L14.8 6L11.1 9.2L12.2 14L8 11.4L3.8 14L4.9 9.2L1.2 6L6.1 5.5L8 1Z" />
+                            </svg>
+                          ) : p.shape === 'heart' ? (
+                            <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+                              <path d="M8 14S2 10.2 2 5.6C2 3.5 3.6 2 5.5 2C6.7 2 7.6 2.6 8 3.4C8.4 2.6 9.3 2 10.5 2C12.4 2 14 3.5 14 5.6C14 10.2 8 14 8 14Z" />
+                            </svg>
+                          ) : (
+                            <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+                              <circle cx="5" cy="5" r="4.5" />
+                            </svg>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+
+                <button
+                  type="button"
+                  className="ms-clicker-pad"
+                  aria-label={`Tap ${selectedItem.label}. Current count ${tapCount}`}
+                  onClick={handleClickerTap}
+                >
+                  <span
+                    key={`bob-${tapCount}`}
+                    className={`ms-clicker-avatar-bob ${tapCount > 0 && !suppressClickerEffects ? 'ms-clicker-avatar-bob--active' : ''}`}
+                  >
+                    <ClickerIllustration item={selectedItem} size={98} />
                   </span>
-                )}
-                <ClickerIllustration item={selectedItem} size={98} />
-              </button>
+                </button>
+              </div>
 
               <button
                 type="button"
                 className="btn"
-                onClick={() => setTapCount(0)}
+                onClick={() => {
+                  setTapCount(0);
+                  setBursts([]);
+                }}
                 disabled={tapCount === 0}
               >
                 <RotateCcw size={15} aria-hidden="true" />

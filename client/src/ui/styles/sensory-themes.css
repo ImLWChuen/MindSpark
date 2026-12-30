@@ -687,8 +687,21 @@
   font-weight: 800;
 }
 
+.ms-clicker-counter--pop {
+  animation: ms-clicker-counter-pop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-clicker-pad-wrap {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  display: inline-grid;
+  place-items: center;
+}
+
 .ms-clicker-pad {
   position: relative;
+  z-index: 2;
   width: 148px;
   height: 148px;
   border-radius: 50%;
@@ -700,8 +713,7 @@
   cursor: pointer;
   touch-action: manipulation;
   transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 200ms ease,
+    transform 140ms ease,
     border-color 160ms ease;
 }
 
@@ -709,34 +721,148 @@
   border-color: var(--lp-accent, #2563eb);
 }
 
-.ms-clicker-pad--pulse {
-  transform: scale(1.07);
-  border-color: var(--lp-accent, #2563eb);
-  box-shadow: 0 0 0 10px rgba(59, 130, 246, 0.14);
+.ms-clicker-pad:active {
+  transform: translateY(2px) scale(0.97);
+  border-bottom-width: 3px;
+}
+
+.ms-clicker-avatar-bob {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+}
+
+.ms-clicker-avatar-bob--active {
+  animation: ms-clicker-bob 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-clicker-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  z-index: 3;
+}
+
+.ms-clicker-ripple {
+  position: absolute;
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  border: 3px solid rgba(59, 130, 246, 0.45);
+  animation: ms-clicker-ripple 520ms ease-out forwards;
+}
+
+.ms-clicker-particle {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: ms-clicker-particle 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .ms-clicker-plus-one {
   position: absolute;
-  top: 6px;
-  right: 12px;
-  padding: 2px 8px;
+  top: 4px;
+  right: 10px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: var(--lp-accent, #2563eb);
   color: var(--lp-accent-ink, #ffffff);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   font-weight: 800;
   pointer-events: none;
-  animation: ms-clicker-float 260ms ease-out forwards;
+  animation: ms-clicker-float 520ms ease-out forwards;
+}
+
+/* Allow direct user-initiated Gentle Clicker tap feedback outside Calm Mode */
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-avatar-bob--active,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-avatar-bob--active {
+  animation-duration: 380ms !important;
+}
+
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-ripple,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-ripple,
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-plus-one,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-plus-one {
+  animation-duration: 520ms !important;
+}
+
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-particle,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-particle {
+  animation-duration: 560ms !important;
+}
+
+.ms-learner-home:not([data-calm-mode='true']) .ms-clicker-counter--pop,
+.lp-shell:not([data-calm-mode='true']) .ms-clicker-counter--pop {
+  animation-duration: 240ms !important;
+}
+
+@keyframes ms-clicker-bob {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  28% {
+    transform: translateY(-16px) scale(1.08, 0.94);
+  }
+  58% {
+    transform: translateY(4px) scale(0.95, 1.05);
+  }
+  80% {
+    transform: translateY(-5px) scale(1.02, 0.99);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes ms-clicker-ripple {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes ms-clicker-particle {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes ms-clicker-counter-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @keyframes ms-clicker-float {
   from {
-    opacity: 0.95;
-    transform: translateY(4px) scale(0.92);
+    opacity: 1;
+    transform: translateY(6px) scale(0.9);
   }
   to {
     opacity: 0;
-    transform: translateY(-14px) scale(1.04);
+    transform: translateY(-22px) scale(1.06);
   }
 }
 
