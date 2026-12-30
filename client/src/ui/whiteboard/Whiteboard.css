@@ -360,7 +360,7 @@
 }
 
 .ms-wb-swatch--active {
-  border-color: var(--lp-accent, #2563eb);
+  border-color: var(--lp-ink, #172033);
   box-shadow: 0 0 0 2px var(--lp-surface, #ffffff) inset;
   transform: scale(1.06);
 }
@@ -514,7 +514,7 @@
   width: min(440px, calc(100% - 24px));
   background: var(--lp-surface, #ffffff);
   color: var(--lp-ink, #172033);
-  border: 1.5px solid var(--lp-accent, #2563eb);
+  border: 1.5px solid var(--lp-border-strong, #c2cff0);
   border-radius: 18px;
   padding: 12px;
   box-shadow: 0 16px 36px rgba(23, 32, 51, 0.22);

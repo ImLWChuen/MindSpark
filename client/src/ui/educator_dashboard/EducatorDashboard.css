@@ -305,7 +305,7 @@
 }
 
 .ms-sidebar-account-pill--active {
-  border-color: rgba(0, 102, 204, 0.42);
+  border-color: rgba(255, 255, 255, 0.92);
   background: linear-gradient(135deg, rgba(232, 249, 255, 0.95), rgba(196, 217, 255, 0.7));
   box-shadow:
     0 10px 24px rgba(0, 102, 204, 0.16),
@@ -1694,7 +1694,7 @@
 
 .ms-settings-tab--active {
   background: var(--surface-selected);
-  border-color: var(--apple-blue);
+  border-color: #cbd5e1;
   color: var(--ink);
 }
 
@@ -3052,7 +3052,7 @@
 @media (hover: hover) {
   .ms-notif-trigger:hover {
     background: var(--canvas);
-    border-color: var(--action);
+    border-color: #cbd5e1;
   }
 }
 
@@ -3123,7 +3123,7 @@
 
 .ms-notif-filter-btn--on {
   background: var(--surface-selected);
-  border-color: var(--action);
+  border-color: #cbd5e1;
   color: var(--ink);
 }
 
@@ -4206,7 +4206,7 @@
 
 .ms-mood-btn--calm.ms-mood-btn--selected {
   background: #dbeafe;
-  border-color: #2563eb;
+  border-color: #cbd5e1;
   color: #1e40af;
 }
 
@@ -4704,7 +4704,7 @@
   padding: 6px 14px;
   border-radius: 999px;
   background: #ffffff;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #dbe4f0;
   color: #1e40af;
   font-weight: 700;
   font-size: 0.875rem;
@@ -4746,7 +4746,7 @@
 
 .ms-board-now-card {
   background: #ffffff;
-  border: 2px solid #93c5fd;
+  border: 1px solid #e2e8f0;
   border-radius: 28px;
   padding: 32px;
   display: grid;
@@ -5062,7 +5062,7 @@
 
 .ms-board-scale-pill--active {
   background: #eff6ff;
-  border-color: #2563eb;
+  border-color: #cbd5e1;
   color: #1d4ed8;
 }
 
@@ -5112,7 +5112,7 @@
   .ms-board-scale-pill:hover,
   .ms-shortcuts-trigger:hover {
     background: #eff6ff;
-    border-color: #93c5fd;
+    border-color: #cbd5e1;
   }
 }
 
@@ -5864,7 +5864,7 @@
 
 .ms-ref-mood-chip--selected {
   background: #e8f1ff;
-  border-color: var(--action);
+  border-color: #cbd5e1;
   color: var(--action);
 }
 

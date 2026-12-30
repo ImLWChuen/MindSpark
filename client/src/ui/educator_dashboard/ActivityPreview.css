@@ -209,7 +209,7 @@
 }
 
 .ms-assign-choice:has(input:checked) {
-  border-color: var(--action);
+  border-color: #cbd5e1;
   background: var(--surface-info);
 }
 

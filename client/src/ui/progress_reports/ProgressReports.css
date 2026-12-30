@@ -1729,7 +1729,7 @@
 }
 
 .pr-radio-card--selected {
-  border-color: var(--pr-blue);
+  border-color: #cbd5e1;
   background: #f0f7ff;
 }
 
@@ -1765,7 +1765,7 @@
 }
 
 .pr-tag--on {
-  border-color: var(--pr-blue);
+  border-color: #cbd5e1;
   background: #f0f7ff;
   color: var(--pr-blue);
   font-weight: 600;
