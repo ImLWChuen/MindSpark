@@ -1,6 +1,10 @@
 import type { Attempt, RewardSummary, SubmitAttemptInput } from '@shared/models/index.js';
 import { getUnlockedStickers, STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
-import { apiFetch } from '@infra/authentication/index.js';
+import {
+  apiFetch,
+  isLearnerSessionActive,
+  learnerApiFetch,
+} from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import {
@@ -16,6 +20,8 @@ export type { AttemptHistoryEntry, EffortBadge, LearnerResilienceMetrics, Strate
 export { calculateResilienceMetrics, evaluateAdaptiveReward };
 
 export const CLIENT_FEEDBACK_SERVICE_PACKAGE = 'service.feedback_service';
+
+export const DEFAULT_EDUCATOR_PRAISE = 'Keep going at your own pace. You are doing great!';
 
 const SUMMARY_CACHE_PREFIX = 'ppdk_reward_summary_';
 const PENDING_REWARDS_KEY = 'ppdk_offline_reward_queue';
@@ -312,7 +318,14 @@ export const feedbackService = {
   },
 
   getFavoriteBuddy(studentId: string): string | null {
-    return safeStorageGet(`${FAVORITE_BUDDY_PREFIX}${studentId}`);
+    const code = safeStorageGet(`${FAVORITE_BUDDY_PREFIX}${studentId}`);
+    if (!code) return null;
+    const summary = readCachedSummary(studentId);
+    // A missing/empty summary is common before the first server fetch. Preserve a buddy
+    // explicitly selected by the sticker book in that state; enforce revocation once
+    // the cache contains meaningful reward data.
+    if (summary.totalStars === 0 && summary.badges.length === 0) return code;
+    return summary.badges.includes(code) || getUnlockedStickers(summary.totalStars).some((sticker) => sticker.code === code) ? code : null;
   },
 
   setFavoriteBuddy(studentId: string, stickerCode: string): string {
@@ -544,12 +557,62 @@ export const feedbackService = {
     return note;
   },
 
+  async fetchTokenBoardFromServer(studentId: string): Promise<TokenBoardState> {
+    try {
+      const data = isLearnerSessionActive()
+        ? await learnerApiFetch<{ tokenBoard: TokenBoardState }>('/learner-auth/me/token-board')
+        : await apiFetch<{ tokenBoard: TokenBoardState }>(
+            `/rewards/students/${encodeURIComponent(studentId)}/token-board`,
+          );
+      if (data.tokenBoard) {
+        safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(data.tokenBoard));
+        return data.tokenBoard;
+      }
+    } catch {
+      // Fallback to cached local state when offline
+    }
+    return this.getTokenBoard(studentId);
+  },
+
+  async fetchPraiseFromServer(studentId: string): Promise<EducatorPraiseNote | null> {
+    try {
+      const data = isLearnerSessionActive()
+        ? await learnerApiFetch<{ praise: EducatorPraiseNote | null }>('/learner-auth/me/praise')
+        : await apiFetch<{ praise: EducatorPraiseNote | null }>(
+            `/rewards/students/${encodeURIComponent(studentId)}/praise`,
+          );
+      if (data.praise) {
+        safeStorageSet(`${PRAISE_NOTE_PREFIX}${studentId}`, JSON.stringify(data.praise));
+      }
+      return data.praise;
+    } catch {
+      return this.getEducatorPraise(studentId);
+    }
+  },
+
+  async submitMoodCheckIn(studentId: string, mood: LearnerMood): Promise<MoodCheckInEntry> {
+    const localEntry = this.recordLearnerMood(studentId, mood);
+    if (isLearnerSessionActive()) {
+      try {
+        await learnerApiFetch('/learner-auth/me/moods', {
+          method: 'POST',
+          body: JSON.stringify({ mood }),
+        });
+      } catch {
+        // Retain local optimistic entry when offline
+      }
+    }
+    return localEntry;
+  },
+
   async fetchStudentSummary(studentId: string): Promise<RewardSummary> {
     const requestEpoch = getStudentEpoch(studentId);
     try {
-      const data = await apiFetch<{ summary: RewardSummary }>(
-        `/rewards/students/${encodeURIComponent(studentId)}/summary`,
-      );
+      const data = isLearnerSessionActive()
+        ? await learnerApiFetch<{ summary: RewardSummary }>('/learner-auth/me/rewards/summary')
+        : await apiFetch<{ summary: RewardSummary }>(
+            `/rewards/students/${encodeURIComponent(studentId)}/summary`,
+          );
       if (getStudentEpoch(studentId) !== requestEpoch) {
         return readCachedSummary(studentId);
       }
@@ -672,10 +735,15 @@ export const feedbackService = {
     clientId: string;
   }): Promise<RewardSummary | null> {
     try {
-      const data = await apiFetch<{ summary: RewardSummary }>('/rewards/award', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
+      const data = isLearnerSessionActive()
+        ? await learnerApiFetch<{ summary: RewardSummary }>('/learner-auth/me/rewards/award', {
+            method: 'POST',
+            body: JSON.stringify(input),
+          })
+        : await apiFetch<{ summary: RewardSummary }>('/rewards/award', {
+            method: 'POST',
+            body: JSON.stringify(input),
+          });
 
       bumpStudentEpoch(input.studentId);
 

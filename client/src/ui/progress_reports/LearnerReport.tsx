@@ -33,6 +33,7 @@ import {
   type ReportMetricAttemptInput,
 } from '@shared/utils/reportingMetrics.js';
 import { progressService, type AddNoteResult } from '@service/progress_service/index.js';
+import { apiFetch } from '@infra/authentication/index.js';
 import { MorphButton, ReportSkeleton, type MorphState } from '@ui/motion/index.js';
 import { ComparisonDialog } from './ComparisonDialog.js';
 import { ObservationDialog } from './ObservationDialog.js';
@@ -65,6 +66,7 @@ interface LearnerReportProps {
   onChangeCustomDates?: (startDate: string, endDate: string) => void;
   onBack: () => void;
 }
+interface SourceBreakdown { classroom: { count: number; averageAccuracy: number }; home: { count: number; averageAccuracy: number } }
 
 const TIER_LABEL: Record<string, string> = {
   KINDERGARTEN: 'Early Years (3 to 6)',
@@ -138,6 +140,8 @@ export function LearnerReport({
   const [pdfState, setPdfState] = useState<MorphState>('idle');
   const [actionError, setActionError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [sourceBreakdown, setSourceBreakdown] = useState<SourceBreakdown | null>(null);
+  const [dataSharingConsent, setDataSharingConsent] = useState(true);
 
   // Dialogs
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
@@ -185,6 +189,14 @@ export function LearnerReport({
       );
       if (requestId !== requestIdRef.current) return;
       setReport(next);
+      void Promise.all([
+        apiFetch<SourceBreakdown>(`/cbr/students/${encodeURIComponent(studentId)}/source-breakdown`).catch(() => null),
+        apiFetch<{ consent: { consentDataSharing: boolean } }>(`/cbr/students/${encodeURIComponent(studentId)}/consent`).catch(() => null),
+      ]).then(([breakdown, consent]) => {
+        if (requestId !== requestIdRef.current) return;
+        setSourceBreakdown(breakdown);
+        setDataSharingConsent(consent?.consent?.consentDataSharing ?? false);
+      });
       setLoadedAt(new Date());
       setCommentsDraft(next.teacherComments?.comments ?? '');
       setStepsDraft(next.teacherComments?.nextTeachingSteps ?? '');
@@ -479,7 +491,7 @@ export function LearnerReport({
             type="button"
             className="btn pr-small-btn ms-icon-inline"
             onClick={() => setThresholdsOpen(true)}
-            disabled={!report}
+            disabled={!report || !dataSharingConsent}
           >
             <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
             <span>Thresholds</span>
@@ -497,6 +509,7 @@ export function LearnerReport({
             disabled={!report}
             onClick={() => void handleDownloadPdf()}
           />
+          {!dataSharingConsent && <p role="status">PDF export disabled: guardian data-sharing consent is missing.</p>}
 
           <button
             type="button"
@@ -664,16 +677,13 @@ export function LearnerReport({
               </div>
 
               <div className="pr-kpi-card">
-                <span className="pr-kpi-label">Response accuracy</span>
-                <strong className="pr-kpi-value">{formatPercentage(accuracyPct, 'No Data')}</strong>
+                <span className="pr-kpi-label">Classroom Mastery</span>
+                <strong className="pr-kpi-value">{sourceBreakdown?.classroom ? `${sourceBreakdown.classroom.averageAccuracy}%` : formatPercentage(accuracyPct, 'No Data')}</strong>
                 <span className="pr-kpi-sub">
-                  {formatFractionLabel(
-                    report.summary.totalCorrect,
-                    report.summary.totalQuestions,
-                    'responses',
-                  )}
+                  {sourceBreakdown?.classroom ? `${sourceBreakdown.classroom.count} classroom attempts` : formatFractionLabel(report.summary.totalCorrect, report.summary.totalQuestions, 'responses')}
                 </span>
               </div>
+              <div className="pr-kpi-card"><span className="pr-kpi-label">Home Practice (Supplementary)</span><strong className="pr-kpi-value">{sourceBreakdown?.home ? `${sourceBreakdown.home.averageAccuracy}%` : 'No Data'}</strong><span className="pr-kpi-sub">{sourceBreakdown?.home?.count ?? 0} attempts · Practice completed at home (may include caregiver assistance).</span></div>
 
               <div className="pr-kpi-card">
                 <span className="pr-kpi-label">Independent response rate</span>

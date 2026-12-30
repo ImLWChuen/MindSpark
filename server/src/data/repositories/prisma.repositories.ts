@@ -195,6 +195,7 @@ function mapStudent(row: {
   classroomGroup?: string | null;
   avatarEmoji?: string | null;
   avatarColor: string;
+  qrLoginTokenHash?: string | null;
   notes: string | null;
   isActive: boolean;
   createdAt: Date;
@@ -228,6 +229,7 @@ function mapStudent(row: {
     classroomGroup: row.classroomGroup ?? undefined,
     avatarEmoji: row.avatarEmoji ?? undefined,
     avatarColor: row.avatarColor,
+    hasActiveQr: Boolean(row.qrLoginTokenHash),
     notes: fieldEncryption.decryptNullable(row.notes) ?? undefined,
     isActive: row.isActive,
     preferences: row.preferences

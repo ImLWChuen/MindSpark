@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { prisma } from '@data/database_adapter/index.js';
 import { pdfRateLimiter, requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
 import { config } from '@infra/configuration/index.js';
@@ -158,7 +159,11 @@ progressRouter.get(
           assignedEducatorName: actor?.fullName ?? req.user!.username,
         },
       );
-      res.json(report);
+      const sourceAttempts = await prisma.attempt.findMany({ where: { studentId: String(req.params.studentId), status: 'COMPLETED' }, select: { source: true, accuracy: true } });
+      const classroom = sourceAttempts.filter((a) => a.source === 'CLASSROOM');
+      const home = sourceAttempts.filter((a) => a.source === 'HOME');
+      const avg = (rows: typeof sourceAttempts) => rows.length ? Math.round(rows.reduce((sum, r) => sum + r.accuracy, 0) / rows.length * 100) / 100 : 0;
+      res.json({ ...report, sourceBreakdown: { classroom: { attempts: classroom.length, accuracy: avg(classroom) }, home: { attempts: home.length, accuracy: avg(home) } } });
     } catch (err) {
       next(err);
     }
@@ -189,6 +194,12 @@ progressRouter.get(
           assignedEducatorName: educatorName,
         },
       );
+
+      const sourceAttempts = await prisma.attempt.findMany({ where: { studentId: String(req.params.studentId), status: 'COMPLETED' }, select: { source: true, accuracy: true } });
+      const classroom = sourceAttempts.filter((a) => a.source === 'CLASSROOM');
+      const home = sourceAttempts.filter((a) => a.source === 'HOME');
+      const avg = (rows: typeof sourceAttempts) => rows.length ? Math.round(rows.reduce((sum, r) => sum + r.accuracy, 0) / rows.length * 100) / 100 : 0;
+      report.sourceBreakdown = { classroom: { attempts: classroom.length, accuracy: avg(classroom) }, home: { attempts: home.length, accuracy: avg(home) } };
 
       const pdfBytes = await generateCanonicalStudentPdf(report);
       const slug = slugifyLearnerName(report.student.displayName);

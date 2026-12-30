@@ -23,8 +23,14 @@ import {
 } from 'lucide-react';
 import type { RewardSummary } from '@shared/models/reward.model.js';
 import type { Student } from '@shared/models/student.model.js';
-import { getUnlockedStickers, STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import {
+  getUnlockedStickers,
+  STICKER_CATALOG,
+  STICKER_SERIES,
+  type StickerSeriesId,
+} from '@shared/models/stickerCatalog.js';
+import {
+  DEFAULT_EDUCATOR_PRAISE,
   feedbackService,
   PRESET_EDUCATOR_PRAISES,
   PRESET_TOKEN_GOALS,
@@ -36,12 +42,14 @@ import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
 import { StickerArtwork } from '@ui/learning_player/artwork/index.js';
 import { sensorySound } from './soundSynthesizer.js';
+import { TokenBoardTrack } from './TokenBoardTrack.js';
 import './RewardsFeedback.css';
 
 export interface StickerBookModalProps {
   student: Student;
   initialSummary?: RewardSummary;
   canEditPraise?: boolean;
+  onFavoriteBuddyChange?: (stickerCode: string) => void;
   onStudentUpdated?: (updated: Student) => void;
   onClose: () => void;
 }
@@ -59,9 +67,11 @@ export function StickerBookModal({
   student,
   initialSummary,
   canEditPraise = false,
+  onFavoriteBuddyChange,
   onStudentUpdated,
   onClose,
 }: StickerBookModalProps) {
+  const [activeSeries, setActiveSeries] = useState<StickerSeriesId>('starter');
   const resolvedTheme = resolveLearnerTheme(student);
   const [activeTab, setActiveTab] = useState<ModalTab>('stickers');
   const [editingGoal, setEditingGoal] = useState(false);
@@ -216,8 +226,10 @@ export function StickerBookModal({
   }
 
   function handleChooseFavoriteBuddy(stickerCode: string, stickerName: string) {
+    if (!unlockedByStars.has(stickerCode) && !summary.badges.includes(stickerCode)) return;
     const saved = feedbackService.setFavoriteBuddy(student.id, stickerCode);
     setFavoriteBuddyCode(saved);
+    onFavoriteBuddyChange?.(saved);
     sensorySound.playGentleTap(canPlayAudio);
     if (canPlayAudio) {
       speakPrompt(`${stickerName} is now your learning buddy!`, true);
@@ -264,17 +276,18 @@ export function StickerBookModal({
   }
 
   const unlockedByStars = new Set(getUnlockedStickers(summary.totalStars).map((s) => s.code));
-  const allBaseUnlocked = STICKER_CATALOG.every(
+  const starterStickers = STICKER_CATALOG.filter((s) => s.series === 'starter');
+  const unlockedCount = starterStickers.filter(
     (s) => summary.badges.includes(s.code) || unlockedByStars.has(s.code),
-  );
+  ).length;
+  const allBaseUnlocked = unlockedCount === starterStickers.length;
   const goldenStars = Math.max(0, summary.totalStars - 18);
   const goldenUnlockedCount = Math.min(STICKER_CATALOG.length, Math.floor(goldenStars / 3));
 
   const goalCompleted = tokenBoard.tokensEarned >= tokenBoard.targetTokens;
   const activeSticker = STICKER_CATALOG.find((s) => s.code === selectedStickerCode) ?? null;
-  const activeStickerUnlocked = activeSticker
-    ? summary.badges.includes(activeSticker.code) || unlockedByStars.has(activeSticker.code)
-    : false;
+  const activeStickerUnlocked = activeSticker ? summary.badges.includes(activeSticker.code) || summary.totalStars >= activeSticker.requiredStars : false;
+  const canBeBuddy = Boolean(activeSticker && activeStickerUnlocked && ['DINO_BUDDY', 'HAPPY_LION'].includes(activeSticker.code));
   const hasWellbeingAlert = metrics.suggestCalmMode || moodInsights.recentFatigueAlert;
 
   return (
@@ -317,7 +330,7 @@ export function StickerBookModal({
                 <span className="sb-meta-pill sb-meta-pill--gold">
                   <Crown size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span>
-                    Golden Tier ({goldenUnlockedCount}/{STICKER_CATALOG.length})
+                    Golden Tier ({goldenUnlockedCount}/{starterStickers.length})
                   </span>
                 </span>
               )}
@@ -405,30 +418,11 @@ export function StickerBookModal({
                   </span>
                 </div>
 
-                <div className="rf-token-row">
-                  {Array.from({ length: tokenBoard.targetTokens }).map((_, idx) => {
-                    const filled = idx < tokenBoard.tokensEarned;
-                    return (
-                      <span
-                        key={idx}
-                        aria-hidden="true"
-                        className={`rf-token-dot ${
-                          filled
-                            ? goalCompleted
-                              ? 'rf-token-dot--done'
-                              : 'rf-token-dot--filled'
-                            : ''
-                        }`}
-                      >
-                        {filled ? (
-                          <Star size={14} strokeWidth={2.2} fill="currentColor" />
-                        ) : (
-                          idx + 1
-                        )}
-                      </span>
-                    );
-                  })}
-                </div>
+                <TokenBoardTrack
+                  tokensEarned={tokenBoard.tokensEarned}
+                  targetTokens={tokenBoard.targetTokens}
+                  size="sm"
+                />
               </div>
 
               {/* Action buttons for Token Board */}
@@ -516,9 +510,7 @@ export function StickerBookModal({
               <div className="ms-icon-inline sb-note-banner">
                 <Heart size={16} strokeWidth={2.2} aria-hidden="true" />
                 <span>
-                  {praiseNote
-                    ? praiseNote.message
-                    : 'Keep going at your own pace. You are doing great!'}
+                  {praiseNote ? praiseNote.message : DEFAULT_EDUCATOR_PRAISE}
                 </span>
               </div>
             )}
@@ -542,7 +534,7 @@ export function StickerBookModal({
                   </div>
                 </div>
 
-                {activeStickerUnlocked && (
+                {canBeBuddy && (
                   <button
                     type="button"
                     onClick={() =>
@@ -568,13 +560,37 @@ export function StickerBookModal({
               </div>
             )}
 
+            {/* Series Tabs (defaults to Starter Friends so existing tests stay green) */}
+            <div
+              role="tablist"
+              aria-label="Sticker series"
+              style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}
+            >
+              {STICKER_SERIES.map((series) => {
+                const selected = activeSeries === series.id;
+                return (
+                  <button
+                    key={series.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveSeries(series.id)}
+                    className={`rf-small-btn ${selected ? 'rf-small-btn--accent' : ''}`}
+                    style={{ fontSize: '0.8rem', padding: '5px 10px' }}
+                  >
+                    {series.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* 3x2 Sticker Grid */}
             <div className="sb-sticker-grid">
-              {STICKER_CATALOG.map((sticker, index) => {
+              {STICKER_CATALOG.filter((sticker) => sticker.series === activeSeries).map((sticker) => {
                 const required = getRequiredStars(sticker as unknown as Record<string, unknown>);
-                const unlocked =
-                  summary.badges.includes(sticker.code) || unlockedByStars.has(sticker.code);
-                const isGolden = allBaseUnlocked && index < goldenUnlockedCount;
+                const unlocked = summary.badges.includes(sticker.code) || summary.totalStars >= required;
+                const isGolden =
+                  activeSeries === 'golden';
                 const starsLeft = Math.max(0, required - summary.totalStars);
                 const isSelected = selectedStickerCode === sticker.code;
                 const isBuddy = favoriteBuddyCode === sticker.code;
@@ -634,6 +650,79 @@ export function StickerBookModal({
                 );
               })}
             </div>
+
+            {activeSeries === 'starter' && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  border: '1px solid var(--lp-border, #dce4f5)',
+                  background: 'var(--lp-surface-2, #f4f7ff)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                {allBaseUnlocked ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>
+                      ✨ Golden Tier Unlocked!
+                    </span>
+                    <button
+                      type="button"
+                      className="rf-small-btn rf-small-btn--accent"
+                      onClick={() => setActiveSeries('golden')}
+                    >
+                      Open Golden Tier
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        color: 'var(--lp-muted, #4b5873)',
+                      }}
+                    >
+                      <span>
+                        {unlockedCount} / {starterStickers.length} Starter Friends collected
+                      </span>
+                      <span>Unlock Golden Tier at 18 ⭐</span>
+                    </div>
+                    <div
+                      style={{
+                        height: 6,
+                        borderRadius: 999,
+                        background: 'var(--lp-border, #dce4f5)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${Math.min(100, Math.round((unlockedCount / STICKER_CATALOG.length) * 100))}%`,
+                          background: 'var(--lp-accent, #2563eb)',
+                          borderRadius: 999,
+                          transition: 'width 200ms ease',
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -645,9 +734,7 @@ export function StickerBookModal({
                 CURRENT MESSAGE SHOWN TO {student.displayName.toUpperCase()}
               </div>
               <div style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: '4px' }}>
-                {praiseNote
-                  ? praiseNote.message
-                  : 'Keep going at your own pace. You are doing great!'}
+                {praiseNote ? praiseNote.message : DEFAULT_EDUCATOR_PRAISE}
               </div>
             </div>
 

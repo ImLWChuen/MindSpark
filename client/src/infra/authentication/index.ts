@@ -8,6 +8,9 @@ import type { User } from '@shared/models/user.model.js';
 import type { ApiErrorBody } from '@shared/types/api.types.js';
 import { clientConfig } from '../configuration/index.js';
 import { ApiClientError } from '../error_handling/index.js';
+import { learnerTokenStorage } from './learnerAuth.js';
+
+export * from './learnerAuth.js';
 
 const ACCESS_TOKEN_KEY = 'ppdk_access_token';
 const REFRESH_TOKEN_KEY = 'ppdk_refresh_token';
@@ -66,6 +69,8 @@ export const tokenStorage = {
     }
   },
   setSession(token: string, refreshToken: string, user: User): void {
+    // Mutual exclusion: never allow an educator session and a learner session to coexist
+    learnerTokenStorage.clear();
     writeStorage(ACCESS_TOKEN_KEY, token);
     writeStorage(REFRESH_TOKEN_KEY, refreshToken);
     writeStorage(USER_KEY, JSON.stringify(user));

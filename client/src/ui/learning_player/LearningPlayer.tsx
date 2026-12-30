@@ -1596,6 +1596,8 @@ export function LearningPlayer({
         <CalmCornerModal
           studentName={student.displayName}
           sensoryConfig={activeSensoryConfig}
+          favoriteBuddyCode={null}
+          unlockedStickerCodes={[]}
           onResume={handleResumeFromCalmCorner}
         />
       )}

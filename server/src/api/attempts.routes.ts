@@ -47,6 +47,7 @@ const submitAttemptSchema = z
     responses: z.array(responseSchema),
     startedAt: z.string().datetime(),
     completedAt: z.string().datetime(),
+    source: z.enum(['CLASSROOM', 'HOME']).optional(),
   })
   .strict();
 
@@ -57,7 +58,11 @@ attemptsRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
 attemptsRouter.post('/', async (req, res, next) => {
   try {
     const input = submitAttemptSchema.parse(req.body);
-    const result = await learningEngineService.submitAttempt(req.user!.sub, req.user!.role, input);
+    // Always force CLASSROOM server-side on educator/admin routes
+    const result = await learningEngineService.submitAttempt(req.user!.sub, req.user!.role, {
+      ...input,
+      source: 'CLASSROOM',
+    });
     res.status(result.duplicate ? 200 : 201).json(result);
   } catch (err) {
     next(err);

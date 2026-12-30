@@ -10,19 +10,14 @@ const isDeployedVercelFunction =
   process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development';
 
 if (config.NODE_ENV !== 'test' && !isDeployedVercelFunction) {
-  const startServer = async () => {
+  app.listen(config.PORT, () => {
+    console.log(
+      `[server] MindSpark Digital Learning Platform API listening on port ${config.PORT}`,
+    );
     if (config.NODE_ENV === 'development') {
-      try {
-        await ensureDemoAccounts(prisma);
-      } catch (err) {
+      void ensureDemoAccounts(prisma).catch((err) => {
         console.warn('[server] Failed to ensure demo accounts on startup:', err);
-      }
+      });
     }
-    app.listen(config.PORT, () => {
-      console.log(
-        `[server] MindSpark Digital Learning Platform API listening on port ${config.PORT}`,
-      );
-    });
-  };
-  void startServer();
+  });
 }

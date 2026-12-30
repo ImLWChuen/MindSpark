@@ -18,6 +18,7 @@ import {
   PrismaStudentRepository,
 } from '@data/repositories/prisma.repositories.js';
 import { authRouter } from '@api/auth.routes.js';
+import { learnerAuthRouter } from '@api/learnerAuth.routes.js';
 import { studentsRouter } from '@api/students.routes.js';
 import { adminRouter } from '@api/admin.routes.js';
 import { activitiesRouter } from '@api/activities.routes.js';
@@ -33,6 +34,7 @@ import { telemetryRouter } from '@api/telemetry.routes.js';
 import { classroomRouter } from '@api/classroom.routes.js';
 import { curriculumRouter } from '@api/curriculum.routes.js';
 import { analyticsRouter } from '@api/analytics.routes.js';
+import { cbrRouter } from '@api/cbr.routes.js';
 
 const auditRepo = new PrismaAuditLogRepository();
 const studentRepo = new PrismaStudentRepository();
@@ -149,6 +151,7 @@ app.get('/api/metrics', requireAuth, requireRole('ADMIN'), (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/learner-auth', learnerAuthRouter);
 app.use('/api/students', studentsRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/activities', activitiesRouter);
@@ -164,6 +167,7 @@ app.use('/api/telemetry', telemetryRouter);
 app.use('/api/classroom', classroomRouter);
 app.use('/api/curriculum', curriculumRouter);
 app.use('/api/analytics', analyticsRouter);
+app.use('/api/cbr', cbrRouter);
 
 app.use(errorHandler);
 

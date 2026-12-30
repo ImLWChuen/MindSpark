@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { prisma } from '@data/database_adapter/index.js';
+import { ForbiddenError } from '@infra/error_handling/index.js';
 import { requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
 import {
@@ -196,6 +198,10 @@ studentsRouter.get('/:studentId', requireAssignedStudent('studentId'), async (re
 studentsRouter.patch('/:studentId', requireAssignedStudent('studentId'), async (req, res, next) => {
   try {
     const input = updateStudentSchema.parse(req.body);
+    if (typeof input.avatarEmoji === 'string' && input.avatarEmoji.startsWith('data:image/')) {
+      const consent = await prisma.student.findUnique({ where: { id: String(req.params.studentId) }, select: { consentPhotoUsage: true } });
+      if (!consent?.consentPhotoUsage) throw new ForbiddenError('Guardian photo-consent is required to upload a learner avatar.');
+    }
     const student = await profileService.updateStudent(
       req.user!.sub,
       String(req.params.studentId),

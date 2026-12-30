@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, QrCode } from 'lucide-react';
+import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
 import type {
   OAuthConsentRequiredResponse,
   OAuthLinkRequiredResponse,
   OAuthProvidersConfig,
 } from '@shared/types/auth.types.js';
+import { learnerAuthService } from '@service/learner_auth/index.js';
 import { profileService, type OAuthOutcome } from '@service/profile_service/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { InlineFieldError, MorphButton, useDenialShake } from '@ui/motion/index.js';
@@ -13,10 +15,31 @@ import { AuthPanelLayout } from './AuthPanelLayout.js';
 import { LegalConsentModal } from './LegalConsentModal.js';
 import { startAppleProviderFlow, startGoogleProviderFlow } from './oauthClient.js';
 
-export type PublicAuthRoute = 'login' | 'register' | 'forgot-password' | 'terms' | 'privacy';
+export type PublicAuthRoute =
+  | 'login'
+  | 'register'
+  | 'forgot-password'
+  | 'terms'
+  | 'privacy'
+  | 'learner-login';
+
+function extractQrToken(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const match = /[?&#]qr=([^&#]+)/i.exec(trimmed);
+  if (match?.[1]) {
+    try {
+      return decodeURIComponent(match[1]).trim();
+    } catch {
+      return match[1].trim();
+    }
+  }
+  return trimmed;
+}
 
 interface LoginScreenProps {
   onLoginSuccess: (user: User) => void;
+  onLearnerLoginSuccess?: (student: Student) => void;
   onNavigate: (route: PublicAuthRoute) => void;
   permissionNotice?: string | null;
   initialOAuthCode?: string;
@@ -26,6 +49,7 @@ interface LoginScreenProps {
 
 export function LoginScreen({
   onLoginSuccess,
+  onLearnerLoginSuccess,
   onNavigate,
   permissionNotice,
   initialOAuthCode,
@@ -35,6 +59,8 @@ export function LoginScreen({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showQrPanel, setShowQrPanel] = useState(false);
+  const [qrInput, setQrInput] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
@@ -125,18 +151,27 @@ export function LoginScreen({
     setLinkChallenge(res.data);
   }
 
+  const trimmedIdentifier = username.trim();
+  const hasIdentifier = trimmedIdentifier.length > 0;
+  const looksLikeEmail = trimmedIdentifier.includes('@');
+  const isLearnerMode = hasIdentifier && !looksLikeEmail;
+  const isStaffUiVisible = !isLearnerMode && !showQrPanel;
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (isSubmitting) return;
     setError(null);
     setPendingNotice(null);
 
+    const id = username.trim();
     const nextErrors: { username?: string; password?: string } = {};
-    if (!username.trim()) {
-      nextErrors.username = 'Enter your email.';
+    if (!id) {
+      nextErrors.username = 'Enter your email or student ID.';
+    } else if (id.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) {
+      nextErrors.username = 'Enter a valid email address.';
     }
     if (!password) {
-      nextErrors.password = 'Enter your password.';
+      nextErrors.password = id && !id.includes('@') ? 'Enter your PIN.' : 'Enter your password.';
     }
     setFieldErrors(nextErrors);
 
@@ -153,15 +188,54 @@ export function LoginScreen({
 
     setIsSubmitting(true);
     try {
-      const user = await profileService.login(username.trim(), password);
-      onLoginSuccess(user);
+      if (id.includes('@')) {
+        const user = await profileService.login(id, password);
+        onLoginSuccess(user);
+      } else {
+        const student = await learnerAuthService.loginWithUsernamePin(id, password);
+        if (onLearnerLoginSuccess) {
+          onLearnerLoginSuccess(student);
+        } else {
+          onNavigate('learner-login');
+        }
+      }
     } catch (err) {
       triggerShake();
-      if (err instanceof ApiClientError) {
-        setError(err.message);
+      if (id.includes('@')) {
+        if (err instanceof ApiClientError) {
+          setError(err.message);
+        } else {
+          setError('Unable to reach server. Please check your connection.');
+        }
       } else {
-        setError('Unable to reach server. Please check your connection.');
+        setError('Hmm, that Student ID or PIN did not match. Please try again or ask a helper.');
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleQrSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (isSubmitting) return;
+    const token = extractQrToken(qrInput);
+    if (!token) {
+      setError('Paste your QR sign-in code or link from your teacher.');
+      return;
+    }
+    setError(null);
+    setPendingNotice(null);
+    setIsSubmitting(true);
+    try {
+      const student = await learnerAuthService.loginWithQrToken(token);
+      if (onLearnerLoginSuccess) {
+        onLearnerLoginSuccess(student);
+      } else {
+        onNavigate('learner-login');
+      }
+    } catch {
+      triggerShake();
+      setError('That QR sign-in code did not work. Please ask your teacher for a new one.');
     } finally {
       setIsSubmitting(false);
     }
@@ -474,7 +548,7 @@ export function LoginScreen({
           <form onSubmit={handleSubmit} noValidate>
             <div className="ms-login-field-group">
               <label htmlFor="login-username" className="ms-login-label">
-                Email
+                Email or Student ID
               </label>
               <div
                 className={`ms-login-input-wrap ${fieldErrors.username ? shakeClassName : ''}`.trim()}
@@ -491,6 +565,8 @@ export function LoginScreen({
                   name="username"
                   type="text"
                   autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   required
                   aria-invalid={Boolean(fieldErrors.username)}
                   aria-describedby={fieldErrors.username ? 'login-username-error' : undefined}
@@ -501,7 +577,7 @@ export function LoginScreen({
                       setFieldErrors((prev) => ({ ...prev, username: undefined }));
                     }
                   }}
-                  placeholder="Enter your email"
+                  placeholder="name@email.com or student username"
                   className="ms-login-input"
                 />
               </div>
@@ -511,15 +587,17 @@ export function LoginScreen({
             <div className="ms-login-field-group">
               <div className="ms-login-label-row">
                 <label htmlFor="login-password" className="ms-login-label">
-                  Password
+                  {looksLikeEmail ? 'Password' : isLearnerMode ? 'PIN' : 'Password or PIN'}
                 </label>
-                <button
-                  type="button"
-                  className="ms-login-inline-link"
-                  onClick={() => onNavigate('forgot-password')}
-                >
-                  Forgot password?
-                </button>
+                {isStaffUiVisible && (
+                  <button
+                    type="button"
+                    className="ms-login-inline-link"
+                    onClick={() => onNavigate('forgot-password')}
+                  >
+                    Forgot password?
+                  </button>
+                )}
               </div>
               <div
                 className={`ms-login-input-wrap ${fieldErrors.password ? shakeClassName : ''}`.trim()}
@@ -535,6 +613,7 @@ export function LoginScreen({
                   id="login-password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
+                  inputMode={isLearnerMode ? 'numeric' : 'text'}
                   autoComplete="current-password"
                   required
                   aria-invalid={Boolean(fieldErrors.password)}
@@ -546,7 +625,13 @@ export function LoginScreen({
                       setFieldErrors((prev) => ({ ...prev, password: undefined }));
                     }
                   }}
-                  placeholder="Enter your password"
+                  placeholder={
+                    looksLikeEmail
+                      ? 'Enter your password'
+                      : isLearnerMode
+                        ? 'Enter your PIN'
+                        : 'Enter your password or PIN'
+                  }
                   className="ms-login-input ms-login-password-input"
                 />
                 <button
@@ -566,7 +651,7 @@ export function LoginScreen({
               <InlineFieldError id="login-password-error" message={fieldErrors.password} />
             </div>
 
-            {error && (
+            {error && !showQrPanel && (
               <div role="alert" className={`ms-alert-error ${shakeClassName}`.trim()}>
                 {error}
               </div>
@@ -574,8 +659,8 @@ export function LoginScreen({
 
             <MorphButton
               type="submit"
-              state={isSubmitting ? 'loading' : 'idle'}
-              idleLabel="Sign in"
+              state={isSubmitting && !showQrPanel ? 'loading' : 'idle'}
+              idleLabel={isLearnerMode ? 'Start learning' : 'Sign in'}
               loadingLabel="Signing in…"
               className="ms-login-submit"
             />
@@ -585,55 +670,127 @@ export function LoginScreen({
             or
           </div>
 
-          {(() => {
-            const googleDisabled = providers !== null && !providers.google.configured;
-            const appleDisabled = providers !== null && !providers.apple.configured;
+          <button
+            type="button"
+            className="ms-oauth-btn"
+            style={{ width: '100%', justifyContent: 'center', marginBottom: showQrPanel ? 12 : 10 }}
+            aria-expanded={showQrPanel}
+            onClick={() => {
+              setShowQrPanel((prev) => !prev);
+              setError(null);
+            }}
+          >
+            <QrCode size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Sign in with QR Code</span>
+          </button>
 
-            return (
-              <div className="ms-oauth-stack">
+          {showQrPanel && (
+            <form
+              onSubmit={handleQrSubmit}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                padding: 14,
+                borderRadius: 14,
+                border: '1.5px solid #e2e8f0',
+                background: '#f8fafc',
+                marginBottom: 12,
+              }}
+            >
+              <label htmlFor="login-qr-input" className="ms-login-label" style={{ margin: 0 }}>
+                Teacher QR code or link
+              </label>
+              <input
+                id="login-qr-input"
+                type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="Paste QR link or code"
+                value={qrInput}
+                onChange={(e) => setQrInput(e.target.value)}
+                disabled={isSubmitting}
+                className="ms-login-input"
+                style={{ paddingLeft: 14 }}
+              />
+              {error && (
+                <div role="alert" className={`ms-alert-error ${shakeClassName}`.trim()}>
+                  {error}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
-                  type="button"
-                  disabled={isSubmitting || googleDisabled}
-                  className="ms-oauth-btn ms-oauth-btn--google"
-                  onClick={() => void handleGoogleClick()}
+                  type="submit"
+                  className="ms-login-submit"
+                  disabled={isSubmitting}
+                  style={{ flex: 1, marginTop: 0 }}
                 >
-                  <img
-                    src="/assets/google-logo.webp"
-                    alt=""
-                    className="ms-oauth-logo"
-                    aria-hidden="true"
-                  />
-                  <span>Continue with Google</span>
+                  {isSubmitting ? 'Signing in…' : 'Open Student Practice'}
                 </button>
-
                 <button
                   type="button"
-                  disabled={isSubmitting || appleDisabled}
-                  className="ms-oauth-btn ms-oauth-btn--apple"
-                  onClick={() => void handleAppleClick()}
+                  className="ms-oauth-btn"
+                  onClick={() => onNavigate('learner-login')}
                 >
-                  <img
-                    src="/assets/apple-logo.png"
-                    alt=""
-                    className="ms-oauth-logo ms-oauth-logo--apple-invert"
-                    aria-hidden="true"
-                  />
-                  <span>Sign in with Apple</span>
+                  Camera
                 </button>
               </div>
-            );
-          })()}
+            </form>
+          )}
 
-          <p className="ms-login-register-row">
-            New to MindSpark?{' '}
-            <button
-              type="button"
-              className="ms-login-inline-link"
-              onClick={() => onNavigate('register')}
-            >
-              Create an account
-            </button>
-          </p>
+          {isStaffUiVisible && (
+            <>
+              {(() => {
+                const googleDisabled = providers !== null && !providers.google.configured;
+                const appleDisabled = providers !== null && !providers.apple.configured;
+
+                return (
+                  <div className="ms-oauth-stack">
+                    <button
+                      type="button"
+                      disabled={isSubmitting || googleDisabled}
+                      className="ms-oauth-btn ms-oauth-btn--google"
+                      onClick={() => void handleGoogleClick()}
+                    >
+                      <img
+                        src="/assets/google-logo.webp"
+                        alt=""
+                        className="ms-oauth-logo"
+                        aria-hidden="true"
+                      />
+                      <span>Continue with Google</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isSubmitting || appleDisabled}
+                      className="ms-oauth-btn ms-oauth-btn--apple"
+                      onClick={() => void handleAppleClick()}
+                    >
+                      <img
+                        src="/assets/apple-logo.png"
+                        alt=""
+                        className="ms-oauth-logo ms-oauth-logo--apple-invert"
+                        aria-hidden="true"
+                      />
+                      <span>Sign in with Apple</span>
+                    </button>
+                  </div>
+                );
+              })()}
+
+              <p className="ms-login-register-row">
+                New to MindSpark?{' '}
+                <button
+                  type="button"
+                  className="ms-login-inline-link"
+                  onClick={() => onNavigate('register')}
+                >
+                  Create an account
+                </button>
+              </p>
+            </>
+          )}
         </>
       )}
 

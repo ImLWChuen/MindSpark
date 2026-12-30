@@ -78,3 +78,11 @@ export interface AuthTokenPayload {
   iat?: number;
   exp?: number;
 }
+
+export interface LearnerAuthTokenPayload {
+  sub: string;
+  role: 'LEARNER';
+  tokenType: 'learner';
+  iat?: number;
+  exp?: number;
+}

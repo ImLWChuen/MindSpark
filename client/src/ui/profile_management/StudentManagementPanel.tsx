@@ -35,6 +35,7 @@ import {
   type UserRole,
 } from '@shared/models/index.js';
 import { profileService, studentFormSchema } from '@service/profile_service/index.js';
+import { apiFetch } from '@infra/authentication/index.js';
 import { StickerBookModal } from '@ui/rewards_feedback/index.js';
 import {
   InlineFieldError,
@@ -58,6 +59,9 @@ import {
   type AvatarPresetCategory,
 } from '@ui/educator_dashboard/LearnerAvatar.js';
 import { ProfilePhotoCropModal } from '@ui/educator_dashboard/ProfilePhotoCropModal.js';
+import { LearnerHomeAccessCard } from './LearnerHomeAccessCard.js';
+import { EducatorCbrPanel } from './EducatorCbrPanel.js';
+import { BatchQrPrintButton } from './BatchQrPrintButton.js';
 import './ManagementPanels.css';
 
 const AVATAR_COLORS = [...GOOGLE_PROFILE_COLORS];
@@ -170,7 +174,17 @@ export function StudentManagementPanel({
 }: StudentManagementPanelProps = {}) {
   const isAdmin = userRole === 'ADMIN';
   const [students, setStudents] = useState<Student[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [photoConsent, setPhotoConsent] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!editingId) { setPhotoConsent(null); return; }
+    let live = true;
+    void apiFetch<{ consent: { consentPhotoUsage: boolean } }>(`/cbr/students/${encodeURIComponent(editingId)}/consent`)
+      .then((result) => { if (live) setPhotoConsent(result.consent.consentPhotoUsage); })
+      .catch(() => { if (live) setPhotoConsent(false); });
+    return () => { live = false; };
+  }, [editingId]);
   const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [profileModalMode, setProfileModalMode] = useState<'create' | 'edit' | null>(null);
   const [archiveCandidate, setArchiveCandidate] = useState<Student | null>(null);
@@ -190,7 +204,6 @@ export function StudentManagementPanel({
   const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
   const studentPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
@@ -1660,6 +1673,31 @@ export function StudentManagementPanel({
                         </div>
                       </div>
                     </div>
+
+                    {/* Section G: At-Home Student Sign-In Access */}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                      <BatchQrPrintButton
+                        students={students.map((s) => ({
+                          id: s.id,
+                          displayName: s.displayName,
+                          classroomGroup: s.classroomGroup,
+                          hasActiveQr: s.hasActiveQr,
+                        }))}
+                      />
+                    </div>
+                    <LearnerHomeAccessCard
+                      key={selectedStudent.id}
+                      studentId={selectedStudent.id}
+                      studentName={selectedStudent.displayName}
+                      developmentalTier={selectedStudent.developmentalTier}
+                    />
+
+                    {/* Section H: CBR Centre & Home Bridge */}
+                    <EducatorCbrPanel
+                      key={`cbr-${selectedStudent.id}`}
+                      studentId={selectedStudent.id}
+                      studentName={selectedStudent.displayName}
+                    />
                   </>
                 );
               })()
@@ -2020,6 +2058,8 @@ export function StudentManagementPanel({
                       </div>
 
                       <div className="ms-avatar-upload-actions">
+                        {photoConsent === false && <span role="status">Photo upload disabled (no guardian consent).</span>}
+                        {photoConsent !== false && <>
                         <input
                           ref={studentPhotoInputRef}
                           type="file"
@@ -2057,6 +2097,7 @@ export function StudentManagementPanel({
                             <span>Remove photo</span>
                           </button>
                         )}
+                        </>}
                       </div>
                     </div>
 

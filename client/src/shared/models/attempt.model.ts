@@ -3,6 +3,7 @@ import type { AssistanceClassification } from './telemetry.model.js';
 
 export type AttemptStatus = 'IN_PROGRESS' | 'COMPLETED' | 'INCOMPLETE';
 export type SyncState = 'SYNCED' | 'PENDING_SYNC' | 'FAILED_SYNC';
+export type PracticeSource = 'CLASSROOM' | 'HOME';
 
 export interface Session {
   id: string;
@@ -55,4 +56,5 @@ export interface SubmitAttemptInput {
   responses: Response[];
   startedAt: string;
   completedAt: string;
+  source?: PracticeSource;
 }

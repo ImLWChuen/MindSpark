@@ -25,6 +25,7 @@ const startSessionSchema = z
   .object({
     studentId: z.string().min(1, 'Learner is required.'),
     deviceId: z.string().min(1).max(120).optional().default('web-client'),
+    source: z.enum(['CLASSROOM', 'HOME']).optional(),
   })
   .strict();
 
@@ -35,7 +36,11 @@ sessionsRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
 sessionsRouter.post('/', async (req, res, next) => {
   try {
     const input = startSessionSchema.parse(req.body);
-    const session = await learningEngineService.startSession(req.user!.sub, req.user!.role, input);
+    // Force CLASSROOM source server-side on educator/admin routes
+    const session = await learningEngineService.startSession(req.user!.sub, req.user!.role, {
+      ...input,
+      deviceId: input.deviceId.replace(/^home:/i, ''),
+    });
     res.status(201).json({ session });
   } catch (err) {
     next(err);

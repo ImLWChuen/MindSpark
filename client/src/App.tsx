@@ -1,7 +1,12 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
+import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
-import { AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
+import {
+  AUTH_EXPIRED_EVENT,
+  LEARNER_AUTH_EXPIRED_EVENT,
+} from '@infra/authentication/index.js';
 import { lazyWithRecovery, SectionErrorBoundary } from '@infra/error_handling/index.js';
+import { learnerAuthService } from '@service/learner_auth/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { learningEngineService } from '@service/learning_engine/index.js';
 import { feedbackService, type InstantCelebrationData } from '@service/feedback_service/index.js';
@@ -24,6 +29,16 @@ import {
 import type { LearningCompletionPayload } from '@ui/learning_player/index.js';
 import { startMindSparkViewTransition, ToastProvider } from '@ui/motion/index.js';
 
+const LearnerHomeShell = lazyWithRecovery(() =>
+  import('@ui/learner_home/LearnerHomeShell.js').then((m) => ({
+    default: m.LearnerHomeShell,
+  })),
+);
+const LearnerLoginScreen = lazyWithRecovery(() =>
+  import('@ui/learner_home/LearnerLoginScreen.js').then((m) => ({
+    default: m.LearnerLoginScreen,
+  })),
+);
 const StudentManagementPanel = lazyWithRecovery(() =>
   import('@ui/profile_management/StudentManagementPanel.js').then((m) => ({
     default: m.StudentManagementPanel,
@@ -70,26 +85,55 @@ function getInitialPublicRoute(): {
   route: PublicAuthRoute | 'reset-password' | 'oauth-callback';
   resetToken: string;
   oauthCode: string;
+  learnerQrToken: string;
 } {
-  if (typeof window === 'undefined') return { route: 'login', resetToken: '', oauthCode: '' };
-  const hash = window.location.hash;
-  if (hash === '#/register') return { route: 'register', resetToken: '', oauthCode: '' };
-  if (hash === '#/forgot-password') {
-    return { route: 'forgot-password', resetToken: '', oauthCode: '' };
+  if (typeof window === 'undefined') {
+    return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '' };
   }
-  if (hash === '#/terms') return { route: 'terms', resetToken: '', oauthCode: '' };
-  if (hash === '#/privacy') return { route: 'privacy', resetToken: '', oauthCode: '' };
+  const hash = window.location.hash;
+  if (hash === '#/register') {
+    return { route: 'register', resetToken: '', oauthCode: '', learnerQrToken: '' };
+  }
+  if (hash === '#/forgot-password') {
+    return { route: 'forgot-password', resetToken: '', oauthCode: '', learnerQrToken: '' };
+  }
+  if (hash === '#/terms') {
+    return { route: 'terms', resetToken: '', oauthCode: '', learnerQrToken: '' };
+  }
+  if (hash === '#/privacy') {
+    return { route: 'privacy', resetToken: '', oauthCode: '', learnerQrToken: '' };
+  }
+  if (hash.startsWith('#/learner-login')) {
+    const query = hash.split('?')[1] ?? '';
+    const params = new URLSearchParams(query);
+    return {
+      route: 'learner-login',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: params.get('qr') ?? '',
+    };
+  }
   if (hash.startsWith('#/reset-password')) {
     const query = hash.split('?')[1] ?? '';
     const params = new URLSearchParams(query);
-    return { route: 'reset-password', resetToken: params.get('token') ?? '', oauthCode: '' };
+    return {
+      route: 'reset-password',
+      resetToken: params.get('token') ?? '',
+      oauthCode: '',
+      learnerQrToken: '',
+    };
   }
   if (hash.startsWith('#/oauth-callback')) {
     const query = hash.split('?')[1] ?? '';
     const params = new URLSearchParams(query);
-    return { route: 'oauth-callback', resetToken: '', oauthCode: params.get('code') ?? '' };
+    return {
+      route: 'oauth-callback',
+      resetToken: '',
+      oauthCode: params.get('code') ?? '',
+      learnerQrToken: '',
+    };
   }
-  return { route: 'login', resetToken: '', oauthCode: '' };
+  return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '' };
 }
 
 function clearSharedDeviceSessionDrafts(preserveAccountId?: string): void {
@@ -132,12 +176,16 @@ function clearLearnerWhiteboardDraft(
 
 export function App() {
   const [user, setUser] = useState<User | null>(() => profileService.getCurrentUser());
+  const [learnerSession, setLearnerSession] = useState<Student | null>(() =>
+    profileService.getCurrentUser() ? null : learnerAuthService.getCurrentLearner(),
+  );
   const initialPublic = getInitialPublicRoute();
   const [publicRoute, setPublicRoute] = useState<
     PublicAuthRoute | 'reset-password' | 'oauth-callback'
   >(initialPublic.route);
   const [resetToken, setResetToken] = useState<string>(initialPublic.resetToken);
   const [oauthCode, setOAuthCode] = useState<string>(initialPublic.oauthCode);
+  const [learnerQrToken, setLearnerQrToken] = useState<string>(initialPublic.learnerQrToken);
   const [activeTab, setActiveTab] = useState<WorkspaceTab | 'create-educator'>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && current?.role === 'ADMIN') {
@@ -179,6 +227,7 @@ export function App() {
       setPublicRoute(next.route);
       setResetToken(next.resetToken);
       setOAuthCode(next.oauthCode);
+      setLearnerQrToken(next.learnerQrToken);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -187,34 +236,63 @@ export function App() {
   useEffect(() => {
     function handleAuthExpired() {
       sessionGenerationRef.current += 1;
+      learnerAuthService.logout();
       clearSharedDeviceSessionDrafts();
       setUser(null);
+      setLearnerSession(null);
       setActiveLearningSession(null);
       setCelebrationData(null);
       setStickerBookOpen(false);
       setPermissionNotice('Your session expired. Please sign in again.');
       setPublicRoute('login');
     }
+    function handleLearnerAuthExpired() {
+      sessionGenerationRef.current += 1;
+      profileService.logout();
+      clearSharedDeviceSessionDrafts();
+      setUser(null);
+      setLearnerSession(null);
+      setActiveLearningSession(null);
+      setCelebrationData(null);
+      setStickerBookOpen(false);
+      setPermissionNotice('Your practice session expired. Please sign in again.');
+      setPublicRoute('login');
+      window.location.hash = '';
+    }
     window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    window.addEventListener(LEARNER_AUTH_EXPIRED_EVENT, handleLearnerAuthExpired);
+    return () => {
+      window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+      window.removeEventListener(LEARNER_AUTH_EXPIRED_EVENT, handleLearnerAuthExpired);
+    };
   }, []);
 
   useEffect(() => {
     // Enforce account isolation on tab reload after cross-tab sign-out or account switch
-    if (!user) {
-      clearSharedDeviceSessionDrafts();
-      return;
+    if (user) {
+      clearSharedDeviceSessionDrafts(user.id);
+      const syncOfflineData = async () => {
+        await learningEngineService.flushOfflineAttempts();
+        await feedbackService.flushOfflineRewards();
+        await offlineSyncManager.flushPendingEvents(user.id);
+      };
+      void syncOfflineData();
+      window.addEventListener('online', syncOfflineData);
+      return () => window.removeEventListener('online', syncOfflineData);
     }
-    clearSharedDeviceSessionDrafts(user.id);
-    const syncOfflineData = async () => {
-      await learningEngineService.flushOfflineAttempts();
-      await feedbackService.flushOfflineRewards();
-      await offlineSyncManager.flushPendingEvents(user.id);
-    };
-    void syncOfflineData();
-    window.addEventListener('online', syncOfflineData);
-    return () => window.removeEventListener('online', syncOfflineData);
-  }, [user]);
+    if (learnerSession) {
+      clearSharedDeviceSessionDrafts(learnerSession.id);
+      const syncLearnerOffline = async () => {
+        await learningEngineService.flushOfflineAttempts(learnerSession.id);
+        await feedbackService.flushOfflineRewards();
+      };
+      void syncLearnerOffline();
+      window.addEventListener('online', syncLearnerOffline);
+      return () => window.removeEventListener('online', syncLearnerOffline);
+    }
+    clearSharedDeviceSessionDrafts();
+    return undefined;
+  }, [user, learnerSession]);
 
   function navigatePublic(route: PublicAuthRoute) {
     startMindSparkViewTransition(() => {
@@ -243,8 +321,10 @@ export function App() {
 
   function handleLogout() {
     profileService.logout();
+    learnerAuthService.logout();
     sessionGenerationRef.current += 1;
     setUser(null);
+    setLearnerSession(null);
     setSelectedLearnerId(undefined);
     setActiveLearningSession(null);
     setCelebrationData(null);
@@ -257,7 +337,24 @@ export function App() {
     }
   }
 
+  function handleLearnerLogout() {
+    learnerAuthService.logout();
+    sessionGenerationRef.current += 1;
+    setLearnerSession(null);
+    setActiveLearningSession(null);
+    setCelebrationData(null);
+    setStickerBookOpen(false);
+    setPermissionNotice(null);
+    setLearnerQrToken('');
+    setPublicRoute('login');
+    clearSharedDeviceSessionDrafts();
+    window.location.hash = '';
+  }
+
   function handleAuthSuccess(loggedIn: User) {
+    learnerAuthService.logout();
+    setLearnerSession(null);
+    sessionGenerationRef.current += 1;
     clearSharedDeviceSessionDrafts(loggedIn.id);
     setUser(loggedIn);
     if (isCreateEducatorRoute() && loggedIn.role === 'ADMIN') {
@@ -272,10 +369,35 @@ export function App() {
     }
   }
 
-  let content: JSX.Element;
+  function handleLearnerAuthSuccess(student: Student) {
+    profileService.logout();
+    setUser(null);
+    sessionGenerationRef.current += 1;
+    clearSharedDeviceSessionDrafts(student.id);
+    setLearnerSession(student);
+    setLearnerQrToken('');
+    setPermissionNotice(null);
+    if (window.location.hash.startsWith('#/learner-login')) {
+      window.location.hash = '';
+    }
+  }
 
-  if (!user) {
-    if (publicRoute === 'register') {
+  let content: JSX.Element;
+  const activeOwnerId = user?.id ?? learnerSession?.id ?? '';
+
+  if (!user && !learnerSession) {
+    if (publicRoute === 'learner-login') {
+      content = (
+        <Suspense fallback={<LazyViewFallback label="student sign-in" />}>
+          <LearnerLoginScreen
+            initialQrToken={learnerQrToken || undefined}
+            permissionNotice={permissionNotice}
+            onLoginSuccess={handleLearnerAuthSuccess}
+            onBackToEducatorLogin={() => navigatePublic('login')}
+          />
+        </Suspense>
+      );
+    } else if (publicRoute === 'register') {
       content = (
         <RegisterEducatorScreen
           onBackToSignIn={() => navigatePublic('login')}
@@ -306,10 +428,11 @@ export function App() {
           }}
           onNavigate={navigatePublic}
           onLoginSuccess={handleAuthSuccess}
+          onLearnerLoginSuccess={handleLearnerAuthSuccess}
         />
       );
     }
-  } else if (user.role === 'ADMIN' && activeTab === 'create-educator') {
+  } else if (user?.role === 'ADMIN' && activeTab === 'create-educator') {
     content = (
       <SectionErrorBoundary
         sectionName="Create Educator"
@@ -341,7 +464,7 @@ export function App() {
             difficulty={sessionSnapshot.difficulty}
             progressionLevel={sessionSnapshot.progressionLevel}
             assignmentId={sessionSnapshot.assignmentId}
-            ownerAccountId={user.id}
+            ownerAccountId={activeOwnerId}
             initialAssignmentStatus={sessionSnapshot.assignmentStatus}
             onComplete={(payload: LearningCompletionPayload) => {
               // Always persist completion rewards even if the learner navigated back while saving
@@ -362,7 +485,7 @@ export function App() {
             }}
             onExit={() => {
               clearLearnerWhiteboardDraft(
-                user.id,
+                activeOwnerId,
                 sessionSnapshot.student.id,
                 sessionSnapshot.activity.id,
               );
@@ -394,13 +517,41 @@ export function App() {
             <StickerBookModal
               student={sessionSnapshot.student}
               initialSummary={celebrationData?.summary}
+              canEditPraise={Boolean(user)}
               onClose={() => setStickerBookOpen(false)}
             />
           )}
         </Suspense>
       </SectionErrorBoundary>
     );
-  } else {
+  } else if (!user && learnerSession) {
+    content = (
+      <SectionErrorBoundary sectionName="Student Home" resetKey={learnerSession.id}>
+        <Suspense fallback={<LazyViewFallback label="your activities" />}>
+          <LearnerHomeShell
+            student={learnerSession}
+            onStudentUpdated={(updated) => setLearnerSession(updated)}
+            onLaunchActivity={(payload) => {
+              startMindSparkViewTransition(() => {
+                sessionGenerationRef.current += 1;
+                setCelebrationData(null);
+                setStickerBookOpen(false);
+                setActiveLearningSession({
+                  student: payload.student,
+                  activity: payload.activity,
+                  difficulty: payload.difficulty,
+                  progressionLevel: payload.progressionLevel,
+                  assignmentId: payload.assignmentId,
+                  assignmentStatus: payload.assignmentStatus,
+                });
+              });
+            }}
+            onLogout={handleLearnerLogout}
+          />
+        </Suspense>
+      </SectionErrorBoundary>
+    );
+  } else if (user) {
     const shellTab: WorkspaceTab = activeTab === 'create-educator' ? 'admin' : activeTab;
 
     content = (
@@ -444,6 +595,15 @@ export function App() {
           </SectionErrorBoundary>
         )}
       />
+    );
+  } else {
+    content = (
+      <Suspense fallback={<LazyViewFallback label="student sign-in" />}>
+        <LearnerLoginScreen
+          onLoginSuccess={handleLearnerAuthSuccess}
+          onBackToEducatorLogin={() => navigatePublic('login')}
+        />
+      </Suspense>
     );
   }
 

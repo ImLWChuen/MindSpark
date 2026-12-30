@@ -12,6 +12,18 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+enum PracticeSource {
+  CLASSROOM
+  HOME
+}
+
+enum StaffTitle {
+  TEACHER
+  THERAPIST
+  VOLUNTEER
+  COORDINATOR
+}
+
 model User {
   id                        String    @id @default(cuid())
   username                  String    @unique
@@ -30,6 +42,7 @@ model User {
   roomNumber                String?
   passwordHash              String?
   role                      String // "ADMIN" | "EDUCATOR"
+  staffTitle                StaffTitle?
   approvalStatus            String    @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
   googleSub                 String?   @unique
   appleSub                  String?   @unique
@@ -61,6 +74,8 @@ model User {
   uploadedAssets      LessonAsset[]
   visualSchedules     VisualSchedule[]
   issuedCommands      ClassroomCommand[]
+  educatorPraises     EducatorPraise[]
+  shiftHandoverNotes  ShiftHandoverNote[]
 
   @@index([role, approvalStatus])
 }
@@ -130,8 +145,12 @@ model Student {
   learnerUsername   String?  @unique
   qrLoginTokenHash  String?  @unique
   avatarColor       String   @default("#2563EB")
-  notes             String?  @db.Text
-  isActive          Boolean  @default(true)
+  notes               String?  @db.Text
+  consentPhotoUsage   Boolean  @default(false)
+  consentHomePractice Boolean  @default(false)
+  consentDataSharing  Boolean  @default(false)
+  consentSignedAt     DateTime? @db.Timestamptz(3)
+  isActive            Boolean  @default(true)
   createdAt         DateTime @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
 
@@ -151,6 +170,11 @@ model Student {
   visualSchedules VisualSchedule[]
   rewardGoals     StudentRewardGoal[]
   commandAcks     ClassroomCommandAck[]
+  tokenBoard         StudentTokenBoard?
+  educatorPraises    EducatorPraise[]
+  moodCheckIns       LearnerMoodCheckIn[]
+  caregiverNotes     CaregiverNote[]
+  shiftHandoverNotes ShiftHandoverNote[]
 
   @@index([isActive, displayName])
   @@index([developmentalTier, isActive])
@@ -280,6 +304,7 @@ model Session {
   studentId           String
   educatorId          String
   deviceId            String
+  source              PracticeSource @default(CLASSROOM)
   currentActivityId   String?
   currentCardId       String?
   currentCardRetries  Int       @default(0)
@@ -308,6 +333,7 @@ model Attempt {
   studentId      String
   activityId     String
   difficulty     String
+  source         PracticeSource @default(CLASSROOM)
   status         String // "IN_PROGRESS" | "COMPLETED" | "INCOMPLETE"
   totalQuestions Int
   correctCount   Int
@@ -682,4 +708,67 @@ model OAuthHandoff {
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([expiresAt])
+}
+
+model StudentTokenBoard {
+  studentId           String   @id
+  goalLabel           String   @default("5 minutes free play")
+  tokensEarned        Int      @default(0)
+  targetTokens        Int      @default(5)
+  goalsCompletedCount Int      @default(0)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model EducatorPraise {
+  id         String   @id @default(cuid())
+  studentId  String
+  educatorId String
+  message    String   @db.Text
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  educator User    @relation(fields: [educatorId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@index([educatorId])
+}
+
+model LearnerMoodCheckIn {
+  id         String         @id @default(cuid())
+  studentId  String
+  mood       String // "HAPPY" | "CALM" | "TIRED" | "FRUSTRATED" | "NEED_A_BREAK"
+  source     PracticeSource @default(HOME)
+  recordedAt DateTime       @default(now()) @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, recordedAt])
+}
+
+model CaregiverNote {
+  id         String   @id @default(cuid())
+  studentId  String
+  authorName String   @default("Parent / Caregiver")
+  message    String   @db.Text
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+}
+
+model ShiftHandoverNote {
+  id         String   @id @default(cuid())
+  studentId  String
+  educatorId String
+  message    String   @db.Text
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  educator User    @relation(fields: [educatorId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@index([educatorId])
 }
