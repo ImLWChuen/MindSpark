@@ -23,7 +23,9 @@ import {
 } from '@data/repositories/notification.repositories.js';
 import { config } from '@infra/configuration/index.js';
 import {
-  buildMindSparkEmailHtml,
+  buildEducatorApprovedEmail,
+  buildNotificationEventEmail,
+  buildTestNotificationEmail,
   getEmailSenderAddress,
   isEmailDeliveryConfigured,
   sendEmail,
@@ -152,20 +154,17 @@ export class NotificationService {
       };
     }
 
-    const title = 'Test email notification from MindSpark';
-    const body =
-      'This confirms that your MindSpark teacher email notifications are configured and delivering properly from mindspark.usm.support@gmail.com.';
+    const appUrl = buildAppLink();
+    const testEmail = buildTestNotificationEmail({
+      recipientName: recipient.fullName,
+      appUrl,
+      appOrigin: appUrl,
+    });
     await sendEmail({
       to: recipient.email,
-      subject: `MindSpark — ${title}`,
-      text: `Hi ${recipient.fullName},\n\n${body}\n\nOpen MindSpark: ${buildAppLink()}\n`,
-      html: buildMindSparkEmailHtml({
-        recipientName: recipient.fullName,
-        title,
-        body,
-        ctaLabel: 'Open MindSpark',
-        ctaUrl: buildAppLink(),
-      }),
+      subject: testEmail.subject,
+      text: testEmail.text,
+      html: testEmail.html,
     });
 
     return {
@@ -207,17 +206,20 @@ export class NotificationService {
           continue;
         }
         try {
+          const eventEmail = buildNotificationEventEmail({
+            recipientName: recipient.fullName,
+            type,
+            title,
+            body,
+            ctaLabel,
+            appUrl,
+            appOrigin: appUrl,
+          });
           await sendEmail({
             to: recipient.email,
-            subject: `MindSpark — ${title}`,
-            text: `Hi ${recipient.fullName},\n\n${title}\n\n${body}\n\nOpen MindSpark: ${appUrl}\n`,
-            html: buildMindSparkEmailHtml({
-              recipientName: recipient.fullName,
-              title,
-              body,
-              ctaLabel,
-              ctaUrl: appUrl,
-            }),
+            subject: eventEmail.subject,
+            text: eventEmail.text,
+            html: eventEmail.html,
           });
         } catch (err) {
           logger.warn('notification_email_delivery_failed', {
@@ -241,23 +243,18 @@ export class NotificationService {
     fullName: string;
   }): Promise<void> {
     if (!isEmailDeliveryConfigured()) return;
-    const title = 'Your MindSpark educator account is approved';
-    const body =
-      'A PPDK USM centre administrator has approved your MindSpark account. You can now sign in with your email, password, or linked Google account to manage assigned learners and launch sessions.';
     const appUrl = buildAppLink();
+    const approvalEmail = buildEducatorApprovedEmail({
+      recipientName: params.fullName,
+      appUrl,
+      appOrigin: appUrl,
+    });
     scheduleBackground(
       sendEmail({
         to: params.email,
-        subject: `MindSpark — ${title}`,
-        text: `Hi ${params.fullName},\n\n${body}\n\nSign in to MindSpark: ${appUrl}\n`,
-        html: buildMindSparkEmailHtml({
-          recipientName: params.fullName,
-          title,
-          body,
-          ctaLabel: 'Sign in to MindSpark',
-          ctaUrl: appUrl,
-          footerNote: 'This is an account status notification from PPDK USM MindSpark.',
-        }),
+        subject: approvalEmail.subject,
+        text: approvalEmail.text,
+        html: approvalEmail.html,
       })
         .then(() => undefined)
         .catch((err) => {
