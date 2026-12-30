@@ -1721,17 +1721,6 @@ export function StudentManagementPanel({
                     </div>
 
                     {/* Section G: At-Home Student Sign-In Access */}
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-                      <BatchQrPrintButton
-                        students={students.map((s) => ({
-                          id: s.id,
-                          displayName: s.displayName,
-                          classroomGroup: s.classroomGroup,
-                          hasActiveQr: s.hasActiveQr,
-                        }))}
-                        onIssued={() => void loadStudents()}
-                      />
-                    </div>
                     <LearnerHomeAccessCard
                       key={selectedStudent.id}
                       studentId={selectedStudent.id}
@@ -1739,6 +1728,17 @@ export function StudentManagementPanel({
                       developmentalTier={selectedStudent.developmentalTier}
                       consentVersion={consentVersion}
                       onQrIssued={() => void loadStudents()}
+                      headerAction={
+                        <BatchQrPrintButton
+                          students={students.map((s) => ({
+                            id: s.id,
+                            displayName: s.displayName,
+                            classroomGroup: s.classroomGroup,
+                            hasActiveQr: s.hasActiveQr,
+                          }))}
+                          onIssued={() => void loadStudents()}
+                        />
+                      }
                     />
 
                     {/* Section H: CBR Centre & Home Bridge */}

@@ -1302,10 +1302,28 @@
   color: #ffffff;
 }
 
+@media (hover: hover) {
+  .ms-ws-btn--primary:hover:not(:disabled) {
+    background: var(--action-hover);
+  }
+}
+
 .ms-ws-btn--subtle {
-  background: #f8fafc;
+  background: #ffffff;
   color: #202532;
   border-color: #dbe4f0;
+}
+
+@media (hover: hover) {
+  .ms-ws-btn--subtle:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+  }
+}
+
+.ms-ws-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .ms-ws-btn--danger {
@@ -2042,4 +2060,210 @@
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--ink);
+}
+
+/* Consistent grouped sub-sections for At-Home Sign-In, CBR Bridge & PDPA Consent */
+.ms-ws-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ms-ws-panel-row {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.ms-ws-panel-row:last-child {
+  border-bottom: none;
+}
+
+.ms-ws-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.ms-ws-field {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+
+.ms-ws-field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.ms-ws-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: #202532;
+  font: 500 0.88rem/1.3 var(--font-ui);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.ms-ws-input:focus {
+  outline: none;
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.ms-ws-input:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.ms-ws-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ms-ws-inline-input {
+  flex: 1 1 220px;
+}
+
+.ms-ws-cbr-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .ms-ws-cbr-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ms-ws-cbr-stat {
+  background: #ffffff;
+  border: 1px solid #e6ebf2;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.ms-ws-cbr-stat-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.ms-ws-cbr-stat-val {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #202532;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.ms-ws-qr-card {
+  background: #ffffff;
+  border: 1px solid #e6ebf2;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.ms-ws-qr-code-box {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid #e6ebf2;
+  flex-shrink: 0;
+}
+
+.ms-ws-qr-meta {
+  flex: 1 1 240px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ms-ws-qr-url {
+  font-size: 0.76rem;
+  word-break: break-all;
+  background: #f8fafc;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #e6ebf2;
+  color: #475569;
+}
+
+.ms-ws-note-list {
+  display: grid;
+  gap: 8px;
+}
+
+.ms-ws-note-item {
+  background: #ffffff;
+  border: 1px solid #e6ebf2;
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 0.85rem;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.ms-ws-note-item strong {
+  color: #202532;
+}
+
+.ms-ws-inline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.ms-ws-inline-banner--warn {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.ms-ws-inline-banner--error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.ms-ws-inline-banner--success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+}
+
+.ms-ws-btn--compact {
+  min-height: 44px;
+  padding: 0 15px;
 }

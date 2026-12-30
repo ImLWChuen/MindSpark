@@ -167,109 +167,112 @@ export function BatchQrPrintButton({ students, onIssued }: BatchQrPrintButtonPro
     <>
       <button
         type="button"
-        className="ms-ws-btn ms-ws-btn--subtle"
+        className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
         disabled={generating || students.length === 0}
         onClick={() => void openSelection()}
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
       >
         <Printer size={15} aria-hidden="true" />
-        {generating ? 'Preparing A4…' : 'Print A4 QR Sheet'}
+        <span>{generating ? 'Preparing A4…' : 'Print A4 QR Sheet'}</span>
       </button>
       {open && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Select learners for QR printing"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1000,
-            background: '#0f172a66',
-            display: 'grid',
-            placeItems: 'center',
+          className="ms-mgmt-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !generating) {
+              setOpen(false);
+              setIssuedCardsByStudentId({});
+              setFeedbackError(null);
+            }
           }}
         >
           <section
             style={{
-              background: 'white',
+              background: '#ffffff',
               padding: 24,
               borderRadius: 16,
-              width: 'min(520px,92vw)',
+              border: '1px solid #e6ebf2',
+              width: 'min(520px, 92vw)',
               maxHeight: '80vh',
               overflow: 'auto',
+              display: 'grid',
+              gap: 14,
             }}
           >
-            <h2>Select learners</h2>
+            <div className="ms-ws-setting-copy">
+              <h2 className="ms-ws-title" style={{ margin: 0 }}>
+                Select Learners for QR Sheet
+              </h2>
+              <p className="ms-ws-setting-desc" style={{ margin: 0 }}>
+                Only learners with guardian home-practice consent can receive printed QR cards.
+              </p>
+            </div>
             {loadingConsent && (
-              <p role="status" style={{ fontSize: '0.88rem', color: '#475569' }}>
+              <p role="status" className="ms-ws-setting-desc" style={{ margin: 0 }}>
                 Checking guardian home-practice consent...
               </p>
             )}
             {feedbackError && (
-              <p
-                role="alert"
-                style={{
-                  background: '#fef2f2',
-                  color: '#b91c1c',
-                  padding: 12,
-                  borderRadius: 10,
-                  fontSize: '0.88rem',
-                }}
-              >
-                {feedbackError}
-              </p>
+              <div role="alert" className="ms-ws-inline-banner ms-ws-inline-banner--error">
+                <span>{feedbackError}</span>
+              </div>
             )}
             {students.some(
               (s) => s.hasActiveQr && selectedIds.includes(s.id) && !issuedCardsByStudentId[s.id],
             ) && (
-              <p role="alert" style={{ background: '#fef3c7', padding: 12, borderRadius: 10 }}>
-                Re-issuing a QR code will deactivate the previously printed card for the selected
-                student(s).
-              </p>
+              <div role="alert" className="ms-ws-inline-banner ms-ws-inline-banner--warn">
+                <span>
+                  Re-issuing a QR code will deactivate the previously printed card for the selected
+                  learner(s).
+                </span>
+              </div>
             )}
-            {students.map((s) => {
-              const hasConsent = consentByStudentId[s.id] === true;
-              const disabled = loadingConsent || !hasConsent;
-              return (
-                <label
-                  key={s.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: 8,
-                    opacity: disabled ? 0.6 : 1,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={disabled}
-                    checked={selectedIds.includes(s.id)}
-                    onChange={(e) =>
-                      setSelectedIds((ids) =>
-                        e.target.checked ? [...ids, s.id] : ids.filter((id) => id !== s.id),
-                      )
-                    }
-                  />
-                  <span>
-                    {s.displayName}
-                    {s.hasActiveQr && <small> · QR active</small>}
-                    {!loadingConsent && !hasConsent && (
-                      <small style={{ color: '#b91c1c' }}>
-                        {' '}
-                        · Guardian home-practice consent required
-                      </small>
-                    )}
-                    {issuedCardsByStudentId[s.id] && (
-                      <small style={{ color: '#15803d' }}> · Ready (already generated)</small>
-                    )}
-                  </span>
-                </label>
-              );
-            })}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <div className="ms-ws-group-card">
+              {students.map((s) => {
+                const hasConsent = consentByStudentId[s.id] === true;
+                const disabled = loadingConsent || !hasConsent;
+                return (
+                  <label
+                    key={s.id}
+                    className="ms-ws-setting-row"
+                    style={{
+                      minHeight: 52,
+                      cursor: disabled ? 'not-allowed' : 'pointer',
+                      opacity: disabled ? 0.6 : 1,
+                    }}
+                  >
+                    <span className="ms-ws-setting-copy">
+                      <span className="ms-ws-setting-name">{s.displayName}</span>
+                      <span className="ms-ws-setting-desc">
+                        {!loadingConsent && !hasConsent
+                          ? 'Guardian home-practice consent required'
+                          : issuedCardsByStudentId[s.id]
+                            ? 'Ready (already generated)'
+                            : s.hasActiveQr
+                              ? 'Active QR card on file'
+                              : 'Ready to issue QR card'}
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={selectedIds.includes(s.id)}
+                      onChange={(e) =>
+                        setSelectedIds((ids) =>
+                          e.target.checked ? [...ids, s.id] : ids.filter((id) => id !== s.id),
+                        )
+                      }
+                    />
+                  </label>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
                 type="button"
+                className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
                 onClick={() => {
                   setOpen(false);
                   setIssuedCardsByStudentId({});
@@ -280,6 +283,7 @@ export function BatchQrPrintButton({ students, onIssued }: BatchQrPrintButtonPro
               </button>
               <button
                 type="button"
+                className="ms-ws-btn ms-ws-btn--primary ms-ws-btn--compact"
                 disabled={loadingConsent || !selectedIds.length || generating}
                 onClick={() => void handlePrintBatch()}
               >
