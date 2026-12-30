@@ -52,14 +52,14 @@ export function evaluateAnswer(
     nextRetryCount = safeRetryCount + 1;
     feedbackMessage = question.hintText
       ? `Almost there! Hint: ${question.hintText}`
-      : 'Good try! Lets try one more time. ';
+      : "Good try! Let's try one more time.";
     shouldAdvance = false;
   } else {
     const correctOption = question.options.find((opt) => opt.id === question.correctOptionId);
     outcome = 'SUPPORTIVE_ADVANCE';
     feedbackMessage = correctOption
-      ? `Nice try! The answer is "${correctOption.label}". Lets move to the next one!`
-      : 'Nice try! Lets move to the next one!';
+      ? `Nice try! The answer is "${correctOption.label}". Let's move to the next one!`
+      : "Nice try! Let's move to the next one!";
     shouldAdvance = true;
     nextRetryCount = safeRetryCount;
   }

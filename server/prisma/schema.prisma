@@ -284,6 +284,7 @@ model Assignment {
   assignedByEducatorId String
   difficulty           String // "EASY" | "MEDIUM" | "HARD"
   progressionLevel     String?   @map("progression_level") // "STARTING" | "DEVELOPING" | "APPLYING" | "EXTENDING"
+  showTutorial         Boolean   @default(true) @map("show_tutorial")
   status               String    @default("PENDING") // "PENDING" | "COMPLETED" | "INCOMPLETE"
   queueOrder           Int       @default(0)
   assignedAt           DateTime  @default(now()) @db.Timestamptz(3)

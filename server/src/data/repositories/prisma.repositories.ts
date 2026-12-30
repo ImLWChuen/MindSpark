@@ -1142,6 +1142,7 @@ function mapAssignment(row: {
   assignedByEducatorId: string;
   difficulty: string;
   progressionLevel?: string | null;
+  showTutorial: boolean;
   status: string;
   queueOrder: number;
   assignedAt: Date;
@@ -1154,6 +1155,7 @@ function mapAssignment(row: {
     assignedByEducatorId: row.assignedByEducatorId,
     difficulty: row.difficulty as DifficultyLevel,
     progressionLevel: (row.progressionLevel as ProgressionLevel | null) ?? undefined,
+    showTutorial: row.showTutorial,
     status: row.status as AssignmentStatus,
     queueOrder: row.queueOrder,
     assignedAt: row.assignedAt.toISOString(),
@@ -1433,6 +1435,7 @@ export class PrismaAssignmentRepository implements IAssignmentRepository {
         assignedByEducatorId: educatorId,
         difficulty: input.difficulty,
         progressionLevel: input.progressionLevel,
+        showTutorial: input.showTutorial ?? true,
         status: 'PENDING',
         queueOrder: nextOrder,
       },
@@ -1487,6 +1490,7 @@ export interface ScopedAssignmentRow {
   estimatedMinutes: number;
   difficulty: DifficultyLevel;
   progressionLevel?: ProgressionLevel;
+  showTutorial?: boolean;
   status: AssignmentStatus;
   queueOrder: number;
   assignedAt: string;
@@ -1576,6 +1580,7 @@ export class PrismaDashboardRepository {
         estimatedMinutes: row.activity.estimatedMinutes,
         difficulty: row.difficulty as DifficultyLevel,
         progressionLevel: (row.progressionLevel as ProgressionLevel | null) ?? undefined,
+        showTutorial: row.showTutorial,
         status: row.status as AssignmentStatus,
         queueOrder: row.queueOrder,
         assignedAt: row.assignedAt.toISOString(),

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   CloudOff,
   Heart,
+  HelpCircle,
   Image as ImageIcon,
   Lock,
   LogOut,
@@ -56,10 +57,14 @@ import { offlineSyncManager } from '@service/sync_manager/index.js';
 import { classroomService } from '@service/classroom_service/index.js';
 import { evaluateAdaptiveReward } from '@service/feedback_service/index.js';
 import { SectionErrorBoundary } from '@infra/error_handling/index.js';
+import { useI18n } from '@shared/i18n/index.js';
 import { useDialogFocus } from '@ui/motion/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
 import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
+import { HowToPlayDialog } from './HowToPlayDialog.js';
+import { PRAISE_CHARACTERS, PraisePopup, type PraiseCharacter } from './PraisePopup.js';
+import { createShuffleBag, PRAISE_LINES } from './voice/praiseLines.js';
 import { CelebrationHeroArtwork } from './artwork/index.js';
 import { isSpeechSynthesisSupported, speakPrompt, stopSpeech } from './audioPrompt.js';
 import { resolveLearnerTheme } from './learnerTheme.js';
@@ -83,6 +88,8 @@ export interface LearningPlayerProps {
   activity: Activity;
   difficulty: DifficultyLevel;
   progressionLevel?: ProgressionLevel;
+  /** Educator chose to play the how-to-play tutorial before question 1 */
+  showTutorial?: boolean;
   assignmentId?: string;
   /** Authenticated account ID for scoping/isolating any in-session whiteboard drafts */
   ownerAccountId?: string;
@@ -135,11 +142,19 @@ const FEEDBACK_CLASS: Record<FeedbackOutcome, string> = {
   SUPPORTIVE_ADVANCE: 'lp-feedback-supportive',
 };
 
+/** Shared across activities, so a learner hears every line before one comes round again */
+const nextPraiseLine = {
+  en: createShuffleBag(PRAISE_LINES.en),
+  ms: createShuffleBag(PRAISE_LINES.ms),
+};
+const nextPraiseCharacter = createShuffleBag(PRAISE_CHARACTERS);
+
 export function LearningPlayer({
   student,
   activity,
   difficulty,
   progressionLevel,
+  showTutorial = false,
   assignmentId,
   ownerAccountId = 'session',
   initialAssignmentStatus,
@@ -210,6 +225,13 @@ export function LearningPlayer({
   const [confirmingExit, setConfirmingExit] = useState<boolean>(false);
   const [calmCornerOpen, setCalmCornerOpen] = useState<boolean>(false);
   const [whiteboardOpen, setWhiteboardOpen] = useState<boolean>(false);
+  const [tutorialOpen, setTutorialOpen] = useState<boolean>(showTutorial);
+  const [praise, setPraise] = useState<{
+    line: string;
+    character: PraiseCharacter;
+    isSpeaking: boolean;
+  } | null>(null);
+  const tutorialStartedAtMsRef = useRef<number>(performance.now());
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [activePauseCommand, setActivePauseCommand] = useState<ClassroomCommandRecord | null>(null);
   const [liveTeacherHint, setLiveTeacherHint] = useState<string | null>(null);
@@ -219,6 +241,7 @@ export function LearningPlayer({
   const [persistError, setPersistError] = useState<string | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
+  const { t, locale } = useI18n();
   const resolvedTheme = useMemo(() => resolveLearnerTheme(student), [student]);
   const developmentalTier = resolvedTheme.tier;
   const activeSensoryConfig = resolvedTheme.sensoryConfig;
@@ -551,9 +574,24 @@ export function LearningPlayer({
       savePausedSessionCheckpoint(buildCheckpointPayload(nextState, nextResumeIndex));
     }
 
-    if (audioEnabled && nextState.lastEvaluation) {
-      speakPrompt(nextState.lastEvaluation.feedbackMessage, true, !hasOptionAudio, {
+    if (!nextState.lastEvaluation) return;
+    const celebrate = nextState.lastEvaluation.isCorrect && student.preferences.rewardsEnabled;
+    const praiseLine = celebrate ? nextPraiseLine[locale]() : null;
+    const speech = speakPrompt(
+      praiseLine ?? nextState.lastEvaluation.feedbackMessage,
+      audioEnabled,
+      !hasOptionAudio,
+      {
         volume: effectiveNarrationVolume,
+        onEnd: () => setPraise((prev) => prev && { ...prev, isSpeaking: false }),
+        onError: () => setPraise((prev) => prev && { ...prev, isSpeaking: false }),
+      },
+    );
+    if (praiseLine) {
+      setPraise({
+        line: praiseLine,
+        character: nextPraiseCharacter(),
+        isSpeaking: speech.started,
       });
     }
   }
@@ -594,6 +632,26 @@ export function LearningPlayer({
     }));
   }
 
+  function handleOpenTutorial() {
+    stopSpeech();
+    setMoreMenuOpen(false);
+    tutorialStartedAtMsRef.current = performance.now();
+    setTutorialOpen(true);
+  }
+
+  function handleCloseTutorial() {
+    stopSpeech();
+    const watchedMs = Math.max(0, performance.now() - tutorialStartedAtMsRef.current);
+    setTutorialOpen(false);
+    // Tutorial time is not answering time: exclude it from card latency, and start the
+    // attempt clock at question 1 when nothing has been answered yet
+    setSessionState((prev) => ({
+      ...prev,
+      startedAt: prev.responses.length === 0 ? new Date().toISOString() : prev.startedAt,
+      questionStartedAtMs: prev.questionStartedAtMs + watchedMs,
+    }));
+  }
+
   function handleRequeueCard() {
     if (calmCornerOpen || activePauseCommand) return;
     stopSpeech();
@@ -620,6 +678,8 @@ export function LearningPlayer({
         pendingCheckpoint,
       ),
     );
+    // They have already played this one, so go straight back to their question
+    setTutorialOpen(false);
     setPendingCheckpoint(null);
   }
 
@@ -716,6 +776,7 @@ export function LearningPlayer({
     if (
       sessionState.status === 'IN_PROGRESS' &&
       audioGateConfirmed &&
+      !tutorialOpen &&
       !pendingCheckpoint &&
       !checkingSavedProgress &&
       currentQuestion
@@ -729,6 +790,7 @@ export function LearningPlayer({
     currentQuestion?.id,
     sessionState.status,
     audioGateConfirmed,
+    tutorialOpen,
     pendingCheckpoint,
     checkingSavedProgress,
   ]);
@@ -854,6 +916,13 @@ export function LearningPlayer({
     !pendingCheckpoint &&
     audioGateConfirmed &&
     sessionState.status === 'IN_PROGRESS';
+  const showingTutorial =
+    tutorialOpen &&
+    hasQuestions &&
+    audioGateConfirmed &&
+    !checkingSavedProgress &&
+    !pendingCheckpoint &&
+    sessionState.status === 'IN_PROGRESS';
 
   return (
     <div
@@ -909,6 +978,14 @@ export function LearningPlayer({
               >
                 {showSessionTools && (
                   <>
+                    <button
+                      type="button"
+                      className="btn lp-tool-btn ms-icon-inline"
+                      onClick={handleOpenTutorial}
+                    >
+                      <HelpCircle size={18} strokeWidth={2.2} aria-hidden="true" />
+                      <span>{t('tutorial.title')}</span>
+                    </button>
                     <button
                       type="button"
                       className="btn lp-tool-btn ms-icon-inline"
@@ -1256,10 +1333,14 @@ export function LearningPlayer({
             <ActivityQuestionView
               activityType={activity.type}
               question={currentQuestion}
-              audioEnabled={audioEnabled}
+              // The question waits its turn: it is read aloud once the tutorial pop-up closes
+              audioEnabled={audioEnabled && !showingTutorial}
               narrationVolume={effectiveNarrationVolume}
               disabled={
-                sessionState.awaitingAdvance || calmCornerOpen || Boolean(activePauseCommand)
+                sessionState.awaitingAdvance ||
+                showingTutorial ||
+                calmCornerOpen ||
+                Boolean(activePauseCommand)
               }
               lastEvaluation={sessionState.lastEvaluation}
               disabledOptionIds={sessionState.disabledOptionIds}
@@ -1584,6 +1665,28 @@ export function LearningPlayer({
           {showLatencyBadge ? 'Hide Latency' : 'Latency Info'}
         </button>
       </footer>
+
+      {showingTutorial && !activePauseCommand && (
+        <HowToPlayDialog
+          heading={t('tutorial.title')}
+          activity={activity}
+          audioEnabled={audioEnabled}
+          narrationVolume={effectiveNarrationVolume}
+          reduceMotion={resolvedTheme.isReducedMotion}
+          tier={developmentalTier}
+          extraTimeMs={student.accommodations?.additionalResponseTimeMs ?? 0}
+          onFinish={handleCloseTutorial}
+        />
+      )}
+
+      {praise && !activePauseCommand && (
+        <PraisePopup
+          {...praise}
+          tier={developmentalTier}
+          reduceMotion={resolvedTheme.isReducedMotion}
+          onClose={() => setPraise(null)}
+        />
+      )}
 
       {calmCornerOpen && (
         <CalmCornerModal

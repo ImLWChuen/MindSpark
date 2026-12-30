@@ -460,6 +460,7 @@ export function App() {
             activity={sessionSnapshot.activity}
             difficulty={sessionSnapshot.difficulty}
             progressionLevel={sessionSnapshot.progressionLevel}
+            showTutorial={sessionSnapshot.showTutorial ?? false}
             assignmentId={sessionSnapshot.assignmentId}
             ownerAccountId={activeOwnerId}
             initialAssignmentStatus={sessionSnapshot.assignmentStatus}
@@ -538,6 +539,7 @@ export function App() {
                   activity: payload.activity,
                   difficulty: payload.difficulty,
                   progressionLevel: payload.progressionLevel,
+                  showTutorial: payload.showTutorial,
                   assignmentId: payload.assignmentId,
                   assignmentStatus: payload.assignmentStatus,
                 });

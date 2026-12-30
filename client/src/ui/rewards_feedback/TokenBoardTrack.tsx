@@ -61,7 +61,7 @@ export function TokenBoardTrack({
         <p
           style={{
             margin: 0,
-            fontSize: '0.84rem',
+            fontSize: size === 'lg' ? '1.15rem' : '0.84rem',
             color: 'var(--lp-muted, #4b5873)',
             fontWeight: isFull ? 700 : 500,
           }}

@@ -85,6 +85,40 @@ describe('Educator Dashboard & Assignments API', () => {
     ).toBe(true);
   });
 
+  it('stores whether the how-to-play tutorial is shown, defaulting to shown', async () => {
+    const auth = { Authorization: `Bearer ${aminaToken}` };
+    const dash = await request(app).get('/api/dashboard').set(auth);
+    const activity = dash.body.activities[0];
+    const base = {
+      studentId: dash.body.students[0].id,
+      activityId: activity.id,
+      difficulty: activity.supportedDifficulties[0],
+    };
+
+    const byDefault = await request(app).post('/api/assignments').set(auth).send(base);
+    expect(byDefault.status).toBe(201);
+    expect(byDefault.body.assignment.showTutorial).toBe(true);
+
+    const skipped = await request(app)
+      .post('/api/assignments')
+      .set(auth)
+      .send({ ...base, showTutorial: false });
+    expect(skipped.status).toBe(201);
+    expect(skipped.body.assignment.showTutorial).toBe(false);
+
+    const after = await request(app).get('/api/dashboard').set(auth);
+    const row = after.body.assignments.find(
+      (a: { id: string }) => a.id === skipped.body.assignment.id,
+    );
+    expect(row.showTutorial).toBe(false);
+
+    const invalid = await request(app)
+      .post('/api/assignments')
+      .set(auth)
+      .send({ ...base, showTutorial: 'no' });
+    expect(invalid.status).toBe(400);
+  });
+
   it('forbids assigning an activity to an unassigned learner', async () => {
     const actsRes = await request(app)
       .get('/api/activities')

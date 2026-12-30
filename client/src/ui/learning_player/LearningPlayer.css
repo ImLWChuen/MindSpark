@@ -13,6 +13,18 @@
   padding: clamp(12px, 2.2vw, 24px);
 }
 
+.lp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Compact Learner Header */
 .lp-topbar {
   width: 100%;
@@ -66,7 +78,7 @@
 
 .lp-learner-name {
   font-weight: 800;
-  font-size: 1rem;
+  font-size: 1.25rem;
   color: var(--lp-ink, #1b2435);
 }
 
@@ -75,7 +87,7 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-size: 0.84rem;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--lp-muted, #526075);
 }
@@ -85,7 +97,7 @@
   border-radius: 999px;
   background: var(--lp-accent-soft, #eaf2ff);
   color: var(--lp-accent-soft-ink, #1e40af);
-  font-size: 0.75rem;
+  font-size: 0.9rem;
   font-weight: 700;
 }
 
@@ -130,7 +142,7 @@
   border-bottom-width: 3px;
   background: var(--lp-surface, #ffffff);
   color: var(--lp-ink, #1b2435);
-  font-size: 0.86rem;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -159,7 +171,7 @@
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
-  font-size: 0.9rem;
+  font-size: 1.15rem;
   font-weight: 700;
   color: var(--lp-muted, #526075);
 }
@@ -174,13 +186,13 @@
   background: var(--lp-surface, #ffffff);
   border: 1.5px solid var(--lp-border, #e4dccb);
   color: var(--lp-ink, #1b2435);
-  font-size: 0.82rem;
+  font-size: 1rem;
   font-weight: 800;
 }
 
 .lp-progress-track {
   width: 100%;
-  height: 16px;
+  height: 22px;
   border-radius: 999px;
   background: var(--lp-progress-track, #e8e0cf);
   overflow: hidden;
@@ -262,11 +274,11 @@
   background: var(--lp-accent-soft, #eaf2ff);
   color: var(--lp-accent-soft-ink, #1e40af);
   font-weight: 700;
-  font-size: 0.84rem;
+  font-size: 1rem;
 }
 
 .lp-audio-btn {
-  min-height: 48px;
+  min-height: 56px;
   padding: 0 18px;
   border-radius: 16px;
   border: 2px solid var(--lp-accent, #2563eb);
@@ -274,7 +286,7 @@
   background: var(--lp-accent-soft, #eaf2ff);
   color: var(--lp-accent-soft-ink, #1e40af);
   font-weight: 800;
-  font-size: 0.92rem;
+  font-size: 1.15rem;
   cursor: pointer;
 }
 
@@ -301,7 +313,7 @@
   justify-content: center;
 }
 
-.lp-zero-text-audio-btn {
+.ms-sensory-root .lp-zero-text-audio-btn {
   min-width: 72px;
   min-height: 72px;
   border-radius: 22px;
@@ -310,11 +322,11 @@
 /* Cohesive Visual Prompt Stage */
 .lp-visual-stage {
   margin: 0 auto;
-  min-height: 108px;
-  padding: 18px 28px;
-  border-radius: 22px;
-  background: var(--lp-surface-2, #fdfaf3);
-  border: 2px solid var(--lp-border, #e4dccb);
+  min-height: 140px;
+  padding: 20px 28px;
+  border-radius: 28px;
+  background: #fff6df;
+  border: 3px solid #ffe2a3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -323,55 +335,74 @@
   max-width: 100%;
 }
 
+/* The picture mat stays light in every theme so outlines and taught colours never shift */
+.lp-visual-literacy {
+  background: #e6f5ff;
+  border-color: #b5e0ff;
+}
+
+.lp-visual-visual_matching {
+  background: #f5eeff;
+  border-color: #dccbff;
+}
+
+.lp-visual-stage svg {
+  max-width: 38vw;
+  height: auto;
+}
+
+.lp-emoji-glyph {
+  line-height: 1.15;
+}
+
 .lp-visual-stage--text {
   min-width: min(300px, 100%);
   padding: 20px 32px;
 }
 
 .lp-visual-cue-text {
-  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  font-size: clamp(3rem, 9vw, 5.5rem);
   font-weight: 800;
-  color: var(--lp-ink, #1b2435);
+  line-height: 1.1;
+  color: #1b2435;
   letter-spacing: 0.01em;
   text-align: center;
 }
 
 .lp-visual-stage--text[data-tier='TEEN'] .lp-visual-cue-text {
-  font-size: clamp(1.35rem, 2.6vw, 1.9rem);
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
   font-variant-numeric: tabular-nums;
 }
 
 .lp-visual-mystery-slot {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  border: 2.5px dashed var(--lp-accent, #2563eb);
-  background: var(--lp-accent-soft, #eaf2ff);
-  color: var(--lp-accent-soft-ink, #1e40af);
+  border-radius: 20px;
+  border: 4px dashed #2563eb;
+  background: #ffffff;
+  color: #1e40af;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.5rem;
+  font-size: 2.6rem;
   font-weight: 800;
 }
 
 .lp-visual-inline-text {
-  font-size: 1.5rem;
+  font-size: clamp(1.8rem, 5vw, 3rem);
   font-weight: 800;
-  color: var(--lp-ink, #1b2435);
+  color: #1b2435;
 }
 
 .lp-hint-banner {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: 16px;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 20px;
   background: var(--lp-accent-soft, #eaf2ff);
   border: 2px solid var(--lp-accent, #2563eb);
   color: var(--lp-accent-soft-ink, #1e40af);
   font-weight: 700;
-  font-size: 0.94rem;
+  font-size: calc(1.25rem * var(--ms-font-scale, 1));
 }
 
 .lp-hint-icon {
@@ -393,9 +424,9 @@
 }
 
 .lp-option-card {
-  min-height: 128px;
+  min-height: 140px;
   padding: 18px 16px;
-  border-radius: 20px;
+  border-radius: 28px;
   border: var(--lp-card-border-width, 2px) solid var(--lp-border, #e4dccb);
   border-bottom-width: var(--lp-card-lip-width, 4px);
   border-bottom-color: var(--lp-border-strong, #cfc4ae);
@@ -446,6 +477,21 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  padding: 10px;
+  border-radius: 24px;
+  background: #fff6df;
+}
+
+.lp-option-artwork-wrap svg {
+  max-width: 30vw;
+  height: auto;
+}
+
+.lp-picture-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .lp-option-label {
@@ -471,7 +517,7 @@
 .lp-option-status-badge {
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: 1rem;
   font-weight: 800;
 }
 
@@ -542,7 +588,7 @@
 
 .lp-feedback-text {
   margin: 0;
-  font-size: 1.06rem;
+  font-size: calc(1.4rem * var(--ms-font-scale, 1));
   font-weight: 800;
 }
 
@@ -553,11 +599,11 @@
   opacity: 0.9;
 }
 
-.lp-next-btn {
-  min-height: 52px;
-  padding: 0 22px;
-  border-radius: 16px;
-  font-size: 1rem;
+.ms-sensory-root .lp-next-btn {
+  min-height: 64px;
+  padding: 0 28px;
+  border-radius: 20px;
+  font-size: calc(1.25rem * var(--ms-font-scale, 1));
   font-weight: 800;
   border-bottom-width: 4px;
 }
@@ -659,7 +705,7 @@
 
 .lp-completion-title {
   margin: 0;
-  font-size: clamp(1.45rem, 3.2vw, 1.9rem);
+  font-size: clamp(1.8rem, 4.4vw, 2.6rem);
   font-weight: 800;
   color: var(--lp-ink, #172033);
 }
@@ -667,7 +713,7 @@
 .lp-completion-subtitle {
   margin: 0;
   max-width: 520px;
-  font-size: 0.96rem;
+  font-size: 1.2rem;
   line-height: 1.45;
   color: var(--lp-muted, #4b5873);
 }
@@ -711,7 +757,7 @@
 }
 
 .lp-stat-label {
-  font-size: 0.84rem;
+  font-size: 1.05rem;
   color: var(--lp-muted, #4b5873);
   font-weight: 700;
 }

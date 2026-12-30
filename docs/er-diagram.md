@@ -79,6 +79,7 @@ erDiagram
         string difficulty
         string status "PENDING | COMPLETED | INCOMPLETE"
         int queueOrder
+        boolean showTutorial "play the how-to-play tutorial first"
     }
 
     Session {

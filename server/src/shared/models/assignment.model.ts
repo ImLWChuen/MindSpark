@@ -10,6 +10,8 @@ export interface Assignment {
   assignedByEducatorId: string;
   difficulty: DifficultyLevel;
   progressionLevel?: ProgressionLevel;
+  /** Educator choice: play the how-to-play tutorial before the first question. */
+  showTutorial?: boolean;
   status: AssignmentStatus;
   queueOrder: number;
   assignedAt: string;
@@ -21,4 +23,6 @@ export interface CreateAssignmentInput {
   activityId: string;
   difficulty: DifficultyLevel;
   progressionLevel?: ProgressionLevel;
+  /** Defaults to true when omitted. */
+  showTutorial?: boolean;
 }

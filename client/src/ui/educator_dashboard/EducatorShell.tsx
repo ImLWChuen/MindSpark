@@ -129,6 +129,7 @@ export interface LaunchLearningSessionPayload {
   activity: Activity;
   difficulty: DifficultyLevel;
   progressionLevel?: ProgressionLevel;
+  showTutorial?: boolean;
   assignmentId: string;
   assignmentStatus?: AssignmentStatus;
 }
@@ -442,6 +443,7 @@ export function EducatorShell({
       activity,
       difficulty: item.difficulty,
       progressionLevel: item.progressionLevel,
+      showTutorial: item.showTutorial,
       assignmentId: item.id,
       assignmentStatus: item.status,
     });

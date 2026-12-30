@@ -23,6 +23,7 @@ export interface DashboardAssignmentItem {
   estimatedMinutes: number;
   difficulty: DifficultyLevel;
   progressionLevel?: ProgressionLevel;
+  showTutorial?: boolean;
   status: AssignmentStatus;
   queueOrder: number;
   assignedAt: string;

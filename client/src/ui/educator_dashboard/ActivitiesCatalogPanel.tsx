@@ -11,7 +11,6 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
-  Calculator,
   Check,
   ChevronDown,
   Clock,
@@ -19,7 +18,6 @@ import {
   GraduationCap,
   Layers,
   Plus,
-  Shapes,
   SlidersHorizontal,
   Tag,
   Trash2,
@@ -41,7 +39,8 @@ import {
 import type { DashboardAssignmentItem } from '@shared/types/dashboard.types.js';
 import { activityCatalogService } from '@service/activity_catalog/index.js';
 import { assignmentService } from '@service/assignment_service/index.js';
-import { resolveActivityCover } from './activityCovers.js';
+import { ActivityCoverArt } from '@ui/learning_player/artwork/index.js';
+import { ActivityPreviewDialog } from './ActivityPreviewDialog.js';
 import './ActivitiesCatalogPanel.css';
 
 interface ActivitiesCatalogPanelProps {
@@ -55,7 +54,6 @@ interface ActivitiesCatalogPanelProps {
   onAssignActivity: (activityId: string, studentId?: string) => void;
 }
 
-const ALL_DIFFICULTIES: DifficultyLevel[] = ['EASY', 'MEDIUM', 'HARD'];
 const EMPTY_STUDENTS: Student[] = [];
 const EMPTY_ASSIGNMENTS: DashboardAssignmentItem[] = [];
 
@@ -83,12 +81,6 @@ function queueSlotLabel(index: number, status: string): string {
   if (index === 0) return 'Now';
   if (index === 1) return 'Next';
   return `Queue ${index + 1}`;
-}
-
-function CategoryFallbackIcon({ type }: { type: ActivityType }) {
-  if (type === 'LITERACY') return <BookOpen size={28} strokeWidth={1.8} aria-hidden="true" />;
-  if (type === 'NUMERACY') return <Calculator size={28} strokeWidth={1.8} aria-hidden="true" />;
-  return <Shapes size={28} strokeWidth={1.8} aria-hidden="true" />;
 }
 
 interface FilterOption<T extends string> {
@@ -238,7 +230,6 @@ export function ActivitiesCatalogPanel({
   const [difficultyFilter, setDifficultyFilter] = useState<'ALL' | DifficultyLevel>('ALL');
   const [filterMenuOpen, setFilterMenuOpen] = useState<boolean>(false);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
-  const [failedCoverIds, setFailedCoverIds] = useState<Set<string>>(() => new Set());
 
   // Activity Preview modal state
   const [previewActivity, setPreviewActivity] = useState<Activity | null>(null);
@@ -266,16 +257,13 @@ export function ActivitiesCatalogPanel({
   }, [filterMenuOpen]);
 
   useEffect(() => {
-    if (!previewActivity && !addModalOpen) return;
+    if (!addModalOpen) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        if (previewActivity) setPreviewActivity(null);
-        else if (addModalOpen) setAddModalOpen(false);
-      }
+      if (e.key === 'Escape') setAddModalOpen(false);
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewActivity, addModalOpen]);
+  }, [addModalOpen]);
 
   const [newCode, setNewCode] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -580,10 +568,6 @@ export function ActivitiesCatalogPanel({
     );
   }
 
-  const previewQuestions = previewActivity
-    ? (previewActivity.questionsByDifficulty[previewDifficulty] ?? [])
-    : [];
-
   return (
     <div className="ms-cat-root">
       {/* Learning Activity Catalogue */}
@@ -731,8 +715,6 @@ export function ActivitiesCatalogPanel({
         ) : (
           <div className="ms-cat-grid">
             {filteredActivities.map((activity) => {
-              const cover = resolveActivityCover(activity);
-              const imageFailed = failedCoverIds.has(activity.id);
               const stage = resolveActivityLearningStage(activity);
               const stageDef = LEARNING_STAGE_CONFIG[stage];
               const ageLabel = activity.ageRange ?? stageDef.defaultAgeRange;
@@ -740,33 +722,7 @@ export function ActivitiesCatalogPanel({
               return (
                 <article key={activity.id} className="ms-cat-card">
                   <div className="ms-cat-cover-wrap">
-                    {imageFailed ? (
-                      <div
-                        className="ms-cat-cover-fallback"
-                        style={{
-                          backgroundColor: cover.accentBg,
-                          color: cover.accentColor,
-                        }}
-                      >
-                        <CategoryFallbackIcon type={activity.type} />
-                        <span>{activity.code}</span>
-                      </div>
-                    ) : (
-                      <img
-                        src={cover.src}
-                        alt={cover.alt}
-                        className="ms-cat-cover-img"
-                        loading="lazy"
-                        decoding="async"
-                        onError={() =>
-                          setFailedCoverIds((prev) => {
-                            const next = new Set(prev);
-                            next.add(activity.id);
-                            return next;
-                          })
-                        }
-                      />
-                    )}
+                    <ActivityCoverArt activity={activity} className="ms-cat-cover-img" />
                   </div>
 
                   <div className="ms-cat-card-body">
@@ -925,6 +881,12 @@ export function ActivitiesCatalogPanel({
                         <span>{formatDifficultyLabel(item.difficulty)}</span>
                         <span aria-hidden="true">·</span>
                         <span>{formatStatusLabel(item.status)}</span>
+                        {!isCompleted && item.showTutorial !== undefined && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.showTutorial ? 'Tutorial on' : 'Tutorial skipped'}</span>
+                          </>
+                        )}
                         {act && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -975,203 +937,17 @@ export function ActivitiesCatalogPanel({
         )}
       </section>
 
-      {/* Activity Preview Modal */}
       {previewActivity && (
-        <div
-          className="ms-legal-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="preview-activity-title"
-        >
-          <div className="ms-legal-modal" style={{ maxWidth: '580px' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                gap: '12px',
-                marginBottom: '12px',
-              }}
-            >
-              <div>
-                <span className="ms-cat-code-tag">
-                  {previewActivity.code} ·{' '}
-                  {LEARNING_STAGE_CONFIG[resolveActivityLearningStage(previewActivity)].label} (Ages{' '}
-                  {previewActivity.ageRange ??
-                    LEARNING_STAGE_CONFIG[resolveActivityLearningStage(previewActivity)]
-                      .defaultAgeRange}
-                  )
-                </span>
-                <h2
-                  id="preview-activity-title"
-                  style={{ margin: '6px 0 4px', fontSize: '1.25rem' }}
-                >
-                  {previewActivity.title}
-                </h2>
-                <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
-                  {previewActivity.description}
-                </p>
-                {previewActivity.learningObjectives &&
-                  previewActivity.learningObjectives.length > 0 && (
-                    <ul
-                      style={{
-                        margin: '8px 0 0',
-                        paddingLeft: '18px',
-                        fontSize: '0.82rem',
-                        color: '#334155',
-                      }}
-                    >
-                      {previewActivity.learningObjectives.map((obj) => (
-                        <li key={obj}>{obj}</li>
-                      ))}
-                    </ul>
-                  )}
-              </div>
-              <button
-                type="button"
-                className="ms-cat-btn ms-cat-btn--secondary"
-                onClick={() => setPreviewActivity(null)}
-              >
-                Close
-              </button>
-            </div>
-
-            {/* Difficulty selector tabs */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
-              {ALL_DIFFICULTIES.map((level) => {
-                const supported = previewActivity.supportedDifficulties.includes(level);
-                const active = previewDifficulty === level;
-                return (
-                  <button
-                    key={level}
-                    type="button"
-                    className={`ms-cat-btn ${
-                      active ? 'ms-cat-btn--primary' : 'ms-cat-btn--secondary'
-                    }`}
-                    disabled={!supported}
-                    onClick={() => setPreviewDifficulty(level)}
-                  >
-                    {formatDifficultyLabel(level)} (
-                    {previewActivity.questionsByDifficulty[level]?.length ?? 0})
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Questions List */}
-            <div
-              style={{
-                display: 'grid',
-                gap: '12px',
-                maxHeight: '360px',
-                overflowY: 'auto',
-                paddingRight: '4px',
-              }}
-            >
-              {previewQuestions.length === 0 ? (
-                <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
-                  No questions defined for {formatDifficultyLabel(previewDifficulty)}.
-                </p>
-              ) : (
-                previewQuestions.map((q, qIdx) => (
-                  <div
-                    key={q.id}
-                    style={{
-                      border: '1px solid #cbd5e1',
-                      borderRadius: 'var(--radius-control)',
-                      padding: '12px',
-                      background: 'var(--canvas)',
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, marginBottom: '6px' }}>
-                      Q{qIdx + 1}. {q.promptText}
-                    </div>
-                    {q.promptVisual && (
-                      <div
-                        style={{
-                          fontSize: '1.5rem',
-                          padding: '8px 12px',
-                          background: '#ffffff',
-                          borderRadius: '8px',
-                          border: '1px solid #e2e8f0',
-                          marginBottom: '8px',
-                          textAlign: 'center',
-                        }}
-                      >
-                        {q.promptVisual}
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {q.options.map((opt) => {
-                        const isCorrect = opt.id === q.correctOptionId;
-                        return (
-                          <span
-                            key={opt.id}
-                            className="ms-icon-inline"
-                            style={{
-                              padding: '4px 10px',
-                              borderRadius: '8px',
-                              fontSize: '0.875rem',
-                              fontWeight: isCorrect ? 700 : 500,
-                              border: isCorrect ? '2px solid #16a34a' : '1px solid #cbd5e1',
-                              background: isCorrect ? '#dcfce7' : '#ffffff',
-                              color: isCorrect ? '#166534' : 'inherit',
-                            }}
-                          >
-                            <span>
-                              {opt.visualSymbol ? `${opt.visualSymbol} ` : ''}
-                              {opt.label}
-                            </span>
-                            {isCorrect && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    {q.hintText && (
-                      <div
-                        style={{
-                          marginTop: '6px',
-                          fontSize: '0.8125rem',
-                          color: 'var(--ink-muted)',
-                        }}
-                      >
-                        Hint: {q.hintText} (Max retries: {q.maxRetries})
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '10px',
-                marginTop: '16px',
-              }}
-            >
-              <button
-                type="button"
-                className="ms-cat-btn ms-cat-btn--secondary"
-                onClick={() => setPreviewActivity(null)}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                className="ms-cat-btn ms-cat-btn--primary"
-                onClick={() => {
-                  const id = previewActivity.id;
-                  setPreviewActivity(null);
-                  onAssignActivity(id, effectiveStudentId || undefined);
-                }}
-              >
-                Assign activity
-              </button>
-            </div>
-          </div>
-        </div>
+        <ActivityPreviewDialog
+          activity={previewActivity}
+          initialDifficulty={previewDifficulty}
+          onClose={() => setPreviewActivity(null)}
+          onAssign={() => {
+            const id = previewActivity.id;
+            setPreviewActivity(null);
+            onAssignActivity(id, effectiveStudentId || undefined);
+          }}
+        />
       )}
 
       {/* Add Question Set Modal */}

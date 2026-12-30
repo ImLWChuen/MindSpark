@@ -125,8 +125,8 @@ describe('ActivitiesCatalogPanel', () => {
     );
 
     // Cover images rendered for every activity
-    expect(screen.getByAltText(/alphabet blocks/i)).toBeTruthy();
-    expect(screen.getByAltText(/counting abacus/i)).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Letter & Picture Match picture' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Counting Objects picture' })).toBeTruthy();
 
     // Wait for queue to load and verify disabled boundaries on up/down buttons
     await waitFor(() => {

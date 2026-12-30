@@ -59,6 +59,14 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,woff2}'],
         runtimeCaching: [
           {
+            urlPattern: /\/voice\/en\/.*\.mp3$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'voice-clips',
+              expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+          {
             urlPattern: /\/assets\/buddies\/.*\.(png|webp|avif)$/i,
             handler: 'CacheFirst',
             options: {

@@ -25,6 +25,7 @@ const createAssignmentSchema = z
     progressionLevel: z
       .enum(PROGRESSION_LEVELS as unknown as [ProgressionLevel, ...ProgressionLevel[]])
       .optional(),
+    showTutorial: z.boolean().optional(),
   })
   .strict();
 

@@ -8,7 +8,9 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  transition: background-color 180ms ease, color 180ms ease;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
 }
 
 .ms-learner-home[data-reduce-motion='true'] *,
@@ -58,7 +60,7 @@
 
 .ms-learner-name {
   margin: 0;
-  font-size: calc(1.45rem * var(--ms-font-scale, 1));
+  font-size: calc(clamp(1.7rem, 4vw, 2.3rem) * var(--ms-font-scale, 1));
   font-weight: 700;
   line-height: 1.2;
   color: var(--lp-ink, #172033);
@@ -80,7 +82,7 @@
   background: var(--lp-accent-soft, #dbeafe);
   color: var(--lp-accent-soft-ink, #1d4ed8);
   font-weight: 700;
-  font-size: calc(0.9rem * var(--ms-font-scale, 1));
+  font-size: calc(1.15rem * var(--ms-font-scale, 1));
   border: 1.5px solid var(--lp-border, #dce4f5);
 }
 
@@ -93,7 +95,7 @@
   background: var(--lp-surface-2, #f4f7ff);
   color: var(--lp-muted, #4b5873);
   border: 1px solid var(--lp-border, #dce4f5);
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -127,9 +129,12 @@
   background: var(--lp-surface-2, #f4f7ff);
   color: var(--lp-ink, #172033);
   font-weight: 700;
-  font-size: calc(0.92rem * var(--ms-font-scale, 1));
+  font-size: calc(1.1rem * var(--ms-font-scale, 1));
   cursor: pointer;
-  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .ms-learner-action-btn:hover {
@@ -165,7 +170,7 @@
   min-height: 60px;
   padding: 0 24px;
   border-radius: 16px;
-  font-size: calc(1.05rem * var(--ms-font-scale, 1));
+  font-size: calc(1.25rem * var(--ms-font-scale, 1));
 }
 
 .ms-learner-settings-popover {
@@ -240,7 +245,7 @@
   border-radius: 999px;
   background: var(--lp-surface-2, #f4f7ff);
   color: var(--lp-muted, #4b5873);
-  font-size: 0.78rem;
+  font-size: 1rem;
   font-weight: 600;
   margin-top: 2px;
 }
@@ -301,7 +306,7 @@
 
 .ms-learner-section-title {
   margin: 0;
-  font-size: calc(1.22rem * var(--ms-font-scale, 1));
+  font-size: calc(1.6rem * var(--ms-font-scale, 1));
   font-weight: 700;
   color: var(--lp-ink, #172033);
 }
@@ -311,8 +316,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 26px;
+  gap: 22px;
+  padding: 0 26px 26px;
+  overflow: hidden;
   background: var(--lp-surface, #ffffff);
   border: 2.5px solid var(--lp-accent, #2563eb);
   border-radius: 24px;
@@ -340,7 +346,7 @@
   width: fit-content;
   padding: 4px 11px;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: 1rem;
   font-weight: 800;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -370,7 +376,7 @@
 
 .ms-learner-now-title {
   margin: 0;
-  font-size: calc(1.55rem * var(--ms-font-scale, 1));
+  font-size: calc(clamp(1.7rem, 4vw, 2.3rem) * var(--ms-font-scale, 1));
   font-weight: 700;
   line-height: 1.25;
   color: var(--lp-ink, #172033);
@@ -379,7 +385,7 @@
 .ms-learner-now-desc {
   margin: 0;
   color: var(--lp-muted, #4b5873);
-  font-size: calc(1rem * var(--ms-font-scale, 1));
+  font-size: calc(1.25rem * var(--ms-font-scale, 1));
   line-height: 1.5;
 }
 
@@ -395,18 +401,20 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 60px;
-  min-width: 176px;
-  padding: 0 26px;
-  border-radius: 16px;
+  min-height: 76px;
+  min-width: 220px;
+  padding: 0 34px;
+  border-radius: 24px;
   border: none;
   background: var(--lp-accent, #2563eb);
   color: var(--lp-accent-ink, #ffffff);
-  font-size: calc(1.15rem * var(--ms-font-scale, 1));
+  font-size: calc(1.5rem * var(--ms-font-scale, 1));
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
-  transition: transform 140ms ease, opacity 140ms ease;
+  transition:
+    transform 140ms ease,
+    opacity 140ms ease;
 }
 
 .ms-learner-start-btn:hover {
@@ -430,7 +438,8 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 0 20px 20px;
+  overflow: hidden;
   background: var(--lp-surface, #ffffff);
   border: var(--lp-card-border-width, 1.5px) solid var(--lp-border, #dce4f5);
   border-radius: 20px;
@@ -439,7 +448,7 @@
 
 .ms-learner-next-title {
   margin: 0;
-  font-size: calc(1.12rem * var(--ms-font-scale, 1));
+  font-size: calc(1.4rem * var(--ms-font-scale, 1));
   font-weight: 700;
   color: var(--lp-ink, #172033);
 }
@@ -449,14 +458,36 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: var(--ms-tier-target, 48px);
+  min-height: 60px;
   padding: 0 18px;
-  border-radius: 14px;
+  border-radius: 18px;
+  font-size: calc(1.2rem * var(--ms-font-scale, 1));
   border: 1.5px solid var(--lp-border-strong, #c2cff0);
   background: var(--lp-surface-2, #f4f7ff);
   color: var(--lp-ink, #172033);
   font-weight: 700;
   cursor: pointer;
+}
+
+/* Cartoon scenes bleed to the card edges */
+.ms-learner-now-cover {
+  display: block;
+  flex: 0 0 calc(100% + 52px);
+  height: clamp(170px, 30vw, 270px);
+  margin: 0 -26px;
+}
+
+.ms-learner-next-cover {
+  display: block;
+  width: calc(100% + 40px);
+  height: clamp(160px, 17vw, 216px);
+  margin: 0 -20px;
+}
+
+.ms-learner-empty-title {
+  margin: 0;
+  font-size: calc(clamp(1.8rem, 4.4vw, 2.5rem) * var(--ms-font-scale, 1));
+  line-height: 1.2;
 }
 
 /* Info Grid: Token Board + Educator Encouragement */
@@ -479,7 +510,7 @@
 
 .ms-learner-panel-title {
   margin: 0;
-  font-size: calc(1rem * var(--ms-font-scale, 1));
+  font-size: calc(1.3rem * var(--ms-font-scale, 1));
   font-weight: 700;
   color: var(--lp-ink, #172033);
   display: inline-flex;
@@ -515,8 +546,8 @@
 
 .ms-learner-praise-quote {
   margin: 0;
-  font-size: calc(1rem * var(--ms-font-scale, 1));
-  line-height: 1.55;
+  font-size: calc(1.25rem * var(--ms-font-scale, 1));
+  line-height: 1.5;
   color: var(--lp-ink, #172033);
 }
 
@@ -582,15 +613,15 @@
 .ms-learner-mood-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
+  gap: 8px;
+  min-height: 64px;
+  padding: 8px 20px;
+  border-radius: 24px;
   border: 1.5px solid var(--lp-border, #dce4f5);
   background: var(--lp-surface-2, #f4f7ff);
   color: var(--lp-ink, #172033);
-  font-weight: 600;
-  font-size: 0.88rem;
+  font-weight: 700;
+  font-size: calc(1.2rem * var(--ms-font-scale, 1));
   cursor: pointer;
 }
 
@@ -787,4 +818,15 @@
   text-decoration: underline;
   cursor: pointer;
   padding: 4px 8px;
+}
+
+/* The shared sensory theme sets a smaller button height, so the main learner buttons opt out here */
+.ms-sensory-root .ms-learner-start-btn {
+  min-height: max(var(--ms-tier-target, 48px), 76px);
+}
+
+.ms-sensory-root .ms-learner-next-btn,
+.ms-sensory-root .ms-learner-mood-btn,
+.ms-sensory-root .ms-learner-action-btn--lg {
+  min-height: max(var(--ms-tier-target, 48px), 64px);
 }

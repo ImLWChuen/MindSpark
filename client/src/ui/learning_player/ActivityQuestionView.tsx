@@ -17,7 +17,12 @@ import {
   type LearnerAccommodations,
 } from '@shared/models/index.js';
 import type { AnswerEvaluation } from '@service/learning_engine/index.js';
-import { OptionArtwork, PromptVisualStage } from './artwork/index.js';
+import {
+  isPictureOnlyLabel,
+  OptionArtwork,
+  PictureLabel,
+  PromptVisualStage,
+} from './artwork/index.js';
 import { speakPrompt, stopSpeech } from './audioPrompt.js';
 
 export interface ActivityQuestionViewProps {
@@ -201,7 +206,7 @@ export function ActivityQuestionView({
             onClick={handleReplayAudio}
             aria-label="Replay question audio"
           >
-            <Volume2 size={18} strokeWidth={2.2} aria-hidden="true" />
+            <Volume2 size={24} strokeWidth={2.4} aria-hidden="true" />
             <span>{accommodations?.repeatInstructions ? 'Listen Again' : 'Replay Audio'}</span>
           </button>
         )}
@@ -231,7 +236,7 @@ export function ActivityQuestionView({
         </>
       ) : (
         <div className="lp-prompt-text lp-zero-text-prompt">
-          <span className="pr-sr-only">{displayPromptText}</span>
+          <span className="lp-sr-only">{displayPromptText}</span>
           {audioEnabled && (
             <button
               type="button"
@@ -261,7 +266,7 @@ export function ActivityQuestionView({
           className="lp-hint-banner"
         >
           <span className="lp-hint-icon" aria-hidden="true">
-            <Lightbulb size={18} strokeWidth={2.2} />
+            <Lightbulb size={26} strokeWidth={2.4} />
           </span>
           <span>{liveTeacherHint ? `Teacher hint: ${hintCopy}` : `Helpful hint: ${hintCopy}`}</span>
         </div>
@@ -338,13 +343,25 @@ export function ActivityQuestionView({
                     visualSymbol={option.visualSymbol}
                     label={option.label}
                     colorHex={option.colorHex}
-                    size={developmentalTier === 'KINDERGARTEN' ? 66 : 58}
+                    size={
+                      developmentalTier === 'KINDERGARTEN'
+                        ? 132
+                        : developmentalTier === 'TEEN'
+                          ? 88
+                          : 116
+                    }
                   />
                 </span>
               )}
 
               {(!zeroTextMode || !option.visualSymbol) && (
-                <span className="lp-option-label">{option.label}</span>
+                <span className="lp-option-label">
+                  {isPictureOnlyLabel(option.label) ? (
+                    <PictureLabel label={option.label} />
+                  ) : (
+                    option.label
+                  )}
+                </span>
               )}
 
               {isCorrectChoice && (

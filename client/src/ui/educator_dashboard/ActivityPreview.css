@@ -1,0 +1,258 @@
+/* Activity preview, tutorial preview and the assign dialog's tutorial choice */
+
+.ms-legal-modal.ms-prev-modal {
+  max-width: 720px;
+  max-height: 90vh;
+  padding: 0;
+}
+
+.ms-prev-cover {
+  display: block;
+  width: 100%;
+  height: 176px;
+}
+
+.ms-prev-body {
+  padding: 20px 24px 8px;
+}
+
+.ms-prev-title {
+  margin: 10px 0 6px;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.ms-prev-desc {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.ms-prev-objectives {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.ms-prev-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.ms-prev-questions,
+.ms-prev-options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ms-prev-questions {
+  display: grid;
+  gap: 28px;
+}
+
+.ms-prev-question {
+  display: grid;
+  gap: 14px;
+}
+
+.ms-prev-question + .ms-prev-question {
+  padding-top: 24px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.ms-prev-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.35;
+}
+
+.ms-prev-number {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--surface-selected);
+  font-size: 1.05rem;
+}
+
+.ms-prev-question .lp-visual-stage {
+  width: 100%;
+  min-height: 0;
+  padding: 14px 20px;
+}
+
+.ms-prev-question .lp-visual-cue-text {
+  font-size: 2.4rem;
+}
+
+.ms-prev-question .lp-visual-inline-text {
+  font-size: 1.6rem;
+}
+
+.ms-prev-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.ms-prev-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  border: 2px solid #dce4f5;
+  border-radius: 18px;
+  text-align: center;
+}
+
+.ms-prev-option--correct {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+}
+
+.ms-prev-option-label {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.ms-prev-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--success-ink);
+  font-weight: 700;
+}
+
+.ms-prev-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.ms-prev-hint svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ms-prev-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px 24px;
+  background: var(--surface);
+  border-top: 1px solid #e2e8f0;
+}
+
+.ms-prev-footer-gap {
+  flex: 1 1 auto;
+}
+
+/* Above the floating classroom dock (80), which otherwise covers the dialog buttons */
+.ms-activity-dialog-backdrop {
+  z-index: 90;
+}
+
+/* Assign dialog */
+.ms-assign-cover {
+  display: block;
+  width: 100%;
+  height: 132px;
+  border-radius: 16px;
+}
+
+.ms-assign-tutorial {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ms-assign-tutorial legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.ms-assign-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ms-assign-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 2px solid #cbd5e1;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.ms-assign-choice:has(input:checked) {
+  border-color: var(--action);
+  background: var(--surface-info);
+}
+
+.ms-assign-choice:has(input:focus-visible) {
+  outline: 3px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+.ms-assign-choice input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--action);
+}
+
+.ms-assign-choice-title {
+  display: block;
+  font-weight: 700;
+}
+
+.ms-assign-choice-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 560px) {
+  .ms-assign-choices {
+    grid-template-columns: 1fr;
+  }
+
+  .ms-prev-cover {
+    height: 132px;
+  }
+
+  .ms-prev-footer-gap {
+    display: none;
+  }
+
+  .ms-prev-footer .ms-cat-btn {
+    flex: 1 1 100%;
+  }
+}

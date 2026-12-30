@@ -46,6 +46,12 @@ import {
 import { useI18n, type AppLocale } from '@shared/i18n/index.js';
 import { useDialogFocus } from '@ui/motion/useDialogFocus.js';
 import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
+import {
+  ActivityCoverArt,
+  CartoonArt,
+  SparkBuddy,
+  type MotifKey,
+} from '@ui/learning_player/artwork/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
 import { CalmCornerModal } from '@ui/learning_player/CalmCornerModal.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
@@ -59,6 +65,7 @@ export interface LaunchLearnerActivityPayload {
   activity: Activity;
   difficulty: DifficultyLevel;
   progressionLevel?: ProgressionLevel;
+  showTutorial?: boolean;
   assignmentId: string;
   assignmentStatus?: AssignmentStatus;
 }
@@ -84,11 +91,11 @@ const FONT_SCALE_OPTIONS: { value: number; label: string }[] = [
   { value: 1.5, label: 'A++' },
 ];
 
-const MOOD_OPTIONS: { value: LearnerMood; emoji: string; label: string }[] = [
-  { value: 'HAPPY', emoji: '😊', label: 'Happy' },
-  { value: 'CALM', emoji: '😌', label: 'Calm' },
-  { value: 'TIRED', emoji: '😴', label: 'Tired' },
-  { value: 'NEED_A_BREAK', emoji: '⏸️', label: 'Break' },
+const MOOD_OPTIONS: { value: LearnerMood; motif: MotifKey; label: string }[] = [
+  { value: 'HAPPY', motif: 'happy', label: 'Happy' },
+  { value: 'CALM', motif: 'calm', label: 'Calm' },
+  { value: 'TIRED', motif: 'tired', label: 'Tired' },
+  { value: 'NEED_A_BREAK', motif: 'break', label: 'Break' },
 ];
 
 function estimateDurationMinutes(activity: Activity): number {
@@ -333,6 +340,7 @@ export function LearnerHomeShell({
       activity: item.activity,
       difficulty: item.difficulty,
       progressionLevel: item.progressionLevel,
+      showTutorial: item.showTutorial,
       assignmentId: item.id,
       assignmentStatus: item.status,
     });
@@ -371,7 +379,7 @@ export function LearnerHomeShell({
               displayName={student.displayName}
               avatarPreset={student.avatarEmoji}
               avatarColor={student.avatarColor}
-              size={60}
+              size={76}
             />
             <div className="ms-learner-greeting">
               <h1 className="ms-learner-name">
@@ -556,10 +564,8 @@ export function LearnerHomeShell({
             </div>
           ) : !nowItem ? (
             <div className="ms-learner-empty">
-              <CheckCircle2 size={56} color="#16a34a" aria-hidden="true" />
-              <h3 style={{ margin: 0, fontSize: 'calc(1.5rem * var(--ms-font-scale, 1))' }}>
-                {t('home.allDone')}
-              </h3>
+              <SparkBuddy pose="cheer" size={168} />
+              <h3 className="ms-learner-empty-title">{t('home.allDone')}</h3>
 
               <div className="ms-learner-mood-row" role="group" aria-label="How are you feeling?">
                 {MOOD_OPTIONS.map((opt) => (
@@ -570,9 +576,7 @@ export function LearnerHomeShell({
                     aria-pressed={selectedMood === opt.value}
                     onClick={() => handleMoodSelect(opt.value)}
                   >
-                    <span aria-hidden="true" style={{ fontSize: '1.35rem', lineHeight: 1 }}>
-                      {opt.emoji}
-                    </span>
+                    <CartoonArt motif={opt.motif} size={64} />
                     <span>{t(`mood.${opt.value}` as Parameters<typeof t>[0], opt.label)}</span>
                   </button>
                 ))}
@@ -605,6 +609,12 @@ export function LearnerHomeShell({
           ) : (
             <>
               <article className="ms-learner-now-card" aria-label="Current activity">
+                <ActivityCoverArt
+                  activity={nowItem.activity}
+                  className="ms-learner-now-cover"
+                  decorative
+                  wide
+                />
                 <div className="ms-learner-now-content">
                   <div className="ms-learner-card-badges">
                     <span className="ms-learner-badge ms-learner-badge--now">{t('home.now')}</span>
@@ -636,7 +646,7 @@ export function LearnerHomeShell({
                         )
                       }
                     >
-                      <Volume2 size={20} aria-hidden="true" />
+                      <Volume2 size={28} aria-hidden="true" />
                     </button>
                   )}
                   <button
@@ -644,7 +654,7 @@ export function LearnerHomeShell({
                     className="ms-learner-start-btn"
                     onClick={() => launchAssignment(nowItem)}
                   >
-                    <Play size={22} fill="currentColor" aria-hidden="true" />
+                    <Play size={28} fill="currentColor" aria-hidden="true" />
                     {draftResumeMap[nowItem.id] ? t('home.continue') : t('home.start')}
                   </button>
                 </div>
@@ -654,6 +664,12 @@ export function LearnerHomeShell({
                 <div className="ms-learner-next-grid" aria-label="Next activities">
                   {nextItems.map((item) => (
                     <article key={item.id} className="ms-learner-next-card">
+                      <ActivityCoverArt
+                        activity={item.activity}
+                        className="ms-learner-next-cover"
+                        decorative
+                        wide
+                      />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div className="ms-learner-card-badges">
                           <span className="ms-learner-badge ms-learner-badge--next">
