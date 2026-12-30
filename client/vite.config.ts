@@ -53,12 +53,19 @@ export default defineConfig({
         ],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,woff2}'],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/buddies\/.*\.(png|webp|avif)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'buddy-assets',
+              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/activities'),
             handler: 'StaleWhileRevalidate',
@@ -70,6 +77,13 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: { 'react-vendor': ['react', 'react-dom'], 'icons-vendor': ['lucide-react'] },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

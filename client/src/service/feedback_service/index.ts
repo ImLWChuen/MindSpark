@@ -585,14 +585,20 @@ export const feedbackService = {
     return note;
   },
 
-  async fetchTokenBoardFromServer(studentId: string): Promise<TokenBoardState> {
+  async fetchTokenBoardFromServer(
+    studentId: string,
+    signal?: AbortSignal,
+  ): Promise<TokenBoardState> {
     const localBoard = this.getTokenBoard(studentId);
     const hasUnsyncedLocal = safeStorageGet(`${TOKEN_BOARD_PREFIX}dirty:${studentId}`) === '1';
     try {
       const data = isLearnerSessionActive()
-        ? await learnerApiFetch<{ tokenBoard: TokenBoardState }>('/learner-auth/me/token-board')
+        ? await learnerApiFetch<{ tokenBoard: TokenBoardState }>('/learner-auth/me/token-board', {
+            signal,
+          })
         : await apiFetch<{ tokenBoard: TokenBoardState }>(
             `/rewards/students/${encodeURIComponent(studentId)}/token-board`,
+            { signal },
           );
       if (data.tokenBoard) {
         const serverBoard = data.tokenBoard;
@@ -626,12 +632,18 @@ export const feedbackService = {
     return localBoard;
   },
 
-  async fetchPraiseFromServer(studentId: string): Promise<EducatorPraiseNote | null> {
+  async fetchPraiseFromServer(
+    studentId: string,
+    signal?: AbortSignal,
+  ): Promise<EducatorPraiseNote | null> {
     try {
       const data = isLearnerSessionActive()
-        ? await learnerApiFetch<{ praise: EducatorPraiseNote | null }>('/learner-auth/me/praise')
+        ? await learnerApiFetch<{ praise: EducatorPraiseNote | null }>('/learner-auth/me/praise', {
+            signal,
+          })
         : await apiFetch<{ praise: EducatorPraiseNote | null }>(
             `/rewards/students/${encodeURIComponent(studentId)}/praise`,
+            { signal },
           );
       if (data.praise) {
         safeStorageSet(`${PRAISE_NOTE_PREFIX}${studentId}`, JSON.stringify(data.praise));
@@ -657,13 +669,16 @@ export const feedbackService = {
     return localEntry;
   },
 
-  async fetchStudentSummary(studentId: string): Promise<RewardSummary> {
+  async fetchStudentSummary(studentId: string, signal?: AbortSignal): Promise<RewardSummary> {
     const requestEpoch = getStudentEpoch(studentId);
     try {
       const data = isLearnerSessionActive()
-        ? await learnerApiFetch<{ summary: RewardSummary }>('/learner-auth/me/rewards/summary')
+        ? await learnerApiFetch<{ summary: RewardSummary }>('/learner-auth/me/rewards/summary', {
+            signal,
+          })
         : await apiFetch<{ summary: RewardSummary }>(
             `/rewards/students/${encodeURIComponent(studentId)}/summary`,
+            { signal },
           );
       if (getStudentEpoch(studentId) !== requestEpoch) {
         return readCachedSummary(studentId);
@@ -673,6 +688,40 @@ export const feedbackService = {
       return reconciled;
     } catch {
       return readCachedSummary(studentId);
+    }
+  },
+
+  async fetchStudentSummaries(studentIds: string[]): Promise<Record<string, RewardSummary>> {
+    const uniqueIds = [...new Set(studentIds)];
+    if (uniqueIds.length === 0) return {};
+    if (isLearnerSessionActive()) {
+      const results = await Promise.all(
+        uniqueIds.map(
+          async (studentId) => [studentId, await this.fetchStudentSummary(studentId)] as const,
+        ),
+      );
+      return Object.fromEntries(results);
+    }
+
+    const epochs = new Map(uniqueIds.map((id) => [id, getStudentEpoch(id)]));
+    try {
+      const data = await apiFetch<{ summaries: Record<string, RewardSummary> }>(
+        `/rewards/students/summaries?ids=${encodeURIComponent(uniqueIds.join(','))}`,
+      );
+      const results = Object.fromEntries(
+        uniqueIds.map((studentId) => {
+          const summary = data.summaries[studentId];
+          if (!summary || getStudentEpoch(studentId) !== epochs.get(studentId)) {
+            return [studentId, readCachedSummary(studentId)];
+          }
+          const reconciled = reconcileWithPending(summary);
+          writeCachedSummary(reconciled);
+          return [studentId, reconciled];
+        }),
+      );
+      return results;
+    } catch {
+      return Object.fromEntries(uniqueIds.map((id) => [id, readCachedSummary(id)]));
     }
   },
 

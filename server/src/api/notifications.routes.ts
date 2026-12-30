@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth } from '@infra/authentication/index.js';
 import { requireRole } from '@infra/authorization/index.js';
 import { notificationService } from '@service/notification_service/index.js';
+import { setServerTiming } from '@infra/monitoring/serverTiming.js';
 import type { NotificationType } from '@shared/types/notification.types.js';
 
 const NOTIFICATION_TYPES = [
@@ -44,8 +45,16 @@ notificationsRouter.get('/', async (req, res, next) => {
 });
 
 notificationsRouter.get('/unread-count', async (req, res, next) => {
+  const started = performance.now();
   try {
     const unreadCount = await notificationService.getUnreadCount(req.user!.sub, req.user!.role);
+    const queryDone = performance.now();
+    setServerTiming(res, {
+      authMs: 0,
+      queryMs: queryDone - started,
+      serializeMs: performance.now() - queryDone,
+      details: { notification: queryDone - started },
+    });
     res.json({ unreadCount });
   } catch (err) {
     next(err);

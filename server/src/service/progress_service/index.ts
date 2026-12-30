@@ -88,11 +88,26 @@ export class ProgressService {
     actorId: string,
     actorRole: UserRole,
     now: Date = new Date(),
+    recordTiming?: (phase: string, durationMs: number) => void,
   ): Promise<DashboardSummaryResponse> {
-    const students =
-      actorRole === 'ADMIN'
-        ? await this.studentRepo.listAll()
-        : await this.studentRepo.listByEducator(actorId);
+    const measure = async <T>(phase: string, task: () => Promise<T>): Promise<T> => {
+      const started = performance.now();
+      try {
+        return await task();
+      } finally {
+        recordTiming?.(phase, performance.now() - started);
+      }
+    };
+    // The activity catalog and learner roster do not depend on each other. Start
+    // both reads together so roster latency does not hold up catalog loading.
+    const [students, activities] = await Promise.all([
+      measure('roster', () =>
+        actorRole === 'ADMIN'
+          ? this.studentRepo.listAll()
+          : this.studentRepo.listByEducator(actorId),
+      ),
+      measure('catalog', () => this.activityRepo.list()),
+    ]);
     const activeStudents = students.filter((s) => s.isActive);
     const studentIds = activeStudents.map((s) => s.id);
 
@@ -104,26 +119,32 @@ export class ProgressService {
     const currentIsoWeek = formatIsoWeek(now, appTz);
     const isoWeekWindow = resolveReportWindow({ week: currentIsoWeek, timeZone: appTz, now });
 
-    const [
-      activities,
-      assignments,
-      recentAttempts,
-      windowAttempts,
-      isoWeekAttempts,
-      educatorsCount,
-    ] = await Promise.all([
-      this.activityRepo.list(),
-      this.dashboardRepo.listAssignmentsForStudents(studentIds),
-      this.dashboardRepo.listAttemptsForStudents(studentIds, { limit: 6 }),
-      this.dashboardRepo.listAttemptsForStudents(studentIds, { since: startDay }),
-      this.dashboardRepo.listAttemptsForStudents(studentIds, {
-        since: isoWeekWindow.start,
-        until: isoWeekWindow.end,
-      }),
-      actorRole === 'ADMIN'
-        ? this.dashboardRepo.countActiveEducators()
-        : Promise.resolve(undefined),
-    ]);
+    const isoWeekStart = isoWeekWindow.start ?? startDay;
+    const isoWeekEnd = isoWeekWindow.end ?? endDay;
+    const attemptsWindowStart = startDay < isoWeekStart ? startDay : isoWeekStart;
+    const [assignments, recentAttempts, dashboardWindowAttempts, educatorsCount] =
+      await Promise.all([
+        measure('assignments', () => this.dashboardRepo.listAssignmentsForStudents(studentIds)),
+        measure('recent', () =>
+          this.dashboardRepo.listAttemptsForStudents(studentIds, { limit: 6 }),
+        ),
+        measure('attempts', () =>
+          this.dashboardRepo.listAttemptsForStudents(studentIds, { since: attemptsWindowStart }),
+        ),
+        actorRole === 'ADMIN'
+          ? measure('educators', () => this.dashboardRepo.countActiveEducators())
+          : Promise.resolve(undefined),
+      ]);
+
+    // The 7-day cards and weekly notification use overlapping attempt windows.
+    // Read the union once and split it in memory instead of issuing two scans.
+    const windowAttempts = dashboardWindowAttempts.filter(
+      (attempt) => new Date(attempt.startedAt) >= startDay,
+    );
+    const isoWeekAttempts = dashboardWindowAttempts.filter((attempt) => {
+      const startedAt = new Date(attempt.startedAt);
+      return startedAt >= isoWeekStart && startedAt < isoWeekEnd;
+    });
 
     const dayBuckets = new Map<string, DashboardDailySession>();
     for (let offset = 0; offset < 7; offset += 1) {
@@ -176,14 +197,16 @@ export class ProgressService {
       (attempt) => attempt.status === 'COMPLETED',
     );
     const isoWeekActiveLearners = new Set(completedIsoWeekAttempts.map((a) => a.studentId));
-    if (completedIsoWeekAttempts.length > 0) {
-      await notificationService.ensureWeeklyReportReady({
-        userId: actorId,
-        week: currentIsoWeek,
-        completedCount: completedIsoWeekAttempts.length,
-        activeLearnersCount: isoWeekActiveLearners.size,
-      });
-    }
+    await measure('weekly', async () => {
+      if (completedIsoWeekAttempts.length > 0) {
+        await notificationService.ensureWeeklyReportReady({
+          userId: actorId,
+          week: currentIsoWeek,
+          completedCount: completedIsoWeekAttempts.length,
+          activeLearnersCount: isoWeekActiveLearners.size,
+        });
+      }
+    });
 
     return {
       students: activeStudents,

@@ -142,6 +142,11 @@ export function LearnerHomeShell({
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [syncStatus, setSyncStatus] = useState<LearnerSyncStatus>('synced');
   const [pendingCount, setPendingCount] = useState<number>(0);
+  const initialLoadRef = useRef<{
+    studentId: string;
+    controller: AbortController;
+    abortTimer: number | null;
+  } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -175,39 +180,55 @@ export function LearnerHomeShell({
     }
   }, [student.id]);
 
-  const refreshData = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    setTokenBoard(feedbackService.getTokenBoard(student.id));
-    setLatestPraise(feedbackService.getEducatorPraise(student.id));
-    setSelectedMood(feedbackService.getLatestMood(student.id)?.mood ?? null);
-    refreshSyncBadge();
-    try {
-      const [queue, summary, remoteBoard, remotePraise, remoteSchedules] = await Promise.all([
-        learnerAuthService.listMyAssignments(),
-        feedbackService.fetchStudentSummary(student.id),
-        feedbackService.fetchTokenBoardFromServer(student.id),
-        feedbackService.fetchPraiseFromServer(student.id),
-        learnerAuthService.listMyVisualSchedules(),
-      ]);
-      setAssignments(queue);
-      setRewardSummary(summary);
-      setTokenBoard(remoteBoard);
-      if (remotePraise) setLatestPraise(remotePraise);
-      setSchedules(remoteSchedules);
-    } catch (err) {
-      setLoadError(
-        err instanceof Error
-          ? err.message
-          : 'Could not load your activities right now. Please try again.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [student.id, refreshSyncBadge]);
+  const refreshData = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setLoadError(null);
+      setTokenBoard(feedbackService.getTokenBoard(student.id));
+      setLatestPraise(feedbackService.getEducatorPraise(student.id));
+      setSelectedMood(feedbackService.getLatestMood(student.id)?.mood ?? null);
+      refreshSyncBadge();
+      try {
+        const [queue, summary, remoteBoard, remotePraise, remoteSchedules] = await Promise.all([
+          learnerAuthService.listMyAssignments(signal),
+          feedbackService.fetchStudentSummary(student.id, signal),
+          feedbackService.fetchTokenBoardFromServer(student.id, signal),
+          feedbackService.fetchPraiseFromServer(student.id, signal),
+          learnerAuthService.listMyVisualSchedules(signal),
+        ]);
+        if (signal?.aborted) return;
+        setAssignments(queue);
+        setRewardSummary(summary);
+        setTokenBoard(remoteBoard);
+        if (remotePraise) setLatestPraise(remotePraise);
+        setSchedules(remoteSchedules);
+      } catch (err) {
+        if (signal?.aborted) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Could not load your activities right now. Please try again.',
+        );
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [student.id, refreshSyncBadge],
+  );
 
   useEffect(() => {
-    void refreshData();
+    let entry = initialLoadRef.current;
+    if (!entry || entry.studentId !== student.id || entry.controller.signal.aborted) {
+      if (entry && entry.studentId !== student.id) entry.controller.abort();
+      entry = { studentId: student.id, controller: new AbortController(), abortTimer: null };
+      initialLoadRef.current = entry;
+      void refreshData(entry.controller.signal);
+    }
+    if (entry.abortTimer !== null) {
+      window.clearTimeout(entry.abortTimer);
+      entry.abortTimer = null;
+    }
+    const currentEntry = entry;
     const onOnline = () => refreshSyncBadge();
     const onOffline = () => refreshSyncBadge();
     const onQueueChanged = () => refreshSyncBadge();
@@ -215,12 +236,18 @@ export function LearnerHomeShell({
     window.addEventListener('offline', onOffline);
     window.addEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
     return () => {
+      currentEntry.abortTimer = window.setTimeout(() => {
+        if (initialLoadRef.current === currentEntry) {
+          currentEntry.controller.abort();
+          initialLoadRef.current = null;
+        }
+      }, 0);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
       stopSpeech();
     };
-  }, [refreshData, refreshSyncBadge]);
+  }, [refreshData, refreshSyncBadge, student.id]);
 
   useEffect(() => {
     if (isSensoryLocked) {

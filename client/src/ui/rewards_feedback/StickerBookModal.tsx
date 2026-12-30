@@ -226,7 +226,6 @@ export function StickerBookModal({
   }
 
   function handleChooseFavoriteBuddy(stickerCode: string, stickerName: string) {
-    if (!unlockedByStars.has(stickerCode) && !summary.badges.includes(stickerCode)) return;
     const saved = feedbackService.setFavoriteBuddy(student.id, stickerCode);
     setFavoriteBuddyCode(saved);
     onFavoriteBuddyChange?.(saved);
@@ -276,29 +275,22 @@ export function StickerBookModal({
   }
 
   const unlockedByStars = new Set(getUnlockedStickers(summary.totalStars).map((s) => s.code));
-  const starterStickers = STICKER_CATALOG.filter((s) => s.series === 'starter');
+  const starterStickers = STICKER_CATALOG.filter((s) => (s.series ?? 'starter') === 'starter');
   const goldenStickers = STICKER_CATALOG.filter((s) => s.series === 'golden');
+  const visibleStickers = activeSeries === 'golden' ? goldenStickers : starterStickers;
   const unlockedCount = starterStickers.filter(
     (s) => summary.badges.includes(s.code) || unlockedByStars.has(s.code),
   ).length;
-  const allBaseUnlocked = unlockedCount === starterStickers.length;
+  const allBaseUnlocked = starterStickers.length > 0 && unlockedCount === starterStickers.length;
   const goldenUnlockedCount = goldenStickers.filter(
-    (s) =>
-      summary.badges.includes(s.code) ||
-      summary.totalStars >= getRequiredStars(s as unknown as Record<string, unknown>),
+    (s) => summary.badges.includes(s.code) || unlockedByStars.has(s.code),
   ).length;
 
   const goalCompleted = tokenBoard.tokensEarned >= tokenBoard.targetTokens;
   const activeSticker = STICKER_CATALOG.find((s) => s.code === selectedStickerCode) ?? null;
   const activeStickerUnlocked = activeSticker
-    ? summary.badges.includes(activeSticker.code) ||
-      summary.totalStars >= activeSticker.requiredStars
+    ? summary.badges.includes(activeSticker.code) || unlockedByStars.has(activeSticker.code)
     : false;
-  const canBeBuddy = Boolean(
-    activeSticker &&
-    activeStickerUnlocked &&
-    ['DINO_BUDDY', 'HAPPY_LION'].includes(activeSticker.code),
-  );
   const hasWellbeingAlert = metrics.suggestCalmMode || moodInsights.recentFatigueAlert;
 
   return (
@@ -341,7 +333,8 @@ export function StickerBookModal({
                 <span className="sb-meta-pill sb-meta-pill--gold">
                   <Crown size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span>
-                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length})
+                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length}) Golden Tier (
+                    {goldenUnlockedCount}/{goldenStickers.length})
                   </span>
                 </span>
               )}
@@ -543,7 +536,7 @@ export function StickerBookModal({
                   </div>
                 </div>
 
-                {canBeBuddy && (
+                {activeStickerUnlocked && (
                   <button
                     type="button"
                     onClick={() =>
@@ -595,81 +588,76 @@ export function StickerBookModal({
 
             {/* 3x2 Sticker Grid */}
             <div className="sb-sticker-grid">
-              {STICKER_CATALOG.filter((sticker) => sticker.series === activeSeries).map(
-                (sticker) => {
-                  const required = getRequiredStars(sticker as unknown as Record<string, unknown>);
-                  const unlocked =
-                    summary.badges.includes(sticker.code) || summary.totalStars >= required;
-                  const isGolden = activeSeries === 'golden';
-                  const starsLeft = Math.max(0, required - summary.totalStars);
-                  const isSelected = selectedStickerCode === sticker.code;
-                  const isBuddy = favoriteBuddyCode === sticker.code;
+              {visibleStickers.map((sticker, index) => {
+                const required = getRequiredStars(sticker as unknown as Record<string, unknown>);
+                const unlocked =
+                  summary.badges.includes(sticker.code) || unlockedByStars.has(sticker.code);
+                const isGolden =
+                  activeSeries === 'golden'
+                    ? unlocked
+                    : allBaseUnlocked && index < goldenUnlockedCount;
+                const starsLeft = Math.max(0, required - summary.totalStars);
+                const artworkCode =
+                  activeSeries === 'golden'
+                    ? (starterStickers[index]?.code ?? sticker.code)
+                    : sticker.code;
+                const isSelected = selectedStickerCode === sticker.code;
+                const isBuddy = favoriteBuddyCode === sticker.code;
 
-                  return (
-                    <button
-                      key={sticker.code}
-                      type="button"
-                      onClick={() => handleStickerCardClick(sticker, unlocked, isGolden, starsLeft)}
-                      className={`sb-sticker-card ${
+                return (
+                  <button
+                    key={sticker.code}
+                    type="button"
+                    onClick={() => handleStickerCardClick(sticker, unlocked, isGolden, starsLeft)}
+                    className={`sb-sticker-card ${
+                      isGolden
+                        ? 'sb-sticker-card--golden'
+                        : unlocked
+                          ? 'sb-sticker-card--unlocked'
+                          : 'sb-sticker-card--locked'
+                    } ${isSelected ? 'sb-sticker-card--selected' : ''}`}
+                  >
+                    {isBuddy && (
+                      <span className="sb-buddy-tag">
+                        <Star size={11} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
+                        <span>Buddy</span>
+                      </span>
+                    )}
+                    <StickerArtwork code={artworkCode} size={56} locked={!unlocked} />
+                    <div className="ms-icon-inline sb-sticker-name">
+                      {isGolden && <Crown size={14} strokeWidth={2.2} aria-hidden="true" />}
+                      <span>{sticker.name}</span>
+                    </div>
+                    <div className="sb-sticker-desc">{sticker.description}</div>
+                    <div
+                      className={`sb-sticker-status ${
                         isGolden
-                          ? 'sb-sticker-card--golden'
+                          ? 'sb-sticker-status--golden'
                           : unlocked
-                            ? 'sb-sticker-card--unlocked'
-                            : 'sb-sticker-card--locked'
-                      } ${isSelected ? 'sb-sticker-card--selected' : ''}`}
+                            ? 'sb-sticker-status--unlocked'
+                            : ''
+                      }`}
                     >
-                      {isBuddy && (
-                        <span className="sb-buddy-tag">
-                          <Star
-                            size={11}
-                            strokeWidth={2.2}
-                            fill="currentColor"
-                            aria-hidden="true"
-                          />
-                          <span>Buddy</span>
-                        </span>
+                      {isGolden ? (
+                        <>
+                          <Crown size={12} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Golden Sparkle</span>
+                        </>
+                      ) : unlocked ? (
+                        <>
+                          <Check size={12} strokeWidth={2.4} aria-hidden="true" />
+                          <span>Unlocked</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{starsLeft} more</span>
+                          <Star size={12} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+                        </>
                       )}
-                      <StickerArtwork code={sticker.code} size={56} locked={!unlocked} />
-                      <div className="ms-icon-inline sb-sticker-name">
-                        {isGolden && <Crown size={14} strokeWidth={2.2} aria-hidden="true" />}
-                        <span>{sticker.name}</span>
-                      </div>
-                      <div className="sb-sticker-desc">{sticker.description}</div>
-                      <div
-                        className={`sb-sticker-status ${
-                          isGolden
-                            ? 'sb-sticker-status--golden'
-                            : unlocked
-                              ? 'sb-sticker-status--unlocked'
-                              : ''
-                        }`}
-                      >
-                        {isGolden ? (
-                          <>
-                            <Crown size={12} strokeWidth={2.2} aria-hidden="true" />
-                            <span>Golden Sparkle</span>
-                          </>
-                        ) : unlocked ? (
-                          <>
-                            <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-                            <span>Unlocked</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>{starsLeft} more</span>
-                            <Star
-                              size={12}
-                              strokeWidth={2}
-                              fill="currentColor"
-                              aria-hidden="true"
-                            />
-                          </>
-                        )}
-                      </div>
-                    </button>
-                  );
-                },
-              )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             {activeSeries === 'starter' && (
@@ -733,12 +721,7 @@ export function StickerBookModal({
                       <div
                         style={{
                           height: '100%',
-                          width: `${Math.min(
-                            100,
-                            starterStickers.length > 0
-                              ? Math.round((unlockedCount / starterStickers.length) * 100)
-                              : 0,
-                          )}%`,
+                          width: `${Math.min(100, Math.round((unlockedCount / Math.max(1, starterStickers.length)) * 100))}%`,
                           background: 'var(--lp-accent, #2563eb)',
                           borderRadius: 999,
                           transition: 'width 200ms ease',

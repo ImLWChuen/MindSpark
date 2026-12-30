@@ -79,7 +79,7 @@ export const learnerAuthService = {
     return res.student;
   },
 
-  async listMyAssignments(): Promise<HydratedLearnerAssignment[]> {
+  async listMyAssignments(signal?: AbortSignal): Promise<HydratedLearnerAssignment[]> {
     const learner = learnerTokenStorage.getLearner();
     const studentId = learner?.id ?? '';
     const db = getOfflineDb();
@@ -87,6 +87,7 @@ export const learnerAuthService = {
     try {
       const res = await learnerApiFetch<{ assignments: HydratedLearnerAssignment[] }>(
         '/learner-auth/me/assignments',
+        { signal },
       );
       // Stale-while-revalidate: cache top unfinished assignments + activities in Dexie for offline cold starts
       if (db && studentId) {
@@ -181,10 +182,11 @@ export const learnerAuthService = {
     });
   },
 
-  async listMyVisualSchedules(): Promise<LearnerVisualSchedule[]> {
+  async listMyVisualSchedules(signal?: AbortSignal): Promise<LearnerVisualSchedule[]> {
     try {
       const res = await learnerApiFetch<{ schedules: LearnerVisualSchedule[] }>(
         '/learner-auth/me/visual-schedules',
+        { signal },
       );
       return res.schedules ?? [];
     } catch {

@@ -1401,6 +1401,20 @@ export class PrismaAssignmentRepository implements IAssignmentRepository {
     return rows.map(mapAssignment);
   }
 
+  async listHydratedByStudent(
+    studentId: string,
+  ): Promise<Array<{ assignment: Assignment; activity: Activity | null }>> {
+    const rows = await prisma.assignment.findMany({
+      where: { studentId },
+      orderBy: [{ queueOrder: 'asc' }, { assignedAt: 'desc' }],
+      include: { activity: true },
+    });
+    return rows.map((row) => ({
+      assignment: mapAssignment(row),
+      activity: row.activity.isActive ? mapActivity(row.activity) : null,
+    }));
+  }
+
   async findById(id: string): Promise<Assignment | null> {
     const row = await prisma.assignment.findUnique({ where: { id } });
     return row ? mapAssignment(row) : null;

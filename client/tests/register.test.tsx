@@ -1,10 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { profileService } from '../src/service/profile_service/index.js';
 import { RegisterEducatorScreen } from '../src/ui/profile_management/RegisterEducatorScreen.js';
 
 describe('RegisterEducatorScreen (Regressions 3, 4, 7)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    delete window.google;
+    document
+      .querySelectorAll('script[src="https://accounts.google.com/gsi/client"]')
+      .forEach((script) => script.remove());
   });
 
   it('places form on the left and registration photo on the right without a username field', () => {
@@ -85,24 +93,18 @@ describe('RegisterEducatorScreen (Regressions 3, 4, 7)', () => {
       },
     };
 
-    // Mock script load by pre-inserting script tag
+    vi.spyOn(profileService, 'getOAuthProviders').mockResolvedValue({
+      google: { configured: true, clientId: 'test-client-id' },
+      apple: { configured: false },
+    });
+
+    // Mark the provider script as already loaded so the test never contacts Google.
     const existingScript = document.createElement('script');
     existingScript.src = 'https://accounts.google.com/gsi/client';
     document.head.appendChild(existingScript);
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = typeof input === 'string' ? input : input.toString();
-      if (url.includes('/auth/providers')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              google: { configured: true, clientId: 'test-client-id' },
-              apple: { configured: false },
-            }),
-            { status: 200 },
-          ),
-        );
-      }
       return Promise.resolve(
         new Response(
           JSON.stringify({
@@ -121,11 +123,11 @@ describe('RegisterEducatorScreen (Regressions 3, 4, 7)', () => {
       <RegisterEducatorScreen onBackToSignIn={onBackToSignIn} onLoginSuccess={onLoginSuccess} />,
     );
 
-    // Wait for providers to load, then click Continue with Google once
-    await waitFor(() => {
-      fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
-      expect(onLoginSuccess).toHaveBeenCalledWith(mockApprovedUser);
-    });
+    // Wait for provider discovery to finish, click once, and then wait for OAuth completion.
+    const googleButton = screen.getByRole('button', { name: /Continue with Google/i });
+    await waitFor(() => expect((googleButton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(googleButton);
+    await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith(mockApprovedUser));
 
     expect(onBackToSignIn).not.toHaveBeenCalled();
   });

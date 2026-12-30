@@ -9,6 +9,7 @@ import type { ApiErrorBody } from '@shared/types/api.types.js';
 import { clientConfig } from '../configuration/index.js';
 import { ApiClientError } from '../error_handling/index.js';
 import { learnerTokenStorage } from './learnerAuth.js';
+import { dedupeRead } from './requestDeduplication.js';
 import { bumpSessionGeneration, getSessionGeneration } from './sessionGeneration.js';
 
 export * from './learnerAuth.js';
@@ -86,7 +87,6 @@ export const tokenStorage = {
 };
 
 export const AUTH_EXPIRED_EVENT = 'ppdk:auth-expired';
-
 const RETRYABLE_GET_STATUSES = new Set([502, 503, 504]);
 
 function isIdempotentRead(method?: string): boolean {
@@ -299,7 +299,7 @@ async function buildApiErrorFromResponse(response: Response): Promise<ApiClientE
   return new ApiClientError(response.status, body, { requestId, retryAfterSeconds });
 }
 
-export async function apiFetch<T>(
+async function apiFetchOnce<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number } = {},
 ): Promise<T> {
@@ -334,6 +334,8 @@ export async function apiFetch<T>(
     tokenStorage.getRefreshToken()
   ) {
     const newToken = await tryRefreshAccessToken(requestGen);
+    if (fetchInit.signal?.aborted)
+      throw fetchInit.signal.reason ?? new DOMException('Request aborted', 'AbortError');
     if (newToken && getSessionGeneration() === requestGen) {
       response = await fetchResilient(
         `${clientConfig.apiBaseUrl}${path}`,
@@ -351,6 +353,18 @@ export async function apiFetch<T>(
   }
 
   return (await response.json()) as T;
+}
+
+export function apiFetch<T>(
+  path: string,
+  init: RequestInit & { timeoutMs?: number } = {},
+): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return apiFetchOnce<T>(path, init);
+  const user = tokenStorage.getUser();
+  const scope = user ? `${user.id}:${user.role}` : 'anonymous';
+  const key = `${scope}:${method}:${clientConfig.apiBaseUrl}${path}`;
+  return dedupeRead(key, init.signal, (signal) => apiFetchOnce<T>(path, { ...init, signal }));
 }
 
 /**

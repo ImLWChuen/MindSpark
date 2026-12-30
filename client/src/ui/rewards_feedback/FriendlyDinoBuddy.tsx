@@ -18,7 +18,7 @@ export const FriendlyDinoBuddy: React.FC<Props> = ({
   const sharedClassName = `brave-lion-btn ${reduceMotion ? 'lion-static' : `lion-${mood}`} ${className}`;
   const image = (
     <img
-      src="/assets/buddies/friendly-dino.png"
+      src="/assets/buddies/friendly-dino.webp?v=2"
       alt="Friendly Dino"
       width={size}
       height={size}

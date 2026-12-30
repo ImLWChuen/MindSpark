@@ -4,6 +4,7 @@ import { prisma } from '@data/database_adapter/index.js';
 import { requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
 import { feedbackService } from '@service/feedback_service/index.js';
+import { setServerTiming } from '@infra/monitoring/serverTiming.js';
 
 const updateTokenBoardSchema = z
   .object({
@@ -55,6 +56,37 @@ rewardsRouter.get('/catalog', async (req, res, next) => {
   }
 });
 
+rewardsRouter.get('/students/summaries', async (req, res, next) => {
+  const started = performance.now();
+  try {
+    const ids = z
+      .array(z.string().trim().min(1).max(128))
+      .min(1)
+      .max(100)
+      .parse(
+        String(req.query.ids ?? '')
+          .split(',')
+          .filter(Boolean),
+      );
+    const uniqueIds = [...new Set(ids)];
+    const summaries = await feedbackService.getStudentRewardSummaries(
+      req.user!.sub,
+      req.user!.role,
+      uniqueIds,
+    );
+    const queryDone = performance.now();
+    setServerTiming(res, {
+      authMs: 0,
+      queryMs: queryDone - started,
+      serializeMs: performance.now() - queryDone,
+      details: { reward_summary: queryDone - started },
+    });
+    res.json({ summaries });
+  } catch (err) {
+    next(err);
+  }
+});
+
 rewardsRouter.put(
   '/students/:studentId/target',
   requireAssignedStudent('studentId'),
@@ -78,12 +110,20 @@ rewardsRouter.get(
   '/students/:studentId/summary',
   requireAssignedStudent('studentId'),
   async (req, res, next) => {
+    const started = performance.now();
     try {
       const summary = await feedbackService.getStudentRewardSummary(
         req.user!.sub,
         req.user!.role,
         String(req.params.studentId),
       );
+      const queryDone = performance.now();
+      setServerTiming(res, {
+        authMs: 0,
+        queryMs: queryDone - started,
+        serializeMs: performance.now() - queryDone,
+        details: { reward_summary: queryDone - started },
+      });
       res.json({ summary });
     } catch (err) {
       next(err);
