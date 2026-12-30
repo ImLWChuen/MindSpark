@@ -43,7 +43,21 @@ export function LearnerHomeAccessCard({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [homeConsent, setHomeConsent] = useState<boolean | null>(null);
-  useEffect(() => { let live = true; void apiFetch<{consent:{consentHomePractice:boolean}}>(`/cbr/students/${encodeURIComponent(studentId)}/consent`).then((r)=>{if(live)setHomeConsent(r.consent.consentHomePractice)}).catch(()=>{if(live)setHomeConsent(false)}); return ()=>{live=false}; }, [studentId]);
+  useEffect(() => {
+    let live = true;
+    void apiFetch<{ consent: { consentHomePractice: boolean } }>(
+      `/cbr/students/${encodeURIComponent(studentId)}/consent`,
+    )
+      .then((r) => {
+        if (live) setHomeConsent(r.consent.consentHomePractice);
+      })
+      .catch(() => {
+        if (live) setHomeConsent(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [studentId]);
 
   const loginUrl =
     generatedQrToken && typeof window !== 'undefined'
@@ -75,11 +89,12 @@ export function LearnerHomeAccessCard({
 
   function handleDownloadQr() {
     if (!qrDataUrl) return;
-    const slug = studentName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'student';
+    const slug =
+      studentName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'student';
     const link = document.createElement('a');
     link.href = qrDataUrl;
     link.download = `mindspark-qr-${slug}.png`;
@@ -129,7 +144,10 @@ export function LearnerHomeAccessCard({
     e.preventDefault();
     setStatusMessage(null);
     setErrorMessage(null);
-    if (homeConsent !== true) { setErrorMessage('Home practice requires guardian consent.'); return; }
+    if (homeConsent !== true) {
+      setErrorMessage('Home practice requires guardian consent.');
+      return;
+    }
 
     const payload: {
       learnerUsername?: string;
@@ -157,20 +175,19 @@ export function LearnerHomeAccessCard({
       if (result.learnerUsername) {
         setLearnerUsername(result.learnerUsername);
       }
-      setStatusMessage(
-        `Saved at-home sign-in credentials for ${studentName}.`,
-      );
+      setStatusMessage(`Saved at-home sign-in credentials for ${studentName}.`);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Could not save sign-in credentials.',
-      );
+      setErrorMessage(err instanceof Error ? err.message : 'Could not save sign-in credentials.');
     } finally {
       setSaving(false);
     }
   }
 
   async function handleIssueQrToken() {
-    if (homeConsent !== true) { setErrorMessage('Home practice requires guardian consent.'); return; }
+    if (homeConsent !== true) {
+      setErrorMessage('Home practice requires guardian consent.');
+      return;
+    }
     setStatusMessage(null);
     setErrorMessage(null);
     setIssuingQr(true);
@@ -185,9 +202,7 @@ export function LearnerHomeAccessCard({
         );
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Could not generate QR sign-in code.',
-      );
+      setErrorMessage(err instanceof Error ? err.message : 'Could not generate QR sign-in code.');
     } finally {
       setIssuingQr(false);
     }
@@ -206,7 +221,11 @@ export function LearnerHomeAccessCard({
   return (
     <div className="ms-ws-section">
       <div className="ms-ws-head-copy" style={{ marginBottom: 14 }}>
-        {homeConsent === false && <p role="alert">Home practice requires guardian consent. PIN and QR generation are disabled.</p>}
+        {homeConsent === false && (
+          <p role="alert">
+            Home practice requires guardian consent. PIN and QR generation are disabled.
+          </p>
+        )}
         <div className="ms-ws-title-row">
           <h3 className="ms-ws-section-title" style={{ margin: 0 }}>
             At-Home Student Sign-In
@@ -427,12 +446,18 @@ export function LearnerHomeAccessCard({
       )}
 
       {statusMessage && (
-        <p role="status" style={{ margin: '10px 0 0', fontSize: '0.86rem', color: '#15803d', fontWeight: 600 }}>
+        <p
+          role="status"
+          style={{ margin: '10px 0 0', fontSize: '0.86rem', color: '#15803d', fontWeight: 600 }}
+        >
           {statusMessage}
         </p>
       )}
       {errorMessage && (
-        <p role="alert" style={{ margin: '10px 0 0', fontSize: '0.86rem', color: '#b91c1c', fontWeight: 600 }}>
+        <p
+          role="alert"
+          style={{ margin: '10px 0 0', fontSize: '0.86rem', color: '#b91c1c', fontWeight: 600 }}
+        >
           {errorMessage}
         </p>
       )}

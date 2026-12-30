@@ -286,8 +286,15 @@ export function StickerBookModal({
 
   const goalCompleted = tokenBoard.tokensEarned >= tokenBoard.targetTokens;
   const activeSticker = STICKER_CATALOG.find((s) => s.code === selectedStickerCode) ?? null;
-  const activeStickerUnlocked = activeSticker ? summary.badges.includes(activeSticker.code) || summary.totalStars >= activeSticker.requiredStars : false;
-  const canBeBuddy = Boolean(activeSticker && activeStickerUnlocked && ['DINO_BUDDY', 'HAPPY_LION'].includes(activeSticker.code));
+  const activeStickerUnlocked = activeSticker
+    ? summary.badges.includes(activeSticker.code) ||
+      summary.totalStars >= activeSticker.requiredStars
+    : false;
+  const canBeBuddy = Boolean(
+    activeSticker &&
+    activeStickerUnlocked &&
+    ['DINO_BUDDY', 'HAPPY_LION'].includes(activeSticker.code),
+  );
   const hasWellbeingAlert = metrics.suggestCalmMode || moodInsights.recentFatigueAlert;
 
   return (
@@ -509,9 +516,7 @@ export function StickerBookModal({
             {!canEditPraise && (
               <div className="ms-icon-inline sb-note-banner">
                 <Heart size={16} strokeWidth={2.2} aria-hidden="true" />
-                <span>
-                  {praiseNote ? praiseNote.message : DEFAULT_EDUCATOR_PRAISE}
-                </span>
+                <span>{praiseNote ? praiseNote.message : DEFAULT_EDUCATOR_PRAISE}</span>
               </div>
             )}
 
@@ -586,69 +591,81 @@ export function StickerBookModal({
 
             {/* 3x2 Sticker Grid */}
             <div className="sb-sticker-grid">
-              {STICKER_CATALOG.filter((sticker) => sticker.series === activeSeries).map((sticker) => {
-                const required = getRequiredStars(sticker as unknown as Record<string, unknown>);
-                const unlocked = summary.badges.includes(sticker.code) || summary.totalStars >= required;
-                const isGolden =
-                  activeSeries === 'golden';
-                const starsLeft = Math.max(0, required - summary.totalStars);
-                const isSelected = selectedStickerCode === sticker.code;
-                const isBuddy = favoriteBuddyCode === sticker.code;
+              {STICKER_CATALOG.filter((sticker) => sticker.series === activeSeries).map(
+                (sticker) => {
+                  const required = getRequiredStars(sticker as unknown as Record<string, unknown>);
+                  const unlocked =
+                    summary.badges.includes(sticker.code) || summary.totalStars >= required;
+                  const isGolden = activeSeries === 'golden';
+                  const starsLeft = Math.max(0, required - summary.totalStars);
+                  const isSelected = selectedStickerCode === sticker.code;
+                  const isBuddy = favoriteBuddyCode === sticker.code;
 
-                return (
-                  <button
-                    key={sticker.code}
-                    type="button"
-                    onClick={() => handleStickerCardClick(sticker, unlocked, isGolden, starsLeft)}
-                    className={`sb-sticker-card ${
-                      isGolden
-                        ? 'sb-sticker-card--golden'
-                        : unlocked
-                          ? 'sb-sticker-card--unlocked'
-                          : 'sb-sticker-card--locked'
-                    } ${isSelected ? 'sb-sticker-card--selected' : ''}`}
-                  >
-                    {isBuddy && (
-                      <span className="sb-buddy-tag">
-                        <Star size={11} strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
-                        <span>Buddy</span>
-                      </span>
-                    )}
-                    <StickerArtwork code={sticker.code} size={56} locked={!unlocked} />
-                    <div className="ms-icon-inline sb-sticker-name">
-                      {isGolden && <Crown size={14} strokeWidth={2.2} aria-hidden="true" />}
-                      <span>{sticker.name}</span>
-                    </div>
-                    <div className="sb-sticker-desc">{sticker.description}</div>
-                    <div
-                      className={`sb-sticker-status ${
+                  return (
+                    <button
+                      key={sticker.code}
+                      type="button"
+                      onClick={() => handleStickerCardClick(sticker, unlocked, isGolden, starsLeft)}
+                      className={`sb-sticker-card ${
                         isGolden
-                          ? 'sb-sticker-status--golden'
+                          ? 'sb-sticker-card--golden'
                           : unlocked
-                            ? 'sb-sticker-status--unlocked'
-                            : ''
-                      }`}
+                            ? 'sb-sticker-card--unlocked'
+                            : 'sb-sticker-card--locked'
+                      } ${isSelected ? 'sb-sticker-card--selected' : ''}`}
                     >
-                      {isGolden ? (
-                        <>
-                          <Crown size={12} strokeWidth={2.2} aria-hidden="true" />
-                          <span>Golden Sparkle</span>
-                        </>
-                      ) : unlocked ? (
-                        <>
-                          <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-                          <span>Unlocked</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>{starsLeft} more</span>
-                          <Star size={12} strokeWidth={2} fill="currentColor" aria-hidden="true" />
-                        </>
+                      {isBuddy && (
+                        <span className="sb-buddy-tag">
+                          <Star
+                            size={11}
+                            strokeWidth={2.2}
+                            fill="currentColor"
+                            aria-hidden="true"
+                          />
+                          <span>Buddy</span>
+                        </span>
                       )}
-                    </div>
-                  </button>
-                );
-              })}
+                      <StickerArtwork code={sticker.code} size={56} locked={!unlocked} />
+                      <div className="ms-icon-inline sb-sticker-name">
+                        {isGolden && <Crown size={14} strokeWidth={2.2} aria-hidden="true" />}
+                        <span>{sticker.name}</span>
+                      </div>
+                      <div className="sb-sticker-desc">{sticker.description}</div>
+                      <div
+                        className={`sb-sticker-status ${
+                          isGolden
+                            ? 'sb-sticker-status--golden'
+                            : unlocked
+                              ? 'sb-sticker-status--unlocked'
+                              : ''
+                        }`}
+                      >
+                        {isGolden ? (
+                          <>
+                            <Crown size={12} strokeWidth={2.2} aria-hidden="true" />
+                            <span>Golden Sparkle</span>
+                          </>
+                        ) : unlocked ? (
+                          <>
+                            <Check size={12} strokeWidth={2.4} aria-hidden="true" />
+                            <span>Unlocked</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{starsLeft} more</span>
+                            <Star
+                              size={12}
+                              strokeWidth={2}
+                              fill="currentColor"
+                              aria-hidden="true"
+                            />
+                          </>
+                        )}
+                      </div>
+                    </button>
+                  );
+                },
+              )}
             </div>
 
             {activeSeries === 'starter' && (

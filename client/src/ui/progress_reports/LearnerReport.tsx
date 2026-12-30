@@ -66,7 +66,10 @@ interface LearnerReportProps {
   onChangeCustomDates?: (startDate: string, endDate: string) => void;
   onBack: () => void;
 }
-interface SourceBreakdown { classroom: { count: number; averageAccuracy: number }; home: { count: number; averageAccuracy: number } }
+interface SourceBreakdown {
+  classroom: { count: number; averageAccuracy: number };
+  home: { count: number; averageAccuracy: number };
+}
 
 const TIER_LABEL: Record<string, string> = {
   KINDERGARTEN: 'Early Years (3 to 6)',
@@ -190,8 +193,12 @@ export function LearnerReport({
       if (requestId !== requestIdRef.current) return;
       setReport(next);
       void Promise.all([
-        apiFetch<SourceBreakdown>(`/cbr/students/${encodeURIComponent(studentId)}/source-breakdown`).catch(() => null),
-        apiFetch<{ consent: { consentDataSharing: boolean } }>(`/cbr/students/${encodeURIComponent(studentId)}/consent`).catch(() => null),
+        apiFetch<SourceBreakdown>(
+          `/cbr/students/${encodeURIComponent(studentId)}/source-breakdown`,
+        ).catch(() => null),
+        apiFetch<{ consent: { consentDataSharing: boolean } }>(
+          `/cbr/students/${encodeURIComponent(studentId)}/consent`,
+        ).catch(() => null),
       ]).then(([breakdown, consent]) => {
         if (requestId !== requestIdRef.current) return;
         setSourceBreakdown(breakdown);
@@ -509,7 +516,9 @@ export function LearnerReport({
             disabled={!report}
             onClick={() => void handleDownloadPdf()}
           />
-          {!dataSharingConsent && <p role="status">PDF export disabled: guardian data-sharing consent is missing.</p>}
+          {!dataSharingConsent && (
+            <p role="status">PDF export disabled: guardian data-sharing consent is missing.</p>
+          )}
 
           <button
             type="button"
@@ -678,12 +687,31 @@ export function LearnerReport({
 
               <div className="pr-kpi-card">
                 <span className="pr-kpi-label">Classroom Mastery</span>
-                <strong className="pr-kpi-value">{sourceBreakdown?.classroom ? `${sourceBreakdown.classroom.averageAccuracy}%` : formatPercentage(accuracyPct, 'No Data')}</strong>
+                <strong className="pr-kpi-value">
+                  {sourceBreakdown?.classroom
+                    ? `${sourceBreakdown.classroom.averageAccuracy}%`
+                    : formatPercentage(accuracyPct, 'No Data')}
+                </strong>
                 <span className="pr-kpi-sub">
-                  {sourceBreakdown?.classroom ? `${sourceBreakdown.classroom.count} classroom attempts` : formatFractionLabel(report.summary.totalCorrect, report.summary.totalQuestions, 'responses')}
+                  {sourceBreakdown?.classroom
+                    ? `${sourceBreakdown.classroom.count} classroom attempts`
+                    : formatFractionLabel(
+                        report.summary.totalCorrect,
+                        report.summary.totalQuestions,
+                        'responses',
+                      )}
                 </span>
               </div>
-              <div className="pr-kpi-card"><span className="pr-kpi-label">Home Practice (Supplementary)</span><strong className="pr-kpi-value">{sourceBreakdown?.home ? `${sourceBreakdown.home.averageAccuracy}%` : 'No Data'}</strong><span className="pr-kpi-sub">{sourceBreakdown?.home?.count ?? 0} attempts · Practice completed at home (may include caregiver assistance).</span></div>
+              <div className="pr-kpi-card">
+                <span className="pr-kpi-label">Home Practice (Supplementary)</span>
+                <strong className="pr-kpi-value">
+                  {sourceBreakdown?.home ? `${sourceBreakdown.home.averageAccuracy}%` : 'No Data'}
+                </strong>
+                <span className="pr-kpi-sub">
+                  {sourceBreakdown?.home?.count ?? 0} attempts · Practice completed at home (may
+                  include caregiver assistance).
+                </span>
+              </div>
 
               <div className="pr-kpi-card">
                 <span className="pr-kpi-label">Independent response rate</span>

@@ -310,7 +310,17 @@ export function RewardCelebrationModal({
             <div className="rf-hero-banner">
               <div className="rf-hero-art">
                 <CelebrationHeroArtwork tier={resolvedTheme.tier} size={112} />
-                <BuddyCompanion favoriteBuddyCode={celebration.favoriteBuddyCode} unlockedStickerCodes={STICKER_CATALOG.filter((s) => celebration.summary.totalStars >= s.requiredStars || celebration.summary.badges.includes(s.code)).map((s) => s.code)} mood="happy" reduceMotion={isReducedMotion || !animationEnabled} size={104} />
+                <BuddyCompanion
+                  favoriteBuddyCode={celebration.favoriteBuddyCode}
+                  unlockedStickerCodes={STICKER_CATALOG.filter(
+                    (s) =>
+                      celebration.summary.totalStars >= s.requiredStars ||
+                      celebration.summary.badges.includes(s.code),
+                  ).map((s) => s.code)}
+                  mood="happy"
+                  reduceMotion={isReducedMotion || !animationEnabled}
+                  size={104}
+                />
               </div>
 
               {favoriteBuddy && (
@@ -324,9 +334,7 @@ export function RewardCelebrationModal({
               <p>Brave Lion is proud of you!</p>
               {(() => {
                 const buddyCode = feedbackService.getFavoriteBuddy(student.id);
-                const buddy = buddyCode
-                  ? STICKER_CATALOG.find((s) => s.code === buddyCode)
-                  : null;
+                const buddy = buddyCode ? STICKER_CATALOG.find((s) => s.code === buddyCode) : null;
                 if (!buddy) return null;
                 return (
                   <p

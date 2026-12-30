@@ -178,12 +178,23 @@ export function StudentManagementPanel({
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [photoConsent, setPhotoConsent] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!editingId) { setPhotoConsent(null); return; }
+    if (!editingId) {
+      setPhotoConsent(null);
+      return;
+    }
     let live = true;
-    void apiFetch<{ consent: { consentPhotoUsage: boolean } }>(`/cbr/students/${encodeURIComponent(editingId)}/consent`)
-      .then((result) => { if (live) setPhotoConsent(result.consent.consentPhotoUsage); })
-      .catch(() => { if (live) setPhotoConsent(false); });
-    return () => { live = false; };
+    void apiFetch<{ consent: { consentPhotoUsage: boolean } }>(
+      `/cbr/students/${encodeURIComponent(editingId)}/consent`,
+    )
+      .then((result) => {
+        if (live) setPhotoConsent(result.consent.consentPhotoUsage);
+      })
+      .catch(() => {
+        if (live) setPhotoConsent(false);
+      });
+    return () => {
+      live = false;
+    };
   }, [editingId]);
   const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [profileModalMode, setProfileModalMode] = useState<'create' | 'edit' | null>(null);
@@ -2058,46 +2069,50 @@ export function StudentManagementPanel({
                       </div>
 
                       <div className="ms-avatar-upload-actions">
-                        {photoConsent === false && <span role="status">Photo upload disabled (no guardian consent).</span>}
-                        {photoConsent !== false && <>
-                        <input
-                          ref={studentPhotoInputRef}
-                          type="file"
-                          accept="image/*"
-                          aria-label="Upload student photo"
-                          style={{ display: 'none' }}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            void handleStudentPhotoSelected(file);
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="ms-avatar-upload-btn"
-                          onClick={() => studentPhotoInputRef.current?.click()}
-                        >
-                          <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
-                          <span>Upload photo</span>
-                        </button>
-                        {isUploadedAvatarImage(avatarEmoji) && (
-                          <button
-                            type="button"
-                            className="ms-avatar-remove-btn"
-                            onClick={() => {
-                              const fallback = resolveAvatarPreset(
-                                editingId ?? 'new-learner',
-                                avatarColor,
-                              );
-                              setAvatarEmoji(fallback.id);
-                              setAvatarCategory(fallback.category);
-                            }}
-                          >
-                            <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
-                            <span>Remove photo</span>
-                          </button>
+                        {photoConsent === false && (
+                          <span role="status">Photo upload disabled (no guardian consent).</span>
                         )}
-                        </>}
+                        {photoConsent !== false && (
+                          <>
+                            <input
+                              ref={studentPhotoInputRef}
+                              type="file"
+                              accept="image/*"
+                              aria-label="Upload student photo"
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                void handleStudentPhotoSelected(file);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="ms-avatar-upload-btn"
+                              onClick={() => studentPhotoInputRef.current?.click()}
+                            >
+                              <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
+                              <span>Upload photo</span>
+                            </button>
+                            {isUploadedAvatarImage(avatarEmoji) && (
+                              <button
+                                type="button"
+                                className="ms-avatar-remove-btn"
+                                onClick={() => {
+                                  const fallback = resolveAvatarPreset(
+                                    editingId ?? 'new-learner',
+                                    avatarColor,
+                                  );
+                                  setAvatarEmoji(fallback.id);
+                                  setAvatarCategory(fallback.category);
+                                }}
+                              >
+                                <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                                <span>Remove photo</span>
+                              </button>
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
 

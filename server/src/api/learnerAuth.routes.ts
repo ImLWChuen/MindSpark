@@ -20,11 +20,7 @@ import {
   verifyLearnerRefreshToken,
   verifyPassword,
 } from '@infra/authentication/index.js';
-import {
-  ForbiddenError,
-  NotFoundError,
-  UnauthorizedError,
-} from '@infra/error_handling/index.js';
+import { ForbiddenError, NotFoundError, UnauthorizedError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 import { feedbackService } from '@service/feedback_service/index.js';
 import { LearningEngineService } from '@service/learning_engine/index.js';
@@ -207,7 +203,8 @@ learnerAuthRouter.post('/login', loginRateLimiter(), async (req, res, next) => {
       if (!row || !row.isActive) {
         throw new UnauthorizedError('This QR sign-in code is invalid or no longer active.');
       }
-      if (!row.consentHomePractice) throw new ForbiddenError('Guardian consent for home practice is required.');
+      if (!row.consentHomePractice)
+        throw new ForbiddenError('Guardian consent for home practice is required.');
       studentId = row.id;
     } else if (input.learnerUsername && input.quickPin) {
       const row = await prisma.student.findUnique({
@@ -221,7 +218,8 @@ learnerAuthRouter.post('/login', loginRateLimiter(), async (req, res, next) => {
       if (!valid) {
         throw new UnauthorizedError('Incorrect username or PIN.');
       }
-      if (!row.consentHomePractice) throw new ForbiddenError('Guardian consent for home practice is required.');
+      if (!row.consentHomePractice)
+        throw new ForbiddenError('Guardian consent for home practice is required.');
       studentId = row.id;
     }
 
@@ -404,11 +402,7 @@ learnerAuthRouter.get('/me/attempts', async (req, res, next) => {
   try {
     const learnerId = req.learnerId!;
     const { actorId, actorRole } = await resolveOwningStaffActor(learnerId);
-    const attempts = await learningEngineService.listStudentAttempts(
-      actorId,
-      actorRole,
-      learnerId,
-    );
+    const attempts = await learningEngineService.listStudentAttempts(actorId, actorRole, learnerId);
     res.json({ attempts });
   } catch (err) {
     next(err);

@@ -49,9 +49,7 @@ export function TokenBoardTrack({
                 background: filled
                   ? 'var(--lp-accent-soft, #dbeafe)'
                   : 'var(--lp-surface-2, #f4f7ff)',
-                color: filled
-                  ? 'var(--lp-accent-soft-ink, #1d4ed8)'
-                  : 'var(--lp-muted, #4b5873)',
+                color: filled ? 'var(--lp-accent-soft-ink, #1d4ed8)' : 'var(--lp-muted, #4b5873)',
               }}
             >
               <Star size={iconSize} fill={filled ? 'currentColor' : 'none'} />

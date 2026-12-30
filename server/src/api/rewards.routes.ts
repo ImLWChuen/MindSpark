@@ -141,9 +141,7 @@ rewardsRouter.put(
 
       const nextGoal = input.goalLabel ?? existing?.goalLabel ?? '5 minutes free play';
       const nextTarget = input.targetTokens ?? existing?.targetTokens ?? 5;
-      let nextTokens = input.resetTokens
-        ? 0
-        : (input.tokensEarned ?? existing?.tokensEarned ?? 0);
+      let nextTokens = input.resetTokens ? 0 : (input.tokensEarned ?? existing?.tokensEarned ?? 0);
       let nextCompleted = existing?.goalsCompletedCount ?? 0;
 
       if (input.claim && nextTokens >= nextTarget) {

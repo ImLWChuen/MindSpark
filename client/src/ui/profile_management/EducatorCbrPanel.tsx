@@ -84,8 +84,10 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
     }
     if (pRes.status === 'fulfilled') setLatestPraise(pRes.value.praise?.message ?? null);
     if (cRes.status === 'fulfilled') setConsent(cRes.value.consent);
-    if (cnRes.status === 'fulfilled') setCaregiverNotes(Array.isArray(cnRes.value?.notes) ? cnRes.value.notes : []);
-    if (hnRes.status === 'fulfilled') setHandoverNotes(Array.isArray(hnRes.value?.notes) ? hnRes.value.notes : []);
+    if (cnRes.status === 'fulfilled')
+      setCaregiverNotes(Array.isArray(cnRes.value?.notes) ? cnRes.value.notes : []);
+    if (hnRes.status === 'fulfilled')
+      setHandoverNotes(Array.isArray(hnRes.value?.notes) ? hnRes.value.notes : []);
   }, [studentId]);
 
   useEffect(() => {
@@ -198,19 +200,37 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
           }}
         >
           <div className="ms-ws-card" style={{ padding: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                fontWeight: 700,
+                fontSize: '0.84rem',
+              }}
+            >
               <School size={15} aria-hidden="true" />
               Classroom Mastery
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
-              {breakdown?.classroom ? `${Math.round(breakdown.classroom.averageAccuracy * 100)}%` : '—'}
+              {breakdown?.classroom
+                ? `${Math.round(breakdown.classroom.averageAccuracy * 100)}%`
+                : '—'}
             </div>
             <div className="ms-ws-desc" style={{ fontSize: '0.78rem' }}>
               {breakdown?.classroom?.count ?? 0} independent attempts
             </div>
           </div>
           <div className="ms-ws-card" style={{ padding: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                fontWeight: 700,
+                fontSize: '0.84rem',
+              }}
+            >
               <Home size={15} aria-hidden="true" />
               Home Practice
             </div>
@@ -225,8 +245,14 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       )}
 
       {/* Teacher Encouragement */}
-      <form onSubmit={handleSendPraise} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <label className="ms-mgmt-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <form
+        onSubmit={handleSendPraise}
+        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+      >
+        <label
+          className="ms-mgmt-label"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
           <Heart size={14} aria-hidden="true" />
           Encouragement Note (shown on Student Home)
         </label>
@@ -254,7 +280,10 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       {/* Token Board Controls */}
       {tokenBoard && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="ms-mgmt-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span
+            className="ms-mgmt-label"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
             <Trophy size={14} aria-hidden="true" />
             Token Board ({tokenBoard.tokensEarned}/{tokenBoard.targetTokens} earned)
           </span>
@@ -271,7 +300,9 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
               type="button"
               className="ms-ws-btn ms-ws-btn--subtle"
               disabled={busy}
-              onClick={() => void saveTokenBoard({ goalLabel: goalDraft.trim() }, 'Saved token goal.')}
+              onClick={() =>
+                void saveTokenBoard({ goalLabel: goalDraft.trim() }, 'Saved token goal.')
+              }
             >
               Save Goal
             </button>
@@ -303,12 +334,17 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       {/* Guardian PDPA Digital Consent */}
       {consent && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="ms-mgmt-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span
+            className="ms-mgmt-label"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
             <ShieldCheck size={14} aria-hidden="true" />
             Guardian PDPA Consent
           </span>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}>
+            <label
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}
+            >
               <input
                 type="checkbox"
                 checked={consent.consentPhotoUsage}
@@ -317,7 +353,9 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
               />
               Photo / avatar usage
             </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}>
+            <label
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}
+            >
               <input
                 type="checkbox"
                 checked={consent.consentHomePractice}
@@ -326,7 +364,9 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
               />
               At-home practice access
             </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}>
+            <label
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}
+            >
               <input
                 type="checkbox"
                 checked={consent.consentDataSharing}
@@ -341,7 +381,10 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
 
       {/* Caregiver Notes from Home */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span className="ms-mgmt-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <span
+          className="ms-mgmt-label"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
           <MessageSquare size={14} aria-hidden="true" />
           Caregiver Notes from Home ({caregiverNotes.length})
         </span>
@@ -351,7 +394,15 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
           </p>
         ) : (
           caregiverNotes.slice(0, 3).map((note) => (
-            <div key={note.id} style={{ fontSize: '0.86rem', padding: '6px 10px', borderRadius: 10, background: 'var(--ms-surface-muted, #f8fafc)' }}>
+            <div
+              key={note.id}
+              style={{
+                fontSize: '0.86rem',
+                padding: '6px 10px',
+                borderRadius: 10,
+                background: 'var(--ms-surface-muted, #f8fafc)',
+              }}
+            >
               <strong>{note.authorName}:</strong> {note.message}
             </div>
           ))
@@ -359,8 +410,14 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       </div>
 
       {/* Shift Handover Notes */}
-      <form onSubmit={handleAddHandover} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <span className="ms-mgmt-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <form
+        onSubmit={handleAddHandover}
+        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+      >
+        <span
+          className="ms-mgmt-label"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
           <ClipboardList size={14} aria-hidden="true" />
           Shift Handover Notes
         </span>
@@ -390,12 +447,18 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       </form>
 
       {notice && (
-        <p role="status" style={{ margin: 0, fontSize: '0.85rem', color: '#15803d', fontWeight: 600 }}>
+        <p
+          role="status"
+          style={{ margin: 0, fontSize: '0.85rem', color: '#15803d', fontWeight: 600 }}
+        >
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" style={{ margin: 0, fontSize: '0.85rem', color: '#b91c1c', fontWeight: 600 }}>
+        <p
+          role="alert"
+          style={{ margin: 0, fontSize: '0.85rem', color: '#b91c1c', fontWeight: 600 }}
+        >
           {error}
         </p>
       )}

@@ -14,7 +14,13 @@ export interface CalmCornerModalProps {
 type CalmActivityTab = 'breathing' | 'bubbles';
 const BREATH_PHASES = ['Breathe In…', 'Hold Gently…', 'Breathe Out…'] as const;
 
-export function CalmCornerModal({ studentName, sensoryConfig, favoriteBuddyCode, unlockedStickerCodes, onResume }: CalmCornerModalProps) {
+export function CalmCornerModal({
+  studentName,
+  sensoryConfig,
+  favoriteBuddyCode,
+  unlockedStickerCodes,
+  onResume,
+}: CalmCornerModalProps) {
   const [activityTab, setActivityTab] = useState<CalmActivityTab>('breathing');
   const [countdownMinutes, setCountdownMinutes] = useState<1 | 2 | 3>(1);
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
@@ -112,7 +118,13 @@ export function CalmCornerModal({ studentName, sensoryConfig, favoriteBuddyCode,
           }}
         >
           <div>
-            <BuddyCompanion favoriteBuddyCode={favoriteBuddyCode} unlockedStickerCodes={unlockedStickerCodes} mood="calm" reduceMotion={reduceMotion} size={112} />
+            <BuddyCompanion
+              favoriteBuddyCode={favoriteBuddyCode}
+              unlockedStickerCodes={unlockedStickerCodes}
+              mood="calm"
+              reduceMotion={reduceMotion}
+              size={112}
+            />
             <span className="lp-type-pill">
               <Heart size={14} aria-hidden="true" /> Calm Corner
             </span>

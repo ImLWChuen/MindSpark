@@ -1,10 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
-import {
-  AUTH_EXPIRED_EVENT,
-  LEARNER_AUTH_EXPIRED_EVENT,
-} from '@infra/authentication/index.js';
+import { AUTH_EXPIRED_EVENT, LEARNER_AUTH_EXPIRED_EVENT } from '@infra/authentication/index.js';
 import { lazyWithRecovery, SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { learnerAuthService } from '@service/learner_auth/index.js';
 import { profileService } from '@service/profile_service/index.js';

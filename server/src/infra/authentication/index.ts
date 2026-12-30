@@ -463,11 +463,7 @@ function assertValidLearnerClaims(
 
 export function verifyLearnerAccessToken(token: string): LearnerAuthTokenPayload {
   try {
-    const decoded = jwt.verify(
-      token,
-      derivePurposeSecret('learner_access'),
-      JWT_VERIFY_OPTIONS,
-    );
+    const decoded = jwt.verify(token, derivePurposeSecret('learner_access'), JWT_VERIFY_OPTIONS);
     return assertValidLearnerClaims(decoded, 'learner_access');
   } catch {
     throw new UnauthorizedError('Invalid or expired learner access token');
@@ -476,11 +472,7 @@ export function verifyLearnerAccessToken(token: string): LearnerAuthTokenPayload
 
 export function verifyLearnerRefreshToken(token: string): LearnerAuthTokenPayload {
   try {
-    const decoded = jwt.verify(
-      token,
-      derivePurposeSecret('learner_refresh'),
-      JWT_VERIFY_OPTIONS,
-    );
+    const decoded = jwt.verify(token, derivePurposeSecret('learner_refresh'), JWT_VERIFY_OPTIONS);
     return assertValidLearnerClaims(decoded, 'learner_refresh');
   } catch {
     throw new UnauthorizedError('Invalid or expired learner refresh token');

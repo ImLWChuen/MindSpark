@@ -27,7 +27,11 @@ export function setStoredLocale(locale: AppLocale): void {
   }
 }
 
-export function translate(key: I18nKey, locale: AppLocale = getStoredLocale(), fallback?: string): string {
+export function translate(
+  key: I18nKey,
+  locale: AppLocale = getStoredLocale(),
+  fallback?: string,
+): string {
   const dict = locale === 'ms' ? MS_MESSAGES : EN_MESSAGES;
   return dict[key] ?? EN_MESSAGES[key] ?? fallback ?? key;
 }

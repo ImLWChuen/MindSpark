@@ -199,8 +199,12 @@ studentsRouter.patch('/:studentId', requireAssignedStudent('studentId'), async (
   try {
     const input = updateStudentSchema.parse(req.body);
     if (typeof input.avatarEmoji === 'string' && input.avatarEmoji.startsWith('data:image/')) {
-      const consent = await prisma.student.findUnique({ where: { id: String(req.params.studentId) }, select: { consentPhotoUsage: true } });
-      if (!consent?.consentPhotoUsage) throw new ForbiddenError('Guardian photo-consent is required to upload a learner avatar.');
+      const consent = await prisma.student.findUnique({
+        where: { id: String(req.params.studentId) },
+        select: { consentPhotoUsage: true },
+      });
+      if (!consent?.consentPhotoUsage)
+        throw new ForbiddenError('Guardian photo-consent is required to upload a learner avatar.');
     }
     const student = await profileService.updateStudent(
       req.user!.sub,

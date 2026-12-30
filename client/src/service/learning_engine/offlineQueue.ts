@@ -11,15 +11,21 @@ function queueStorageKey(studentId?: string): string {
 function readQueue(studentId?: string): SubmitAttemptInput[] {
   if (!studentId) {
     const merged = new Map<string, SubmitAttemptInput>();
-    for (const [key, items] of memoryQueues) if (key.startsWith(`${OFFLINE_QUEUE_PREFIX}:`)) for (const item of items) merged.set(item.clientId, item);
+    for (const [key, items] of memoryQueues)
+      if (key.startsWith(`${OFFLINE_QUEUE_PREFIX}:`))
+        for (const item of items) merged.set(item.clientId, item);
     try {
-      if (typeof globalThis.localStorage?.length === 'number') for (let i = 0; i < globalThis.localStorage.length; i++) {
-        const key = globalThis.localStorage.key(i);
-        if (!key?.startsWith(`${OFFLINE_QUEUE_PREFIX}:`)) continue;
-        const parsed = JSON.parse(globalThis.localStorage.getItem(key) ?? '[]');
-        if (Array.isArray(parsed)) for (const item of parsed as SubmitAttemptInput[]) merged.set(item.clientId, item);
-      }
-    } catch { /* keep the in-memory entries */ }
+      if (typeof globalThis.localStorage?.length === 'number')
+        for (let i = 0; i < globalThis.localStorage.length; i++) {
+          const key = globalThis.localStorage.key(i);
+          if (!key?.startsWith(`${OFFLINE_QUEUE_PREFIX}:`)) continue;
+          const parsed = JSON.parse(globalThis.localStorage.getItem(key) ?? '[]');
+          if (Array.isArray(parsed))
+            for (const item of parsed as SubmitAttemptInput[]) merged.set(item.clientId, item);
+        }
+    } catch {
+      /* keep the in-memory entries */
+    }
     return [...merged.values()];
   }
   const key = queueStorageKey(studentId);
@@ -77,12 +83,19 @@ export function removeOfflineAttempt(clientId: string, studentId?: string): Subm
 }
 
 export function clearOfflineAttemptQueue(studentId?: string): void {
-  if (studentId) { writeQueue([], studentId); return; }
-  for (const key of [...memoryQueues.keys()]) if (key.startsWith(`${OFFLINE_QUEUE_PREFIX}:`)) memoryQueues.delete(key);
+  if (studentId) {
+    writeQueue([], studentId);
+    return;
+  }
+  for (const key of [...memoryQueues.keys()])
+    if (key.startsWith(`${OFFLINE_QUEUE_PREFIX}:`)) memoryQueues.delete(key);
   try {
-    if (typeof globalThis.localStorage?.length === 'number') for (let i = globalThis.localStorage.length - 1; i >= 0; i--) {
-      const key = globalThis.localStorage.key(i);
-      if (key?.startsWith(`${OFFLINE_QUEUE_PREFIX}:`)) globalThis.localStorage.removeItem(key);
-    }
-  } catch { /* memory queue is already cleared */ }
+    if (typeof globalThis.localStorage?.length === 'number')
+      for (let i = globalThis.localStorage.length - 1; i >= 0; i--) {
+        const key = globalThis.localStorage.key(i);
+        if (key?.startsWith(`${OFFLINE_QUEUE_PREFIX}:`)) globalThis.localStorage.removeItem(key);
+      }
+  } catch {
+    /* memory queue is already cleared */
+  }
 }

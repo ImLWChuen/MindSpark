@@ -9,11 +9,7 @@ import type {
   Session,
   SubmitAttemptInput,
 } from '@shared/models/index.js';
-import {
-  apiFetch,
-  isLearnerSessionActive,
-  learnerApiFetch,
-} from '@infra/authentication/index.js';
+import { apiFetch, isLearnerSessionActive, learnerApiFetch } from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import { submitAnswer, type LearningSessionState } from './sessionState.js';

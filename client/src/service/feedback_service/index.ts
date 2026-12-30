@@ -1,10 +1,6 @@
 import type { Attempt, RewardSummary, SubmitAttemptInput } from '@shared/models/index.js';
 import { getUnlockedStickers, STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
-import {
-  apiFetch,
-  isLearnerSessionActive,
-  learnerApiFetch,
-} from '@infra/authentication/index.js';
+import { apiFetch, isLearnerSessionActive, learnerApiFetch } from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import {
@@ -325,7 +321,10 @@ export const feedbackService = {
     // explicitly selected by the sticker book in that state; enforce revocation once
     // the cache contains meaningful reward data.
     if (summary.totalStars === 0 && summary.badges.length === 0) return code;
-    return summary.badges.includes(code) || getUnlockedStickers(summary.totalStars).some((sticker) => sticker.code === code) ? code : null;
+    return summary.badges.includes(code) ||
+      getUnlockedStickers(summary.totalStars).some((sticker) => sticker.code === code)
+      ? code
+      : null;
   },
 
   setFavoriteBuddy(studentId: string, stickerCode: string): string {

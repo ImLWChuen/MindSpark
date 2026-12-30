@@ -608,10 +608,14 @@ export async function generateCanonicalStudentPdf(
     },
     {
       label: 'Classroom Mastery',
-      value: report.sourceBreakdown ? `${report.sourceBreakdown.classroom.accuracy}%` : formatPercentage(accuracyPct, 'No Data'),
+      value: report.sourceBreakdown
+        ? `${report.sourceBreakdown.classroom.accuracy}%`
+        : formatPercentage(accuracyPct, 'No Data'),
       sub: report.sourceBreakdown
         ? `Home Practice (Supplementary): ${report.sourceBreakdown.home.accuracy}% · ${report.sourceBreakdown.home.attempts} attempts`
-        : report.summary.totalQuestions > 0 ? `${report.summary.totalCorrect} of ${report.summary.totalQuestions} responses` : 'No scored responses',
+        : report.summary.totalQuestions > 0
+          ? `${report.summary.totalCorrect} of ${report.summary.totalQuestions} responses`
+          : 'No scored responses',
     },
     {
       label: 'Independent rate',

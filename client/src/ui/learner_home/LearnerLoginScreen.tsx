@@ -127,7 +127,9 @@ export function LearnerLoginScreen({
       !navigator.mediaDevices ||
       typeof navigator.mediaDevices.getUserMedia !== 'function'
     ) {
-      setError('Camera is not available on this device. Try uploading the QR image or using Username & PIN.');
+      setError(
+        'Camera is not available on this device. Try uploading the QR image or using Username & PIN.',
+      );
       return;
     }
 
@@ -327,7 +329,10 @@ export function LearnerLoginScreen({
         </div>
 
         {mode === 'pin' ? (
-          <form onSubmit={handleSubmitPin} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form
+            onSubmit={handleSubmitPin}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
             <div className="ms-learner-field">
               <label htmlFor="learner-username">Username</label>
               <input

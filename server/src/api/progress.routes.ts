@@ -159,11 +159,23 @@ progressRouter.get(
           assignedEducatorName: actor?.fullName ?? req.user!.username,
         },
       );
-      const sourceAttempts = await prisma.attempt.findMany({ where: { studentId: String(req.params.studentId), status: 'COMPLETED' }, select: { source: true, accuracy: true } });
+      const sourceAttempts = await prisma.attempt.findMany({
+        where: { studentId: String(req.params.studentId), status: 'COMPLETED' },
+        select: { source: true, accuracy: true },
+      });
       const classroom = sourceAttempts.filter((a) => a.source === 'CLASSROOM');
       const home = sourceAttempts.filter((a) => a.source === 'HOME');
-      const avg = (rows: typeof sourceAttempts) => rows.length ? Math.round(rows.reduce((sum, r) => sum + r.accuracy, 0) / rows.length * 100) / 100 : 0;
-      res.json({ ...report, sourceBreakdown: { classroom: { attempts: classroom.length, accuracy: avg(classroom) }, home: { attempts: home.length, accuracy: avg(home) } } });
+      const avg = (rows: typeof sourceAttempts) =>
+        rows.length
+          ? Math.round((rows.reduce((sum, r) => sum + r.accuracy, 0) / rows.length) * 100) / 100
+          : 0;
+      res.json({
+        ...report,
+        sourceBreakdown: {
+          classroom: { attempts: classroom.length, accuracy: avg(classroom) },
+          home: { attempts: home.length, accuracy: avg(home) },
+        },
+      });
     } catch (err) {
       next(err);
     }
@@ -195,11 +207,20 @@ progressRouter.get(
         },
       );
 
-      const sourceAttempts = await prisma.attempt.findMany({ where: { studentId: String(req.params.studentId), status: 'COMPLETED' }, select: { source: true, accuracy: true } });
+      const sourceAttempts = await prisma.attempt.findMany({
+        where: { studentId: String(req.params.studentId), status: 'COMPLETED' },
+        select: { source: true, accuracy: true },
+      });
       const classroom = sourceAttempts.filter((a) => a.source === 'CLASSROOM');
       const home = sourceAttempts.filter((a) => a.source === 'HOME');
-      const avg = (rows: typeof sourceAttempts) => rows.length ? Math.round(rows.reduce((sum, r) => sum + r.accuracy, 0) / rows.length * 100) / 100 : 0;
-      report.sourceBreakdown = { classroom: { attempts: classroom.length, accuracy: avg(classroom) }, home: { attempts: home.length, accuracy: avg(home) } };
+      const avg = (rows: typeof sourceAttempts) =>
+        rows.length
+          ? Math.round((rows.reduce((sum, r) => sum + r.accuracy, 0) / rows.length) * 100) / 100
+          : 0;
+      report.sourceBreakdown = {
+        classroom: { attempts: classroom.length, accuracy: avg(classroom) },
+        home: { attempts: home.length, accuracy: avg(home) },
+      };
 
       const pdfBytes = await generateCanonicalStudentPdf(report);
       const slug = slugifyLearnerName(report.student.displayName);

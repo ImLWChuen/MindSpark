@@ -16,12 +16,7 @@ import { LegalConsentModal } from './LegalConsentModal.js';
 import { startAppleProviderFlow, startGoogleProviderFlow } from './oauthClient.js';
 
 export type PublicAuthRoute =
-  | 'login'
-  | 'register'
-  | 'forgot-password'
-  | 'terms'
-  | 'privacy'
-  | 'learner-login';
+  'login' | 'register' | 'forgot-password' | 'terms' | 'privacy' | 'learner-login';
 
 function extractQrToken(raw: string): string {
   const trimmed = raw.trim();

@@ -36,6 +36,5 @@ export const MS_MESSAGES: Record<I18nKey, string> = {
   'login.subtitle': 'Log masuk ke akaun MindSpark anda.',
   'login.identifier': 'Emel atau ID Pelajar',
   'login.qrButton': 'Log masuk dengan Kod QR',
-  'login.learnerMismatch':
-    'ID Pelajar atau PIN tidak sepadan. Sila cuba lagi atau minta bantuan.',
+  'login.learnerMismatch': 'ID Pelajar atau PIN tidak sepadan. Sila cuba lagi atau minta bantuan.',
 };

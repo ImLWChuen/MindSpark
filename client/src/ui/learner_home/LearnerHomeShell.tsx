@@ -312,7 +312,25 @@ export function LearnerHomeShell({
     >
       <div className="ms-learner-home-inner">
         <header className="ms-learner-header">
-          <div style={{ position: 'absolute', right: 18, top: 16, zIndex: 2 }}><BuddyCompanion favoriteBuddyCode={favoriteBuddyCode} unlockedStickerCodes={STICKER_CATALOG.filter((s) => s.series === 'starter' && (totalStars >= s.requiredStars || Boolean(rewardSummary?.badges.includes(s.code)))).map((s) => s.code)} mood={lionHappy && !reduceMotion ? 'happy' : 'idle'} reduceMotion={reduceMotion} size={76} onClick={() => { if (reduceMotion || !favoriteBuddyCode) return; setLionHappy(true); window.setTimeout(() => setLionHappy(false), 550); }} /></div>
+          <div style={{ position: 'absolute', right: 18, top: 16, zIndex: 2 }}>
+            <BuddyCompanion
+              favoriteBuddyCode={favoriteBuddyCode}
+              unlockedStickerCodes={STICKER_CATALOG.filter(
+                (s) =>
+                  s.series === 'starter' &&
+                  (totalStars >= s.requiredStars ||
+                    Boolean(rewardSummary?.badges.includes(s.code))),
+              ).map((s) => s.code)}
+              mood={lionHappy && !reduceMotion ? 'happy' : 'idle'}
+              reduceMotion={reduceMotion}
+              size={76}
+              onClick={() => {
+                if (reduceMotion || !favoriteBuddyCode) return;
+                setLionHappy(true);
+                window.setTimeout(() => setLionHappy(false), 550);
+              }}
+            />
+          </div>
           <div className="ms-learner-identity">
             <LearnerAvatar
               studentId={student.id}
@@ -338,13 +356,19 @@ export function LearnerHomeShell({
                 )}
 
                 {syncStatus === 'offline' && (
-                  <span className="ms-learner-meta-pill ms-learner-meta-pill--pending" role="status">
+                  <span
+                    className="ms-learner-meta-pill ms-learner-meta-pill--pending"
+                    role="status"
+                  >
                     <CloudOff size={13} aria-hidden="true" />
                     {t('home.offline')}
                   </span>
                 )}
                 {syncStatus === 'pending' && (
-                  <span className="ms-learner-meta-pill ms-learner-meta-pill--pending" role="status">
+                  <span
+                    className="ms-learner-meta-pill ms-learner-meta-pill--pending"
+                    role="status"
+                  >
                     <CloudUpload size={13} aria-hidden="true" />
                     {pendingCount} waiting to sync
                   </span>
@@ -708,7 +732,11 @@ export function LearnerHomeShell({
           studentName={student.displayName}
           sensoryConfig={resolvedTheme.sensoryConfig}
           favoriteBuddyCode={favoriteBuddyCode}
-          unlockedStickerCodes={STICKER_CATALOG.filter((s) => s.series === 'starter' && (totalStars >= s.requiredStars || Boolean(rewardSummary?.badges.includes(s.code)))).map((s) => s.code)}
+          unlockedStickerCodes={STICKER_CATALOG.filter(
+            (s) =>
+              s.series === 'starter' &&
+              (totalStars >= s.requiredStars || Boolean(rewardSummary?.badges.includes(s.code))),
+          ).map((s) => s.code)}
           onResume={() => setCalmCornerOpen(false)}
         />
       )}
