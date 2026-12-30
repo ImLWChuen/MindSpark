@@ -1,19 +1,26 @@
 /* Module 5 - MindSpark Student Progress Reports (Apple Health / Apple Numbers Design System) */
 
 .pr-panel {
-  --pr-bg: #f5f5f7;
+  --pr-bg: #f4f7fe;
   --pr-surface: #ffffff;
-  --pr-surface-2: #f5f5f7;
-  --pr-ink: #1d1d1f;
-  --pr-ink-2: #6e6e73;
-  --pr-ink-3: #8e8e93;
-  --pr-blue: #007aff;
-  --pr-blue-hover: #0066d6;
-  --pr-green: #248a3d;
-  --pr-developing: #2870cf;
-  --pr-amber: #b25000;
-  --pr-neutral: #8e8e93;
-  --pr-sep: #e5e5ea;
+  --pr-surface-2: #f7faff;
+  --pr-ink: #1e293b;
+  --pr-ink-2: #5b6b84;
+  --pr-ink-3: #8a99b2;
+  --pr-blue: #3b82f6;
+  --pr-blue-hover: #2563eb;
+  --pr-green: #168a5b;
+  --pr-green-bar: #34c98e;
+  --pr-developing: #2563eb;
+  --pr-developing-bar: #4b8df8;
+  --pr-indigo: #6d5ce7;
+  --pr-indigo-bar: #8b7ff7;
+  --pr-teal: #0284c7;
+  --pr-teal-bar: #38bdf8;
+  --pr-amber: #b7791f;
+  --pr-amber-bar: #f5a623;
+  --pr-neutral: #94a3b8;
+  --pr-sep: #e6edf8;
   --pr-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   font-family: var(--pr-font);
@@ -570,25 +577,25 @@
   color: var(--pr-ink-2);
 }
 
-/* Apple Health Category Colour Tokens & Badges */
+/* Apple Health Harmonious Pastel Category Tokens & Badges */
 .pr-cat--blue {
-  color: #007aff;
+  color: #3b82f6;
 }
 
 .pr-cat--green {
-  color: #248a3d;
+  color: #168a5b;
 }
 
 .pr-cat--indigo {
-  color: #5856d6;
+  color: #6d5ce7;
 }
 
 .pr-cat--teal {
-  color: #0d9488;
+  color: #0284c7;
 }
 
 .pr-cat--amber {
-  color: #d97706;
+  color: #c27803;
 }
 
 .pr-cat-icon-badge {
@@ -601,23 +608,23 @@
 }
 
 .pr-cat-icon-badge--blue {
-  background: rgba(0, 122, 255, 0.12);
-  color: #007aff;
+  background: #eff6ff;
+  color: #3b82f6;
 }
 
 .pr-cat-icon-badge--green {
-  background: rgba(36, 138, 61, 0.12);
-  color: #248a3d;
+  background: #ecfdf5;
+  color: #168a5b;
 }
 
 .pr-cat-icon-badge--indigo {
-  background: rgba(88, 86, 214, 0.12);
-  color: #5856d6;
+  background: #f5f3ff;
+  color: #6d5ce7;
 }
 
 .pr-cat-icon-badge--amber {
-  background: rgba(217, 119, 6, 0.12);
-  color: #d97706;
+  background: #fffbeb;
+  color: #c27803;
 }
 
 /* Section Layout */
@@ -693,9 +700,9 @@
 
 .pr-kpi-mini-bar {
   width: 100%;
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
-  background: #ececf0;
+  background: #edf2fc;
   overflow: hidden;
 }
 
@@ -707,23 +714,27 @@
 }
 
 .pr-kpi-mini-fill--blue {
-  background: #007aff;
+  background: var(--pr-developing-bar);
 }
 
 .pr-kpi-mini-fill--green {
-  background: #248a3d;
+  background: var(--pr-green-bar);
 }
 
 .pr-kpi-mini-fill--indigo {
-  background: #5856d6;
+  background: var(--pr-indigo-bar);
 }
 
 .pr-kpi-mini-fill--teal {
-  background: #0d9488;
+  background: var(--pr-teal-bar);
+}
+
+.pr-kpi-mini-fill--amber {
+  background: var(--pr-amber-bar);
 }
 
 .pr-kpi-mini-fill--muted {
-  background: #aeaeb2;
+  background: #b8c7e0;
 }
 
 .pr-kpi-sub {
@@ -864,6 +875,12 @@
   gap: 6px 12px;
 }
 
+.pr-skill-status-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .pr-skill-name {
   font: 600 0.9375rem/1.3 var(--pr-font);
   color: var(--pr-ink);
@@ -897,7 +914,6 @@
 }
 
 .pr-icon-stat--info {
-  margin-left: auto;
   color: var(--pr-ink-3);
   cursor: help;
 }
@@ -915,23 +931,28 @@
 }
 
 .pr-badge--green {
-  background: #eaf7ee;
-  color: var(--pr-green);
+  background: #ecfdf5;
+  color: #168a5b;
 }
 
 .pr-badge--blue {
-  background: #ebf3fe;
-  color: var(--pr-developing);
+  background: #eff6ff;
+  color: #2563eb;
 }
 
 .pr-badge--amber {
-  background: #fff4e5;
-  color: var(--pr-amber);
+  background: #fffbeb;
+  color: #b7791f;
+}
+
+.pr-badge--lavender {
+  background: #f5f3ff;
+  color: #6d5ce7;
 }
 
 .pr-badge--muted {
-  background: var(--pr-surface-2);
-  color: var(--pr-ink-2);
+  background: #f1f5fc;
+  color: #5b6b84;
 }
 
 /* Right Card: Independence & Assistance (Segmented Bar + 2x3 Icon Tiles) */
@@ -957,15 +978,15 @@
   gap: 9px;
   padding: 12px 14px;
   border-radius: 14px;
-  background: var(--pr-surface-2);
-  border: 1px solid rgba(229, 229, 234, 0.8);
+  background: #f7faff;
+  border: 1px solid #e6edf8;
 }
 
 .pr-segment-bar {
   width: 100%;
   height: 10px;
   border-radius: 999px;
-  background: var(--pr-sep);
+  background: #edf2fc;
   overflow: hidden;
   display: flex;
   gap: 2px;
@@ -978,19 +999,19 @@
 }
 
 .pr-segment-bar-slice--indep {
-  background: var(--pr-green);
+  background: var(--pr-green-bar);
 }
 
 .pr-segment-bar-slice--prompted {
-  background: var(--pr-developing);
+  background: var(--pr-developing-bar);
 }
 
 .pr-segment-bar-slice--guided {
-  background: var(--pr-amber);
+  background: var(--pr-amber-bar);
 }
 
 .pr-segment-bar-slice--unrecorded {
-  background: #c7c7cc;
+  background: #cbd8ee;
 }
 
 .pr-segment-legend {
@@ -1020,19 +1041,19 @@
 }
 
 .pr-legend-dot--indep {
-  background: var(--pr-green);
+  background: var(--pr-green-bar);
 }
 
 .pr-legend-dot--prompted {
-  background: var(--pr-developing);
+  background: var(--pr-developing-bar);
 }
 
 .pr-legend-dot--guided {
-  background: var(--pr-amber);
+  background: var(--pr-amber-bar);
 }
 
 .pr-legend-dot--unrecorded {
-  background: #c7c7cc;
+  background: #cbd8ee;
 }
 
 .pr-assist-tile-grid {
@@ -1049,8 +1070,8 @@
   gap: 11px;
   padding: 12px 13px;
   border-radius: 14px;
-  background: var(--pr-surface-2);
-  border: 1px solid rgba(229, 229, 234, 0.85);
+  background: #f7faff;
+  border: 1px solid #e6edf8;
   min-width: 0;
 }
 
@@ -1064,33 +1085,33 @@
 }
 
 .pr-tile-icon--green {
-  background: rgba(36, 138, 61, 0.14);
-  color: #248a3d;
+  background: #ecfdf5;
+  color: #168a5b;
 }
 
 .pr-tile-icon--blue {
-  background: rgba(0, 122, 255, 0.13);
-  color: #007aff;
+  background: #eff6ff;
+  color: #3b82f6;
 }
 
 .pr-tile-icon--indigo {
-  background: rgba(88, 86, 214, 0.13);
-  color: #5856d6;
+  background: #f5f3ff;
+  color: #6d5ce7;
 }
 
 .pr-tile-icon--teal {
-  background: rgba(13, 148, 136, 0.13);
-  color: #0d9488;
+  background: #f0f9ff;
+  color: #0284c7;
 }
 
 .pr-tile-icon--amber {
-  background: rgba(178, 80, 0, 0.13);
-  color: #b25000;
+  background: #fffbeb;
+  color: #c27803;
 }
 
 .pr-tile-icon--orange {
-  background: rgba(234, 88, 12, 0.13);
-  color: #ea580c;
+  background: #fff7ed;
+  color: #d97706;
 }
 
 .pr-tile-text {
@@ -1122,7 +1143,7 @@
   color: var(--pr-ink-2);
 }
 
-/* Apple Health Trends / Activity Comparison Cards */
+/* Apple Health Trends / Activity Comparison Cards (Clean Single-Bar Layout) */
 .pr-trends-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1130,12 +1151,13 @@
 }
 
 .pr-trend-card {
-  display: grid;
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   padding: 16px 18px;
   border-radius: 14px;
-  background: var(--pr-surface-2);
-  border: 1px solid rgba(229, 229, 234, 0.9);
+  background: #f7faff;
+  border: 1px solid #e6edf8;
   min-width: 0;
 }
 
@@ -1153,60 +1175,98 @@
   min-width: 0;
 }
 
-.pr-trend-compare-strip {
+.pr-trend-score-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
 }
 
-.pr-trend-point {
-  display: grid;
-  gap: 4px;
-  min-width: 78px;
-  flex: 1 1 0;
-}
-
-.pr-trend-point--latest {
-  text-align: right;
-}
-
-.pr-trend-point-label {
-  font: 500 0.72rem/1.2 var(--pr-font);
-  color: var(--pr-ink-3);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.pr-trend-point-val {
-  font: 700 1.25rem/1.1 var(--pr-font);
+.pr-trend-hero-pct {
+  font: 700 1.5rem/1 var(--pr-font);
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
   color: var(--pr-ink);
+  min-width: 58px;
+}
+
+.pr-trend-bar-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pr-trend-bar-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e6eefc;
+  overflow: visible;
+}
+
+.pr-trend-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.pr-trend-bar-marker {
+  position: absolute;
+  top: -3px;
+  width: 2.5px;
+  height: 14px;
+  border-radius: 999px;
+  background: #64748b;
+  transform: translateX(-50%);
+}
+
+.pr-trend-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 8px;
+  margin-top: auto;
+  border-top: 1px solid #e6edf8;
+}
+
+.pr-trend-range-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 400 0.8125rem/1.3 var(--pr-font);
+  color: var(--pr-ink-2);
+}
+
+.pr-trend-range-text strong {
+  color: var(--pr-ink);
+  font-weight: 600;
 }
 
 .pr-trend-arrow-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font: 600 0.75rem/1 var(--pr-font);
+  font: 600 0.72rem/1.2 var(--pr-font);
   white-space: nowrap;
 }
 
 .pr-trend-arrow-badge--up {
-  background: rgba(36, 138, 61, 0.14);
-  color: #248a3d;
+  background: #ecfdf5;
+  color: #168a5b;
 }
 
 .pr-trend-arrow-badge--down {
-  background: rgba(178, 80, 0, 0.14);
-  color: #b25000;
+  background: #fffbeb;
+  color: #b7791f;
 }
 
 .pr-trend-arrow-badge--flat {
-  background: #e9e9ee;
-  color: var(--pr-ink-2);
+  background: #eef2ff;
+  color: #4f5d7a;
 }
 
 /* Comparison Table (retained for modal & responsive usage) */

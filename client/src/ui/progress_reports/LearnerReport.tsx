@@ -967,12 +967,12 @@ export function LearnerReport({
                       const circumference = 2 * Math.PI * radius;
                       const dashOffset = circumference * (1 - ringPct / 100);
                       const ringColor = isInsufficient
-                        ? '#8E8E93'
+                        ? '#B8C7E0'
                         : meta.tone === 'green'
-                          ? '#248A3D'
+                          ? '#34C98E'
                           : meta.tone === 'blue'
-                            ? '#007AFF'
-                            : '#D97706';
+                            ? '#4B8DF8'
+                            : '#F5A623';
                       const delta =
                         skill.comparableDeltaPts !== null
                           ? Math.round(skill.comparableDeltaPts)
@@ -1004,7 +1004,7 @@ export function LearnerReport({
                                 cy="23"
                                 r={radius}
                                 fill="none"
-                                stroke="#E5E5EA"
+                                stroke="#E8EEF9"
                                 strokeWidth="4.5"
                                 strokeDasharray={isInsufficient ? '3 3' : undefined}
                               />
@@ -1019,7 +1019,7 @@ export function LearnerReport({
                                   strokeLinecap="round"
                                   strokeDasharray={circumference}
                                   strokeDashoffset={dashOffset}
-                                  opacity={isInsufficient ? 0.45 : 1}
+                                  opacity={isInsufficient ? 0.6 : 1}
                                   transform="rotate(-90 23 23)"
                                 />
                               )}
@@ -1032,21 +1032,30 @@ export function LearnerReport({
                           <div className="pr-skill-body">
                             <div className="pr-skill-top">
                               <span className="pr-skill-name">{skill.skillName}</span>
-                              <span
-                                className={`pr-badge pr-badge--${meta.tone}`}
-                                title={skill.evidenceNote}
-                              >
-                                {isInsufficient ? (
-                                  <Clock size={11} strokeWidth={2.2} aria-hidden="true" />
-                                ) : meta.tone === 'green' ? (
-                                  <CheckCircle2 size={11} strokeWidth={2.2} aria-hidden="true" />
-                                ) : meta.tone === 'blue' ? (
-                                  <TrendingUp size={11} strokeWidth={2.2} aria-hidden="true" />
-                                ) : (
-                                  <AlertCircle size={11} strokeWidth={2.2} aria-hidden="true" />
-                                )}
-                                <span>{skill.classificationLabel}</span>
-                              </span>
+                              <div className="pr-skill-status-group">
+                                <span
+                                  className={`pr-badge pr-badge--${meta.tone}`}
+                                  title={skill.evidenceNote}
+                                >
+                                  {isInsufficient ? (
+                                    <Clock size={11} strokeWidth={2.2} aria-hidden="true" />
+                                  ) : meta.tone === 'green' ? (
+                                    <CheckCircle2 size={11} strokeWidth={2.2} aria-hidden="true" />
+                                  ) : meta.tone === 'blue' ? (
+                                    <TrendingUp size={11} strokeWidth={2.2} aria-hidden="true" />
+                                  ) : (
+                                    <AlertCircle size={11} strokeWidth={2.2} aria-hidden="true" />
+                                  )}
+                                  <span>{skill.classificationLabel}</span>
+                                </span>
+                                <span
+                                  className="pr-icon-stat pr-icon-stat--info"
+                                  title={skill.evidenceNote}
+                                  aria-label={skill.evidenceNote}
+                                >
+                                  <Info size={13} strokeWidth={2} aria-hidden="true" />
+                                </span>
+                              </div>
                             </div>
 
                             <div className="pr-skill-icon-stats">
@@ -1095,14 +1104,6 @@ export function LearnerReport({
                                   </span>
                                 </span>
                               )}
-
-                              <span
-                                className="pr-icon-stat pr-icon-stat--info"
-                                title={skill.evidenceNote}
-                                aria-label={skill.evidenceNote}
-                              >
-                                <Info size={13} strokeWidth={2} aria-hidden="true" />
-                              </span>
                             </div>
                           </div>
                         </li>
@@ -1364,92 +1365,102 @@ export function LearnerReport({
               </div>
 
               <div className="pr-trends-grid">
-                {historicalComparisons.map((group) => {
-                  const canCompare = group.completedCount >= 2;
-                  const trend = canCompare ? trendLabel(group.accuracyDeltaPts) : null;
-                  const firstPct = Math.round(group.firstAccuracyPct);
-                  const latestPct = Math.round(group.latestAccuracyPct);
+                {[...historicalComparisons]
+                  .sort((a, b) => Number(b.completedCount >= 2) - Number(a.completedCount >= 2))
+                  .map((group) => {
+                    const canCompare = group.completedCount >= 2;
+                    const trend = canCompare ? trendLabel(group.accuracyDeltaPts) : null;
+                    const firstPct = Math.round(group.firstAccuracyPct);
+                    const latestPct = Math.round(group.latestAccuracyPct);
+                    const barTone = !canCompare
+                      ? 'indigo'
+                      : trend?.tone === 'up'
+                        ? 'green'
+                        : trend?.tone === 'down'
+                          ? 'amber'
+                          : 'blue';
 
-                  return (
-                    <div key={`${group.activityId}-${group.difficulty}`} className="pr-trend-card">
-                      <div className="pr-trend-card-head">
-                        <div className="pr-trend-card-title-wrap">
-                          <span className="pr-strong">{group.activityTitle}</span>
-                          <span className="pr-meta">
-                            {group.activityCode} · {DIFFICULTY_LABELS[group.difficulty]} ·{' '}
-                            {group.completedCount}{' '}
-                            {group.completedCount === 1 ? 'attempt' : 'attempts'}
-                          </span>
+                    return (
+                      <div
+                        key={`${group.activityId}-${group.difficulty}`}
+                        className="pr-trend-card"
+                      >
+                        <div className="pr-trend-card-head">
+                          <div className="pr-trend-card-title-wrap">
+                            <span className="pr-strong">{group.activityTitle}</span>
+                            <span className="pr-meta">
+                              {group.activityCode} · {DIFFICULTY_LABELS[group.difficulty]} ·{' '}
+                              {group.completedCount}{' '}
+                              {group.completedCount === 1 ? 'attempt' : 'attempts'}
+                            </span>
+                          </div>
+
+                          {canCompare && trend ? (
+                            <span
+                              className={`pr-trend-arrow-badge pr-trend-arrow-badge--${trend.tone}`}
+                            >
+                              {trend.tone === 'up' ? (
+                                <ArrowUpRight size={13} strokeWidth={2.3} aria-hidden="true" />
+                              ) : trend.tone === 'down' ? (
+                                <ArrowDownRight size={13} strokeWidth={2.3} aria-hidden="true" />
+                              ) : (
+                                <ArrowRight size={13} strokeWidth={2.3} aria-hidden="true" />
+                              )}
+                              <span>{trend.text}</span>
+                            </span>
+                          ) : (
+                            <span className="pr-badge pr-badge--lavender">Baseline</span>
+                          )}
                         </div>
 
-                        {canCompare ? (
-                          <button
-                            type="button"
-                            className="pr-btn pr-btn--subtle pr-btn--sm"
-                            onClick={() =>
-                              setComparing({
-                                activityId: group.activityId,
-                                activityTitle: group.activityTitle,
-                                difficulty: group.difficulty,
-                              })
-                            }
-                          >
-                            <span>Compare</span>
-                            <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
-                          </button>
-                        ) : (
-                          <span className="pr-badge pr-badge--muted">1 attempt</span>
-                        )}
-                      </div>
-
-                      <div className="pr-trend-compare-strip">
-                        <div className="pr-trend-point">
-                          <span className="pr-trend-point-label">
-                            {canCompare ? 'First' : 'Latest'}
-                          </span>
-                          <strong className="pr-trend-point-val">{firstPct}%</strong>
-                          <div className="pr-kpi-mini-bar" aria-hidden="true">
-                            <span
-                              className="pr-kpi-mini-fill pr-kpi-mini-fill--muted"
-                              style={{ width: `${Math.min(100, firstPct)}%` }}
-                            />
+                        <div className="pr-trend-score-row">
+                          <strong className="pr-trend-hero-pct">{latestPct}%</strong>
+                          <div className="pr-trend-bar-wrap" aria-hidden="true">
+                            <div className="pr-trend-bar-track">
+                              <span
+                                className={`pr-trend-bar-fill pr-kpi-mini-fill--${barTone}`}
+                                style={{ width: `${Math.min(100, latestPct)}%` }}
+                              />
+                              {canCompare && firstPct !== latestPct && (
+                                <span
+                                  className="pr-trend-bar-marker"
+                                  style={{ left: `${Math.min(98, Math.max(2, firstPct))}%` }}
+                                />
+                              )}
+                            </div>
                           </div>
                         </div>
 
-                        {canCompare && trend ? (
-                          <>
-                            <div
-                              className={`pr-trend-arrow-badge pr-trend-arrow-badge--${trend.tone}`}
-                              title={trend.text}
-                            >
-                              {trend.tone === 'up' ? (
-                                <ArrowUpRight size={16} strokeWidth={2.4} aria-hidden="true" />
-                              ) : trend.tone === 'down' ? (
-                                <ArrowDownRight size={16} strokeWidth={2.4} aria-hidden="true" />
-                              ) : (
-                                <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
-                              )}
-                              <span>{trend.text}</span>
-                            </div>
-
-                            <div className="pr-trend-point pr-trend-point--latest">
-                              <span className="pr-trend-point-label">Latest</span>
-                              <strong className="pr-trend-point-val">{latestPct}%</strong>
-                              <div className="pr-kpi-mini-bar" aria-hidden="true">
-                                <span
-                                  className="pr-kpi-mini-fill pr-kpi-mini-fill--blue"
-                                  style={{ width: `${Math.min(100, latestPct)}%` }}
-                                />
-                              </div>
-                            </div>
-                          </>
-                        ) : (
-                          <span className="pr-meta">Need 2 completed attempts to compare</span>
-                        )}
+                        <div className="pr-trend-card-foot">
+                          {canCompare ? (
+                            <>
+                              <span className="pr-trend-range-text pr-tabular">
+                                First <strong>{firstPct}%</strong>
+                                <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+                                Latest <strong>{latestPct}%</strong>
+                              </span>
+                              <button
+                                type="button"
+                                className="pr-btn pr-btn--subtle pr-btn--sm"
+                                onClick={() =>
+                                  setComparing({
+                                    activityId: group.activityId,
+                                    activityTitle: group.activityTitle,
+                                    difficulty: group.difficulty,
+                                  })
+                                }
+                              >
+                                <span>Compare</span>
+                                <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+                              </button>
+                            </>
+                          ) : (
+                            <span className="pr-meta">1 completed attempt recorded</span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
               </div>
             </section>
           )}
