@@ -662,8 +662,9 @@ describe('Production Readiness API — Search, Notifications, Idempotent Notes, 
     const currentWeek = formatIsoWeek(new Date(), 'Asia/Kuala_Lumpur');
 
     // Verify Unicode preservation in text normalizer (Malay, Chinese, Tamil, Arabic)
+    // while normalizing em dashes to standard hyphens for consistent PDF typography.
     const multiScript = '美玲 · கவிதா · عائشة · Café — Bagus!';
-    expect(toPdfSafeText(multiScript)).toBe(multiScript);
+    expect(toPdfSafeText(multiScript)).toBe('美玲 · கவிதா · عائشة · Café - Bagus!');
 
     // Unassigned educator blocked from downloading Aiman's PDF
     const forbiddenPdf = await request(app)
