@@ -541,47 +541,57 @@ export function LearnerHomeShell({
           </div>
 
           <div className="ms-learner-header-actions" style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="ms-learner-action-btn ms-learner-action-btn--whiteboard"
-              onClick={() => {
-                stopSpeech();
-                setWhiteboardOpen(true);
-              }}
-            >
-              <PenTool size={17} strokeWidth={2} aria-hidden="true" />
-              <span>Whiteboard</span>
-            </button>
-            {!isSensoryLocked && (
+            <div className="ms-learner-control-dock" role="toolbar" aria-label="Learner tools">
               <button
                 type="button"
-                className={`ms-learner-action-btn ${backgroundPickerOpen ? 'ms-learner-action-btn--accent' : ''}`}
-                aria-expanded={backgroundPickerOpen}
-                onClick={() => setBackgroundPickerOpen((prev) => !prev)}
+                className="ms-dock-icon-btn"
+                title="Whiteboard"
+                aria-label="Whiteboard"
+                onClick={() => {
+                  stopSpeech();
+                  setSettingsMenuOpen(false);
+                  setWhiteboardOpen(true);
+                }}
               >
-                <Palette size={17} strokeWidth={2} aria-hidden="true" />
-                <span>Background</span>
+                <PenTool size={17} strokeWidth={2} aria-hidden="true" />
               </button>
-            )}
-            <button
-              type="button"
-              className={`ms-calm-toggle-btn ${isCalmMode ? 'ms-calm-toggle-btn--active' : ''}`}
-              aria-pressed={isCalmMode}
-              onClick={toggleCalmMode}
-            >
-              <Wind size={17} strokeWidth={2} aria-hidden="true" />
-              <span>{isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}</span>
-            </button>
-            <button
-              type="button"
-              className="ms-learner-action-btn ms-learner-action-btn--subtle"
-              aria-expanded={settingsMenuOpen}
-              aria-haspopup="menu"
-              aria-label="Parent and display settings"
-              onClick={() => setSettingsMenuOpen((prev) => !prev)}
-            >
-              <Settings size={19} aria-hidden="true" />
-            </button>
+              {!isSensoryLocked && (
+                <button
+                  type="button"
+                  className={`ms-dock-icon-btn ${backgroundPickerOpen ? 'ms-dock-icon-btn--active' : ''}`}
+                  title="Background"
+                  aria-label="Background"
+                  aria-expanded={backgroundPickerOpen}
+                  onClick={() => {
+                    setSettingsMenuOpen(false);
+                    setDisplayDrawerOpen(false);
+                    setBackgroundPickerOpen((prev) => !prev);
+                  }}
+                >
+                  <Palette size={17} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                className={`ms-dock-calm-btn ${isCalmMode ? 'ms-dock-calm-btn--active' : ''}`}
+                aria-pressed={isCalmMode}
+                onClick={toggleCalmMode}
+              >
+                <Wind size={15} strokeWidth={2.1} aria-hidden="true" />
+                <span>{isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}</span>
+              </button>
+              <button
+                type="button"
+                className={`ms-dock-icon-btn ${settingsMenuOpen || displayDrawerOpen ? 'ms-dock-icon-btn--active' : ''}`}
+                title="Settings"
+                aria-expanded={settingsMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Parent and display settings"
+                onClick={() => setSettingsMenuOpen((prev) => !prev)}
+              >
+                <Settings size={17} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
             {settingsMenuOpen && (
               <div className="ms-learner-settings-popover" role="menu" aria-label="Settings menu">
                 {!isSensoryLocked && (
@@ -591,6 +601,7 @@ export function LearnerHomeShell({
                     className="ms-learner-menu-item"
                     onClick={() => {
                       setSettingsMenuOpen(false);
+                      setBackgroundPickerOpen(false);
                       setDisplayDrawerOpen((prev) => !prev);
                     }}
                   >
@@ -632,50 +643,65 @@ export function LearnerHomeShell({
           <section className="ms-learner-sensory-drawer" aria-label={t('home.displaySettings')}>
             <div className="ms-learner-sensory-group">
               <span className="ms-learner-sensory-label">{t('home.theme')}</span>
-              {THEME_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className="ms-learner-chip-btn"
-                  aria-pressed={resolvedTheme.theme === opt.value}
-                  disabled={savingPref}
-                  onClick={() => void handleThemeChange(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              <div className="ms-seg-track" role="group" aria-label={t('home.theme')}>
+                {THEME_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="ms-seg-btn"
+                    aria-pressed={resolvedTheme.theme === opt.value}
+                    disabled={savingPref}
+                    onClick={() => void handleThemeChange(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="ms-learner-sensory-group">
               <span className="ms-learner-sensory-label">{t('home.textSize')}</span>
-              {FONT_SCALE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className="ms-learner-chip-btn"
-                  aria-pressed={
-                    Math.abs(resolvedTheme.sensoryConfig.visual.fontScale - opt.value) < 0.05
-                  }
-                  disabled={savingPref}
-                  onClick={() => void handleFontScaleChange(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              <div className="ms-seg-track" role="group" aria-label={t('home.textSize')}>
+                {FONT_SCALE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="ms-seg-btn"
+                    aria-pressed={
+                      Math.abs(resolvedTheme.sensoryConfig.visual.fontScale - opt.value) < 0.05
+                    }
+                    disabled={savingPref}
+                    onClick={() => void handleFontScaleChange(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="ms-learner-sensory-group">
               <span className="ms-learner-sensory-label">{t('home.language')}</span>
-              {(['en', 'ms'] as AppLocale[]).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className="ms-learner-chip-btn"
-                  aria-pressed={locale === code}
-                  onClick={() => setLocale(code)}
-                >
-                  {code === 'en' ? 'EN' : 'BM'}
-                </button>
-              ))}
+              <div className="ms-seg-track" role="group" aria-label={t('home.language')}>
+                {(['en', 'ms'] as AppLocale[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className="ms-seg-btn"
+                    aria-pressed={locale === code}
+                    onClick={() => setLocale(code)}
+                  >
+                    {code === 'en' ? 'EN' : 'BM'}
+                  </button>
+                ))}
+              </div>
             </div>
+            <button
+              type="button"
+              className="ms-dock-icon-btn"
+              title="Close display settings"
+              aria-label="Close display settings"
+              onClick={() => setDisplayDrawerOpen(false)}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
           </section>
         )}
 

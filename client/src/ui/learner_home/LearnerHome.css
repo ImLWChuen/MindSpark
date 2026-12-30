@@ -191,6 +191,82 @@
   gap: 8px;
 }
 
+/* Unified Minimal Pill Control Dock */
+.ms-learner-control-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--lp-surface-2, #f4f7ff);
+  border: 1px solid var(--lp-border, #dce4f5);
+}
+
+.ms-dock-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lp-muted, #4b5873);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.ms-dock-icon-btn:hover {
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-ink, #172033);
+}
+
+.ms-dock-icon-btn--active {
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-accent, #2563eb);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.ms-dock-calm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lp-ink, #172033);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.ms-dock-calm-btn:hover {
+  background: var(--lp-surface, #ffffff);
+}
+
+.ms-dock-calm-btn--active {
+  background: var(--lp-accent, #2563eb);
+  color: var(--lp-accent-ink, #ffffff);
+}
+
+.ms-dock-icon-btn:focus-visible,
+.ms-dock-calm-btn:focus-visible,
+.ms-seg-btn:focus-visible {
+  outline: 2.5px solid var(--lp-focus-ring, #2563eb);
+  outline-offset: 2px;
+}
+
 .ms-learner-action-btn {
   display: inline-flex;
   align-items: center;
@@ -341,18 +417,18 @@
   margin-top: 2px;
 }
 
-/* Collapsible Display Settings Drawer (only shown when unlocked) */
+/* Compact Segmented Display Settings Bar */
 .ms-learner-sensory-drawer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 14px 18px;
+  gap: 10px 16px;
+  padding: 10px 14px;
   background: var(--lp-surface, #ffffff);
-  border: 1.5px solid var(--lp-border, #dce4f5);
+  border: 1px solid var(--lp-border, #dce4f5);
   border-radius: 16px;
-  box-shadow: var(--lp-card-shadow, 0 10px 28px rgba(37, 99, 235, 0.08));
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
 }
 
 .ms-learner-sensory-group {
@@ -363,21 +439,61 @@
 }
 
 .ms-learner-sensory-label {
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--lp-muted, #4b5873);
-  margin-right: 4px;
+}
+
+.ms-seg-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--lp-surface-2, #f1f5fc);
+  border: 1px solid var(--lp-border, #e2e8f5);
+}
+
+.ms-seg-btn {
+  min-height: 32px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lp-muted, #4b5873);
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.ms-seg-btn:hover:not(:disabled) {
+  color: var(--lp-ink, #172033);
+}
+
+.ms-seg-btn[aria-pressed='true'] {
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-accent, #2563eb);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.09);
+}
+
+.ms-learner-home[data-sensory-theme='dark_slate'] .ms-seg-btn[aria-pressed='true'] {
+  background: var(--lp-accent, #3b82f6);
+  color: #ffffff;
 }
 
 .ms-learner-chip-btn {
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 36px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1.5px solid var(--lp-border, #dce4f5);
+  border: 1px solid var(--lp-border, #dce4f5);
   background: var(--lp-surface-2, #f4f7ff);
   color: var(--lp-ink, #172033);
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   cursor: pointer;
 }
 
