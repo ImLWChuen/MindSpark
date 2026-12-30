@@ -13,43 +13,66 @@ import {
   Unlock,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import type { LiveLearnerMonitorItem, LiveLearnerStatus } from '@shared/models/index.js';
 import { classroomService, type LiveMonitorResponse } from '@service/classroom_service/index.js';
+import './AppleWorkspace.css';
 
-const STATUS_BADGE: Record<
-  LiveLearnerStatus,
-  { label: string; bg: string; color: string; border: string }
-> = {
+const STATUS_META: Record<LiveLearnerStatus, { label: string; pillClass: string }> = {
   ACTIVE: {
     label: 'Active',
-    bg: '#ECFDF5',
-    color: '#065F46',
-    border: '#059669',
+    pillClass: 'ap-pill ap-pill--green',
   },
   NEEDS_PROMPT: {
     label: 'Needs Prompt',
-    bg: '#FEF3C7',
-    color: '#92400E',
-    border: '#D97706',
+    pillClass: 'ap-pill ap-pill--amber',
   },
   IN_CALM_CORNER: {
     label: 'In Calm Corner',
-    bg: '#E8F9FF',
-    color: '#075985',
-    border: '#CBD5E1',
+    pillClass: 'ap-pill ap-pill--blue',
   },
   LESSON_COMPLETE: {
     label: 'Lesson Complete',
-    bg: '#F3EAF7',
-    color: '#4A154B',
-    border: '#4A154B',
+    pillClass: 'ap-pill ap-pill--purple',
   },
 };
 
+const TIER_DISPLAY: Record<string, string> = {
+  KINDERGARTEN: 'Early Years',
+  EARLY_YEARS: 'Early Years',
+  PRIMARY: 'Primary',
+  SECONDARY: 'Secondary',
+};
+
+function formatDurationSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  if (safe < 60) return `${safe}s`;
+  const mins = Math.floor(safe / 60);
+  if (mins < 60) {
+    const remSec = safe % 60;
+    return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
+  }
+  const hours = Math.floor(mins / 60);
+  const remMin = mins % 60;
+  if (hours < 24) return remMin > 0 ? `${hours}h ${remMin}m` : `${hours}h`;
+  const days = Math.floor(hours / 24);
+  const remHr = hours % 24;
+  return remHr > 0 ? `${days}d ${remHr}h` : `${days}d`;
+}
+
+function formatStatusNote(reason: string): string {
+  const idleMatch = reason.match(/Idle for (\d+)s/i);
+  if (idleMatch) {
+    const secs = Number(idleMatch[1]);
+    return `Idle for ${formatDurationSeconds(secs)}`;
+  }
+  return reason.replace(/\s*[—–]\s*/g, '. ');
+}
+
 function StatusIcon({ status }: { status: LiveLearnerStatus }) {
   if (status === 'ACTIVE')
-    return <Circle size={11} strokeWidth={2.5} fill="currentColor" aria-hidden="true" />;
+    return <Circle size={9} strokeWidth={2.5} fill="currentColor" aria-hidden="true" />;
   if (status === 'NEEDS_PROMPT')
     return <AlertTriangle size={12} strokeWidth={2.2} aria-hidden="true" />;
   if (status === 'IN_CALM_CORNER') return <Heart size={12} strokeWidth={2.2} aria-hidden="true" />;
@@ -77,7 +100,7 @@ export function LiveClassroomMonitor() {
     } catch (err) {
       setIsReconnecting(true);
       if (!monitor) {
-        setError(err instanceof Error ? err.message : 'Unable to load Live Classroom Monitor.');
+        setError(err instanceof Error ? err.message : 'Unable to load Live Classroom.');
       }
     } finally {
       if (!silent) setIsLoading(false);
@@ -100,12 +123,12 @@ export function LiveClassroomMonitor() {
         commandType: pause ? 'GLOBAL_PAUSE' : 'RESUME',
         targetScope: 'ALL_ASSIGNED',
         payload: pause
-          ? { message: 'Eyes on Teacher — pause and listen for instructions.' }
+          ? { message: 'Eyes on Teacher. Pause and listen for instructions.' }
           : { message: 'You may resume your learning activity now.' },
       });
       setCommandFeedback(
         pause
-          ? `Global pause persisted (${res.command.id.slice(0, 8)}) — "Eyes on Teacher" active.`
+          ? `Classroom paused (${res.command.id.slice(0, 8)}). Eyes on Teacher is active.`
           : `Classroom resumed (${res.command.id.slice(0, 8)}).`,
       );
       await loadMonitor(true);
@@ -134,7 +157,7 @@ export function LiveClassroomMonitor() {
       });
       setCommandFeedback(
         commandType === 'SEND_HINT'
-          ? `Hint sent to ${student.displayName} (cmd ${res.command.id.slice(0, 8)}).`
+          ? `Hint sent to ${student.displayName} (${res.command.id.slice(0, 8)}).`
           : `Unlocked next module for ${student.displayName}.`,
       );
       await loadMonitor(true);
@@ -146,74 +169,63 @@ export function LiveClassroomMonitor() {
   }
 
   return (
-    <section aria-label="Live Classroom Monitor" className="ms-mgmt-stack">
-      <div className="ms-card" style={{ display: 'grid', gap: '14px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div>
-            <h2 className="ms-card-title" style={{ margin: 0 }}>
-              View A — Live Classroom Monitor
-            </h2>
-            <p style={{ margin: '4px 0 0', color: 'var(--ink-muted)', fontSize: '0.9rem' }}>
-              Real-time session status computed from persisted learner events. Needs Prompt triggers
-              after &gt;45s idle or ≥3 retries on the same card.
-            </p>
+    <section aria-label="Live Classroom Monitor" className="ap-stack">
+      <div className="ap-surface">
+        <div className="ap-header">
+          <div className="ap-header-copy">
+            <div className="ap-title-row">
+              <h2 className="ap-title">Live Classroom</h2>
+              <span
+                className={`ap-pill ${isReconnecting ? 'ap-pill--amber' : 'ap-pill--slate'}`}
+                role="status"
+              >
+                {isReconnecting ? (
+                  <>
+                    <WifiOff size={12} aria-hidden="true" />
+                    <span>Reconnecting</span>
+                  </>
+                ) : (
+                  <>
+                    <Wifi size={12} aria-hidden="true" />
+                    <span>
+                      {monitor?.realtimeTransport === 'supabase_broadcast'
+                        ? 'Live Broadcast'
+                        : 'Live Sync'}
+                    </span>
+                  </>
+                )}
+              </span>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span
-              className="ms-mgmt-pill ms-mgmt-pill--muted"
-              role="status"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            >
-              {isReconnecting ? (
-                <>
-                  <WifiOff size={14} aria-hidden="true" /> Reconnecting (showing last confirmed
-                  state)
-                </>
-              ) : (
-                <>
-                  <Wifi size={14} aria-hidden="true" />{' '}
-                  {monitor?.realtimeTransport === 'supabase_broadcast'
-                    ? 'Realtime Broadcast'
-                    : 'Resilient Polling Active'}
-                </>
-              )}
-            </span>
 
+          <div className="ap-actions">
             <button
               type="button"
-              className="btn btn-primary"
+              className="ap-btn ap-btn--primary"
               disabled={busyCommand !== null}
               onClick={() => void handleGlobalPause(true)}
             >
-              <Eye size={16} aria-hidden="true" />
-              <span>{busyCommand === 'pause' ? 'Pausing…' : 'Eyes on Teacher (Pause All)'}</span>
+              <Eye size={15} strokeWidth={2} aria-hidden="true" />
+              <span>{busyCommand === 'pause' ? 'Pausing…' : 'Eyes on Teacher'}</span>
             </button>
 
             <button
               type="button"
-              className="btn"
+              className="ap-btn"
               disabled={busyCommand !== null}
               onClick={() => void handleGlobalPause(false)}
             >
-              <Play size={16} aria-hidden="true" />
+              <Play size={14} strokeWidth={2} aria-hidden="true" />
               <span>Resume All</span>
             </button>
 
             <button
               type="button"
-              className="btn"
+              className="ap-btn ap-btn--icon"
               onClick={() => void loadMonitor(false)}
               aria-label="Refresh classroom monitor"
             >
-              <RefreshCw size={15} aria-hidden="true" />
+              <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -230,119 +242,99 @@ export function LiveClassroomMonitor() {
         )}
 
         {isLoading && !monitor ? (
-          <p style={{ color: 'var(--ink-muted)' }}>Loading live classroom telemetry…</p>
+          <div className="ap-empty">Loading live classroom sessions…</div>
         ) : !monitor || monitor.learners.length === 0 ? (
-          <p style={{ color: 'var(--ink-muted)' }}>
+          <div className="ap-empty">
             No active learners assigned yet. Assign learners in Student Profiles to monitor
             sessions.
-          </p>
+          </div>
         ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-              gap: '14px',
-            }}
-          >
+          <div className="ap-live-grid">
             {monitor.learners.map((learner) => {
-              const badge = STATUS_BADGE[learner.status];
+              const statusMeta = STATUS_META[learner.status];
+              const isOnline = learner.connectivity === 'ONLINE';
+              const tierLabel =
+                TIER_DISPLAY[learner.developmentalTier] ?? learner.developmentalTier;
+
               return (
-                <article
-                  key={learner.studentId}
-                  style={{
-                    border: `1.5px solid ${badge.border}`,
-                    borderRadius: '16px',
-                    padding: '16px',
-                    background: 'var(--surface)',
-                    display: 'grid',
-                    gap: '10px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                <article key={learner.studentId} className="ap-live-card">
+                  <div className="ap-live-card-head">
                     <div>
-                      <strong style={{ fontSize: '1.05rem' }}>{learner.displayName}</strong>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                        {learner.developmentalTier}
+                      <div className="ap-live-name">{learner.displayName}</div>
+                      <div className="ap-live-tier">
+                        {tierLabel}
                         {learner.classroomGroup ? ` · ${learner.classroomGroup}` : ''}
                       </div>
                     </div>
-                    <span
-                      className="ms-icon-inline"
-                      style={{
-                        background: badge.bg,
-                        color: badge.color,
-                        border: `1px solid ${badge.border}`,
-                        borderRadius: '999px',
-                        padding: '4px 10px',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        alignSelf: 'start',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
+                    <span className={statusMeta.pillClass}>
                       <StatusIcon status={learner.status} />
-                      <span>{badge.label}</span>
+                      <span>{statusMeta.label}</span>
                     </span>
                   </div>
 
-                  <div
-                    style={{
-                      fontSize: '0.85rem',
-                      color: 'var(--ink-muted)',
-                      display: 'grid',
-                      gap: '4px',
-                    }}
-                  >
-                    <div>
-                      <strong>Activity:</strong>{' '}
-                      {learner.currentActivityTitle ?? 'No active module'}
+                  <div className="ap-live-details">
+                    <div className="ap-live-detail-row">
+                      <span className="ap-live-detail-key">Activity</span>
+                      <span className="ap-live-detail-val">
+                        {learner.currentActivityTitle ?? 'None active'}
+                      </span>
                     </div>
-                    <div>
-                      <strong>Card:</strong> {learner.currentCardId ?? '—'} (Retries:{' '}
-                      {learner.currentCardRetries})
+                    <div className="ap-live-detail-row">
+                      <span className="ap-live-detail-key">Card</span>
+                      <span className="ap-live-detail-val">
+                        {learner.currentCardId ?? 'None'} · {learner.currentCardRetries}{' '}
+                        {learner.currentCardRetries === 1 ? 'retry' : 'retries'}
+                      </span>
                     </div>
-                    <div>
-                      <strong>Status note:</strong> {learner.statusReason}
+                    <div className="ap-live-detail-row">
+                      <span className="ap-live-detail-key">Status</span>
+                      <span
+                        className="ap-live-detail-val"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      >
+                        <span
+                          className={`ap-dot ${isOnline ? 'ap-dot--green' : 'ap-dot--slate'}`}
+                          aria-hidden="true"
+                        />
+                        <span>{isOnline ? 'Online' : 'Offline'}</span>
+                      </span>
                     </div>
                     {learner.inCalmCorner && (
-                      <div style={{ color: '#075985', fontWeight: 600 }}>
-                        <Heart size={13} aria-hidden="true" /> Calm Corner duration:{' '}
-                        {learner.calmCornerDurationSeconds}s
+                      <div className="ap-live-detail-row">
+                        <span className="ap-live-detail-key">Calm Corner</span>
+                        <span className="ap-live-detail-val" style={{ color: '#0369a1' }}>
+                          {formatDurationSeconds(learner.calmCornerDurationSeconds)}
+                        </span>
                       </div>
                     )}
-                    <div>
-                      <strong>Connectivity:</strong> {learner.connectivity}
-                    </div>
+                    <div className="ap-live-note">{formatStatusNote(learner.statusReason)}</div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  <div className="ap-live-card-foot">
                     <button
                       type="button"
-                      className="btn"
-                      style={{ minHeight: '44px', fontSize: '0.82rem' }}
+                      className="ap-btn ap-btn--sm"
                       disabled={busyCommand !== null}
                       onClick={() => void handleLearnerAction(learner, 'SEND_HINT')}
                     >
-                      <Lightbulb size={14} aria-hidden="true" />
+                      <Lightbulb size={13} strokeWidth={2} aria-hidden="true" />
                       <span>Send Hint</span>
                     </button>
                     <button
                       type="button"
-                      className="btn"
-                      style={{ minHeight: '44px', fontSize: '0.82rem' }}
+                      className="ap-btn ap-btn--sm"
                       disabled={busyCommand !== null}
                       onClick={() => void handleLearnerAction(learner, 'UNLOCK_MODULE')}
                     >
-                      <Unlock size={14} aria-hidden="true" />
+                      <Unlock size={13} strokeWidth={2} aria-hidden="true" />
                       <span>Unlock Next</span>
                     </button>
                     <button
                       type="button"
-                      className="btn"
-                      style={{ minHeight: '44px', fontSize: '0.82rem' }}
+                      className="ap-btn ap-btn--sm"
                       onClick={() => setInspectedLearnerId(learner.studentId)}
                     >
-                      <HelpCircle size={14} aria-hidden="true" />
+                      <HelpCircle size={13} strokeWidth={2} aria-hidden="true" />
                       <span>View Card</span>
                     </button>
                   </div>
@@ -354,28 +346,45 @@ export function LiveClassroomMonitor() {
       </div>
 
       {inspectedLearner && (
-        <div className="ms-card" role="region" aria-label="Current learner card details">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0 }}>
-              <CheckCircle2 size={16} aria-hidden="true" /> Current Card —{' '}
-              {inspectedLearner.displayName}
+        <div className="ap-surface" role="region" aria-label="Current learner card details">
+          <div className="ap-header">
+            <h3 className="ap-section-title">
+              <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
+              <span>Current Card · {inspectedLearner.displayName}</span>
             </h3>
-            <button type="button" className="btn" onClick={() => setInspectedLearnerId(null)}>
-              Close
+            <button
+              type="button"
+              className="ap-btn ap-btn--sm"
+              onClick={() => setInspectedLearnerId(null)}
+            >
+              <X size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Close</span>
             </button>
           </div>
-          <p style={{ margin: '8px 0 4px' }}>
-            <strong>Module:</strong> {inspectedLearner.currentActivityTitle ?? 'None active'} |{' '}
-            <strong>Card ID:</strong> {inspectedLearner.currentCardId ?? '—'} |{' '}
-            <strong>Retries:</strong> {inspectedLearner.currentCardRetries}
-          </p>
-          <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
-            Active sensory profile: Theme={inspectedLearner.activeSensoryConfig.visual.theme}, Font=
-            {inspectedLearner.activeSensoryConfig.visual.fontFamily} (
-            {inspectedLearner.activeSensoryConfig.visual.fontScale}x), Motor=
-            {inspectedLearner.activeSensoryConfig.motor.inputMode} (
-            {inspectedLearner.activeSensoryConfig.motor.tapDebounceMs}ms debounce).
-          </p>
+          <div className="ap-live-details">
+            <div className="ap-live-detail-row">
+              <span className="ap-live-detail-key">Module</span>
+              <span className="ap-live-detail-val">
+                {inspectedLearner.currentActivityTitle ?? 'None active'}
+              </span>
+            </div>
+            <div className="ap-live-detail-row">
+              <span className="ap-live-detail-key">Card ID</span>
+              <span className="ap-live-detail-val">
+                {inspectedLearner.currentCardId ?? 'None'} · {inspectedLearner.currentCardRetries}{' '}
+                {inspectedLearner.currentCardRetries === 1 ? 'retry' : 'retries'}
+              </span>
+            </div>
+            <div className="ap-live-detail-row">
+              <span className="ap-live-detail-key">Sensory Profile</span>
+              <span className="ap-live-detail-val">
+                {inspectedLearner.activeSensoryConfig.visual.theme} ·{' '}
+                {inspectedLearner.activeSensoryConfig.visual.fontFamily} (
+                {inspectedLearner.activeSensoryConfig.visual.fontScale}x) ·{' '}
+                {inspectedLearner.activeSensoryConfig.motor.inputMode}
+              </span>
+            </div>
+          </div>
         </div>
       )}
     </section>

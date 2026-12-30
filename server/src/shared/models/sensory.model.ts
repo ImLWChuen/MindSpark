@@ -99,6 +99,28 @@ export type SensoryVisualTheme =
   'soft_cream' | 'dark_slate' | 'high_contrast' | 'protanopia' | 'deuteranopia' | 'tritanopia';
 export type SensoryFontFamily = 'Atkinson' | 'OpenDyslexic' | 'System';
 export type SensoryInputMode = 'tap_only' | 'tap_and_drag';
+export type LearnerBackgroundId =
+  | 'default'
+  | 'gradient_sky_lavender'
+  | 'gradient_sunny_orange'
+  | 'gradient_mint_sky'
+  | 'gradient_peach_blossom'
+  | 'scene_happy_farm'
+  | 'scene_sunny_school'
+  | 'scene_cozy_home'
+  | 'scene_green_park';
+
+export const LEARNER_BACKGROUNDS: readonly LearnerBackgroundId[] = [
+  'default',
+  'gradient_sky_lavender',
+  'gradient_sunny_orange',
+  'gradient_mint_sky',
+  'gradient_peach_blossom',
+  'scene_happy_farm',
+  'scene_sunny_school',
+  'scene_cozy_home',
+  'scene_green_park',
+] as const;
 
 export const SENSORY_TONE_PROFILES: readonly SensoryToneProfile[] = [
   'gentle_chime',
@@ -140,6 +162,7 @@ export interface SensoryVisualConfig {
   fontScale: number; // 1.0-2.0
   reduceMotion: boolean;
   focusMode: boolean;
+  homeBackground?: LearnerBackgroundId;
 }
 
 export interface SensoryMotorConfig {
@@ -256,6 +279,9 @@ export function normalizeSensoryConfig(
   const inputMode = SENSORY_INPUT_MODES.includes(motor.inputMode as SensoryInputMode)
     ? (motor.inputMode as SensoryInputMode)
     : base.motor.inputMode;
+  const homeBackground = LEARNER_BACKGROUNDS.includes(visual.homeBackground as LearnerBackgroundId)
+    ? (visual.homeBackground as LearnerBackgroundId)
+    : undefined;
 
   return {
     schemaVersion: 1,
@@ -272,6 +298,7 @@ export function normalizeSensoryConfig(
       reduceMotion:
         typeof visual.reduceMotion === 'boolean' ? visual.reduceMotion : base.visual.reduceMotion,
       focusMode: typeof visual.focusMode === 'boolean' ? visual.focusMode : base.visual.focusMode,
+      ...(homeBackground ? { homeBackground } : {}),
     },
     motor: {
       inputMode,
@@ -328,6 +355,12 @@ export function validateStrictSensoryConfig(
     }
     if (typeof visual.focusMode !== 'boolean') {
       errors.push('sensoryConfig.visual.focusMode must be boolean.');
+    }
+    if (
+      visual.homeBackground !== undefined &&
+      !LEARNER_BACKGROUNDS.includes(visual.homeBackground as LearnerBackgroundId)
+    ) {
+      errors.push('sensoryConfig.visual.homeBackground is not a supported background.');
     }
   }
 

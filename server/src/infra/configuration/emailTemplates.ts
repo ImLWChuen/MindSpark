@@ -479,12 +479,12 @@ export function buildEducatorApprovedEmail(params: {
 export function buildTestNotificationEmail(params: {
   recipientName?: string;
   appUrl: string;
+  senderAddress: string;
   appOrigin?: string;
   currentYear?: number;
 }): RenderedTransactionalEmail {
   const options: TransactionalEmailOptions = {
-    preheader:
-      'Your MindSpark email notifications are configured and delivering properly from mindspark.usm.support@gmail.com.',
+    preheader: `Your MindSpark email notifications are configured and delivering properly from ${params.senderAddress}.`,
     eyebrow: 'Notification Settings',
     title: 'Email notifications are active',
     recipientName: params.recipientName,
@@ -494,7 +494,7 @@ export function buildTestNotificationEmail(params: {
     ],
     callout: {
       label: 'Verified sender',
-      value: MINDSPARK_SUPPORT_EMAIL,
+      value: params.senderAddress,
       detail: 'Automated notifications and security alerts are sent from this address.',
       tone: 'success',
       icon: 'approved',

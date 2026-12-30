@@ -162,6 +162,7 @@ export class NotificationService {
     const testEmail = buildTestNotificationEmail({
       recipientName: recipient.fullName,
       appUrl,
+      senderAddress: sender,
       appOrigin: appUrl,
     });
     await sendEmail({

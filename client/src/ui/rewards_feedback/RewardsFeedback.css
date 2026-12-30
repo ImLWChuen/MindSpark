@@ -233,6 +233,31 @@
   animation: rf-sticker-reveal 360ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
 }
 
+.rf-sticker-spotlight--collection {
+  background-color: var(--lp-surface-2, #f4f7ff);
+  border-color: var(--lp-border, #dce4f5);
+}
+
+.rf-sticker-earned-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 18px;
+  background-color: var(--lp-surface, #ffffff);
+  border: 1.5px solid var(--lp-border, #dce4f5);
+  color: var(--lp-ink, #172033);
+  font-weight: 700;
+  font-size: 0.8rem;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+}
+
+.rf-sticker-earned-chip--next {
+  border-style: dashed;
+  color: var(--lp-muted, #4b5873);
+}
+
 /* Reward & Achievement Showcase Section (Zero nested heavy wireframes) */
 .rf-summary-panel {
   display: flex;

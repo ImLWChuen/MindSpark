@@ -39,6 +39,7 @@ import {
 } from '@service/feedback_service/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
+import { useCalmMode } from '@ui/motion/index.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
 import { StickerArtwork } from '@ui/learning_player/artwork/index.js';
 import { sensorySound } from './soundSynthesizer.js';
@@ -72,7 +73,6 @@ export function StickerBookModal({
   onClose,
 }: StickerBookModalProps) {
   const [activeSeries, setActiveSeries] = useState<StickerSeriesId>('starter');
-  const resolvedTheme = resolveLearnerTheme(student);
   const [activeTab, setActiveTab] = useState<ModalTab>('stickers');
   const [editingGoal, setEditingGoal] = useState(false);
 
@@ -102,8 +102,10 @@ export function StickerBookModal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
+  const { isCalmMode: globalCalmMode, setCalmMode: setGlobalCalmMode } = useCalmMode();
+  const resolvedTheme = resolveLearnerTheme(student, { calmMode: globalCalmMode });
   const { celebrationSoundEnabled, rewardsEnabled } = student.preferences;
-  const isCalmMode = calmModeEnabledLocal;
+  const isCalmMode = globalCalmMode || calmModeEnabledLocal;
   const canPlayAudio = rewardsEnabled && celebrationSoundEnabled && !isCalmMode;
   const metrics = feedbackService.getResilienceMetrics(student.id);
   const practiceStreak = feedbackService.getPracticeStreak(student.id);
@@ -173,6 +175,7 @@ export function StickerBookModal({
     try {
       const updatedPrefs = await profileService.updateStudentPreferences(student.id, nextPrefs);
       setCalmModeEnabledLocal(true);
+      setGlobalCalmMode(true);
       onStudentUpdated?.({
         ...student,
         preferences: updatedPrefs,

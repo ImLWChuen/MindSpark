@@ -110,7 +110,11 @@ describe('Canonical Reporting Data Integrity & Unified A4 PDF Generation', () =>
     expect(weightedRoundedPct(totalCorrect, totalQuestions)).toBe(82);
     expect(countDistinctSessions(attempts, 'Asia/Kuala_Lumpur')).toBe(5);
 
-    const skills = computeSkillProgressList(attempts, DEFAULT_CLASSIFICATION_THRESHOLDS, 'Asia/Kuala_Lumpur');
+    const skills = computeSkillProgressList(
+      attempts,
+      DEFAULT_CLASSIFICATION_THRESHOLDS,
+      'Asia/Kuala_Lumpur',
+    );
     const literacy = skills.find((s) => s.skillName === 'Alphabet recognition')!;
     const numeracy = skills.find((s) => s.skillName === 'Early numeracy')!;
     expect(literacy.accuracyPct).toBe(80);
@@ -273,5 +277,105 @@ describe('Canonical Reporting Data Integrity & Unified A4 PDF Generation', () =>
     expect(parsed.getPageCount()).toBeGreaterThanOrEqual(2);
     expect(Math.round(parsed.getPage(0).getSize().width)).toBe(595);
     expect(Math.round(parsed.getPage(0).getSize().height)).toBe(842);
+  });
+
+  it('normalizes em/en dashes and dynamically paginates multi-page reports with long names, long comments, and zero observations', async () => {
+    expect(toPdfSafeText('Progress — Term 1 – Dec 2026')).toBe('Progress - Term 1 - Dec 2026');
+
+    const manyAttempts: ReportMetricAttemptInput[] = Array.from({ length: 22 }, (_, i) => ({
+      id: `att-long-${i + 1}`,
+      sessionId: `sess-${(i % 8) + 1}`,
+      activityId: `act-${(i % 6) + 1}`,
+      activityCode: `ACT-0${(i % 6) + 1}`,
+      activityTitle: `Extended Community Navigation and Independent Daily Routine Sequencing Practice Part ${(i % 6) + 1}`,
+      activityType: i % 3 === 0 ? 'LITERACY' : i % 3 === 1 ? 'NUMERACY' : 'VISUAL_MATCHING',
+      skillCategory: `Foundational Skill Domain ${(i % 8) + 1}: Everyday Functional Comprehension`,
+      difficulty: i % 2 === 0 ? 'EASY' : 'MEDIUM',
+      status: 'COMPLETED',
+      accuracy: 60 + (i % 5) * 10,
+      correctCount: 3 + (i % 3),
+      totalQuestions: 5,
+      retries: i % 3,
+      startedAt: `2026-12-${String(Math.min(28, i + 1)).padStart(2, '0')}T02:00:00.000Z`,
+      completedAt: `2026-12-${String(Math.min(28, i + 1)).padStart(2, '0')}T02:10:00.000Z`,
+      educatorNotes: [],
+    }));
+
+    const longComment = Array.from(
+      { length: 14 },
+      (_, idx) =>
+        `Observation paragraph ${idx + 1}: The learner responded calmly to predictable visual schedules, completed sequencing tasks at a steady pace, and showed improved confidence when given clear spoken instructions.`,
+    ).join(' ');
+
+    const multiPageReport: StudentProgressReport = {
+      student: SAMPLE_STUDENT,
+      assignedEducatorName: 'Loh Wei Chuen',
+      range: '90d',
+      timeZone: 'Asia/Kuala_Lumpur',
+      periodLabel: 'Last 90 days',
+      generatedAt: '2026-12-30T10:00:00.000Z',
+      thresholds: DEFAULT_CLASSIFICATION_THRESHOLDS,
+      sourceBreakdown: {
+        classroom: { attempts: 18, accuracy: 82 },
+        home: { attempts: 4, accuracy: 95 },
+      },
+      summary: {
+        studentId: SAMPLE_STUDENT.id,
+        totalAttempts: manyAttempts.length,
+        completedAttempts: manyAttempts.length,
+        incompleteAttempts: 0,
+        averageAccuracy: 82,
+        weightedAccuracyPct: 82,
+        completionRatePct: 100,
+        totalCorrect: 88,
+        totalQuestions: 110,
+        totalRetries: 22,
+        sessionsCount: 8,
+        notesCount: 0,
+        totalStarsEarned: 40,
+        independentCount: 0,
+        knownAssistanceCount: 0,
+        missingAssistanceCount: 110,
+        independentRatePct: null,
+      },
+      skillProgress: computeSkillProgressList(manyAttempts),
+      independence: computeAssistanceDistribution(manyAttempts, []),
+      historicalComparisons: computeComparableHistoryGroups(manyAttempts),
+      activities: [],
+      sessions: [],
+      recentAttempts: manyAttempts.map((a) => ({
+        attemptId: a.id,
+        sessionId: a.sessionId,
+        activityId: a.activityId,
+        activityCode: a.activityCode,
+        activityTitle: a.activityTitle,
+        activityType: a.activityType,
+        skillCategory: a.skillCategory,
+        difficulty: a.difficulty,
+        status: 'COMPLETED',
+        accuracy: a.accuracy,
+        correctCount: a.correctCount,
+        totalQuestions: a.totalQuestions,
+        retries: a.retries,
+        startedAt: a.startedAt,
+        completedAt: a.completedAt ?? a.startedAt,
+        educatorNotes: [],
+      })),
+      teacherComments: {
+        comments: longComment,
+        nextTeachingSteps:
+          'Continue weekly sequencing practice and introduce medium difficulty prompts.',
+        updatedBy: 'Loh Wei Chuen',
+        updatedAt: '2026-12-30T10:00:00.000Z',
+      },
+    };
+
+    const pdfBytes = await generateCanonicalStudentPdf(multiPageReport);
+    const parsed = await PDFDocument.load(pdfBytes);
+    expect(parsed.getPageCount()).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < parsed.getPageCount(); i += 1) {
+      expect(Math.round(parsed.getPage(i).getSize().width)).toBe(595);
+      expect(Math.round(parsed.getPage(i).getSize().height)).toBe(842);
+    }
   });
 });

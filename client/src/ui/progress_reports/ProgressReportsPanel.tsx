@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, ChevronRight, RefreshCw, Search, X } from 'lucide-react';
+import {
+  Activity,
+  Calendar,
+  CheckCircle2,
+  ChevronRight,
+  MessageSquareText,
+  RefreshCw,
+  Search,
+  Target,
+  Users,
+  X,
+} from 'lucide-react';
 import type { User } from '@shared/models/index.js';
 import {
   REPORT_RANGES,
@@ -212,10 +223,13 @@ export function ProgressReportsPanel({
   return (
     <div className="pr-panel">
       <div className="pr-toolbar pr-no-print">
-        <div>
+        <div className="pr-header-copy">
           <h1 className="pr-page-title">Progress reports</h1>
           <p className="pr-meta">
-            Select a learner to view their student progress report and download the A4 PDF.
+            {overview?.periodLabel ?? RANGE_LABELS[range]}
+            {loadedAt
+              ? ` · Updated ${loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+              : ''}
           </p>
         </div>
 
@@ -301,36 +315,6 @@ export function ProgressReportsPanel({
         </div>
       )}
 
-      <div className="pr-index-bar pr-no-print">
-        <div className="pr-search-wrap">
-          <Search size={16} strokeWidth={2} className="pr-search-icon" aria-hidden="true" />
-          <input
-            type="search"
-            className="ms-input pr-search-input"
-            placeholder="Search learners..."
-            aria-label="Search learners"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="pr-search-clear"
-              aria-label="Clear search"
-              onClick={() => setSearchQuery('')}
-            >
-              <X size={14} strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-        <span className="pr-meta">
-          {overview?.periodLabel ?? RANGE_LABELS[range]}
-          {loadedAt
-            ? ` · Updated ${loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
-            : ''}
-        </span>
-      </div>
-
       {error && (
         <div role="alert" className="ms-alert-error">
           {error}{' '}
@@ -343,11 +327,39 @@ export function ProgressReportsPanel({
       <PullToRefresh onRefresh={loadOverview}>
         <DeviceSyncPanel status={deviceSync} learnerName={learnerName} onSyncNow={syncNow} />
 
-        <section className="ms-card pr-stack" aria-label="Learners">
-          <div className="pr-row">
-            <h2 className="ms-card-title" style={{ margin: 0 }}>
-              Learners ({filteredLearners.length})
-            </h2>
+        <section className="ms-card pr-stack pr-surface-card" aria-label="Learners">
+          <div className="pr-list-header">
+            <div className="pr-list-title-group">
+              <span className="pr-cat-icon-badge pr-cat-icon-badge--blue" aria-hidden="true">
+                <Users size={15} strokeWidth={2.2} />
+              </span>
+              <h2 className="pr-section-title" style={{ margin: 0 }}>
+                Learners
+              </h2>
+              <span className="pr-count-pill">{filteredLearners.length}</span>
+            </div>
+
+            <div className="pr-search-wrap pr-no-print">
+              <Search size={15} strokeWidth={2} className="pr-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="ms-input pr-search-input"
+                placeholder="Search learners..."
+                aria-label="Search learners"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="pr-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X size={14} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
 
           {isLoading && !overview && (
@@ -406,25 +418,57 @@ export function ProgressReportsPanel({
                             : 'No activities recorded in this period'}
                         </span>
                       </span>
-                      <span className="pr-learner-stat">
-                        <span className="pr-strong">{learner.sessionsCount ?? 0}</span>
+                      <span className="pr-learner-stat" title="Recorded sessions">
+                        <span className="pr-learner-stat-val">
+                          <Activity
+                            size={13}
+                            strokeWidth={2}
+                            className="pr-cat--blue"
+                            aria-hidden="true"
+                          />
+                          <span className="pr-strong">{learner.sessionsCount ?? 0}</span>
+                        </span>
                         <span className="pr-meta">sessions</span>
                       </span>
-                      <span className="pr-learner-stat">
-                        <span className="pr-strong">
-                          {learner.completedCount}/{learner.attemptsCount}
+                      <span className="pr-learner-stat" title="Activities completed">
+                        <span className="pr-learner-stat-val">
+                          <CheckCircle2
+                            size={13}
+                            strokeWidth={2}
+                            className="pr-cat--green"
+                            aria-hidden="true"
+                          />
+                          <span className="pr-strong">
+                            {learner.completedCount}/{learner.attemptsCount}
+                          </span>
                         </span>
                         <span className="pr-meta">completed</span>
                       </span>
-                      <span className="pr-learner-stat">
-                        <span className="pr-strong">
-                          {weighted !== null ? `${weighted}%` : 'No Data'}
+                      <span className="pr-learner-stat" title="Weighted accuracy">
+                        <span className="pr-learner-stat-val">
+                          <Target
+                            size={13}
+                            strokeWidth={2}
+                            className="pr-cat--indigo"
+                            aria-hidden="true"
+                          />
+                          <span className="pr-strong">
+                            {weighted !== null ? `${weighted}%` : 'No Data'}
+                          </span>
                         </span>
                         <span className="pr-meta">accuracy</span>
                       </span>
-                      <span className="pr-learner-stat">
-                        <span className="pr-strong">{learner.notesCount ?? 0}</span>
-                        <span className="pr-meta">observations</span>
+                      <span className="pr-learner-stat" title="Educator observations">
+                        <span className="pr-learner-stat-val">
+                          <MessageSquareText
+                            size={13}
+                            strokeWidth={2}
+                            className="pr-cat--amber"
+                            aria-hidden="true"
+                          />
+                          <span className="pr-strong">{learner.notesCount ?? 0}</span>
+                        </span>
+                        <span className="pr-meta">notes</span>
                       </span>
                       <span className="pr-chevron" aria-hidden="true">
                         <ChevronRight size={18} strokeWidth={2} />

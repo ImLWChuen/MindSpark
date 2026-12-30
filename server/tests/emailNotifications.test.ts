@@ -237,14 +237,17 @@ describe('Email deliverability headers and MindSpark transactional email system'
     expect(approved.html).toContain('Sign in to MindSpark');
     expect(approved.text).toContain('https://mindspark-teal.vercel.app');
 
+    const customSender = 'MindSpark <noreply@mindspark.my>';
     const testMail = buildTestNotificationEmail({
       recipientName: 'Cikgu Amina',
       appUrl: 'https://mindspark-teal.vercel.app',
+      senderAddress: customSender,
     });
     expect(testMail.subject).toBe('Test email notification from MindSpark');
     expect(testMail.html).toContain('Notification Settings');
     expect(testMail.html).toContain('/assets/email/icon-approved.png');
-    expect(testMail.html).toContain(DEFAULT_SUPPORT_EMAIL);
+    expect(testMail.html).toContain('MindSpark &lt;noreply@mindspark.my&gt;');
+    expect(testMail.text).toContain(`Verified sender: ${customSender}`);
 
     const eventMail = buildNotificationEventEmail({
       recipientName: 'Cikgu Amina',

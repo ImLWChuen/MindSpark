@@ -29,6 +29,8 @@ export interface ActivityQuestionViewProps {
   activityType: ActivityType;
   question: ActivityQuestion;
   audioEnabled: boolean;
+  /** When false (e.g. Calm Mode active without Audio Required), suppresses automatic playback on load while keeping Listen Again active. */
+  autoPlayAudio?: boolean;
   narrationVolume?: number;
   disabled: boolean;
   lastEvaluation: AnswerEvaluation | null;
@@ -77,6 +79,7 @@ export function ActivityQuestionView({
   activityType,
   question,
   audioEnabled,
+  autoPlayAudio = true,
   narrationVolume = 80,
   disabled,
   lastEvaluation,
@@ -145,7 +148,7 @@ export function ActivityQuestionView({
   useEffect(() => {
     setHighlightedWordIdx(-1);
     setPlaybackNotice(null);
-    if (shouldSpeakQuestion) {
+    if (shouldSpeakQuestion && autoPlayAudio) {
       triggerPromptSpeech();
     } else {
       stopSpeech();
@@ -157,6 +160,7 @@ export function ActivityQuestionView({
     question.id,
     spokenPrompt,
     shouldSpeakQuestion,
+    autoPlayAudio,
     narrationVolume,
     tierConfig.wordHighlightingDefault,
   ]);

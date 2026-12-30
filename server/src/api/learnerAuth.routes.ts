@@ -27,6 +27,7 @@ import { feedbackService } from '@service/feedback_service/index.js';
 import { LearningEngineService } from '@service/learning_engine/index.js';
 import { ProfileService } from '@service/profile_service/index.js';
 import {
+  LEARNER_BACKGROUNDS,
   SENSORY_FONT_FAMILIES,
   SENSORY_INPUT_MODES,
   SENSORY_TONE_PROFILES,
@@ -151,6 +152,7 @@ const learnerSensoryConfigSchema = z.object({
     fontScale: z.number().min(1.0).max(2.0),
     reduceMotion: z.boolean(),
     focusMode: z.boolean(),
+    homeBackground: z.enum(LEARNER_BACKGROUNDS as unknown as [string, ...string[]]).optional(),
   }),
   motor: z.object({
     inputMode: z.enum(SENSORY_INPUT_MODES as unknown as [string, ...string[]]),
@@ -613,16 +615,33 @@ learnerAuthRouter.get('/me/visual-schedules', async (req, res, next) => {
   const queryStarted = performance.now();
   try {
     const studentId = req.learnerId!;
-    const schedules = await prisma.visualSchedule.findMany({
+    const rawSchedules = await prisma.visualSchedule.findMany({
       where: { studentId, isActive: true },
       orderBy: { updatedAt: 'desc' },
       take: 2,
       include: {
         items: {
           orderBy: { sortOrder: 'asc' },
+          include: {
+            activity: {
+              select: {
+                title: true,
+              },
+            },
+          },
         },
       },
     });
+    const schedules = rawSchedules.map((schedule) => ({
+      id: schedule.id,
+      title: schedule.title,
+      items: schedule.items.map((item, idx) => ({
+        id: item.id,
+        label: item.activity?.title ?? `Step ${idx + 1}`,
+        sortOrder: item.sortOrder,
+        status: item.status,
+      })),
+    }));
     sendTimedLearnerJson(res, { schedules }, queryStarted, {
       visual_schedules: performance.now() - queryStarted,
     });

@@ -364,16 +364,28 @@ describe('Educator Dashboard', () => {
       assignedAt: `2026-12-0${idx + 1}T08:00:00.000Z`,
     }));
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          ...base,
-          students: manyStudents,
-          assignments: manyAssignments,
+    const populatedPayload = {
+      ...base,
+      students: manyStudents,
+      assignments: manyAssignments,
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(populatedPayload), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ notifications: [], unreadCount: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
+      );
+    });
 
     const { container } = render(<App />);
 
