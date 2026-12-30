@@ -1,9 +1,9 @@
 /**
  * server/src/service/progress_service/studentReportPdf.ts
- * Responsibility: Single canonical A4 PDF generator for MindSpark Student Progress Reports.
- * Renders Page 1 (Overview, 4 Key Metrics, Skill Progress & Configured Thresholds) and Page 2+
- * (Independence & Assistance, Like-for-Like Historical Comparisons, Session History, Observations,
- * Teacher's Comments, Next Teaching Steps, and Educator Sign-off) using pdf-lib + Unicode fonts.
+ * Responsibility: Canonical A4 Student Progress Report PDF generator for MindSpark.
+ * Uses pdf-lib + fontkit with embedded Inter (400/500/600/700) and DejaVuSans/Unifont
+ * Unicode fallbacks, dynamic text measurement, repeated table headers on page breaks,
+ * and exact parity with the web Student Progress Report metrics and design tokens.
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -22,6 +22,7 @@ import {
 import type { StudentProgressReport } from '@shared/types/report.types.js';
 import {
   DEFAULT_CLASSIFICATION_THRESHOLDS,
+  formatFractionLabel,
   formatPercentage,
   normalizeThresholds,
   weightedPct,
@@ -30,29 +31,50 @@ import { config } from '@infra/configuration/index.js';
 
 const require = createRequire(import.meta.url);
 
-const PAGE_WIDTH = 595.28; // A4 portrait width (pt)
-const PAGE_HEIGHT = 841.89; // A4 portrait height (pt)
-const MARGIN_X = 40;
-const MARGIN_TOP = 42;
-const MARGIN_BOTTOM = 44;
+// A4 portrait dimensions (pt) and ~16.2mm margins
+const PAGE_WIDTH = 595.28;
+const PAGE_HEIGHT = 841.89;
+const MARGIN_X = 46;
+const MARGIN_TOP = 46;
+const MARGIN_BOTTOM = 52;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
 
-const COLOR_INK = rgb(0.06, 0.09, 0.16); // #0F172A
-const COLOR_MUTED = rgb(0.28, 0.33, 0.41); // #475569
-const COLOR_PRIMARY = rgb(0.145, 0.388, 0.922); // #2563EB
-const COLOR_SOFT_BG = rgb(0.96, 0.975, 0.995);
-const COLOR_CARD_BG = rgb(0.985, 0.99, 0.998);
-const COLOR_BORDER = rgb(0.84, 0.88, 0.93);
-const COLOR_BAR_BG = rgb(0.89, 0.92, 0.95);
-const COLOR_SUCCESS = rgb(0.04, 0.52, 0.36);
-const COLOR_AMBER = rgb(0.71, 0.42, 0.04);
-const COLOR_WHITE = rgb(1, 1, 1);
+// Apple Health / Apple Numbers design palette (exact parity with web report)
+const COLOR_INK = rgb(29 / 255, 29 / 255, 31 / 255); // #1D1D1F
+const COLOR_INK_2 = rgb(110 / 255, 110 / 255, 115 / 255); // #6E6E73
+const COLOR_INK_3 = rgb(142 / 255, 142 / 255, 147 / 255); // #8E8E93
+const COLOR_BLUE = rgb(0, 122 / 255, 1); // #007AFF
+const COLOR_GREEN = rgb(36 / 255, 138 / 255, 61 / 255); // #248A3D
+const COLOR_GREEN_BG = rgb(234 / 255, 247 / 255, 238 / 255); // #EAF7EE
+const COLOR_DEVELOPING = rgb(40 / 255, 112 / 255, 207 / 255); // #2870CF
+const COLOR_DEVELOPING_BG = rgb(235 / 255, 243 / 255, 254 / 255); // #EBF3FE
+const COLOR_AMBER = rgb(178 / 255, 80 / 255, 0); // #B25000
+const COLOR_AMBER_BG = rgb(1, 244 / 255, 229 / 255); // #FFF4E5
+const COLOR_NEUTRAL = rgb(142 / 255, 142 / 255, 147 / 255); // #8E8E93
+const COLOR_SEP = rgb(229 / 255, 229 / 255, 234 / 255); // #E5E5EA
+const COLOR_SURFACE_2 = rgb(245 / 255, 245 / 255, 247 / 255); // #F5F5F7
+
+type FontWeight = 'regular' | 'medium' | 'semibold' | 'bold';
 
 const ASSISTANCE_LABEL: Record<string, string> = {
   INDEPENDENT: 'Independent',
   VERBAL_PROMPT: 'Verbal prompt',
-  PHYSICAL_GUIDANCE: 'Gesture / light physical help',
+  PHYSICAL_GUIDANCE: 'Gesture or light physical help',
   FULL_ASSISTANCE: 'Hand-over-hand',
+};
+
+const DIFFICULTY_LABEL: Record<string, string> = {
+  EASY: 'Easy',
+  MEDIUM: 'Medium',
+  HARD: 'Hard',
+};
+
+const TIER_LABEL: Record<string, string> = {
+  KINDERGARTEN: 'Early Years (3 to 6)',
+  EARLY_YEARS: 'Early Years (3 to 6)',
+  PRIMARY: 'Primary (7 to 12)',
+  TEEN: 'Secondary (13 to 17)',
+  SECONDARY: 'Secondary (13 to 17)',
 };
 
 const pdfLibFontkitAdapter = {
@@ -75,36 +97,33 @@ const pdfLibFontkitAdapter = {
   },
 };
 
-let cachedDejaVuRegular: Uint8Array | null = null;
-let cachedDejaVuBold: Uint8Array | null = null;
-let cachedUnifontFallback: Uint8Array | null = null;
+type CachedFontKey =
+  'inter400' | 'inter500' | 'inter600' | 'inter700' | 'dejavuRegular' | 'dejavuBold' | 'unifont';
 
-function loadFontBytes(kind: 'regular' | 'bold' | 'fallback'): Uint8Array {
-  if (kind === 'regular') {
-    if (!cachedDejaVuRegular) {
-      cachedDejaVuRegular = fs.readFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
-    }
-    return cachedDejaVuRegular;
-  }
-  if (kind === 'bold') {
-    if (!cachedDejaVuBold) {
-      cachedDejaVuBold = fs.readFileSync(
-        require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf'),
-      );
-    }
-    return cachedDejaVuBold;
-  }
-  if (!cachedUnifontFallback) {
-    cachedUnifontFallback = fs.readFileSync(
-      require.resolve('@fontsource/unifont/files/unifont-latin-400-normal.woff'),
-    );
-  }
-  return cachedUnifontFallback;
+const fontBytesCache = new Map<CachedFontKey, Uint8Array>();
+
+function loadFontBytes(kind: CachedFontKey): Uint8Array {
+  const existing = fontBytesCache.get(kind);
+  if (existing) return existing;
+
+  const specifiers: Record<CachedFontKey, string> = {
+    inter400: '@fontsource/inter/files/inter-all-400-normal.woff',
+    inter500: '@fontsource/inter/files/inter-all-500-normal.woff',
+    inter600: '@fontsource/inter/files/inter-all-600-normal.woff',
+    inter700: '@fontsource/inter/files/inter-all-700-normal.woff',
+    dejavuRegular: 'dejavu-fonts-ttf/ttf/DejaVuSans.ttf',
+    dejavuBold: 'dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf',
+    unifont: '@fontsource/unifont/files/unifont-latin-400-normal.woff',
+  };
+
+  const bytes = fs.readFileSync(require.resolve(specifiers[kind]));
+  fontBytesCache.set(kind, bytes);
+  return bytes;
 }
 
 /**
- * Cleans control characters and normalizes whitespace while preserving Unicode scripts
- * (Latin, Malay, Chinese, Tamil, Arabic/Jawi, diacritics, and standard punctuation).
+ * Cleans control characters, replaces em/en dashes with ordinary hyphens, and normalizes
+ * whitespace while preserving Unicode scripts (Latin, Malay, Chinese, Tamil, Arabic/Jawi).
  */
 export function toPdfSafeText(input: string): string {
   let cleaned = '';
@@ -113,7 +132,11 @@ export function toPdfSafeText(input: string): string {
     const isDisallowedControl =
       (cp >= 0 && cp <= 8) || cp === 11 || cp === 12 || (cp >= 14 && cp <= 31) || cp === 127;
     if (!isDisallowedControl) {
-      cleaned += ch;
+      if (ch === '\u2014' || ch === '\u2013') {
+        cleaned += '-';
+      } else {
+        cleaned += ch;
+      }
     }
   }
   return cleaned.replace(/\s+/g, ' ').trim();
@@ -178,11 +201,19 @@ export function applyAccessiblePdfMetadata(
 
 interface EmbeddedFontBundle {
   regular: PDFFont;
+  medium: PDFFont;
+  semibold: PDFFont;
   bold: PDFFont;
-  fallback: PDFFont | null;
   regularChars: Set<number>;
+  mediumChars: Set<number>;
+  semiboldChars: Set<number>;
   boldChars: Set<number>;
-  fallbackChars: Set<number>;
+  dejavuRegular: PDFFont | null;
+  dejavuBold: PDFFont | null;
+  dejavuRegularChars: Set<number>;
+  dejavuBoldChars: Set<number>;
+  unifont: PDFFont | null;
+  unifontChars: Set<number>;
 }
 
 interface TextRun {
@@ -198,35 +229,91 @@ async function createEmbeddedFonts(
     pdfLibFontkitAdapter as unknown as Parameters<PDFDocument['registerFontkit']>[0],
   );
 
-  const regular = await doc.embedFont(loadFontBytes('regular'), { subset: true });
-  const bold = await doc.embedFont(loadFontBytes('bold'), { subset: true });
+  const regular = await doc.embedFont(loadFontBytes('inter400'), { subset: true });
+  const medium = await doc.embedFont(loadFontBytes('inter500'), { subset: true });
+  const semibold = await doc.embedFont(loadFontBytes('inter600'), { subset: true });
+  const bold = await doc.embedFont(loadFontBytes('inter700'), { subset: true });
+
   const regularChars = new Set(regular.getCharacterSet());
+  const mediumChars = new Set(medium.getCharacterSet());
+  const semiboldChars = new Set(semibold.getCharacterSet());
   const boldChars = new Set(bold.getCharacterSet());
 
-  let needsFallback = false;
+  let needsExtendedFallback = false;
   outer: for (const sample of allTextSamples) {
     for (const ch of sample) {
       const cp = ch.codePointAt(0);
       if (cp !== undefined && cp > 0x20 && !regularChars.has(cp)) {
-        needsFallback = true;
+        needsExtendedFallback = true;
         break outer;
       }
     }
   }
 
-  let fallback: PDFFont | null = null;
-  let fallbackChars = new Set<number>();
-  if (needsFallback) {
-    fallback = await doc.embedFont(loadFontBytes('fallback'), { subset: true });
-    fallbackChars = new Set(fallback.getCharacterSet());
+  let dejavuRegular: PDFFont | null = null;
+  let dejavuBold: PDFFont | null = null;
+  let dejavuRegularChars = new Set<number>();
+  let dejavuBoldChars = new Set<number>();
+  let unifont: PDFFont | null = null;
+  let unifontChars = new Set<number>();
+
+  if (needsExtendedFallback) {
+    dejavuRegular = await doc.embedFont(loadFontBytes('dejavuRegular'), { subset: true });
+    dejavuBold = await doc.embedFont(loadFontBytes('dejavuBold'), { subset: true });
+    dejavuRegularChars = new Set(dejavuRegular.getCharacterSet());
+    dejavuBoldChars = new Set(dejavuBold.getCharacterSet());
+
+    let needsUnifont = false;
+    uniOuter: for (const sample of allTextSamples) {
+      for (const ch of sample) {
+        const cp = ch.codePointAt(0);
+        if (cp !== undefined && cp > 0x20 && !regularChars.has(cp) && !dejavuRegularChars.has(cp)) {
+          needsUnifont = true;
+          break uniOuter;
+        }
+      }
+    }
+    if (needsUnifont) {
+      unifont = await doc.embedFont(loadFontBytes('unifont'), { subset: true });
+      unifontChars = new Set(unifont.getCharacterSet());
+    }
   }
 
-  return { regular, bold, fallback, regularChars, boldChars, fallbackChars };
+  return {
+    regular,
+    medium,
+    semibold,
+    bold,
+    regularChars,
+    mediumChars,
+    semiboldChars,
+    boldChars,
+    dejavuRegular,
+    dejavuBold,
+    dejavuRegularChars,
+    dejavuBoldChars,
+    unifont,
+    unifontChars,
+  };
 }
 
-function segmentTextIntoRuns(text: string, fonts: EmbeddedFontBundle, bold: boolean): TextRun[] {
-  const primaryFont = bold ? fonts.bold : fonts.regular;
-  const primaryChars = bold ? fonts.boldChars : fonts.regularChars;
+function getFontForWeight(
+  fonts: EmbeddedFontBundle,
+  weight: FontWeight,
+): { font: PDFFont; chars: Set<number>; isHeavy: boolean } {
+  if (weight === 'bold') return { font: fonts.bold, chars: fonts.boldChars, isHeavy: true };
+  if (weight === 'semibold')
+    return { font: fonts.semibold, chars: fonts.semiboldChars, isHeavy: true };
+  if (weight === 'medium') return { font: fonts.medium, chars: fonts.mediumChars, isHeavy: false };
+  return { font: fonts.regular, chars: fonts.regularChars, isHeavy: false };
+}
+
+function segmentTextIntoRuns(
+  text: string,
+  fonts: EmbeddedFontBundle,
+  weight: FontWeight,
+): TextRun[] {
+  const { font: primaryFont, chars: primaryChars, isHeavy } = getFontForWeight(fonts, weight);
   const runs: TextRun[] = [];
 
   let currentFont: PDFFont = primaryFont;
@@ -239,10 +326,14 @@ function segmentTextIntoRuns(text: string, fonts: EmbeddedFontBundle, bold: bool
 
     if (cp <= 0x20 || primaryChars.has(cp)) {
       chosenFont = primaryFont;
-    } else if (fonts.fallback && fonts.fallbackChars.has(cp)) {
-      chosenFont = fonts.fallback;
     } else if (fonts.regularChars.has(cp)) {
       chosenFont = fonts.regular;
+    } else if (isHeavy && fonts.dejavuBold && fonts.dejavuBoldChars.has(cp)) {
+      chosenFont = fonts.dejavuBold;
+    } else if (fonts.dejavuRegular && fonts.dejavuRegularChars.has(cp)) {
+      chosenFont = fonts.dejavuRegular;
+    } else if (fonts.unifont && fonts.unifontChars.has(cp)) {
+      chosenFont = fonts.unifont;
     } else {
       chosenFont = primaryFont;
       renderedChar = '';
@@ -267,9 +358,9 @@ function measureTextWidth(
   text: string,
   fonts: EmbeddedFontBundle,
   size: number,
-  bold: boolean,
+  weight: FontWeight = 'regular',
 ): number {
-  const runs = segmentTextIntoRuns(text, fonts, bold);
+  const runs = segmentTextIntoRuns(toPdfSafeText(text), fonts, weight);
   let total = 0;
   for (const run of runs) {
     total += run.font.widthOfTextAtSize(run.text, size);
@@ -277,20 +368,29 @@ function measureTextWidth(
   return total;
 }
 
-function drawMultiFontText(
+function drawTextRuns(
   page: PDFPage,
   text: string,
   options: {
     x: number;
     y: number;
     size: number;
-    bold?: boolean;
+    weight?: FontWeight;
     color: ReturnType<typeof rgb>;
     fonts: EmbeddedFontBundle;
+    align?: 'left' | 'right';
+    maxX?: number;
   },
 ): void {
-  const runs = segmentTextIntoRuns(toPdfSafeText(text), options.fonts, Boolean(options.bold));
+  const weight = options.weight ?? 'regular';
+  const safe = toPdfSafeText(text);
+  if (!safe) return;
+  const runs = segmentTextIntoRuns(safe, options.fonts, weight);
   let cursorX = options.x;
+  if (options.align === 'right') {
+    const totalW = runs.reduce((sum, r) => sum + r.font.widthOfTextAtSize(r.text, options.size), 0);
+    cursorX = (options.maxX ?? options.x) - totalW;
+  }
   for (const run of runs) {
     page.drawText(run.text, {
       x: cursorX,
@@ -303,59 +403,57 @@ function drawMultiFontText(
   }
 }
 
-function truncateToWidth(
-  text: string,
-  fonts: EmbeddedFontBundle,
-  size: number,
-  bold: boolean,
-  maxWidth: number,
-): string {
-  const safe = toPdfSafeText(text);
-  if (measureTextWidth(safe, fonts, size, bold) <= maxWidth) return safe;
-  let out = '';
-  for (const ch of safe) {
-    if (measureTextWidth(`${out}${ch}...`, fonts, size, bold) > maxWidth) break;
-    out += ch;
-  }
-  return out ? `${out}...` : safe.slice(0, 1);
-}
-
+/**
+ * Wraps text into lines that strictly fit inside maxWidth, preserving explicit newlines
+ * and splitting overly long unbroken tokens gracefully so text never overflows columns.
+ */
 function wrapText(
   text: string,
   fonts: EmbeddedFontBundle,
   size: number,
-  bold: boolean,
+  weight: FontWeight,
   maxWidth: number,
 ): string[] {
-  const safe = toPdfSafeText(text);
-  if (!safe) return [];
-  const words = safe.split(' ');
+  const rawParagraphs = text.replace(/\r\n/g, '\n').split('\n');
   const lines: string[] = [];
-  let current = '';
 
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (measureTextWidth(candidate, fonts, size, bold) <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      if (measureTextWidth(word, fonts, size, bold) > maxWidth) {
-        let chunk = '';
-        for (const ch of word) {
-          if (measureTextWidth(chunk + ch, fonts, size, bold) <= maxWidth) {
-            chunk += ch;
-          } else {
-            if (chunk) lines.push(chunk);
-            chunk = ch;
-          }
-        }
-        current = chunk;
+  for (let pIdx = 0; pIdx < rawParagraphs.length; pIdx += 1) {
+    const safe = toPdfSafeText(rawParagraphs[pIdx]);
+    if (!safe) {
+      if (pIdx > 0 && pIdx < rawParagraphs.length - 1 && lines.length > 0) {
+        lines.push('');
+      }
+      continue;
+    }
+
+    const words = safe.split(' ');
+    let current = '';
+
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (measureTextWidth(candidate, fonts, size, weight) <= maxWidth) {
+        current = candidate;
       } else {
-        current = word;
+        if (current) lines.push(current);
+        if (measureTextWidth(word, fonts, size, weight) > maxWidth) {
+          let chunk = '';
+          for (const ch of word) {
+            if (measureTextWidth(chunk + ch, fonts, size, weight) <= maxWidth) {
+              chunk += ch;
+            } else {
+              if (chunk) lines.push(chunk);
+              chunk = ch;
+            }
+          }
+          current = chunk;
+        } else {
+          current = word;
+        }
       }
     }
+    if (current) lines.push(current);
   }
-  if (current) lines.push(current);
+
   return lines;
 }
 
@@ -375,96 +473,279 @@ function formatDateReadable(iso: string | undefined, timeZone = config.APP_TIMEZ
   }
 }
 
-function formatDateTimeReadable(iso: string | undefined, timeZone = config.APP_TIMEZONE): string {
-  if (!iso) return 'No Data';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return iso;
-  try {
-    return dt.toLocaleString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone,
-    });
-  } catch {
-    return dt.toISOString();
-  }
+function drawBadge(
+  page: PDFPage,
+  text: string,
+  options: {
+    x: number;
+    yTop: number;
+    fonts: EmbeddedFontBundle;
+    bgColor: ReturnType<typeof rgb>;
+    textColor: ReturnType<typeof rgb>;
+    align?: 'left' | 'right';
+    maxX?: number;
+  },
+): number {
+  const fontSize = 8.5;
+  const padX = 7;
+  const height = 16;
+  const textW = measureTextWidth(text, options.fonts, fontSize, 'semibold');
+  const pillW = textW + padX * 2;
+  const leftX = options.align === 'right' ? (options.maxX ?? options.x) - pillW : options.x;
+
+  page.drawRectangle({
+    x: leftX,
+    y: options.yTop - height,
+    width: pillW,
+    height,
+    color: options.bgColor,
+  });
+
+  drawTextRuns(page, text, {
+    x: leftX + padX,
+    y: options.yTop - 11.2,
+    size: fontSize,
+    weight: 'semibold',
+    color: options.textColor,
+    fonts: options.fonts,
+  });
+
+  return pillW;
 }
 
-class PdfCursor {
+class PdfFlow {
   public page: PDFPage;
-  public y: number;
+  public y = PAGE_HEIGHT - MARGIN_TOP;
   public readonly pages: PDFPage[] = [];
+  public readonly bookmarks: Array<{ title: string; pageIndex: number }> = [];
 
   constructor(
     private readonly doc: PDFDocument,
     public readonly fonts: EmbeddedFontBundle,
-    private readonly runningHeader: string,
+    private readonly runningLeft: string,
+    private readonly runningRight: string,
   ) {
-    this.page = this.addPage();
-    this.y = PAGE_HEIGHT - MARGIN_TOP;
+    this.page = this.addPage(false);
   }
 
-  addPage(withRunningHeader = false): PDFPage {
+  addPage(withRunningHeader = true): PDFPage {
     const p = this.doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     this.pages.push(p);
     this.page = p;
     this.y = PAGE_HEIGHT - MARGIN_TOP;
+
     if (withRunningHeader) {
-      drawMultiFontText(p, this.runningHeader, {
+      drawTextRuns(p, this.runningLeft, {
         x: MARGIN_X,
-        y: PAGE_HEIGHT - 24,
+        y: PAGE_HEIGHT - 26,
         size: 8.5,
-        color: COLOR_MUTED,
+        weight: 'medium',
+        color: COLOR_INK_2,
         fonts: this.fonts,
       });
-      p.drawLine({
-        start: { x: MARGIN_X, y: PAGE_HEIGHT - 30 },
-        end: { x: PAGE_WIDTH - MARGIN_X, y: PAGE_HEIGHT - 30 },
-        thickness: 0.6,
-        color: COLOR_BORDER,
+      drawTextRuns(p, this.runningRight, {
+        x: PAGE_WIDTH - MARGIN_X,
+        y: PAGE_HEIGHT - 26,
+        size: 8.5,
+        weight: 'regular',
+        color: COLOR_INK_3,
+        fonts: this.fonts,
+        align: 'right',
+        maxX: PAGE_WIDTH - MARGIN_X,
       });
-      this.y = PAGE_HEIGHT - 46;
+      p.drawLine({
+        start: { x: MARGIN_X, y: PAGE_HEIGHT - 33 },
+        end: { x: PAGE_WIDTH - MARGIN_X, y: PAGE_HEIGHT - 33 },
+        thickness: 0.7,
+        color: COLOR_SEP,
+      });
+      this.y = PAGE_HEIGHT - 50;
     }
+
     return p;
   }
 
-  ensureSpace(requiredHeight: number): void {
+  ensureSpace(requiredHeight: number): boolean {
     if (this.y - requiredHeight < MARGIN_BOTTOM) {
       this.addPage(true);
+      return true;
     }
+    return false;
   }
 
-  sectionHeading(title: string, subtitle?: string): void {
-    this.ensureSpace(subtitle ? 38 : 26);
-    drawMultiFontText(this.page, title, {
+  sectionHeading(
+    title: string,
+    opts?: {
+      subtitle?: string;
+      keepWithNextHeight?: number;
+      bookmark?: boolean;
+    },
+  ): void {
+    const subtitleLines = opts?.subtitle
+      ? wrapText(opts.subtitle, this.fonts, 9, 'regular', CONTENT_WIDTH)
+      : [];
+    const headingHeight =
+      20 + (subtitleLines.length > 0 ? subtitleLines.length * 12.5 + 4 : 0) + 12;
+    this.ensureSpace(headingHeight + (opts?.keepWithNextHeight ?? 36));
+
+    if (opts?.bookmark) {
+      this.bookmarks.push({ title, pageIndex: this.pages.length - 1 });
+    }
+
+    drawTextRuns(this.page, title, {
       x: MARGIN_X,
-      y: this.y,
-      size: 11.5,
-      bold: true,
+      y: this.y - 13,
+      size: 14,
+      weight: 'semibold',
       color: COLOR_INK,
       fonts: this.fonts,
     });
-    if (subtitle) {
-      this.y -= 13;
-      drawMultiFontText(this.page, subtitle, {
+    this.y -= 20;
+
+    for (const line of subtitleLines) {
+      drawTextRuns(this.page, line, {
         x: MARGIN_X,
-        y: this.y,
-        size: 8.5,
-        color: COLOR_MUTED,
+        y: this.y - 9,
+        size: 9,
+        weight: 'regular',
+        color: COLOR_INK_2,
         fonts: this.fonts,
       });
+      this.y -= 12.5;
     }
-    this.y -= 6;
+
+    this.y -= 4;
     this.page.drawLine({
       start: { x: MARGIN_X, y: this.y },
       end: { x: PAGE_WIDTH - MARGIN_X, y: this.y },
       thickness: 0.8,
-      color: COLOR_BORDER,
+      color: COLOR_SEP,
     });
     this.y -= 12;
+  }
+
+  drawTable(opts: {
+    columns: Array<{
+      header: string;
+      width: number;
+      align?: 'left' | 'right';
+    }>;
+    rows: Array<
+      Array<{
+        text: string;
+        weight?: FontWeight;
+        color?: ReturnType<typeof rgb>;
+      }>
+    >;
+  }): void {
+    const headerHeight = 24;
+    const cellPadX = 6;
+    const cellPadY = 7;
+    const fontSize = 9.5;
+    const lineHeight = 13;
+
+    const drawHeaderRow = () => {
+      this.page.drawRectangle({
+        x: MARGIN_X,
+        y: this.y - headerHeight,
+        width: CONTENT_WIDTH,
+        height: headerHeight,
+        color: COLOR_SURFACE_2,
+      });
+      let colX = MARGIN_X;
+      for (const col of opts.columns) {
+        drawTextRuns(this.page, col.header, {
+          x: col.align === 'right' ? colX + col.width - cellPadX : colX + cellPadX,
+          y: this.y - 15,
+          size: 8.8,
+          weight: 'semibold',
+          color: COLOR_INK_2,
+          fonts: this.fonts,
+          align: col.align ?? 'left',
+          maxX: colX + col.width - cellPadX,
+        });
+        colX += col.width;
+      }
+      this.page.drawLine({
+        start: { x: MARGIN_X, y: this.y - headerHeight },
+        end: { x: PAGE_WIDTH - MARGIN_X, y: this.y - headerHeight },
+        thickness: 0.8,
+        color: COLOR_SEP,
+      });
+      this.y -= headerHeight;
+    };
+
+    // Keep header with at least the first row
+    const firstRowLines =
+      opts.rows.length > 0
+        ? Math.max(
+            ...opts.rows[0].map((cell, idx) =>
+              Math.max(
+                1,
+                wrapText(
+                  cell.text,
+                  this.fonts,
+                  fontSize,
+                  cell.weight ?? 'regular',
+                  opts.columns[idx].width - cellPadX * 2,
+                ).length,
+              ),
+            ),
+          )
+        : 1;
+    const firstRowHeight = firstRowLines * lineHeight + cellPadY * 2;
+    this.ensureSpace(headerHeight + firstRowHeight);
+    drawHeaderRow();
+
+    for (const row of opts.rows) {
+      const wrappedCells = row.map((cell, idx) => {
+        const lines = wrapText(
+          cell.text,
+          this.fonts,
+          fontSize,
+          cell.weight ?? 'regular',
+          opts.columns[idx].width - cellPadX * 2,
+        );
+        return lines.length > 0 ? lines : ['-'];
+      });
+      const maxLines = Math.max(...wrappedCells.map((l) => l.length), 1);
+      const rowHeight = maxLines * lineHeight + cellPadY * 2;
+
+      if (this.y - rowHeight < MARGIN_BOTTOM) {
+        this.addPage(true);
+        drawHeaderRow();
+      }
+
+      let colX = MARGIN_X;
+      for (let idx = 0; idx < row.length; idx += 1) {
+        const cell = row[idx];
+        const col = opts.columns[idx];
+        const lines = wrappedCells[idx];
+        let textY = this.y - cellPadY - 9.5;
+        for (const line of lines) {
+          drawTextRuns(this.page, line, {
+            x: col.align === 'right' ? colX + col.width - cellPadX : colX + cellPadX,
+            y: textY,
+            size: fontSize,
+            weight: cell.weight ?? 'regular',
+            color: cell.color ?? COLOR_INK,
+            fonts: this.fonts,
+            align: col.align ?? 'left',
+            maxX: colX + col.width - cellPadX,
+          });
+          textY -= lineHeight;
+        }
+        colX += col.width;
+      }
+
+      this.y -= rowHeight;
+      this.page.drawLine({
+        start: { x: MARGIN_X, y: this.y },
+        end: { x: PAGE_WIDTH - MARGIN_X, y: this.y },
+        thickness: 0.6,
+        color: COLOR_SEP,
+      });
+    }
   }
 }
 
@@ -484,112 +765,158 @@ export async function generateCanonicalStudentPdf(
     report.teacherComments?.nextTeachingSteps ?? '',
     report.teacherComments?.updatedBy ?? '',
     ...(report.skillProgress ?? []).map((s) => `${s.skillName} ${s.evidenceNote}`),
+    ...(report.historicalComparisons ?? []).map((g) => g.activityTitle),
     ...report.recentAttempts.flatMap((a) => [
       a.activityTitle,
-      ...a.educatorNotes.map((n) => `${n.category ?? ''} ${n.text}`),
+      ...a.educatorNotes.map((n) => `${n.category ?? ''} ${n.educatorName ?? ''} ${n.text}`),
     ]),
   ];
 
   const doc = await PDFDocument.create();
   const fonts = await createEmbeddedFonts(doc, textSamples);
-  const cursor = new PdfCursor(
+  const flow = new PdfFlow(
     doc,
     fonts,
-    `MindSpark Student Progress Report - ${report.student.displayName} (${periodText})`,
+    'MindSpark - Student Progress Report',
+    `${report.student.displayName} (${periodText})`,
   );
 
-  // Page 1 Header
-  cursor.page.drawRectangle({
-    x: MARGIN_X,
-    y: cursor.y - 54,
-    width: CONTENT_WIDTH,
-    height: 60,
-    color: COLOR_SOFT_BG,
-    borderColor: COLOR_BORDER,
-    borderWidth: 0.8,
-  });
+  flow.bookmarks.push({ title: 'Student Overview', pageIndex: 0 });
 
-  drawMultiFontText(cursor.page, 'MindSpark', {
-    x: MARGIN_X + 12,
-    y: cursor.y - 16,
-    size: 13,
-    bold: true,
-    color: COLOR_PRIMARY,
-    fonts,
-  });
-  drawMultiFontText(cursor.page, 'PPDK Universiti Sains Malaysia', {
-    x: MARGIN_X + 88,
-    y: cursor.y - 16,
-    size: 9,
-    color: COLOR_MUTED,
-    fonts,
-  });
-  drawMultiFontText(cursor.page, 'Student Progress Report', {
-    x: MARGIN_X + 12,
-    y: cursor.y - 34,
-    size: 14,
-    bold: true,
-    color: COLOR_INK,
-    fonts,
-  });
-  drawMultiFontText(cursor.page, `Report date: ${formatDateReadable(report.generatedAt, tz)}`, {
-    x: PAGE_WIDTH - MARGIN_X - 150,
-    y: cursor.y - 33,
-    size: 8.5,
-    color: COLOR_MUTED,
-    fonts,
-  });
-  cursor.y -= 72;
+  // ============================================================================
+  // PAGE 1: EDITORIAL HEADER & STUDENT IDENTITY
+  // ============================================================================
+  const headerTopY = flow.y;
 
-  // Section A: Student Overview
-  cursor.sectionHeading('Student overview', `Reporting period: ${periodText}`);
-  const overviewLines = [
-    `Learner: ${report.student.displayName} (Age ${report.student.ageGroup})`,
-    `Educator: ${educatorName}`,
-    `Recorded sessions: ${report.summary.sessionsCount}`,
-    `Last recorded activity: ${formatDateTimeReadable(report.summary.lastSessionAt, tz)}`,
-  ];
-  cursor.page.drawRectangle({
+  // Brand eyebrow
+  drawTextRuns(flow.page, 'MindSpark', {
     x: MARGIN_X,
-    y: cursor.y - 44,
-    width: CONTENT_WIDTH,
-    height: 48,
-    color: COLOR_CARD_BG,
-    borderColor: COLOR_BORDER,
-    borderWidth: 0.7,
+    y: headerTopY - 10,
+    size: 11,
+    weight: 'bold',
+    color: COLOR_BLUE,
+    fonts,
   });
-  drawMultiFontText(cursor.page, truncateToWidth(overviewLines[0], fonts, 9.5, true, 255), {
-    x: MARGIN_X + 10,
-    y: cursor.y - 14,
+  const brandW = measureTextWidth('MindSpark', fonts, 11, 'bold');
+  drawTextRuns(flow.page, 'PPDK Universiti Sains Malaysia', {
+    x: MARGIN_X + brandW + 10,
+    y: headerTopY - 10,
     size: 9.5,
-    bold: true,
-    color: COLOR_INK,
+    weight: 'medium',
+    color: COLOR_INK_2,
     fonts,
   });
-  drawMultiFontText(cursor.page, truncateToWidth(overviewLines[1], fonts, 9, false, 235), {
-    x: MARGIN_X + 270,
-    y: cursor.y - 14,
-    size: 9,
-    color: COLOR_INK,
-    fonts,
-  });
-  drawMultiFontText(cursor.page, overviewLines[2], {
-    x: MARGIN_X + 10,
-    y: cursor.y - 31,
-    size: 9,
-    color: COLOR_MUTED,
-    fonts,
-  });
-  drawMultiFontText(cursor.page, truncateToWidth(overviewLines[3], fonts, 9, false, 235), {
-    x: MARGIN_X + 270,
-    y: cursor.y - 31,
-    size: 9,
-    color: COLOR_MUTED,
-    fonts,
-  });
-  cursor.y -= 60;
 
-  // 4 Summary Metrics Cards
+  // Right-aligned metadata
+  drawTextRuns(flow.page, `Report date: ${formatDateReadable(report.generatedAt, tz)}`, {
+    x: PAGE_WIDTH - MARGIN_X,
+    y: headerTopY - 10,
+    size: 9,
+    weight: 'regular',
+    color: COLOR_INK_2,
+    fonts,
+    align: 'right',
+    maxX: PAGE_WIDTH - MARGIN_X,
+  });
+  drawTextRuns(flow.page, `Educator: ${educatorName}`, {
+    x: PAGE_WIDTH - MARGIN_X,
+    y: headerTopY - 24,
+    size: 9,
+    weight: 'regular',
+    color: COLOR_INK_2,
+    fonts,
+    align: 'right',
+    maxX: PAGE_WIDTH - MARGIN_X,
+  });
+
+  // Main report title (24pt bold)
+  drawTextRuns(flow.page, 'Student Progress Report', {
+    x: MARGIN_X,
+    y: headerTopY - 38,
+    size: 24,
+    weight: 'bold',
+    color: COLOR_INK,
+    fonts,
+  });
+
+  // Reporting period line
+  drawTextRuns(flow.page, `Reporting period: ${periodText}`, {
+    x: MARGIN_X,
+    y: headerTopY - 56,
+    size: 10,
+    weight: 'regular',
+    color: COLOR_INK_2,
+    fonts,
+  });
+
+  flow.y = headerTopY - 68;
+  flow.page.drawLine({
+    start: { x: MARGIN_X, y: flow.y },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: flow.y },
+    thickness: 1,
+    color: COLOR_SEP,
+  });
+  flow.y -= 16;
+
+  // Student identity box (dynamically measured)
+  const tierText = report.student.developmentalTier
+    ? (TIER_LABEL[report.student.developmentalTier] ?? report.student.developmentalTier)
+    : null;
+  const levelParts = [tierText, report.student.schoolLevel ?? null].filter(Boolean).join(', ');
+  const identityFacts = [
+    `Age ${report.student.ageGroup}`,
+    levelParts || null,
+    `${report.summary.sessionsCount} recorded ${report.summary.sessionsCount === 1 ? 'session' : 'sessions'}`,
+    report.summary.lastSessionAt
+      ? `Last activity: ${formatDateReadable(report.summary.lastSessionAt, tz)}`
+      : 'No activities recorded',
+  ]
+    .filter(Boolean)
+    .join('  |  ');
+
+  const nameLines = wrapText(report.student.displayName, fonts, 14, 'bold', CONTENT_WIDTH - 24);
+  const factLines = wrapText(identityFacts, fonts, 9.5, 'regular', CONTENT_WIDTH - 24);
+  const identityBoxH = 12 + nameLines.length * 18 + 4 + factLines.length * 13 + 10;
+
+  flow.page.drawRectangle({
+    x: MARGIN_X,
+    y: flow.y - identityBoxH,
+    width: CONTENT_WIDTH,
+    height: identityBoxH,
+    color: COLOR_SURFACE_2,
+    borderColor: COLOR_SEP,
+    borderWidth: 0.75,
+  });
+
+  let idCursorY = flow.y - 23;
+  for (const line of nameLines) {
+    drawTextRuns(flow.page, line, {
+      x: MARGIN_X + 12,
+      y: idCursorY,
+      size: 14,
+      weight: 'bold',
+      color: COLOR_INK,
+      fonts,
+    });
+    idCursorY -= 18;
+  }
+  idCursorY -= 2;
+  for (const line of factLines) {
+    drawTextRuns(flow.page, line, {
+      x: MARGIN_X + 12,
+      y: idCursorY,
+      size: 9.5,
+      weight: 'regular',
+      color: COLOR_INK_2,
+      fonts,
+    });
+    idCursorY -= 13;
+  }
+  flow.y -= identityBoxH + 22;
+
+  // ============================================================================
+  // PERFORMANCE OVERVIEW (5 CONSISTENT KPI CARDS MATCHING WEB REPORT)
+  // ============================================================================
   const completionPct = weightedPct(report.summary.completedAttempts, report.summary.totalAttempts);
   const accuracyPct =
     report.summary.weightedAccuracyPct ??
@@ -597,29 +924,42 @@ export async function generateCanonicalStudentPdf(
   const independencePct =
     report.summary.independentRatePct ?? report.independence?.independentRatePct;
 
+  const classroomMasteryValue = report.sourceBreakdown
+    ? report.sourceBreakdown.classroom.attempts > 0
+      ? `${Math.round(report.sourceBreakdown.classroom.accuracy)}%`
+      : 'No Data'
+    : formatPercentage(accuracyPct, 'No Data');
+  const classroomMasterySub = report.sourceBreakdown
+    ? report.sourceBreakdown.classroom.attempts > 0
+      ? `${report.sourceBreakdown.classroom.attempts} classroom attempts`
+      : '0 classroom attempts'
+    : formatFractionLabel(report.summary.totalCorrect, report.summary.totalQuestions, 'responses');
+
+  const homePracticeValue =
+    report.sourceBreakdown && report.sourceBreakdown.home.attempts > 0
+      ? `${Math.round(report.sourceBreakdown.home.accuracy)}%`
+      : 'No Data';
+  const homePracticeSub =
+    report.sourceBreakdown && report.sourceBreakdown.home.attempts > 0
+      ? `${report.sourceBreakdown.home.attempts} home attempts`
+      : '0 home attempts';
+
   const kpis = [
     {
       label: 'Activities completed',
       value: `${report.summary.completedAttempts}/${report.summary.totalAttempts}`,
       sub:
-        report.summary.totalAttempts > 0
-          ? `${formatPercentage(completionPct)} completion`
-          : 'No attempts in period',
+        completionPct !== null ? `${Math.round(completionPct)}% completion` : 'No attempts logged',
     },
     {
-      label: 'Classroom Mastery',
-      value: report.sourceBreakdown
-        ? report.sourceBreakdown.classroom.attempts > 0
-          ? `${Math.round(report.sourceBreakdown.classroom.accuracy)}%`
-          : 'No Data'
-        : formatPercentage(accuracyPct, 'No Data'),
-      sub: report.sourceBreakdown
-        ? report.sourceBreakdown.home.attempts > 0
-          ? `Home: ${Math.round(report.sourceBreakdown.home.accuracy)}% (${report.sourceBreakdown.home.attempts})`
-          : 'Home: No Data'
-        : report.summary.totalQuestions > 0
-          ? `${report.summary.totalCorrect} of ${report.summary.totalQuestions} responses`
-          : 'No scored responses',
+      label: 'Classroom mastery',
+      value: classroomMasteryValue,
+      sub: classroomMasterySub,
+    },
+    {
+      label: 'Home practice',
+      value: homePracticeValue,
+      sub: homePracticeSub,
     },
     {
       label: 'Independent rate',
@@ -627,337 +967,580 @@ export async function generateCanonicalStudentPdf(
       sub:
         (report.independence?.knownAssistanceResponses ?? 0) > 0
           ? `${report.independence?.independentResponses ?? 0} of ${report.independence?.knownAssistanceResponses ?? 0} classified`
-          : 'Assistance not classified',
+          : 'Not classified',
     },
     {
       label: 'Observations',
       value: `${report.summary.notesCount}`,
-      sub: 'Educator notes logged',
+      sub: 'Educator notes',
     },
   ];
 
   const cardGap = 8;
-  const cardWidth = (CONTENT_WIDTH - cardGap * 3) / 4;
-  kpis.forEach((kpi, idx) => {
+  const cardWidth = (CONTENT_WIDTH - cardGap * 4) / 5;
+  const cardInnerW = cardWidth - 14;
+
+  const measuredKpis = kpis.map((kpi) => {
+    const labelLines = wrapText(kpi.label, fonts, 8.5, 'medium', cardInnerW);
+    const subLines = wrapText(kpi.sub, fonts, 8.2, 'regular', cardInnerW);
+    return { ...kpi, labelLines, subLines };
+  });
+
+  const maxLabelLines = Math.max(...measuredKpis.map((k) => k.labelLines.length), 1);
+  const maxSubLines = Math.max(...measuredKpis.map((k) => k.subLines.length), 1);
+  const kpiCardHeight = 12 + maxLabelLines * 11.5 + 24 + maxSubLines * 11 + 10;
+
+  flow.sectionHeading('Performance overview', {
+    keepWithNextHeight: kpiCardHeight + 12,
+  });
+
+  measuredKpis.forEach((kpi, idx) => {
     const x = MARGIN_X + idx * (cardWidth + cardGap);
-    cursor.page.drawRectangle({
+    flow.page.drawRectangle({
       x,
-      y: cursor.y - 60,
+      y: flow.y - kpiCardHeight,
       width: cardWidth,
-      height: 60,
-      color: COLOR_CARD_BG,
-      borderColor: COLOR_BORDER,
+      height: kpiCardHeight,
+      color: COLOR_SURFACE_2,
+      borderColor: COLOR_SEP,
       borderWidth: 0.7,
     });
-    drawMultiFontText(cursor.page, kpi.label, {
-      x: x + 8,
-      y: cursor.y - 14,
-      size: 8,
-      color: COLOR_MUTED,
-      fonts,
-    });
-    drawMultiFontText(cursor.page, kpi.value, {
-      x: x + 8,
-      y: cursor.y - 34,
-      size: 14,
-      bold: true,
+
+    let ky = flow.y - 17;
+    for (const line of kpi.labelLines) {
+      drawTextRuns(flow.page, line, {
+        x: x + 7,
+        y: ky,
+        size: 8.5,
+        weight: 'medium',
+        color: COLOR_INK_2,
+        fonts,
+      });
+      ky -= 11.5;
+    }
+
+    const valueY = flow.y - 12 - maxLabelLines * 11.5 - 16;
+    drawTextRuns(flow.page, kpi.value, {
+      x: x + 7,
+      y: valueY,
+      size: 16,
+      weight: 'bold',
       color: COLOR_INK,
       fonts,
     });
-    drawMultiFontText(cursor.page, truncateToWidth(kpi.sub, fonts, 7.5, false, cardWidth - 16), {
-      x: x + 8,
-      y: cursor.y - 50,
-      size: 7.5,
-      color: COLOR_MUTED,
-      fonts,
-    });
+
+    let subY = valueY - 14;
+    for (const line of kpi.subLines) {
+      drawTextRuns(flow.page, line, {
+        x: x + 7,
+        y: subY,
+        size: 8.2,
+        weight: 'regular',
+        color: COLOR_INK_2,
+        fonts,
+      });
+      subY -= 11;
+    }
   });
-  cursor.y -= 76;
+  flow.y -= kpiCardHeight + 22;
 
-  // Section B: Learning Progress by Skill
-  cursor.sectionHeading(
-    'Learning progress by skill',
-    `Rules: Consistent >= ${thresholds.consistentMinPct}%, Developing >= ${thresholds.developingMinPct}%, Minimum ${thresholds.minValidResponses} responses across ${thresholds.minDistinctSessions} sessions`,
-  );
-
+  // ============================================================================
+  // LEARNING PROGRESS BY SKILL (ZERO TRUNCATION OF SKILL EXPLANATIONS)
+  // ============================================================================
   const skills = report.skillProgress ?? [];
+  flow.sectionHeading('Learning progress', {
+    subtitle: `Consistent at ${thresholds.consistentMinPct}% or above, Developing from ${thresholds.developingMinPct}%, minimum ${thresholds.minValidResponses} responses across ${thresholds.minDistinctSessions} sessions.`,
+    keepWithNextHeight: 62,
+    bookmark: true,
+  });
+
   if (skills.length === 0) {
-    drawMultiFontText(cursor.page, 'No skill activity recorded in this reporting period.', {
+    drawTextRuns(flow.page, 'No skill activity recorded in this reporting period.', {
       x: MARGIN_X,
-      y: cursor.y,
-      size: 9.5,
-      color: COLOR_MUTED,
+      y: flow.y - 10,
+      size: 10,
+      weight: 'regular',
+      color: COLOR_INK_2,
       fonts,
     });
-    cursor.y -= 18;
+    flow.y -= 24;
   } else {
     for (const skill of skills) {
-      cursor.ensureSpace(44);
-      cursor.page.drawRectangle({
-        x: MARGIN_X,
-        y: cursor.y - 38,
-        width: CONTENT_WIDTH,
-        height: 40,
-        color: COLOR_WHITE,
-        borderColor: COLOR_BORDER,
-        borderWidth: 0.6,
+      const isInsufficient = skill.classification === 'INSUFFICIENT_DATA';
+      const badgeStyle =
+        skill.classification === 'CONSISTENT'
+          ? { fg: COLOR_GREEN, bg: COLOR_GREEN_BG }
+          : skill.classification === 'DEVELOPING'
+            ? { fg: COLOR_DEVELOPING, bg: COLOR_DEVELOPING_BG }
+            : skill.classification === 'EMERGING'
+              ? { fg: COLOR_AMBER, bg: COLOR_AMBER_BG }
+              : { fg: COLOR_INK_2, bg: COLOR_SURFACE_2 };
+
+      const pctText = formatPercentage(skill.accuracyPct, 'No Data');
+      const badgeW = measureTextWidth(skill.classificationLabel, fonts, 8.5, 'semibold') + 14;
+      const pctW = measureTextWidth(pctText, fonts, 11, 'bold');
+      const rightReserve = badgeW + pctW + 18;
+      const leftMaxW = Math.max(180, CONTENT_WIDTH - rightReserve);
+
+      const titleLines = wrapText(skill.skillName, fonts, 11, 'semibold', leftMaxW);
+      const countsText =
+        skill.totalQuestions > 0
+          ? `${skill.totalCorrect} of ${skill.totalQuestions} correct, ${skill.sessionsCount} ${skill.sessionsCount === 1 ? 'session' : 'sessions'}`
+          : `${skill.attemptsCount} incomplete`;
+      const countsLines = wrapText(countsText, fonts, 9, 'regular', CONTENT_WIDTH);
+
+      const deltaSuffix =
+        skill.comparableDeltaPts !== null
+          ? `  |  Same-task change: ${skill.comparableDeltaPts > 0 ? `+${Math.round(skill.comparableDeltaPts)} pts` : skill.comparableDeltaPts < 0 ? `${Math.round(skill.comparableDeltaPts)} pts` : 'No change'}`
+          : '';
+      const explanationLines = wrapText(
+        `${skill.evidenceNote}${deltaSuffix}`,
+        fonts,
+        9,
+        'regular',
+        CONTENT_WIDTH,
+      );
+
+      const blockHeight =
+        titleLines.length * 14.5 +
+        countsLines.length * 12.5 +
+        14 + // progress bar + spacing
+        explanationLines.length * 12.5 +
+        14; // bottom padding + hairline
+
+      flow.ensureSpace(blockHeight);
+      const rowTopY = flow.y;
+
+      // Right side: badge & percentage
+      drawBadge(flow.page, skill.classificationLabel, {
+        x: PAGE_WIDTH - MARGIN_X,
+        yTop: rowTopY,
+        fonts,
+        bgColor: badgeStyle.bg,
+        textColor: badgeStyle.fg,
+        align: 'right',
+        maxX: PAGE_WIDTH - MARGIN_X,
       });
-      drawMultiFontText(cursor.page, truncateToWidth(skill.skillName, fonts, 9.5, true, 180), {
-        x: MARGIN_X + 10,
-        y: cursor.y - 13,
-        size: 9.5,
-        bold: true,
+      drawTextRuns(flow.page, pctText, {
+        x: PAGE_WIDTH - MARGIN_X - badgeW - 10,
+        y: rowTopY - 12,
+        size: 11,
+        weight: 'bold',
         color: COLOR_INK,
         fonts,
-      });
-      const scoreInfo =
-        skill.totalQuestions > 0
-          ? `${skill.totalCorrect}/${skill.totalQuestions} correct (${formatPercentage(skill.accuracyPct)}) - ${skill.sessionsCount} sessions`
-          : 'No scored responses';
-      drawMultiFontText(cursor.page, scoreInfo, {
-        x: MARGIN_X + 10,
-        y: cursor.y - 28,
-        size: 8.2,
-        color: COLOR_MUTED,
-        fonts,
+        align: 'right',
+        maxX: PAGE_WIDTH - MARGIN_X - badgeW - 10,
       });
 
-      const badgeColor =
-        skill.classification === 'CONSISTENT'
-          ? COLOR_SUCCESS
-          : skill.classification === 'DEVELOPING'
-            ? COLOR_PRIMARY
-            : skill.classification === 'EMERGING'
-              ? COLOR_AMBER
-              : COLOR_MUTED;
-      drawMultiFontText(cursor.page, skill.classificationLabel, {
-        x: MARGIN_X + 340,
-        y: cursor.y - 13,
-        size: 8.5,
-        bold: true,
-        color: badgeColor,
-        fonts,
-      });
-      drawMultiFontText(cursor.page, truncateToWidth(skill.evidenceNote, fonts, 7.5, false, 165), {
-        x: MARGIN_X + 340,
-        y: cursor.y - 28,
-        size: 7.5,
-        color: COLOR_MUTED,
-        fonts,
-      });
-
-      // Subtle accuracy bar on Page 1
-      const barWidth = 110;
-      const barX = MARGIN_X + 215;
-      const barY = cursor.y - 22;
-      cursor.page.drawRectangle({
-        x: barX,
-        y: barY,
-        width: barWidth,
-        height: 6,
-        color: COLOR_BAR_BG,
-      });
-      if (skill.accuracyPct !== null) {
-        cursor.page.drawRectangle({
-          x: barX,
-          y: barY,
-          width: Math.max(2, (barWidth * Math.min(100, skill.accuracyPct)) / 100),
-          height: 6,
-          color: badgeColor,
+      // Left side: wrapped skill name + counts
+      let sy = rowTopY - 12;
+      for (const line of titleLines) {
+        drawTextRuns(flow.page, line, {
+          x: MARGIN_X,
+          y: sy,
+          size: 11,
+          weight: 'semibold',
+          color: COLOR_INK,
+          fonts,
         });
+        sy -= 14.5;
+      }
+      for (const line of countsLines) {
+        drawTextRuns(flow.page, line, {
+          x: MARGIN_X,
+          y: sy,
+          size: 9,
+          weight: 'regular',
+          color: COLOR_INK_2,
+          fonts,
+        });
+        sy -= 12.5;
       }
 
-      cursor.y -= 44;
+      // Progress bar (muted grey for insufficient data so it never implies mastery)
+      const barY = sy - 3;
+      flow.page.drawRectangle({
+        x: MARGIN_X,
+        y: barY,
+        width: CONTENT_WIDTH,
+        height: 6,
+        color: COLOR_SURFACE_2,
+        borderColor: COLOR_SEP,
+        borderWidth: 0.5,
+      });
+      if (skill.accuracyPct !== null && skill.accuracyPct > 0) {
+        const fillW = Math.max(3, (CONTENT_WIDTH * Math.min(100, skill.accuracyPct)) / 100);
+        flow.page.drawRectangle({
+          x: MARGIN_X,
+          y: barY,
+          width: fillW,
+          height: 6,
+          color: isInsufficient ? COLOR_NEUTRAL : badgeStyle.fg,
+        });
+      }
+      sy = barY - 12;
+
+      // Full non-truncated explanation
+      for (const line of explanationLines) {
+        drawTextRuns(flow.page, line, {
+          x: MARGIN_X,
+          y: sy,
+          size: 9,
+          weight: 'regular',
+          color: COLOR_INK_2,
+          fonts,
+        });
+        sy -= 12.5;
+      }
+
+      flow.y = rowTopY - blockHeight;
+      flow.page.drawLine({
+        start: { x: MARGIN_X, y: flow.y + 4 },
+        end: { x: PAGE_WIDTH - MARGIN_X, y: flow.y + 4 },
+        thickness: 0.6,
+        color: COLOR_SEP,
+      });
+      flow.y -= 6;
     }
+    flow.y -= 10;
   }
 
-  // Page 2+: Independence, Historical Comparison, History, Observations & Comments
-  cursor.addPage(true);
-  const page2Index = cursor.pages.length - 1;
-
-  // Section C: Independence & Assistance
-  cursor.sectionHeading(
-    'Independence and assistance',
-    'Correctness is reported separately from assistance so prompted responses are clear',
-  );
+  // ============================================================================
+  // INDEPENDENCE AND ASSISTANCE (FLOWS NATURALLY WITH ZERO WASTED SPACE)
+  // ============================================================================
   const ind = report.independence;
-  const assistanceRows = [
-    [
-      `Independent responses: ${ind?.independentResponses ?? 0}`,
-      `Verbal prompts: ${ind?.verbalPromptResponses ?? 0}`,
-      `Visual prompts: ${ind?.visualPromptResponses ?? 0}`,
-    ],
-    [
-      `Gesture / physical: ${(ind?.gestureAssistanceResponses ?? 0) + (ind?.physicalAssistanceResponses ?? 0)}`,
-      `Guided / retries: ${ind?.guidedRetryResponses ?? 0} (${ind?.totalRetries ?? 0} retries)`,
-      `Unrecorded assistance: ${ind?.missingAssistanceResponses ?? 0}`,
-    ],
-  ];
-  cursor.page.drawRectangle({
-    x: MARGIN_X,
-    y: cursor.y - 42,
-    width: CONTENT_WIDTH,
-    height: 44,
-    color: COLOR_CARD_BG,
-    borderColor: COLOR_BORDER,
-    borderWidth: 0.7,
-  });
-  assistanceRows.forEach((rowItems, rowIdx) => {
-    const rowY = cursor.y - (rowIdx === 0 ? 15 : 32);
-    rowItems.forEach((item, colIdx) => {
-      drawMultiFontText(cursor.page, item, {
-        x: MARGIN_X + 10 + colIdx * 168,
-        y: rowY,
-        size: 8.5,
+  if (ind) {
+    flow.sectionHeading('Independence and assistance', {
+      subtitle:
+        'Correct responses and support levels are reported separately. Unrecorded assistance metadata is never counted as independent.',
+      keepWithNextHeight: 110,
+      bookmark: true,
+    });
+
+    const summaryText =
+      ind.knownAssistanceResponses > 0
+        ? `Independent response rate: ${formatPercentage(ind.independentRatePct, 'No Data')} (${ind.independentResponses} of ${ind.knownAssistanceResponses} classified responses)`
+        : 'Independent response rate: No Data (no classified responses in period)';
+    const summaryLines = wrapText(summaryText, fonts, 10.5, 'semibold', CONTENT_WIDTH - 24);
+    const summaryH = summaryLines.length * 14.5 + 16;
+    flow.ensureSpace(summaryH + 10);
+    flow.page.drawRectangle({
+      x: MARGIN_X,
+      y: flow.y - summaryH,
+      width: CONTENT_WIDTH,
+      height: summaryH,
+      color: COLOR_SURFACE_2,
+      borderColor: COLOR_SEP,
+      borderWidth: 0.7,
+    });
+    let sumY = flow.y - 19;
+    for (const line of summaryLines) {
+      drawTextRuns(flow.page, line, {
+        x: MARGIN_X + 12,
+        y: sumY,
+        size: 10.5,
+        weight: 'semibold',
         color: COLOR_INK,
         fonts,
       });
-    });
-  });
-  cursor.y -= 58;
+      sumY -= 14.5;
+    }
+    flow.y -= summaryH + 10;
 
-  // Like-for-like historical comparison
+    flow.drawTable({
+      columns: [
+        { header: 'Assistance category', width: 195 },
+        { header: 'Description', width: 228 },
+        { header: 'Count', width: 80, align: 'right' },
+      ],
+      rows: [
+        [
+          { text: 'Independent responses', weight: 'medium' },
+          {
+            text:
+              ind.knownAssistanceResponses > 0
+                ? `${formatPercentage(ind.independentRatePct, 'No Data')} of classified responses`
+                : 'No classified responses',
+            color: COLOR_INK_2,
+          },
+          { text: String(ind.independentResponses), weight: 'semibold' },
+        ],
+        [
+          { text: 'Verbal prompts', weight: 'medium' },
+          { text: 'Spoken cues or reminders', color: COLOR_INK_2 },
+          { text: String(ind.verbalPromptResponses), weight: 'semibold' },
+        ],
+        [
+          { text: 'Visual prompts', weight: 'medium' },
+          { text: 'On-screen hints or visual cues', color: COLOR_INK_2 },
+          { text: String(ind.visualPromptResponses), weight: 'semibold' },
+        ],
+        [
+          { text: 'Gesture or physical assistance', weight: 'medium' },
+          { text: 'Pointing, modelling or hand guidance', color: COLOR_INK_2 },
+          {
+            text: String(ind.gestureAssistanceResponses + ind.physicalAssistanceResponses),
+            weight: 'semibold',
+          },
+        ],
+        [
+          { text: 'Guided responses', weight: 'medium' },
+          { text: 'Completed with educator guidance', color: COLOR_INK_2 },
+          { text: String(ind.guidedRetryResponses), weight: 'semibold' },
+        ],
+        [
+          { text: 'Retries recorded', weight: 'medium' },
+          {
+            text: `${ind.retryResponses} responses with retry (${formatPercentage(ind.retryRatePct, 'No Data')})`,
+            color: COLOR_INK_2,
+          },
+          { text: String(ind.totalRetries), weight: 'semibold' },
+        ],
+        [
+          { text: 'Unrecorded assistance metadata', weight: 'medium', color: COLOR_INK_2 },
+          { text: 'Excluded from independent response rate', color: COLOR_INK_2 },
+          { text: String(ind.missingAssistanceResponses), weight: 'semibold', color: COLOR_INK_2 },
+        ],
+      ],
+    });
+
+    if (ind.missingAssistanceResponses > 0) {
+      const noteText = `${ind.missingAssistanceResponses} scored ${ind.missingAssistanceResponses === 1 ? 'response has' : 'responses have'} unrecorded assistance metadata and ${ind.missingAssistanceResponses === 1 ? 'is' : 'are'} reported separately from classified responses.`;
+      const noteLines = wrapText(noteText, fonts, 9, 'regular', CONTENT_WIDTH);
+      flow.ensureSpace(noteLines.length * 12.5 + 10);
+      flow.y -= 8;
+      for (const line of noteLines) {
+        drawTextRuns(flow.page, line, {
+          x: MARGIN_X,
+          y: flow.y - 9,
+          size: 9,
+          weight: 'regular',
+          color: COLOR_INK_2,
+          fonts,
+        });
+        flow.y -= 12.5;
+      }
+    }
+    flow.y -= 18;
+  }
+
+  // Start Learning Details cleanly on Page 2 when Page 1 holds the Student Overview;
+  // if Learning Progress / Independence already flowed onto Page 2+, continue seamlessly without empty gaps.
+  if (flow.pages.length === 1) {
+    flow.addPage(true);
+  }
+
+  // ============================================================================
+  // LIKE-FOR-LIKE ACTIVITY COMPARISON TABLE
+  // ============================================================================
   const comparisons = report.historicalComparisons ?? [];
   if (comparisons.length > 0) {
-    cursor.sectionHeading(
-      'Activity comparison (same activity and difficulty)',
-      'Tracks change only across matching activities and difficulty levels',
-    );
-    for (const group of comparisons.slice(0, 6)) {
-      cursor.ensureSpace(22);
-      const changeText =
-        group.completedCount >= 2
-          ? `${group.firstAccuracyPct}% to ${group.latestAccuracyPct}% (${group.accuracyDeltaPts >= 0 ? '+' : ''}${group.accuracyDeltaPts} pts across ${group.completedCount} completed)`
-          : `${group.latestAccuracyPct}% (1 completed session, need 2 to compare)`;
-      drawMultiFontText(
-        cursor.page,
-        truncateToWidth(`${group.activityTitle} (${group.difficulty})`, fonts, 8.8, true, 235),
-        {
-          x: MARGIN_X,
-          y: cursor.y,
-          size: 8.8,
-          bold: true,
-          color: COLOR_INK,
-          fonts,
-        },
-      );
-      drawMultiFontText(cursor.page, truncateToWidth(changeText, fonts, 8.5, false, 260), {
-        x: MARGIN_X + 245,
-        y: cursor.y,
-        size: 8.5,
-        color: COLOR_MUTED,
-        fonts,
-      });
-      cursor.y -= 16;
-    }
-    cursor.y -= 8;
+    flow.sectionHeading('Like-for-like activity comparison', {
+      subtitle: 'Compares completed attempts only within the same activity and difficulty level.',
+      keepWithNextHeight: 60,
+      bookmark: true,
+    });
+
+    flow.drawTable({
+      columns: [
+        { header: 'Activity', width: 205 },
+        { header: 'Difficulty', width: 68 },
+        { header: 'Completed', width: 62, align: 'right' },
+        { header: 'First to latest', width: 88, align: 'right' },
+        { header: 'Change', width: 80, align: 'right' },
+      ],
+      rows: comparisons.map((group) => {
+        const canCompare = group.completedCount >= 2;
+        const delta = Math.round(group.accuracyDeltaPts);
+        const changeLabel = !canCompare
+          ? 'Need 2'
+          : delta > 0
+            ? `+${delta} pts`
+            : delta < 0
+              ? `${delta} pts`
+              : '0 pts';
+        const changeColor = !canCompare
+          ? COLOR_INK_2
+          : delta > 0
+            ? COLOR_GREEN
+            : delta < 0
+              ? COLOR_AMBER
+              : COLOR_INK_2;
+
+        return [
+          { text: group.activityTitle, weight: 'medium' },
+          { text: DIFFICULTY_LABEL[group.difficulty] ?? group.difficulty, color: COLOR_INK_2 },
+          { text: String(group.completedCount), weight: 'medium' },
+          {
+            text: canCompare
+              ? `${Math.round(group.firstAccuracyPct)}% to ${Math.round(group.latestAccuracyPct)}%`
+              : `${Math.round(group.latestAccuracyPct)}%`,
+          },
+          { text: changeLabel, weight: 'semibold', color: changeColor },
+        ];
+      }),
+    });
+    flow.y -= 18;
   }
 
-  // Section D: Compact Learning History
-  cursor.sectionHeading('Session and activity history');
+  // ============================================================================
+  // LEARNING HISTORY TABLE (ALL ATTEMPTS IN REPORTING PERIOD)
+  // ============================================================================
+  flow.sectionHeading('Learning history', {
+    keepWithNextHeight: 60,
+    bookmark: true,
+  });
+
   if (report.recentAttempts.length === 0) {
-    drawMultiFontText(cursor.page, 'No learning sessions recorded in this period.', {
+    drawTextRuns(flow.page, 'No learning sessions recorded in this period.', {
       x: MARGIN_X,
-      y: cursor.y,
-      size: 9,
-      color: COLOR_MUTED,
+      y: flow.y - 10,
+      size: 10,
+      weight: 'regular',
+      color: COLOR_INK_2,
       fonts,
     });
-    cursor.y -= 18;
+    flow.y -= 24;
   } else {
-    for (const attempt of report.recentAttempts.slice(0, 12)) {
-      cursor.ensureSpace(18);
-      const dateStr = formatDateReadable(attempt.startedAt, tz);
-      const scoreStr =
-        attempt.totalQuestions > 0
-          ? `${attempt.correctCount}/${attempt.totalQuestions} (${Math.round(attempt.accuracy)}%)`
-          : 'No score';
-      drawMultiFontText(cursor.page, dateStr, {
-        x: MARGIN_X,
-        y: cursor.y,
-        size: 8.2,
-        color: COLOR_MUTED,
-        fonts,
-      });
-      drawMultiFontText(
-        cursor.page,
-        truncateToWidth(`${attempt.activityTitle} (${attempt.difficulty})`, fonts, 8.5, true, 210),
-        {
-          x: MARGIN_X + 78,
-          y: cursor.y,
-          size: 8.5,
-          bold: true,
-          color: COLOR_INK,
-          fonts,
-        },
-      );
-      drawMultiFontText(cursor.page, scoreStr, {
-        x: MARGIN_X + 300,
-        y: cursor.y,
-        size: 8.2,
-        color: COLOR_INK,
-        fonts,
-      });
-      drawMultiFontText(
-        cursor.page,
-        `${attempt.status === 'COMPLETED' ? 'Completed' : 'Stopped early'} - ${attempt.retries} retries`,
-        {
-          x: MARGIN_X + 395,
-          y: cursor.y,
-          size: 8,
-          color: COLOR_MUTED,
-          fonts,
-        },
-      );
-      cursor.y -= 15;
-    }
-    cursor.y -= 10;
+    flow.drawTable({
+      columns: [
+        { header: 'Date', width: 76 },
+        { header: 'Activity', width: 157 },
+        { header: 'Difficulty', width: 56 },
+        { header: 'Status', width: 62 },
+        { header: 'Score', width: 72, align: 'right' },
+        { header: 'Retries', width: 42, align: 'right' },
+        { header: 'Notes', width: 38, align: 'right' },
+      ],
+      rows: report.recentAttempts.map((attempt) => {
+        const scoreStr =
+          attempt.totalQuestions > 0
+            ? `${attempt.correctCount}/${attempt.totalQuestions} (${Math.round(attempt.accuracy)}%)`
+            : 'No score';
+        const statusStr =
+          attempt.status === 'COMPLETED'
+            ? 'Completed'
+            : attempt.status === 'IN_PROGRESS'
+              ? 'In progress'
+              : 'Stopped';
+        return [
+          { text: formatDateReadable(attempt.startedAt, tz), color: COLOR_INK_2 },
+          { text: attempt.activityTitle, weight: 'medium' },
+          { text: DIFFICULTY_LABEL[attempt.difficulty] ?? attempt.difficulty, color: COLOR_INK_2 },
+          {
+            text: statusStr,
+            color: attempt.status === 'COMPLETED' ? COLOR_GREEN : COLOR_INK_2,
+          },
+          { text: scoreStr, weight: 'medium' },
+          { text: String(attempt.retries), color: COLOR_INK_2 },
+          { text: String(attempt.educatorNotes.length), color: COLOR_INK_2 },
+        ];
+      }),
+    });
+    flow.y -= 18;
   }
 
-  // Section E: Teacher Observations & Comments
-  cursor.sectionHeading('Teacher observations and comments');
-  const allNotes = report.recentAttempts.flatMap((a) =>
-    a.educatorNotes.map((n) => ({ ...n, activityTitle: a.activityTitle })),
-  );
+  // ============================================================================
+  // TEACHER OBSERVATIONS & COMMENTS
+  // ============================================================================
+  flow.sectionHeading('Teacher observations and comments', {
+    keepWithNextHeight: 70,
+    bookmark: true,
+  });
+
+  const allNotes = report.recentAttempts
+    .flatMap((a) => a.educatorNotes.map((n) => ({ ...n, activityTitle: a.activityTitle })))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
   if (allNotes.length === 0) {
-    drawMultiFontText(cursor.page, 'No session observations recorded in this period.', {
+    drawTextRuns(flow.page, 'No session observations recorded in this period.', {
       x: MARGIN_X,
-      y: cursor.y,
-      size: 8.8,
-      color: COLOR_MUTED,
+      y: flow.y - 10,
+      size: 10,
+      weight: 'regular',
+      color: COLOR_INK_2,
       fonts,
     });
-    cursor.y -= 18;
+    flow.y -= 24;
   } else {
-    for (const note of allNotes.slice(0, 8)) {
-      const catPrefix = note.category ? `[${note.category}] ` : '';
-      const assist = ASSISTANCE_LABEL[note.assistanceLevel] ?? note.assistanceLevel;
-      const lines = wrapText(
-        `${catPrefix}${assist} (${note.activityTitle}): ${note.text}`,
+    for (const note of allNotes) {
+      const assistText = ASSISTANCE_LABEL[note.assistanceLevel] ?? note.assistanceLevel;
+      const metaText = [
+        note.category ?? null,
+        note.activityTitle,
+        formatDateReadable(note.createdAt, tz),
+        note.educatorName ?? 'Educator',
+      ]
+        .filter(Boolean)
+        .join('  |  ');
+
+      const pillW = measureTextWidth(assistText, fonts, 8.5, 'semibold') + 14;
+      const metaMaxW = Math.max(180, CONTENT_WIDTH - pillW - 10);
+      const metaLines = wrapText(metaText, fonts, 9, 'medium', metaMaxW);
+      const bodyLines = wrapText(
+        note.text || 'No comment text recorded.',
         fonts,
-        8.4,
-        false,
-        CONTENT_WIDTH - 12,
+        10,
+        'regular',
+        CONTENT_WIDTH,
       );
-      cursor.ensureSpace(lines.length * 11 + 8);
-      for (const line of lines) {
-        drawMultiFontText(cursor.page, line, {
-          x: MARGIN_X + 4,
-          y: cursor.y,
-          size: 8.4,
+
+      const headerH = Math.max(18, metaLines.length * 12.5);
+      const noteBlockH = headerH + 6 + bodyLines.length * 14.5 + 12;
+
+      flow.ensureSpace(noteBlockH);
+      const startY = flow.y;
+
+      drawBadge(flow.page, assistText, {
+        x: MARGIN_X,
+        yTop: startY,
+        fonts,
+        bgColor: COLOR_SURFACE_2,
+        textColor: COLOR_INK_2,
+      });
+
+      let my = startY - 11.2;
+      for (const line of metaLines) {
+        drawTextRuns(flow.page, line, {
+          x: MARGIN_X + pillW + 8,
+          y: my,
+          size: 9,
+          weight: 'medium',
+          color: COLOR_INK_2,
+          fonts,
+        });
+        my -= 12.5;
+      }
+
+      let by = startY - headerH - 12;
+      for (const line of bodyLines) {
+        drawTextRuns(flow.page, line, {
+          x: MARGIN_X,
+          y: by,
+          size: 10,
+          weight: 'regular',
           color: COLOR_INK,
           fonts,
         });
-        cursor.y -= 11;
+        by -= 14.5;
       }
-      cursor.y -= 4;
+
+      flow.y = startY - noteBlockH;
+      flow.page.drawLine({
+        start: { x: MARGIN_X, y: flow.y + 4 },
+        end: { x: PAGE_WIDTH - MARGIN_X, y: flow.y + 4 },
+        thickness: 0.6,
+        color: COLOR_SEP,
+      });
+      flow.y -= 6;
     }
-    cursor.y -= 6;
+    flow.y -= 8;
   }
 
+  // Teacher comments & Next teaching steps (supports arbitrarily long multi-page comments!)
   const commentBlocks = [
     {
-      heading: "Teacher's comments",
+      heading: 'Teacher comments',
       body: report.teacherComments?.comments?.trim() || 'No teacher comments recorded.',
     },
     {
@@ -967,67 +1550,142 @@ export async function generateCanonicalStudentPdf(
   ];
 
   for (const block of commentBlocks) {
-    const wrapped = wrapText(block.body, fonts, 8.8, false, CONTENT_WIDTH - 16);
-    const boxHeight = Math.max(30, wrapped.length * 12 + 22);
-    cursor.ensureSpace(boxHeight + 10);
-    cursor.page.drawRectangle({
-      x: MARGIN_X,
-      y: cursor.y - boxHeight,
-      width: CONTENT_WIDTH,
-      height: boxHeight,
-      color: COLOR_CARD_BG,
-      borderColor: COLOR_BORDER,
-      borderWidth: 0.7,
-    });
-    drawMultiFontText(cursor.page, block.heading, {
-      x: MARGIN_X + 8,
-      y: cursor.y - 13,
-      size: 8.8,
-      bold: true,
-      color: COLOR_INK,
-      fonts,
-    });
-    let textY = cursor.y - 26;
-    for (const line of wrapped) {
-      drawMultiFontText(cursor.page, line, {
-        x: MARGIN_X + 8,
-        y: textY,
-        size: 8.6,
+    const wrapped = wrapText(block.body, fonts, 10, 'regular', CONTENT_WIDTH - 24);
+    const lineH = 14.5;
+    const totalBoxH = 26 + wrapped.length * lineH + 12;
+
+    if (totalBoxH <= PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM - 20) {
+      // Fits cleanly inside a single box on one page
+      flow.ensureSpace(totalBoxH + 10);
+      flow.page.drawRectangle({
+        x: MARGIN_X,
+        y: flow.y - totalBoxH,
+        width: CONTENT_WIDTH,
+        height: totalBoxH,
+        color: COLOR_SURFACE_2,
+        borderColor: COLOR_SEP,
+        borderWidth: 0.75,
+      });
+      drawTextRuns(flow.page, block.heading, {
+        x: MARGIN_X + 12,
+        y: flow.y - 18,
+        size: 11,
+        weight: 'semibold',
         color: COLOR_INK,
         fonts,
       });
-      textY -= 12;
+      let ty = flow.y - 35;
+      for (const line of wrapped) {
+        if (line) {
+          drawTextRuns(flow.page, line, {
+            x: MARGIN_X + 12,
+            y: ty,
+            size: 10,
+            weight: 'regular',
+            color: COLOR_INK,
+            fonts,
+          });
+        }
+        ty -= lineH;
+      }
+      flow.y -= totalBoxH + 12;
+    } else {
+      // Very long comment: paginate cleanly line-by-line without clipping or overlapping
+      flow.ensureSpace(48);
+      drawTextRuns(flow.page, block.heading, {
+        x: MARGIN_X,
+        y: flow.y - 12,
+        size: 11,
+        weight: 'semibold',
+        color: COLOR_INK,
+        fonts,
+      });
+      flow.y -= 24;
+      for (const line of wrapped) {
+        flow.ensureSpace(lineH + 4);
+        if (line) {
+          drawTextRuns(flow.page, line, {
+            x: MARGIN_X,
+            y: flow.y - 10,
+            size: 10,
+            weight: 'regular',
+            color: COLOR_INK,
+            fonts,
+          });
+        }
+        flow.y -= lineH;
+      }
+      flow.y -= 14;
     }
-    cursor.y -= boxHeight + 10;
   }
 
-  // Sign-off footer
-  cursor.ensureSpace(34);
+  // ============================================================================
+  // EDUCATOR SIGN-OFF BLOCK
+  // ============================================================================
+  flow.ensureSpace(48);
+  flow.y -= 10;
   const preparedBy = report.teacherComments?.updatedBy || educatorName;
-  drawMultiFontText(cursor.page, `Prepared by: ${preparedBy}`, {
+  drawTextRuns(flow.page, `Prepared by: ${preparedBy}`, {
     x: MARGIN_X,
-    y: cursor.y - 10,
-    size: 8.8,
+    y: flow.y - 12,
+    size: 9.5,
+    weight: 'medium',
     color: COLOR_INK,
     fonts,
   });
-  drawMultiFontText(cursor.page, 'Educator signature: ______________________________', {
-    x: MARGIN_X + 240,
-    y: cursor.y - 10,
-    size: 8.8,
-    color: COLOR_MUTED,
+  drawTextRuns(flow.page, `Date: ${formatDateReadable(report.generatedAt, tz)}`, {
+    x: MARGIN_X,
+    y: flow.y - 26,
+    size: 9,
+    weight: 'regular',
+    color: COLOR_INK_2,
     fonts,
   });
 
-  // Page numbers
-  const totalPages = cursor.pages.length;
-  cursor.pages.forEach((p, idx) => {
-    drawMultiFontText(p, `Page ${idx + 1} of ${totalPages}`, {
-      x: PAGE_WIDTH - MARGIN_X - 65,
+  const sigLabelX = MARGIN_X + 255;
+  drawTextRuns(flow.page, 'Educator signature:', {
+    x: sigLabelX,
+    y: flow.y - 12,
+    size: 9.5,
+    weight: 'medium',
+    color: COLOR_INK_2,
+    fonts,
+  });
+  flow.page.drawLine({
+    start: { x: sigLabelX + 96, y: flow.y - 14 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: flow.y - 14 },
+    thickness: 0.8,
+    color: COLOR_INK_3,
+  });
+
+  // ============================================================================
+  // PAGE FOOTERS & PAGE NUMBERS (ALL PAGES)
+  // ============================================================================
+  const totalPages = flow.pages.length;
+  flow.pages.forEach((p, idx) => {
+    p.drawLine({
+      start: { x: MARGIN_X, y: 36 },
+      end: { x: PAGE_WIDTH - MARGIN_X, y: 36 },
+      thickness: 0.6,
+      color: COLOR_SEP,
+    });
+    drawTextRuns(p, 'MindSpark - PPDK Universiti Sains Malaysia', {
+      x: MARGIN_X,
       y: 22,
-      size: 8,
-      color: COLOR_MUTED,
+      size: 8.5,
+      weight: 'regular',
+      color: COLOR_INK_3,
       fonts,
+    });
+    drawTextRuns(p, `Page ${idx + 1} of ${totalPages}`, {
+      x: PAGE_WIDTH - MARGIN_X,
+      y: 22,
+      size: 8.5,
+      weight: 'medium',
+      color: COLOR_INK_2,
+      fonts,
+      align: 'right',
+      maxX: PAGE_WIDTH - MARGIN_X,
     });
   });
 
@@ -1036,10 +1694,7 @@ export async function generateCanonicalStudentPdf(
     author: preparedBy,
     subject: `Student Progress Report (${periodText})`,
     keywords: ['MindSpark', 'PPDK USM', 'Student Progress Report'],
-    bookmarks: [
-      { title: 'Student Overview & Learning Progress', pageIndex: 0 },
-      { title: 'Independence, History & Teacher Comments', pageIndex: page2Index },
-    ],
+    bookmarks: flow.bookmarks,
   });
 
   return doc.save();
