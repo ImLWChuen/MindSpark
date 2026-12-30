@@ -70,8 +70,12 @@ export const learnerAuthService = {
   },
 
   async refreshMe(): Promise<Student> {
+    const requestLearnerId = learnerTokenStorage.getLearner()?.id;
     const res = await learnerApiFetch<{ student: Student }>('/learner-auth/me');
-    learnerTokenStorage.updateLearner(res.student);
+    const current = learnerTokenStorage.getLearner();
+    if (!requestLearnerId || (current && current.id === requestLearnerId)) {
+      learnerTokenStorage.updateLearner(res.student);
+    }
     return res.student;
   },
 
@@ -84,29 +88,33 @@ export const learnerAuthService = {
       const res = await learnerApiFetch<{ assignments: HydratedLearnerAssignment[] }>(
         '/learner-auth/me/assignments',
       );
-      // Stale-while-revalidate: cache top assignments + activities in Dexie for offline cold starts
+      // Stale-while-revalidate: cache top unfinished assignments + activities in Dexie for offline cold starts
       if (db && studentId) {
-        const now = new Date().toISOString();
-        const toCache = res.assignments.slice(0, 5);
-        await db.transaction('rw', db.cachedAssignments, db.cachedActivities, async () => {
-          await db.cachedAssignments.where('accountId').equals(studentId).delete();
-          for (const item of toCache) {
-            const { activity, ...assignment } = item;
-            await db.cachedAssignments.put({
-              key: `${studentId}::${assignment.id}`,
-              accountId: studentId,
-              studentId,
-              assignment,
-              updatedAt: now,
-            });
-            await db.cachedActivities.put({
-              id: activity.id,
-              code: activity.code,
-              activity,
-              updatedAt: now,
-            });
-          }
-        });
+        try {
+          const now = new Date().toISOString();
+          const toCache = res.assignments.filter((item) => item.status !== 'COMPLETED').slice(0, 5);
+          await db.transaction('rw', db.cachedAssignments, db.cachedActivities, async () => {
+            await db.cachedAssignments.where('accountId').equals(studentId).delete();
+            for (const item of toCache) {
+              const { activity, ...assignment } = item;
+              await db.cachedAssignments.put({
+                key: `${studentId}::${assignment.id}`,
+                accountId: studentId,
+                studentId,
+                assignment,
+                updatedAt: now,
+              });
+              await db.cachedActivities.put({
+                id: activity.id,
+                code: activity.code,
+                activity,
+                updatedAt: now,
+              });
+            }
+          });
+        } catch {
+          // Do not discard live server assignments if local cache persistence fails
+        }
       }
       return res.assignments;
     } catch (err) {
@@ -148,6 +156,7 @@ export const learnerAuthService = {
       >
     >,
   ): Promise<Student['preferences']> {
+    const requestLearnerId = learnerTokenStorage.getLearner()?.id;
     const res = await learnerApiFetch<{ preferences: Student['preferences'] }>(
       '/learner-auth/me/preferences',
       {
@@ -156,7 +165,7 @@ export const learnerAuthService = {
       },
     );
     const current = learnerTokenStorage.getLearner();
-    if (current) {
+    if (current && (!requestLearnerId || current.id === requestLearnerId)) {
       learnerTokenStorage.updateLearner({
         ...current,
         preferences: res.preferences,

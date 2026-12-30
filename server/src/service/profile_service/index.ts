@@ -21,6 +21,7 @@ import type { IStudentRepository, IUserRepository } from '@data/repositories/ind
 import {
   generateInternalUsername,
   hashPassword,
+  invalidateLearnerAccessCache,
   invalidateUserAccessCache,
   sha256Token,
   verifyPassword,
@@ -200,6 +201,7 @@ export class ProfileService {
       { isActive: false },
       { actorId: actorUserId, previousTier: existing.developmentalTier ?? null },
     );
+    invalidateLearnerAccessCache(studentId);
     await recordAudit({
       userId: actorUserId,
       action: 'REVOKE_STUDENT_ACCESS',
@@ -219,6 +221,7 @@ export class ProfileService {
       { isActive: true },
       { actorId: actorUserId, previousTier: existing.developmentalTier ?? null },
     );
+    invalidateLearnerAccessCache(studentId);
     await recordAudit({
       userId: actorUserId,
       action: 'RESTORE_STUDENT_ACCESS',
@@ -354,6 +357,9 @@ export class ProfileService {
       previousTier: existing.developmentalTier ?? null,
       reason: input.tierOverrideReason,
     });
+    if (input.isActive !== undefined) {
+      invalidateLearnerAccessCache(studentId);
+    }
     await recordAudit({
       userId: actorUserId,
       action: 'UPDATE_STUDENT',

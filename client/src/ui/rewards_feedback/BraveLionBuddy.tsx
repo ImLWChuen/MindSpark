@@ -14,14 +14,9 @@ export const BraveLionBuddy: React.FC<BraveLionBuddyProps> = ({
   reduceMotion = false,
   onClick,
   className = '',
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={`brave-lion-btn ${reduceMotion ? 'lion-static' : `lion-${mood}`} ${className}`}
-    style={{ width: size, height: size }}
-    aria-label="Brave Lion learning buddy"
-  >
+}) => {
+  const sharedClassName = `brave-lion-btn ${reduceMotion ? 'lion-static' : `lion-${mood}`} ${className}`;
+  const image = (
     <img
       src="/assets/buddies/brave-lion.png"
       alt="Brave Lion"
@@ -29,5 +24,29 @@ export const BraveLionBuddy: React.FC<BraveLionBuddyProps> = ({
       height={size}
       draggable={false}
     />
-  </button>
-);
+  );
+
+  if (!onClick) {
+    return (
+      <div
+        className={sharedClassName}
+        style={{ width: size, height: size, cursor: 'default' }}
+        aria-label="Brave Lion learning buddy"
+      >
+        {image}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={sharedClassName}
+      style={{ width: size, height: size }}
+      aria-label="Brave Lion learning buddy"
+    >
+      {image}
+    </button>
+  );
+};

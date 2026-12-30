@@ -1,8 +1,32 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '@data/database_adapter/index.js';
-import { requireAuth } from '@infra/authentication/index.js';
+import { invalidateLearnerAccessCache, requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
+import { config } from '@infra/configuration/index.js';
+import { ValidationError } from '@infra/error_handling/index.js';
+import { REPORT_RANGES } from '@shared/types/index.js';
+import { resolveReportWindow } from '@shared/utils/reportWindow.js';
+
+const sourceBreakdownQuerySchema = z.object({
+  range: z
+    .enum(REPORT_RANGES as unknown as [string, ...string[]])
+    .optional()
+    .transform((v) => v as (typeof REPORT_RANGES)[number] | undefined),
+  week: z
+    .string()
+    .regex(/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/, 'Invalid week format. Expected YYYY-Www.')
+    .optional(),
+  startDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid startDate format. Expected YYYY-MM-DD.')
+    .optional(),
+  endDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid endDate format. Expected YYYY-MM-DD.')
+    .optional(),
+  tz: z.string().max(64).optional(),
+});
 
 const noteSchema = z
   .object({
@@ -36,8 +60,35 @@ cbrRouter.get(
   async (req, res, next) => {
     try {
       const studentId = String(req.params.studentId);
+      const { range, week, startDate, endDate, tz } = sourceBreakdownQuerySchema.parse(req.query);
+      let startedAtFilter: { gte?: Date; lt?: Date } | undefined;
+      if (range || week || startDate || endDate) {
+        try {
+          const window = resolveReportWindow({
+            range: range ?? '30d',
+            week,
+            startDate,
+            endDate,
+            timeZone: tz || config.APP_TIMEZONE,
+          });
+          if (window.start || window.end) {
+            startedAtFilter = {
+              ...(window.start ? { gte: window.start } : {}),
+              ...(window.end ? { lt: window.end } : {}),
+            };
+          }
+        } catch (err) {
+          throw new ValidationError(
+            err instanceof Error ? err.message : 'Invalid reporting period.',
+          );
+        }
+      }
       const attempts = await prisma.attempt.findMany({
-        where: { studentId, status: 'COMPLETED' },
+        where: {
+          studentId,
+          status: 'COMPLETED',
+          ...(startedAtFilter ? { startedAt: startedAtFilter } : {}),
+        },
         select: { source: true, accuracy: true, completedAt: true },
         orderBy: { completedAt: 'desc' },
       });
@@ -236,6 +287,7 @@ cbrRouter.patch(
           consentSignedAt: true,
         },
       });
+      invalidateLearnerAccessCache(studentId);
       res.json({
         consent: {
           consentPhotoUsage: updated.consentPhotoUsage,

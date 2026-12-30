@@ -277,12 +277,16 @@ export function StickerBookModal({
 
   const unlockedByStars = new Set(getUnlockedStickers(summary.totalStars).map((s) => s.code));
   const starterStickers = STICKER_CATALOG.filter((s) => s.series === 'starter');
+  const goldenStickers = STICKER_CATALOG.filter((s) => s.series === 'golden');
   const unlockedCount = starterStickers.filter(
     (s) => summary.badges.includes(s.code) || unlockedByStars.has(s.code),
   ).length;
   const allBaseUnlocked = unlockedCount === starterStickers.length;
-  const goldenStars = Math.max(0, summary.totalStars - 18);
-  const goldenUnlockedCount = Math.min(STICKER_CATALOG.length, Math.floor(goldenStars / 3));
+  const goldenUnlockedCount = goldenStickers.filter(
+    (s) =>
+      summary.badges.includes(s.code) ||
+      summary.totalStars >= getRequiredStars(s as unknown as Record<string, unknown>),
+  ).length;
 
   const goalCompleted = tokenBoard.tokensEarned >= tokenBoard.targetTokens;
   const activeSticker = STICKER_CATALOG.find((s) => s.code === selectedStickerCode) ?? null;
@@ -337,7 +341,7 @@ export function StickerBookModal({
                 <span className="sb-meta-pill sb-meta-pill--gold">
                   <Crown size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span>
-                    Golden Tier ({goldenUnlockedCount}/{starterStickers.length})
+                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length})
                   </span>
                 </span>
               )}
@@ -729,7 +733,12 @@ export function StickerBookModal({
                       <div
                         style={{
                           height: '100%',
-                          width: `${Math.min(100, Math.round((unlockedCount / STICKER_CATALOG.length) * 100))}%`,
+                          width: `${Math.min(
+                            100,
+                            starterStickers.length > 0
+                              ? Math.round((unlockedCount / starterStickers.length) * 100)
+                              : 0,
+                          )}%`,
                           background: 'var(--lp-accent, #2563eb)',
                           borderRadius: 999,
                           transition: 'width 200ms ease',

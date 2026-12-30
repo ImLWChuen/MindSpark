@@ -2,7 +2,11 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
-import { registerUserAccessChecker, requireAuth } from '@infra/authentication/index.js';
+import {
+  registerLearnerAccessChecker,
+  registerUserAccessChecker,
+  requireAuth,
+} from '@infra/authentication/index.js';
 import { errorHandler } from '@infra/error_handling/index.js';
 import {
   registerAuditWriter,
@@ -53,6 +57,19 @@ registerUserAccessChecker(async (userId) => {
     ? {
         isActive: user.isActive,
         approvalStatus: (user.approvalStatus as ApprovalStatus) ?? 'APPROVED',
+      }
+    : null;
+});
+
+registerLearnerAccessChecker(async (studentId) => {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { isActive: true, consentHomePractice: true },
+  });
+  return student
+    ? {
+        isActive: student.isActive,
+        consentHomePractice: student.consentHomePractice,
       }
     : null;
 });

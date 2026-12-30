@@ -41,6 +41,7 @@ export function LearnerLoginScreen({
   const [qrToken, setQrToken] = useState(initialQrToken ?? '');
   const [showManualQr, setShowManualQr] = useState(false);
   const [scannerActive, setScannerActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -48,9 +49,14 @@ export function LearnerLoginScreen({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const cameraStartingRef = useRef(false);
+  const cameraSessionRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const stopCamera = useCallback(() => {
+    cameraSessionRef.current += 1;
+    cameraStartingRef.current = false;
+    setCameraStarting(false);
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -121,6 +127,7 @@ export function LearnerLoginScreen({
   }, [initialQrToken, onLoginSuccess]);
 
   const startCameraScan = useCallback(async () => {
+    if (cameraStartingRef.current || streamRef.current) return;
     setError(null);
     if (
       typeof navigator === 'undefined' ||
@@ -133,6 +140,10 @@ export function LearnerLoginScreen({
       return;
     }
 
+    const scanSession = ++cameraSessionRef.current;
+    cameraStartingRef.current = true;
+    setCameraStarting(true);
+
     try {
       const [{ default: jsQR }, stream] = await Promise.all([
         import('jsqr'),
@@ -141,11 +152,20 @@ export function LearnerLoginScreen({
           audio: false,
         }),
       ]);
+      if (scanSession !== cameraSessionRef.current) {
+        for (const track of stream.getTracks()) {
+          track.stop();
+        }
+        return;
+      }
       streamRef.current = stream;
       setScannerActive(true);
 
       // Wait a tick for the video element to mount
       window.requestAnimationFrame(() => {
+        if (scanSession !== cameraSessionRef.current) {
+          return;
+        }
         const video = videoRef.current;
         if (!video) {
           stopCamera();
@@ -157,7 +177,14 @@ export function LearnerLoginScreen({
         });
 
         const scanFrame = () => {
-          if (!streamRef.current || !videoRef.current || !canvasRef.current) return;
+          if (
+            scanSession !== cameraSessionRef.current ||
+            !streamRef.current ||
+            !videoRef.current ||
+            !canvasRef.current
+          ) {
+            return;
+          }
           const v = videoRef.current;
           const c = canvasRef.current;
           if (v.readyState === v.HAVE_ENOUGH_DATA && v.videoWidth > 0 && v.videoHeight > 0) {
@@ -182,10 +209,17 @@ export function LearnerLoginScreen({
         rafRef.current = window.requestAnimationFrame(scanFrame);
       });
     } catch {
-      stopCamera();
-      setError(
-        'Camera permission was denied. Allow camera access, upload the QR image, or enter the code manually.',
-      );
+      if (scanSession === cameraSessionRef.current) {
+        stopCamera();
+        setError(
+          'Camera permission was denied. Allow camera access, upload the QR image, or enter the code manually.',
+        );
+      }
+    } finally {
+      if (scanSession === cameraSessionRef.current) {
+        cameraStartingRef.current = false;
+        setCameraStarting(false);
+      }
     }
   }, [stopCamera, submitQrToken]);
 
@@ -409,11 +443,15 @@ export function LearnerLoginScreen({
                 type="button"
                 className="ms-learner-start-btn"
                 style={{ width: '100%', minHeight: 58 }}
-                disabled={isSubmitting}
+                disabled={isSubmitting || cameraStarting}
                 onClick={() => void startCameraScan()}
               >
                 <Camera size={22} aria-hidden="true" />
-                {isSubmitting ? 'Signing in…' : 'Scan QR Code'}
+                {isSubmitting
+                  ? 'Signing in…'
+                  : cameraStarting
+                    ? 'Starting camera…'
+                    : 'Scan QR Code'}
               </button>
             )}
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -41,8 +41,10 @@ import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import {
   getOfflineAttemptQueue,
   getPausedSessionCheckpoint,
+  OFFLINE_QUEUE_CHANGED_EVENT,
 } from '@service/learning_engine/index.js';
 import { useI18n, type AppLocale } from '@shared/i18n/index.js';
+import { useDialogFocus } from '@ui/motion/useDialogFocus.js';
 import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
 import { CalmCornerModal } from '@ui/learning_player/CalmCornerModal.js';
@@ -152,6 +154,8 @@ export function LearnerHomeShell({
   const [parentNoteOpen, setParentNoteOpen] = useState(false);
   const [parentNoteDraft, setParentNoteDraft] = useState('');
   const [parentNoteStatus, setParentNoteStatus] = useState<string | null>(null);
+  const [parentNoteError, setParentNoteError] = useState<string | null>(null);
+  const [parentNoteSending, setParentNoteSending] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
   const { locale, setLocale, t } = useI18n();
 
@@ -206,11 +210,14 @@ export function LearnerHomeShell({
     void refreshData();
     const onOnline = () => refreshSyncBadge();
     const onOffline = () => refreshSyncBadge();
+    const onQueueChanged = () => refreshSyncBadge();
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
       stopSpeech();
     };
   }, [refreshData, refreshSyncBadge]);
@@ -742,121 +749,242 @@ export function LearnerHomeShell({
       )}
 
       {parentNoteOpen && (
-        <div
-          className="ms-learner-modal-backdrop"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setParentNoteOpen(false);
+        <ParentNoteDialog
+          studentName={student.displayName}
+          draft={parentNoteDraft}
+          status={parentNoteStatus}
+          error={parentNoteError}
+          sending={parentNoteSending}
+          onDraftChange={(val) => {
+            setParentNoteDraft(val);
+            if (parentNoteError) setParentNoteError(null);
+            if (parentNoteStatus) setParentNoteStatus(null);
           }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="parent-note-title"
-            className="ms-learner-modal-card"
-            style={{ textAlign: 'left' }}
-          >
-            <h2 id="parent-note-title" style={{ margin: 0, fontSize: '1.18rem' }}>
-              Note to Teacher
-            </h2>
-            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--lp-muted, #4b5873)' }}>
-              Tip: Give {student.displayName} about 10 seconds to try before helping.
-            </p>
-            <textarea
-              rows={3}
-              value={parentNoteDraft}
-              onChange={(e) => setParentNoteDraft(e.target.value)}
-              placeholder="e.g. Had a good morning today and tried independently."
-              style={{
-                width: '100%',
-                borderRadius: 12,
-                border: '1.5px solid var(--lp-border, #dce4f5)',
-                padding: 10,
-                fontFamily: 'inherit',
-                fontSize: '0.95rem',
-                background: 'var(--lp-surface-2, #f4f7ff)',
-                color: 'var(--lp-ink, #172033)',
-              }}
-            />
-            {parentNoteStatus && (
-              <p
-                role="status"
-                style={{ margin: 0, fontSize: '0.86rem', color: '#15803d', fontWeight: 600 }}
-              >
-                {parentNoteStatus}
-              </p>
-            )}
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                className="ms-learner-action-btn"
-                onClick={() => setParentNoteOpen(false)}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                className="ms-learner-action-btn ms-learner-action-btn--accent"
-                onClick={async () => {
-                  if (!parentNoteDraft.trim()) return;
-                  try {
-                    await learnerAuthService.sendCaregiverNote(parentNoteDraft);
-                    setParentNoteDraft('');
-                    setParentNoteStatus('Sent to teacher!');
-                  } catch {
-                    setParentNoteStatus('Could not send right now. Please try when online.');
-                  }
-                }}
-              >
-                Send
-              </button>
-            </div>
-          </div>
-        </div>
+          onClose={() => {
+            if (!parentNoteSending) {
+              setParentNoteOpen(false);
+              setParentNoteError(null);
+            }
+          }}
+          onSend={async () => {
+            if (parentNoteSending) return;
+            const trimmed = parentNoteDraft.trim();
+            if (!trimmed) return;
+            if (trimmed.length > 320) {
+              setParentNoteError('Please keep notes to 320 characters or fewer.');
+              return;
+            }
+            setParentNoteSending(true);
+            setParentNoteError(null);
+            setParentNoteStatus(null);
+            try {
+              await learnerAuthService.sendCaregiverNote(trimmed);
+              setParentNoteDraft((current) => (current.trim() === trimmed ? '' : current));
+              setParentNoteStatus('Sent to teacher!');
+            } catch {
+              setParentNoteError('Could not send right now. Please try when online.');
+            } finally {
+              setParentNoteSending(false);
+            }
+          }}
+        />
       )}
 
       {signOutConfirmOpen && (
-        <div
-          className="ms-learner-modal-backdrop"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSignOutConfirmOpen(false);
+        <SignOutConfirmDialog
+          title={t('home.signOutConfirm')}
+          description={t('home.signOutDesc')}
+          stayLabel={t('home.stayHere')}
+          signOutLabel={t('home.signOut')}
+          onCancel={() => setSignOutConfirmOpen(false)}
+          onConfirm={() => {
+            setSignOutConfirmOpen(false);
+            onLogout();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface ParentNoteDialogProps {
+  studentName: string;
+  draft: string;
+  status: string | null;
+  error: string | null;
+  sending: boolean;
+  onDraftChange: (value: string) => void;
+  onClose: () => void;
+  onSend: () => Promise<void>;
+}
+
+function ParentNoteDialog({
+  studentName,
+  draft,
+  status,
+  error,
+  sending,
+  onDraftChange,
+  onClose,
+  onSend,
+}: ParentNoteDialogProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus({
+    containerRef: dialogRef,
+    onClose,
+    closeDisabled: sending,
+    initialFocusSelector: 'textarea',
+  });
+
+  const trimmedLength = draft.trim().length;
+
+  return (
+    <div
+      className="ms-learner-modal-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !sending) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="parent-note-title"
+        className="ms-learner-modal-card"
+        style={{ textAlign: 'left' }}
+      >
+        <h2 id="parent-note-title" style={{ margin: 0, fontSize: '1.18rem' }}>
+          Note to Teacher
+        </h2>
+        <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--lp-muted, #4b5873)' }}>
+          Tip: Give {studentName} about 10 seconds to try before helping.
+        </p>
+        <textarea
+          rows={3}
+          value={draft}
+          disabled={sending}
+          onChange={(e) => onDraftChange(e.target.value)}
+          placeholder="e.g. Had a good morning today and tried independently."
+          style={{
+            width: '100%',
+            borderRadius: 12,
+            border: '1.5px solid var(--lp-border, #dce4f5)',
+            padding: 10,
+            fontFamily: 'inherit',
+            fontSize: '0.95rem',
+            background: 'var(--lp-surface-2, #f4f7ff)',
+            color: 'var(--lp-ink, #172033)',
+          }}
+        />
+        <p
+          style={{
+            margin: 0,
+            fontSize: '0.78rem',
+            color: trimmedLength > 320 ? '#b91c1c' : 'var(--lp-muted, #4b5873)',
+            textAlign: 'right',
           }}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="learner-signout-title"
-            className="ms-learner-modal-card"
+          {trimmedLength}/320
+        </p>
+        {error && (
+          <p
+            role="alert"
+            style={{ margin: 0, fontSize: '0.86rem', color: '#b91c1c', fontWeight: 600 }}
           >
-            <h2 id="learner-signout-title" style={{ margin: 0, fontSize: '1.25rem' }}>
-              {t('home.signOutConfirm')}
-            </h2>
-            <p style={{ margin: 0, color: 'var(--lp-muted, #4b5873)', fontSize: '0.95rem' }}>
-              {t('home.signOutDesc')}
-            </p>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 4 }}>
-              <button
-                type="button"
-                className="ms-learner-action-btn"
-                onClick={() => setSignOutConfirmOpen(false)}
-              >
-                {t('home.stayHere')}
-              </button>
-              <button
-                type="button"
-                className="ms-learner-action-btn ms-learner-action-btn--danger"
-                onClick={() => {
-                  setSignOutConfirmOpen(false);
-                  onLogout();
-                }}
-              >
-                {t('home.signOut')}
-              </button>
-            </div>
-          </div>
+            {error}
+          </p>
+        )}
+        {status && (
+          <p
+            role="status"
+            style={{ margin: 0, fontSize: '0.86rem', color: '#15803d', fontWeight: 600 }}
+          >
+            {status}
+          </p>
+        )}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            className="ms-learner-action-btn"
+            disabled={sending}
+            onClick={onClose}
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            className="ms-learner-action-btn ms-learner-action-btn--accent"
+            disabled={sending || trimmedLength === 0 || trimmedLength > 320}
+            onClick={() => void onSend()}
+          >
+            {sending ? 'Sending…' : 'Send'}
+          </button>
         </div>
-      )}
+      </div>
+    </div>
+  );
+}
+
+interface SignOutConfirmDialogProps {
+  title: string;
+  description: string;
+  stayLabel: string;
+  signOutLabel: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function SignOutConfirmDialog({
+  title,
+  description,
+  stayLabel,
+  signOutLabel,
+  onCancel,
+  onConfirm,
+}: SignOutConfirmDialogProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus({
+    containerRef: dialogRef,
+    onClose: onCancel,
+  });
+
+  return (
+    <div
+      className="ms-learner-modal-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="learner-signout-title"
+        className="ms-learner-modal-card"
+      >
+        <h2 id="learner-signout-title" style={{ margin: 0, fontSize: '1.25rem' }}>
+          {title}
+        </h2>
+        <p style={{ margin: 0, color: 'var(--lp-muted, #4b5873)', fontSize: '0.95rem' }}>
+          {description}
+        </p>
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 4 }}>
+          <button type="button" className="ms-learner-action-btn" onClick={onCancel}>
+            {stayLabel}
+          </button>
+          <button
+            type="button"
+            className="ms-learner-action-btn ms-learner-action-btn--danger"
+            onClick={onConfirm}
+          >
+            {signOutLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

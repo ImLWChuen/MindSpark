@@ -13,6 +13,7 @@ import { apiFetch } from '@infra/authentication/index.js';
 export interface EducatorCbrPanelProps {
   studentId: string;
   studentName: string;
+  onConsentChanged?: (consent: ConsentDto) => void;
 }
 
 interface SourceStats {
@@ -51,7 +52,11 @@ interface NoteDto {
   createdAt: string;
 }
 
-export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelProps) {
+export function EducatorCbrPanel({
+  studentId,
+  studentName,
+  onConsentChanged,
+}: EducatorCbrPanelProps) {
   const [breakdown, setBreakdown] = useState<SourceBreakdown | null>(null);
   const [tokenBoard, setTokenBoard] = useState<TokenBoardDto | null>(null);
   const [goalDraft, setGoalDraft] = useState('');
@@ -63,10 +68,18 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
   const [handoverDraft, setHandoverDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failedLoads, setFailedLoads] = useState<{
+    breakdown?: boolean;
+    consent?: boolean;
+    caregiverNotes?: boolean;
+  }>({});
   const [busy, setBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     setError(null);
+    setLoading(true);
+    setFailedLoads({});
     const id = encodeURIComponent(studentId);
     const [bRes, tRes, pRes, cRes, cnRes, hnRes] = await Promise.allSettled([
       apiFetch<SourceBreakdown>(`/cbr/students/${id}/source-breakdown`),
@@ -77,17 +90,32 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       apiFetch<{ notes: NoteDto[] }>(`/cbr/students/${id}/handover-notes`),
     ]);
 
-    if (bRes.status === 'fulfilled') setBreakdown(bRes.value);
+    const nextFailed: { breakdown?: boolean; consent?: boolean; caregiverNotes?: boolean } = {};
+    if (bRes.status === 'fulfilled') {
+      setBreakdown(bRes.value);
+    } else {
+      nextFailed.breakdown = true;
+    }
     if (tRes.status === 'fulfilled') {
       if (tRes.value?.tokenBoard) setTokenBoard(tRes.value.tokenBoard);
       setGoalDraft(tRes.value?.tokenBoard?.goalLabel ?? '');
     }
     if (pRes.status === 'fulfilled') setLatestPraise(pRes.value.praise?.message ?? null);
-    if (cRes.status === 'fulfilled') setConsent(cRes.value.consent);
-    if (cnRes.status === 'fulfilled')
+    if (cRes.status === 'fulfilled') {
+      setConsent(cRes.value.consent);
+    } else {
+      nextFailed.consent = true;
+    }
+    if (cnRes.status === 'fulfilled') {
       setCaregiverNotes(Array.isArray(cnRes.value?.notes) ? cnRes.value.notes : []);
-    if (hnRes.status === 'fulfilled')
+    } else {
+      nextFailed.caregiverNotes = true;
+    }
+    if (hnRes.status === 'fulfilled') {
       setHandoverNotes(Array.isArray(hnRes.value?.notes) ? hnRes.value.notes : []);
+    }
+    setFailedLoads(nextFailed);
+    setLoading(false);
   }, [studentId]);
 
   useEffect(() => {
@@ -146,6 +174,7 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
         { method: 'PATCH', body: JSON.stringify({ [key]: nextValue }) },
       );
       setConsent(res.consent);
+      onConsentChanged?.(res.consent);
       setNotice('Updated guardian PDPA consent.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update consent.');
@@ -191,6 +220,21 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       </div>
 
       {/* Classroom vs Home Breakdown */}
+      {failedLoads.breakdown && !breakdown && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="ms-ws-desc" style={{ margin: 0, color: '#b91c1c' }}>
+            Could not load classroom and home practice summary.
+          </span>
+          <button
+            type="button"
+            className="ms-ws-btn ms-ws-btn--subtle"
+            disabled={loading}
+            onClick={() => void loadAll()}
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {breakdown && (
         <div
           style={{
@@ -213,12 +257,12 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
               Classroom Mastery
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
-              {breakdown?.classroom
-                ? `${Math.round(breakdown.classroom.averageAccuracy * 100)}%`
-                : '—'}
+              {breakdown?.classroom && breakdown.classroom.count > 0
+                ? `${Math.round(breakdown.classroom.averageAccuracy)}%`
+                : 'No Data'}
             </div>
             <div className="ms-ws-desc" style={{ fontSize: '0.78rem' }}>
-              {breakdown?.classroom?.count ?? 0} independent attempts
+              {breakdown?.classroom?.count ?? 0} classroom attempts
             </div>
           </div>
           <div className="ms-ws-card" style={{ padding: 12 }}>
@@ -332,15 +376,29 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
       )}
 
       {/* Guardian PDPA Digital Consent */}
-      {consent && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span
-            className="ms-mgmt-label"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <ShieldCheck size={14} aria-hidden="true" />
-            Guardian PDPA Consent
-          </span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <span
+          className="ms-mgmt-label"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <ShieldCheck size={14} aria-hidden="true" />
+          Guardian PDPA Consent
+        </span>
+        {failedLoads.consent && !consent ? (
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="ms-ws-desc" style={{ margin: 0, color: '#b91c1c' }}>
+              Could not load guardian consent settings.
+            </span>
+            <button
+              type="button"
+              className="ms-ws-btn ms-ws-btn--subtle"
+              disabled={loading}
+              onClick={() => void loadAll()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : consent ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
             <label
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem' }}
@@ -376,8 +434,12 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
               Centre report sharing
             </label>
           </div>
-        </div>
-      )}
+        ) : (
+          <p className="ms-ws-desc" style={{ margin: 0 }}>
+            Loading guardian consent settings...
+          </p>
+        )}
+      </div>
 
       {/* Caregiver Notes from Home */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -388,7 +450,21 @@ export function EducatorCbrPanel({ studentId, studentName }: EducatorCbrPanelPro
           <MessageSquare size={14} aria-hidden="true" />
           Caregiver Notes from Home ({caregiverNotes.length})
         </span>
-        {caregiverNotes.length === 0 ? (
+        {failedLoads.caregiverNotes ? (
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="ms-ws-desc" style={{ margin: 0, color: '#b91c1c' }}>
+              Could not load caregiver notes.
+            </span>
+            <button
+              type="button"
+              className="ms-ws-btn ms-ws-btn--subtle"
+              disabled={loading}
+              onClick={() => void loadAll()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : caregiverNotes.length === 0 ? (
           <p className="ms-ws-desc" style={{ margin: 0 }}>
             No notes from home yet.
           </p>

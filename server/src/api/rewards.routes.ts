@@ -137,34 +137,100 @@ rewardsRouter.put(
     try {
       const studentId = String(req.params.studentId);
       const input = updateTokenBoardSchema.parse(req.body);
-      const existing = await prisma.studentTokenBoard.findUnique({ where: { studentId } });
 
-      const nextGoal = input.goalLabel ?? existing?.goalLabel ?? '5 minutes free play';
-      const nextTarget = input.targetTokens ?? existing?.targetTokens ?? 5;
-      let nextTokens = input.resetTokens ? 0 : (input.tokensEarned ?? existing?.tokensEarned ?? 0);
-      let nextCompleted = existing?.goalsCompletedCount ?? 0;
+      const MAX_RETRIES = 3;
+      let tokenBoard = null;
 
-      if (input.claim && nextTokens >= nextTarget) {
-        nextTokens = 0;
-        nextCompleted += 1;
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
+        const existing = await prisma.studentTokenBoard.findUnique({ where: { studentId } });
+
+        if (!existing) {
+          const nextGoal = input.goalLabel ?? '5 minutes free play';
+          const nextTarget = input.targetTokens ?? 5;
+          let nextTokens = input.resetTokens ? 0 : (input.tokensEarned ?? 0);
+          let nextCompleted = 0;
+          if (input.claim && nextTokens >= nextTarget) {
+            nextTokens = 0;
+            nextCompleted += 1;
+          }
+          try {
+            tokenBoard = await prisma.studentTokenBoard.create({
+              data: {
+                studentId,
+                goalLabel: nextGoal,
+                tokensEarned: Math.min(nextTokens, nextTarget),
+                targetTokens: nextTarget,
+                goalsCompletedCount: nextCompleted,
+              },
+            });
+            break;
+          } catch {
+            // Concurrent create — retry on next iteration
+            continue;
+          }
+        }
+
+        const nextTarget = input.targetTokens ?? existing.targetTokens;
+        const updateData: {
+          goalLabel?: string;
+          targetTokens?: number;
+          tokensEarned?: number;
+          goalsCompletedCount?: number;
+        } = {};
+
+        if (input.goalLabel !== undefined) {
+          updateData.goalLabel = input.goalLabel;
+        }
+        if (input.targetTokens !== undefined) {
+          updateData.targetTokens = nextTarget;
+        }
+
+        const modifiesProgress =
+          Boolean(input.resetTokens) ||
+          input.tokensEarned !== undefined ||
+          Boolean(input.claim) ||
+          (input.targetTokens !== undefined && existing.tokensEarned > nextTarget);
+
+        if (modifiesProgress) {
+          let nextTokens = input.resetTokens ? 0 : (input.tokensEarned ?? existing.tokensEarned);
+          let nextCompleted = existing.goalsCompletedCount;
+          if (input.claim && nextTokens >= nextTarget) {
+            nextTokens = 0;
+            nextCompleted += 1;
+          }
+          updateData.tokensEarned = Math.min(nextTokens, nextTarget);
+          if (nextCompleted !== existing.goalsCompletedCount) {
+            updateData.goalsCompletedCount = nextCompleted;
+          }
+        }
+
+        if (Object.keys(updateData).length === 0) {
+          tokenBoard = existing;
+          break;
+        }
+
+        const updated = await prisma.studentTokenBoard.updateMany({
+          where: {
+            studentId,
+            ...(modifiesProgress
+              ? {
+                  tokensEarned: existing.tokensEarned,
+                  goalsCompletedCount: existing.goalsCompletedCount,
+                }
+              : {}),
+          },
+          data: updateData,
+        });
+
+        if (updated.count === 1) {
+          tokenBoard = await prisma.studentTokenBoard.findUniqueOrThrow({ where: { studentId } });
+          break;
+        }
       }
 
-      const tokenBoard = await prisma.studentTokenBoard.upsert({
-        where: { studentId },
-        create: {
-          studentId,
-          goalLabel: nextGoal,
-          tokensEarned: Math.min(nextTokens, nextTarget),
-          targetTokens: nextTarget,
-          goalsCompletedCount: nextCompleted,
-        },
-        update: {
-          goalLabel: nextGoal,
-          tokensEarned: Math.min(nextTokens, nextTarget),
-          targetTokens: nextTarget,
-          goalsCompletedCount: nextCompleted,
-        },
-      });
+      if (!tokenBoard) {
+        tokenBoard = await prisma.studentTokenBoard.findUniqueOrThrow({ where: { studentId } });
+      }
       res.json({ tokenBoard });
     } catch (err) {
       next(err);

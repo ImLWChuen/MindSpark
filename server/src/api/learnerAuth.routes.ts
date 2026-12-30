@@ -256,9 +256,18 @@ learnerAuthRouter.post('/refresh', loginRateLimiter(), async (req, res, next) =>
   try {
     const { refreshToken } = refreshSchema.parse(req.body);
     const payload = verifyLearnerRefreshToken(refreshToken);
-    const student = await studentRepo.findById(payload.sub);
-    if (!student || !student.isActive) {
+    const [student, eligibility] = await Promise.all([
+      studentRepo.findById(payload.sub),
+      prisma.student.findUnique({
+        where: { id: payload.sub },
+        select: { isActive: true, consentHomePractice: true },
+      }),
+    ]);
+    if (!student || !student.isActive || !eligibility?.isActive) {
       throw new UnauthorizedError('Learner account is not active.');
+    }
+    if (!eligibility.consentHomePractice) {
+      throw new ForbiddenError('Home practice consent is required to continue.');
     }
     const token = signLearnerAccessToken(student.id);
     res.json({
@@ -368,6 +377,7 @@ learnerAuthRouter.post('/me/sessions', async (req, res, next) => {
     const session = await learningEngineService.startSession(actorId, actorRole, {
       studentId: learnerId,
       deviceId: taggedDeviceId,
+      source: input.source,
     });
     res.status(201).json({ session });
   } catch (err) {
@@ -490,13 +500,17 @@ learnerAuthRouter.post('/me/token-board/claim', async (req, res, next) => {
     if (!board || board.tokensEarned < board.targetTokens) {
       throw new ForbiddenError('Token board is not full yet.');
     }
-    const updated = await prisma.studentTokenBoard.update({
-      where: { studentId },
+    const claimed = await prisma.studentTokenBoard.updateMany({
+      where: { studentId, tokensEarned: { gte: board.targetTokens } },
       data: {
         tokensEarned: 0,
         goalsCompletedCount: { increment: 1 },
       },
     });
+    if (claimed.count !== 1) {
+      throw new ForbiddenError('Token board is not full yet.');
+    }
+    const updated = await prisma.studentTokenBoard.findUniqueOrThrow({ where: { studentId } });
     res.json({ tokenBoard: updated });
   } catch (err) {
     next(err);

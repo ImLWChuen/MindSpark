@@ -176,6 +176,7 @@ export function StudentManagementPanel({
   const [students, setStudents] = useState<Student[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [consentVersion, setConsentVersion] = useState(0);
   const [photoConsent, setPhotoConsent] = useState<boolean | null>(null);
   useEffect(() => {
     if (!editingId) {
@@ -183,11 +184,12 @@ export function StudentManagementPanel({
       return;
     }
     let live = true;
+    setPhotoConsent(null);
     void apiFetch<{ consent: { consentPhotoUsage: boolean } }>(
       `/cbr/students/${encodeURIComponent(editingId)}/consent`,
     )
       .then((result) => {
-        if (live) setPhotoConsent(result.consent.consentPhotoUsage);
+        if (live) setPhotoConsent(Boolean(result.consent?.consentPhotoUsage));
       })
       .catch(() => {
         if (live) setPhotoConsent(false);
@@ -195,7 +197,7 @@ export function StudentManagementPanel({
     return () => {
       live = false;
     };
-  }, [editingId]);
+  }, [editingId, consentVersion]);
   const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [profileModalMode, setProfileModalMode] = useState<'create' | 'edit' | null>(null);
   const [archiveCandidate, setArchiveCandidate] = useState<Student | null>(null);
@@ -399,11 +401,20 @@ export function StudentManagementPanel({
     setSaveState('loading');
     try {
       if (editingId) {
-        const updated = await profileService.updateStudent(editingId, {
+        const existingStudent = students.find((s) => s.id === editingId);
+        const updatePayload: Parameters<typeof profileService.updateStudent>[1] = {
           ...parsed.data,
           schoolLevel: schoolLevel.trim() ? schoolLevel.trim() : null,
           classroomGroup: classroomGroup.trim() ? classroomGroup.trim() : null,
-        });
+        };
+        if (
+          existingStudent &&
+          isUploadedAvatarImage(parsed.data.avatarEmoji) &&
+          parsed.data.avatarEmoji === existingStudent.avatarEmoji
+        ) {
+          delete updatePayload.avatarEmoji;
+        }
+        const updated = await profileService.updateStudent(editingId, updatePayload);
         setStatusMsg(`Updated ${updated.displayName}.`);
         pushToast({ title: `Updated ${updated.displayName}`, tone: 'success' });
       } else {
@@ -1718,6 +1729,7 @@ export function StudentManagementPanel({
                           classroomGroup: s.classroomGroup,
                           hasActiveQr: s.hasActiveQr,
                         }))}
+                        onIssued={() => void loadStudents()}
                       />
                     </div>
                     <LearnerHomeAccessCard
@@ -1725,6 +1737,8 @@ export function StudentManagementPanel({
                       studentId={selectedStudent.id}
                       studentName={selectedStudent.displayName}
                       developmentalTier={selectedStudent.developmentalTier}
+                      consentVersion={consentVersion}
+                      onQrIssued={() => void loadStudents()}
                     />
 
                     {/* Section H: CBR Centre & Home Bridge */}
@@ -1732,6 +1746,7 @@ export function StudentManagementPanel({
                       key={`cbr-${selectedStudent.id}`}
                       studentId={selectedStudent.id}
                       studentName={selectedStudent.displayName}
+                      onConsentChanged={() => setConsentVersion((v) => v + 1)}
                     />
                   </>
                 );
@@ -2102,10 +2117,15 @@ export function StudentManagementPanel({
                       </div>
 
                       <div className="ms-avatar-upload-actions">
-                        {photoConsent === false && (
+                        {!editingId ? (
+                          <span role="status">
+                            Save learner and record guardian photo consent before uploading a photo.
+                          </span>
+                        ) : photoConsent === null ? (
+                          <span role="status">Checking photo consent...</span>
+                        ) : photoConsent === false ? (
                           <span role="status">Photo upload disabled (no guardian consent).</span>
-                        )}
-                        {photoConsent !== false && (
+                        ) : (
                           <>
                             <input
                               ref={studentPhotoInputRef}
@@ -2127,24 +2147,24 @@ export function StudentManagementPanel({
                               <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
                               <span>Upload photo</span>
                             </button>
-                            {isUploadedAvatarImage(avatarEmoji) && (
-                              <button
-                                type="button"
-                                className="ms-avatar-remove-btn"
-                                onClick={() => {
-                                  const fallback = resolveAvatarPreset(
-                                    editingId ?? 'new-learner',
-                                    avatarColor,
-                                  );
-                                  setAvatarEmoji(fallback.id);
-                                  setAvatarCategory(fallback.category);
-                                }}
-                              >
-                                <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
-                                <span>Remove photo</span>
-                              </button>
-                            )}
                           </>
+                        )}
+                        {isUploadedAvatarImage(avatarEmoji) && (
+                          <button
+                            type="button"
+                            className="ms-avatar-remove-btn"
+                            onClick={() => {
+                              const fallback = resolveAvatarPreset(
+                                editingId ?? 'new-learner',
+                                avatarColor,
+                              );
+                              setAvatarEmoji(fallback.id);
+                              setAvatarCategory(fallback.category);
+                            }}
+                          >
+                            <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                            <span>Remove photo</span>
+                          </button>
                         )}
                       </div>
                     </div>

@@ -13,7 +13,11 @@ import type { NextFunction, Request, Response } from 'express';
 import type { ApprovalStatus } from '@shared/models/user.model.js';
 import type { AuthTokenPayload, LearnerAuthTokenPayload } from '@shared/types/auth.types.js';
 import { config } from '../configuration/index.js';
-import { TooManyRequestsError, UnauthorizedError } from '../error_handling/index.js';
+import {
+  ForbiddenError,
+  TooManyRequestsError,
+  UnauthorizedError,
+} from '../error_handling/index.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -525,7 +529,34 @@ export function verifyLearnerRefreshToken(token: string): LearnerAuthTokenPayloa
   }
 }
 
-export function requireLearnerAuth(req: Request, _res: Response, next: NextFunction): void {
+export type LearnerAccessChecker = (
+  studentId: string,
+) => Promise<{ isActive: boolean; consentHomePractice: boolean } | null>;
+
+let learnerAccessChecker: LearnerAccessChecker | null = null;
+const learnerAccessCache = new Map<
+  string,
+  { isActive: boolean; consentHomePractice: boolean; expiresAt: number }
+>();
+
+export function registerLearnerAccessChecker(checker: LearnerAccessChecker): void {
+  learnerAccessChecker = checker;
+  learnerAccessCache.clear();
+}
+
+export function invalidateLearnerAccessCache(studentId?: string): void {
+  if (studentId) {
+    learnerAccessCache.delete(studentId);
+  } else {
+    learnerAccessCache.clear();
+  }
+}
+
+export async function requireLearnerAuth(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
   const authHeader = req.header('authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     next(new UnauthorizedError('Missing or invalid Authorization header'));
@@ -534,6 +565,30 @@ export function requireLearnerAuth(req: Request, _res: Response, next: NextFunct
   const token = authHeader.slice('Bearer '.length).trim();
   try {
     const payload = verifyLearnerAccessToken(token);
+    if (learnerAccessChecker) {
+      const now = Date.now();
+      const cached = learnerAccessCache.get(payload.sub);
+      let status: { isActive: boolean; consentHomePractice: boolean } | null;
+      if (cached && cached.expiresAt > now) {
+        status = { isActive: cached.isActive, consentHomePractice: cached.consentHomePractice };
+      } else {
+        status = await learnerAccessChecker(payload.sub);
+        if (status) {
+          learnerAccessCache.set(payload.sub, {
+            ...status,
+            expiresAt: now + USER_ACCESS_CACHE_TTL_MS,
+          });
+        }
+      }
+      if (!status || !status.isActive) {
+        next(new UnauthorizedError('Learner account is not active.'));
+        return;
+      }
+      if (!status.consentHomePractice) {
+        next(new ForbiddenError('Home practice consent is required to access learner sessions.'));
+        return;
+      }
+    }
     req.learnerId = payload.sub;
     req.learnerToken = payload;
     next();

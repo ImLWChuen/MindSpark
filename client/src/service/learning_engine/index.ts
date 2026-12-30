@@ -208,19 +208,27 @@ export const learningEngineService = {
     let synced = 0;
 
     for (const item of pending) {
+      const recordedSource = item.source ?? 'CLASSROOM';
+      // Defer entries incompatible with the active auth channel so recorded source is never altered
+      if (learnerMode && recordedSource !== 'HOME') {
+        continue;
+      }
+      if (!learnerMode && recordedSource === 'HOME') {
+        continue;
+      }
       try {
         if (learnerMode) {
           await learnerApiFetch<{ attempt: Attempt; duplicate?: boolean }>(
             '/learner-auth/me/attempts',
             {
               method: 'POST',
-              body: JSON.stringify({ ...item, source: item.source ?? 'HOME' }),
+              body: JSON.stringify({ ...item, source: 'HOME' }),
             },
           );
         } else {
           await apiFetch<{ attempt: Attempt; duplicate?: boolean }>('/attempts', {
             method: 'POST',
-            body: JSON.stringify(item),
+            body: JSON.stringify({ ...item, source: 'CLASSROOM' }),
           });
         }
         if (item.sessionId) {

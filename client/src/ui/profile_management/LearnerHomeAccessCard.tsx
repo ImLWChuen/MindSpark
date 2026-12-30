@@ -9,6 +9,8 @@ export interface LearnerHomeAccessCardProps {
   studentId: string;
   studentName: string;
   developmentalTier?: DevelopmentalTier;
+  consentVersion?: number;
+  onQrIssued?: () => void;
 }
 
 type PinType = 'NUMERIC_PIN' | 'USERNAME_PIN' | 'EMOJI_PIN';
@@ -29,6 +31,8 @@ export function LearnerHomeAccessCard({
   studentId,
   studentName,
   developmentalTier,
+  consentVersion = 0,
+  onQrIssued,
 }: LearnerHomeAccessCardProps) {
   const [learnerUsername, setLearnerUsername] = useState('');
   const [quickPinType, setQuickPinType] = useState<PinType>(() =>
@@ -57,7 +61,7 @@ export function LearnerHomeAccessCard({
     return () => {
       live = false;
     };
-  }, [studentId]);
+  }, [studentId, consentVersion]);
 
   const loginUrl =
     generatedQrToken && typeof window !== 'undefined'
@@ -197,6 +201,7 @@ export function LearnerHomeAccessCard({
       });
       if (result.qrToken) {
         setGeneratedQrToken(result.qrToken);
+        onQrIssued?.();
         setStatusMessage(
           'New QR sign-in code generated. Any previous QR link for this learner is now revoked.',
         );

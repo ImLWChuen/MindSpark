@@ -8,6 +8,7 @@ import type { Student } from '@shared/models/student.model.js';
 import type { ApiErrorBody } from '@shared/types/api.types.js';
 import { clientConfig } from '../configuration/index.js';
 import { ApiClientError } from '../error_handling/index.js';
+import { bumpSessionGeneration, getSessionGeneration } from './sessionGeneration.js';
 
 const LEARNER_ACCESS_TOKEN_KEY = 'ppdk_learner_access_token';
 const LEARNER_REFRESH_TOKEN_KEY = 'ppdk_learner_refresh_token';
@@ -68,6 +69,7 @@ export const learnerTokenStorage = {
     }
   },
   setSession(token: string, refreshToken: string, student: Student): void {
+    bumpSessionGeneration();
     writeStorage(LEARNER_ACCESS_TOKEN_KEY, token);
     writeStorage(LEARNER_REFRESH_TOKEN_KEY, refreshToken);
     writeStorage(LEARNER_PROFILE_KEY, JSON.stringify(student));
@@ -76,6 +78,7 @@ export const learnerTokenStorage = {
     writeStorage(LEARNER_PROFILE_KEY, JSON.stringify(student));
   },
   clear(): void {
+    bumpSessionGeneration();
     removeStorage(LEARNER_ACCESS_TOKEN_KEY);
     removeStorage(LEARNER_REFRESH_TOKEN_KEY);
     removeStorage(LEARNER_PROFILE_KEY);
@@ -114,14 +117,21 @@ async function fetchWithTimeout(
   }
 }
 
-let learnerRefreshPromise: Promise<string | null> | null = null;
+type LearnerRefreshResult =
+  | { kind: 'ok'; token: string }
+  | { kind: 'stale' }
+  | { kind: 'auth_rejected' }
+  | { kind: 'transient_error'; error: ApiClientError };
 
-async function tryRefreshLearnerToken(): Promise<string | null> {
+let learnerRefreshPromise: { gen: number; promise: Promise<LearnerRefreshResult> } | null = null;
+
+async function tryRefreshLearnerToken(expectedGen: number): Promise<LearnerRefreshResult> {
+  if (getSessionGeneration() !== expectedGen) return { kind: 'stale' };
   const refreshToken = learnerTokenStorage.getRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) return { kind: 'auth_rejected' };
 
-  if (!learnerRefreshPromise) {
-    learnerRefreshPromise = (async () => {
+  if (!learnerRefreshPromise || learnerRefreshPromise.gen !== expectedGen) {
+    const promise: Promise<LearnerRefreshResult> = (async () => {
       try {
         const res = await fetchWithTimeout(
           `${clientConfig.apiBaseUrl}/learner-auth/refresh`,
@@ -132,25 +142,53 @@ async function tryRefreshLearnerToken(): Promise<string | null> {
           },
           clientConfig.requestTimeoutMs,
         );
+        if (getSessionGeneration() !== expectedGen) {
+          return { kind: 'stale' as const };
+        }
         if (!res.ok) {
-          learnerTokenStorage.clear();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent(LEARNER_AUTH_EXPIRED_EVENT));
+          if (res.status === 401 || res.status === 403) {
+            learnerTokenStorage.clear();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent(LEARNER_AUTH_EXPIRED_EVENT));
+            }
+            return { kind: 'auth_rejected' as const };
           }
-          return null;
+          // Preserve session on temporary failures (429 / 5xx) and propagate retryable error
+          const err = await buildApiError(res);
+          return { kind: 'transient_error' as const, error: err };
         }
         const data = (await res.json()) as { token: string; student: Student };
-        learnerTokenStorage.setSession(data.token, refreshToken, data.student);
-        return data.token;
-      } catch {
-        return null;
+        if (getSessionGeneration() !== expectedGen) {
+          return { kind: 'stale' as const };
+        }
+        // Update tokens in place without bumping generation so concurrent requests from the same session stay valid
+        writeStorage(LEARNER_ACCESS_TOKEN_KEY, data.token);
+        writeStorage(LEARNER_REFRESH_TOKEN_KEY, refreshToken);
+        writeStorage(LEARNER_PROFILE_KEY, JSON.stringify(data.student));
+        return { kind: 'ok' as const, token: data.token };
+      } catch (err) {
+        if (getSessionGeneration() !== expectedGen) {
+          return { kind: 'stale' as const };
+        }
+        const apiErr =
+          err instanceof ApiClientError
+            ? err
+            : new ApiClientError(0, {
+                code: 'NETWORK_ERROR',
+                message: 'Unable to reach MindSpark right now. Please check your connection.',
+                retryable: true,
+              });
+        return { kind: 'transient_error' as const, error: apiErr };
       } finally {
-        learnerRefreshPromise = null;
+        if (learnerRefreshPromise?.gen === expectedGen) {
+          learnerRefreshPromise = null;
+        }
       }
     })();
+    learnerRefreshPromise = { gen: expectedGen, promise };
   }
 
-  return learnerRefreshPromise;
+  return learnerRefreshPromise.promise;
 }
 
 async function buildApiError(response: Response): Promise<ApiClientError> {
@@ -159,6 +197,9 @@ async function buildApiError(response: Response): Promise<ApiClientError> {
     body = (await response.json()) as Partial<ApiErrorBody>;
   } catch {
     // Non-JSON error body
+  }
+  if (response.status === 429 || response.status >= 500) {
+    body.retryable = body.retryable ?? true;
   }
   return new ApiClientError(response.status, body, {
     requestId: response.headers.get('X-Request-Id') ?? undefined,
@@ -169,6 +210,7 @@ export async function learnerApiFetch<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number } = {},
 ): Promise<T> {
+  const requestGen = getSessionGeneration();
   const { timeoutMs = clientConfig.requestTimeoutMs, ...fetchInit } = init;
   const buildHeaders = (tokenOverride?: string | null): Headers => {
     const headers = new Headers(fetchInit.headers);
@@ -202,13 +244,17 @@ export async function learnerApiFetch<T>(
     response.status === 401 &&
     !path.startsWith('/learner-auth/login') &&
     !path.startsWith('/learner-auth/refresh') &&
+    getSessionGeneration() === requestGen &&
     learnerTokenStorage.getRefreshToken()
   ) {
-    const newToken = await tryRefreshLearnerToken();
-    if (newToken) {
+    const refreshResult = await tryRefreshLearnerToken(requestGen);
+    if (refreshResult.kind === 'transient_error') {
+      throw refreshResult.error;
+    }
+    if (refreshResult.kind === 'ok' && getSessionGeneration() === requestGen) {
       response = await fetchWithTimeout(
         `${clientConfig.apiBaseUrl}${path}`,
-        { ...fetchInit, headers: buildHeaders(newToken) },
+        { ...fetchInit, headers: buildHeaders(refreshResult.token) },
         timeoutMs,
       );
     }

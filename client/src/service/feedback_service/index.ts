@@ -497,6 +497,12 @@ export const feedbackService = {
       updatedAt: new Date().toISOString(),
     };
     safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
+    if (!isLearnerSessionActive()) {
+      void apiFetch(`/rewards/students/${encodeURIComponent(studentId)}/token-board`, {
+        method: 'PUT',
+        body: JSON.stringify({ goalLabel: next.goalLabel, resetTokens }),
+      }).catch(() => {});
+    }
     return next;
   },
 
@@ -509,6 +515,17 @@ export const feedbackService = {
       updatedAt: new Date().toISOString(),
     };
     safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
+    safeStorageSet(`${TOKEN_BOARD_PREFIX}dirty:${studentId}`, '1');
+    if (!isLearnerSessionActive()) {
+      void apiFetch(`/rewards/students/${encodeURIComponent(studentId)}/token-board`, {
+        method: 'PUT',
+        body: JSON.stringify({ tokensEarned: nextCount }),
+      })
+        .then(() => {
+          safeStorageSet(`${TOKEN_BOARD_PREFIX}dirty:${studentId}`, '0');
+        })
+        .catch(() => {});
+    }
     return next;
   },
 
@@ -526,6 +543,18 @@ export const feedbackService = {
       updatedAt: new Date().toISOString(),
     };
     safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(next));
+    safeStorageSet(`${TOKEN_BOARD_PREFIX}dirty:${studentId}`, '1');
+    const persistPromise = isLearnerSessionActive()
+      ? learnerApiFetch('/learner-auth/me/token-board/claim', { method: 'POST' })
+      : apiFetch(`/rewards/students/${encodeURIComponent(studentId)}/token-board`, {
+          method: 'PUT',
+          body: JSON.stringify({ claim: true, goalLabel: next.goalLabel }),
+        });
+    void persistPromise
+      .then(() => {
+        safeStorageSet(`${TOKEN_BOARD_PREFIX}dirty:${studentId}`, '0');
+      })
+      .catch(() => {});
     return next;
   },
 
@@ -557,6 +586,8 @@ export const feedbackService = {
   },
 
   async fetchTokenBoardFromServer(studentId: string): Promise<TokenBoardState> {
+    const localBoard = this.getTokenBoard(studentId);
+    const hasUnsyncedLocal = safeStorageGet(`${TOKEN_BOARD_PREFIX}dirty:${studentId}`) === '1';
     try {
       const data = isLearnerSessionActive()
         ? await learnerApiFetch<{ tokenBoard: TokenBoardState }>('/learner-auth/me/token-board')
@@ -564,13 +595,35 @@ export const feedbackService = {
             `/rewards/students/${encodeURIComponent(studentId)}/token-board`,
           );
       if (data.tokenBoard) {
-        safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(data.tokenBoard));
-        return data.tokenBoard;
+        const serverBoard = data.tokenBoard;
+        const localAhead =
+          hasUnsyncedLocal &&
+          (localBoard.goalsCompletedCount > serverBoard.goalsCompletedCount ||
+            (localBoard.goalsCompletedCount === serverBoard.goalsCompletedCount &&
+              localBoard.tokensEarned > serverBoard.tokensEarned));
+
+        const reconciled: TokenBoardState = localAhead
+          ? {
+              ...serverBoard,
+              tokensEarned: Math.min(serverBoard.targetTokens, localBoard.tokensEarned),
+              goalsCompletedCount: Math.max(
+                serverBoard.goalsCompletedCount,
+                localBoard.goalsCompletedCount,
+              ),
+              updatedAt: localBoard.updatedAt,
+            }
+          : serverBoard;
+
+        if (!localAhead && hasUnsyncedLocal) {
+          safeStorageSet(`${TOKEN_BOARD_PREFIX}dirty:${studentId}`, '0');
+        }
+        safeStorageSet(`${TOKEN_BOARD_PREFIX}${studentId}`, JSON.stringify(reconciled));
+        return reconciled;
       }
     } catch {
       // Fallback to cached local state when offline
     }
-    return this.getTokenBoard(studentId);
+    return localBoard;
   },
 
   async fetchPraiseFromServer(studentId: string): Promise<EducatorPraiseNote | null> {
