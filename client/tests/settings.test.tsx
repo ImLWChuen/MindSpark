@@ -271,7 +271,7 @@ describe('Educator Settings Page', () => {
 
     expect(screen.getByText('Password sign-in enabled')).toBeTruthy();
     expect(screen.getByText('Connected')).toBeTruthy();
-    expect(screen.getByText('Not connected')).toBeTruthy();
+    expect(screen.queryByText('Apple')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Send password reset link' }));
     await waitFor(() => {
@@ -372,12 +372,11 @@ describe('Educator Settings Page', () => {
     );
     fireEvent.click(screen.getByRole('menuitem', { name: 'Profile & Settings' }));
 
-    // Connected accounts card displays uploaded Google & Apple logos
+    // Connected accounts card displays Google logo and hides Apple
     expect(screen.getByRole('heading', { name: 'Connected accounts' })).toBeTruthy();
     const googleLogo = screen.getByAltText('Google logo') as HTMLImageElement;
-    const appleLogo = screen.getByAltText('Apple logo') as HTMLImageElement;
     expect(googleLogo.getAttribute('src')).toBe('/assets/google-logo.webp');
-    expect(appleLogo.getAttribute('src')).toBe('/assets/apple-logo.png');
+    expect(screen.queryByAltText('Apple logo')).toBeNull();
     expect(screen.getByText('Linked (amina.google@gmail.com)')).toBeTruthy();
 
     // Email notifications card shows sender mindspark.usm.support@gmail.com & interactive switches

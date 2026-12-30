@@ -13,7 +13,7 @@ import { ApiClientError } from '@infra/error_handling/index.js';
 import { InlineFieldError, MorphButton, useDenialShake } from '@ui/motion/index.js';
 import { AuthPanelLayout } from './AuthPanelLayout.js';
 import { LegalConsentModal } from './LegalConsentModal.js';
-import { startAppleProviderFlow, startGoogleProviderFlow } from './oauthClient.js';
+import { startGoogleProviderFlow } from './oauthClient.js';
 
 export type PublicAuthRoute =
   'login' | 'register' | 'forgot-password' | 'terms' | 'privacy' | 'learner-login';
@@ -246,21 +246,6 @@ export function LoginScreen({
       applyOAuthOutcome(outcome);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  async function handleAppleClick() {
-    if (isSubmitting) return;
-    setError(null);
-    setPendingNotice(null);
-    setIsSubmitting(true);
-    try {
-      const outcome = await startAppleProviderFlow(providers);
-      applyOAuthOutcome(outcome);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Apple sign-in was cancelled or failed.');
     } finally {
       setIsSubmitting(false);
     }
@@ -794,7 +779,6 @@ export function LoginScreen({
             <>
               {(() => {
                 const googleDisabled = providers !== null && !providers.google.configured;
-                const appleDisabled = providers !== null && !providers.apple.configured;
 
                 return (
                   <div className="ms-oauth-stack">
@@ -811,21 +795,6 @@ export function LoginScreen({
                         aria-hidden="true"
                       />
                       <span>Continue with Google</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isSubmitting || appleDisabled}
-                      className="ms-oauth-btn ms-oauth-btn--apple"
-                      onClick={() => void handleAppleClick()}
-                    >
-                      <img
-                        src="/assets/apple-logo.png"
-                        alt=""
-                        className="ms-oauth-logo ms-oauth-logo--apple-invert"
-                        aria-hidden="true"
-                      />
-                      <span>Sign in with Apple</span>
                     </button>
                   </div>
                 );

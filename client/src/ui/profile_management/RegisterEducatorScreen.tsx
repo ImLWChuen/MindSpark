@@ -13,7 +13,7 @@ import {
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { AuthPanelLayout } from './AuthPanelLayout.js';
 import { LegalConsentModal } from './LegalConsentModal.js';
-import { startAppleProviderFlow, startGoogleProviderFlow } from './oauthClient.js';
+import { startGoogleProviderFlow } from './oauthClient.js';
 
 export const REGISTER_HERO_PHOTO_SRC = '/assets/educator-register-session.jpg';
 
@@ -203,23 +203,16 @@ export function RegisterEducatorScreen({
     }
   }
 
-  async function handleProviderClick(provider: 'google' | 'apple') {
+  async function handleGoogleClick() {
     if (isSubmitting) return;
     setError(null);
     setIsSubmitting(true);
     try {
       const consent = agreedToLegal ? { termsAccepted: true, privacyAccepted: true } : undefined;
-      const outcome =
-        provider === 'google'
-          ? await startGoogleProviderFlow(providers, consent)
-          : await startAppleProviderFlow(providers, consent);
+      const outcome = await startGoogleProviderFlow(providers, consent);
       applyOAuthOutcome(outcome);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : `${provider === 'google' ? 'Google' : 'Apple'} sign-in failed.`,
-      );
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setIsSubmitting(false);
     }
@@ -640,7 +633,6 @@ export function RegisterEducatorScreen({
 
           {(() => {
             const googleDisabled = providers !== null && !providers.google.configured;
-            const appleDisabled = providers !== null && !providers.apple.configured;
 
             return (
               <div className="ms-oauth-stack">
@@ -648,7 +640,7 @@ export function RegisterEducatorScreen({
                   type="button"
                   disabled={isSubmitting || googleDisabled}
                   className="ms-oauth-btn ms-oauth-btn--google"
-                  onClick={() => void handleProviderClick('google')}
+                  onClick={() => void handleGoogleClick()}
                 >
                   <img
                     src="/assets/google-logo.webp"
@@ -657,21 +649,6 @@ export function RegisterEducatorScreen({
                     aria-hidden="true"
                   />
                   <span>Continue with Google</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isSubmitting || appleDisabled}
-                  className="ms-oauth-btn ms-oauth-btn--apple"
-                  onClick={() => void handleProviderClick('apple')}
-                >
-                  <img
-                    src="/assets/apple-logo.png"
-                    alt=""
-                    className="ms-oauth-logo ms-oauth-logo--apple-invert"
-                    aria-hidden="true"
-                  />
-                  <span>Sign in with Apple</span>
                 </button>
               </div>
             );
