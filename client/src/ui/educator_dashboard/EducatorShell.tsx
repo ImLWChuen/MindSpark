@@ -35,7 +35,7 @@ import { lazyWithRecovery, SectionErrorBoundary } from '@infra/error_handling/in
 import { progressService } from '@service/progress_service/index.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/index.js';
-import { useToast } from '@ui/motion/index.js';
+import { useCalmMode, useToast } from '@ui/motion/index.js';
 import { AssignActivityModal } from './AssignActivityModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
 import { ClassroomQuickDock } from './ClassroomQuickDock.js';
@@ -165,13 +165,7 @@ export function EducatorShell({
   const [liveOpsOpen, setLiveOpsOpen] = useState<boolean>(
     () => activeTab === 'monitor' || activeTab === 'analytics' || activeTab === 'operations',
   );
-  const [classroomCalmMode, setClassroomCalmMode] = useState<boolean>(() => {
-    try {
-      return globalThis.localStorage?.getItem('ms_classroom_calm_mode') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const { isCalmMode: classroomCalmMode, toggleCalmMode: handleToggleCalmMode } = useCalmMode();
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [shellBoardViewOpen, setShellBoardViewOpen] = useState<boolean>(false);
   const doneStorageKey = `ms_dashboard_done_${user.id}`;
@@ -380,18 +374,6 @@ export function EducatorShell({
     setSelectedReportAttemptId(undefined);
     setReportNavKey((k) => k + 1);
     handleNavClick('reports');
-  }
-
-  function handleToggleCalmMode() {
-    setClassroomCalmMode((prev) => {
-      const next = !prev;
-      try {
-        globalThis.localStorage?.setItem('ms_classroom_calm_mode', String(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
   }
 
   // Global keyboard shortcuts (?, Alt+W Whiteboard, Alt+B Board View, Alt+C Calm Mode)

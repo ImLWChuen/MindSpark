@@ -23,3 +23,4 @@ export {
   type UndoToastInput,
 } from './ToastProvider.js';
 export { useDialogFocus } from './useDialogFocus.js';
+export { CalmModeProvider, useCalmMode, type CalmModeContextValue } from './CalmModeProvider.js';

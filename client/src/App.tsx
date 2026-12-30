@@ -24,7 +24,12 @@ import {
   type WorkspaceTab,
 } from '@ui/educator_dashboard/index.js';
 import type { LearningCompletionPayload } from '@ui/learning_player/index.js';
-import { startMindSparkViewTransition, ToastProvider } from '@ui/motion/index.js';
+import {
+  CalmModeProvider,
+  startMindSparkViewTransition,
+  ToastProvider,
+  useCalmMode,
+} from '@ui/motion/index.js';
 
 const LearnerHomeShell = lazyWithRecovery(() =>
   import('@ui/learner_home/LearnerHomeShell.js').then((m) => ({
@@ -171,7 +176,8 @@ function clearLearnerWhiteboardDraft(
   }
 }
 
-export function App() {
+function AppShell() {
+  const { setActiveLearnerId } = useCalmMode();
   const [user, setUser] = useState<User | null>(() => profileService.getCurrentUser());
   const [learnerSession, setLearnerSession] = useState<Student | null>(() =>
     profileService.getCurrentUser() ? null : learnerAuthService.getCurrentLearner(),
@@ -196,6 +202,11 @@ export function App() {
   const sessionGenerationRef = useRef<number>(0);
   const [celebrationData, setCelebrationData] = useState<InstantCelebrationData | null>(null);
   const [stickerBookOpen, setStickerBookOpen] = useState<boolean>(false);
+
+  const boundLearnerId = activeLearningSession?.student.id ?? learnerSession?.id ?? null;
+  useEffect(() => {
+    setActiveLearnerId(boundLearnerId);
+  }, [boundLearnerId, setActiveLearnerId]);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && (!current || current.role !== 'ADMIN')) {
@@ -607,4 +618,12 @@ export function App() {
   }
 
   return <ToastProvider>{content}</ToastProvider>;
+}
+
+export function App() {
+  return (
+    <CalmModeProvider>
+      <AppShell />
+    </CalmModeProvider>
+  );
 }

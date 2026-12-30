@@ -44,6 +44,7 @@ import {
   OFFLINE_QUEUE_CHANGED_EVENT,
 } from '@service/learning_engine/index.js';
 import { useI18n, type AppLocale } from '@shared/i18n/index.js';
+import { useCalmMode } from '@ui/motion/index.js';
 import { useDialogFocus } from '@ui/motion/useDialogFocus.js';
 import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import {
@@ -170,8 +171,12 @@ export function LearnerHomeShell({
   const [parentNoteSending, setParentNoteSending] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
   const { locale, setLocale, t } = useI18n();
+  const { isCalmMode, toggleCalmMode } = useCalmMode();
 
-  const resolvedTheme = useMemo(() => resolveLearnerTheme(student), [student]);
+  const resolvedTheme = useMemo(
+    () => resolveLearnerTheme(student, { calmMode: isCalmMode }),
+    [student, isCalmMode],
+  );
   const isSensoryLocked = Boolean(student.preferences.sensoryLocked);
   const reduceMotion = resolvedTheme.isReducedMotion || !student.preferences.animationEnabled;
 
@@ -354,7 +359,10 @@ export function LearnerHomeShell({
     >
       <div className="ms-learner-home-inner">
         <header className="ms-learner-header">
-          <div style={{ position: 'absolute', right: 18, top: 16, zIndex: 2 }}>
+          <div
+            className="ms-calm-decorative"
+            style={{ position: 'absolute', right: 18, top: 16, zIndex: 2 }}
+          >
             <BuddyCompanion
               favoriteBuddyCode={favoriteBuddyCode}
               unlockedStickerCodes={STICKER_CATALOG.filter(
@@ -430,6 +438,15 @@ export function LearnerHomeShell({
           </div>
 
           <div className="ms-learner-header-actions" style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className={`ms-calm-toggle-btn ${isCalmMode ? 'ms-calm-toggle-btn--active' : ''}`}
+              aria-pressed={isCalmMode}
+              onClick={toggleCalmMode}
+            >
+              <Wind size={17} strokeWidth={2} aria-hidden="true" />
+              <span>{isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}</span>
+            </button>
             <button
               type="button"
               className="ms-learner-action-btn ms-learner-action-btn--subtle"

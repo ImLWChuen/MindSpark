@@ -15,6 +15,7 @@ import {
   PDFDocument,
   PDFName,
   PDFString,
+  StandardFonts,
   rgb,
   type PDFFont,
   type PDFPage,
@@ -102,23 +103,45 @@ type CachedFontKey =
 
 const fontBytesCache = new Map<CachedFontKey, Uint8Array>();
 
-function loadFontBytes(kind: CachedFontKey): Uint8Array {
+/**
+ * Uses static literal strings inside require.resolve(...) so @vercel/nft
+ * reliably traces and bundles every font asset into Vercel Serverless Functions.
+ */
+function loadFontBytes(kind: CachedFontKey): Uint8Array | null {
   const existing = fontBytesCache.get(kind);
   if (existing) return existing;
 
-  const specifiers: Record<CachedFontKey, string> = {
-    inter400: '@fontsource/inter/files/inter-all-400-normal.woff',
-    inter500: '@fontsource/inter/files/inter-all-500-normal.woff',
-    inter600: '@fontsource/inter/files/inter-all-600-normal.woff',
-    inter700: '@fontsource/inter/files/inter-all-700-normal.woff',
-    dejavuRegular: 'dejavu-fonts-ttf/ttf/DejaVuSans.ttf',
-    dejavuBold: 'dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf',
-    unifont: '@fontsource/unifont/files/unifont-latin-400-normal.woff',
-  };
-
-  const bytes = fs.readFileSync(require.resolve(specifiers[kind]));
-  fontBytesCache.set(kind, bytes);
-  return bytes;
+  try {
+    let resolvedPath: string;
+    switch (kind) {
+      case 'inter400':
+        resolvedPath = require.resolve('@fontsource/inter/files/inter-all-400-normal.woff');
+        break;
+      case 'inter500':
+        resolvedPath = require.resolve('@fontsource/inter/files/inter-all-500-normal.woff');
+        break;
+      case 'inter600':
+        resolvedPath = require.resolve('@fontsource/inter/files/inter-all-600-normal.woff');
+        break;
+      case 'inter700':
+        resolvedPath = require.resolve('@fontsource/inter/files/inter-all-700-normal.woff');
+        break;
+      case 'dejavuRegular':
+        resolvedPath = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
+        break;
+      case 'dejavuBold':
+        resolvedPath = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
+        break;
+      case 'unifont':
+        resolvedPath = require.resolve('@fontsource/unifont/files/unifont-latin-400-normal.woff');
+        break;
+    }
+    const bytes = fs.readFileSync(resolvedPath);
+    fontBytesCache.set(kind, bytes);
+    return bytes;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -229,10 +252,27 @@ async function createEmbeddedFonts(
     pdfLibFontkitAdapter as unknown as Parameters<PDFDocument['registerFontkit']>[0],
   );
 
-  const regular = await doc.embedFont(loadFontBytes('inter400'), { subset: true });
-  const medium = await doc.embedFont(loadFontBytes('inter500'), { subset: true });
-  const semibold = await doc.embedFont(loadFontBytes('inter600'), { subset: true });
-  const bold = await doc.embedFont(loadFontBytes('inter700'), { subset: true });
+  const inter400Bytes = loadFontBytes('inter400');
+  const inter500Bytes = loadFontBytes('inter500');
+  const inter600Bytes = loadFontBytes('inter600');
+  const inter700Bytes = loadFontBytes('inter700');
+  const dejavuRegBytes = loadFontBytes('dejavuRegular');
+  const dejavuBoldBytes = loadFontBytes('dejavuBold');
+
+  const regular = inter400Bytes
+    ? await doc.embedFont(inter400Bytes, { subset: true })
+    : dejavuRegBytes
+      ? await doc.embedFont(dejavuRegBytes, { subset: true })
+      : await doc.embedFont(StandardFonts.Helvetica);
+
+  const bold = inter700Bytes
+    ? await doc.embedFont(inter700Bytes, { subset: true })
+    : dejavuBoldBytes
+      ? await doc.embedFont(dejavuBoldBytes, { subset: true })
+      : await doc.embedFont(StandardFonts.HelveticaBold);
+
+  const medium = inter500Bytes ? await doc.embedFont(inter500Bytes, { subset: true }) : regular;
+  const semibold = inter600Bytes ? await doc.embedFont(inter600Bytes, { subset: true }) : bold;
 
   const regularChars = new Set(regular.getCharacterSet());
   const mediumChars = new Set(medium.getCharacterSet());
@@ -258,10 +298,14 @@ async function createEmbeddedFonts(
   let unifontChars = new Set<number>();
 
   if (needsExtendedFallback) {
-    dejavuRegular = await doc.embedFont(loadFontBytes('dejavuRegular'), { subset: true });
-    dejavuBold = await doc.embedFont(loadFontBytes('dejavuBold'), { subset: true });
-    dejavuRegularChars = new Set(dejavuRegular.getCharacterSet());
-    dejavuBoldChars = new Set(dejavuBold.getCharacterSet());
+    if (dejavuRegBytes) {
+      dejavuRegular = await doc.embedFont(dejavuRegBytes, { subset: true });
+      dejavuRegularChars = new Set(dejavuRegular.getCharacterSet());
+    }
+    if (dejavuBoldBytes) {
+      dejavuBold = await doc.embedFont(dejavuBoldBytes, { subset: true });
+      dejavuBoldChars = new Set(dejavuBold.getCharacterSet());
+    }
 
     let needsUnifont = false;
     uniOuter: for (const sample of allTextSamples) {
@@ -274,8 +318,11 @@ async function createEmbeddedFonts(
       }
     }
     if (needsUnifont) {
-      unifont = await doc.embedFont(loadFontBytes('unifont'), { subset: true });
-      unifontChars = new Set(unifont.getCharacterSet());
+      const unifontBytes = loadFontBytes('unifont');
+      if (unifontBytes) {
+        unifont = await doc.embedFont(unifontBytes, { subset: true });
+        unifontChars = new Set(unifont.getCharacterSet());
+      }
     }
   }
 

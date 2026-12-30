@@ -13,6 +13,7 @@ import {
   Unlock,
   Upload,
   Volume2,
+  Wind,
   X,
 } from 'lucide-react';
 import {
@@ -43,6 +44,7 @@ import {
   PullToRefresh,
   SkeletonRowList,
   SwipeableRow,
+  useCalmMode,
   useDenialShake,
   useToast,
   viewTransitionStyle,
@@ -230,6 +232,7 @@ export function StudentManagementPanel({
   const [themeCountdown, setThemeCountdown] = useState<number>(0);
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushToast } = useToast();
+  const { isCalmMode, toggleCalmMode } = useCalmMode();
 
   const prefSeqByStudentRef = useRef<Record<string, number>>({});
 
@@ -1235,6 +1238,38 @@ export function StudentManagementPanel({
                             </>
                           )}
                         </button>
+                      </div>
+
+                      <div
+                        className="ms-ws-group-card ms-ws-group-card--padded"
+                        style={{ marginTop: '12px' }}
+                      >
+                        <div
+                          className="ms-ws-setting-row"
+                          style={{ padding: 0, minHeight: 'auto', border: 0 }}
+                        >
+                          <div className="ms-ws-setting-copy">
+                            <span className="ms-ws-setting-name">
+                              Calm Mode ({isCalmMode ? 'Active' : 'Off'})
+                            </span>
+                            <span className="ms-ws-setting-desc">
+                              Keeps {selectedStudent.displayName}&apos;s saved visual theme and
+                              spoken instructions while suppressing decorative animations, sound
+                              effects, and unexpected autoplay.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className={`ms-ws-btn ms-ws-btn--compact ${
+                              isCalmMode ? 'ms-ws-btn--primary' : 'ms-ws-btn--subtle'
+                            }`}
+                            aria-pressed={isCalmMode}
+                            onClick={toggleCalmMode}
+                          >
+                            <Wind size={15} strokeWidth={2} aria-hidden="true" />
+                            <span>{isCalmMode ? 'Calm Mode: On' : 'Turn On Calm Mode'}</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
 

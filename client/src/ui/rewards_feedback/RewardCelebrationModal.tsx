@@ -19,6 +19,7 @@ import {
   type InstantCelebrationData,
   type LearnerMood,
 } from '@service/feedback_service/index.js';
+import { useCalmMode } from '@ui/motion/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
 import {
@@ -62,10 +63,11 @@ export function RewardCelebrationModal({
   onClose,
 }: RewardCelebrationModalProps) {
   const { rewardsEnabled, animationEnabled, celebrationSoundEnabled } = student.preferences;
-  const resolvedTheme = resolveLearnerTheme(student);
-  const isCalmMode = !animationEnabled;
+  const { isCalmMode: globalCalmMode } = useCalmMode();
+  const resolvedTheme = resolveLearnerTheme(student, { calmMode: globalCalmMode });
+  const isCalmMode = globalCalmMode || !animationEnabled;
   const isReducedMotion = resolvedTheme.isReducedMotion;
-  // OS reduced motion disables animations only; learner celebration sound follows learner preferences.
+  // OS reduced motion disables animations only; learner celebration sound follows learner preferences and Calm Mode.
   const shouldSpeak = rewardsEnabled && celebrationSoundEnabled && !isCalmMode;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);

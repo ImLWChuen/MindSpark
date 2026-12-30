@@ -831,254 +831,401 @@ export function LearnerReport({
             </div>
           </section>
 
-          {/* Learning Progress & Activity Comparison */}
-          <section className="pr-surface pr-section" aria-labelledby="sec-learning-progress">
-            <div className="pr-section-head">
-              <div>
-                <h2 id="sec-learning-progress" className="pr-section-title">
-                  Learning progress
-                </h2>
-                <p className="pr-meta">
-                  Consistent at {thresholds.consistentMinPct}% or above, Developing from{' '}
-                  {thresholds.developingMinPct}%, minimum {thresholds.minValidResponses} responses
-                  across {thresholds.minDistinctSessions} sessions.
-                </p>
+          {/* Two-Column Apple Health Summary: Learning Progress (left) + Independence & Assistance (right) */}
+          <div className="pr-two-col-overview">
+            {/* Learning Progress with Apple Health-style Progress Rings */}
+            <section className="pr-surface pr-section" aria-labelledby="sec-learning-progress">
+              <div className="pr-section-head">
+                <div>
+                  <h2 id="sec-learning-progress" className="pr-section-title">
+                    Learning progress
+                  </h2>
+                  <p className="pr-meta">
+                    Consistent {thresholds.consistentMinPct}%+, Developing{' '}
+                    {thresholds.developingMinPct}%+, min {thresholds.minValidResponses} responses
+                    across {thresholds.minDistinctSessions} sessions.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="pr-btn pr-btn--subtle pr-btn--sm"
+                  onClick={() => setThresholdsOpen(true)}
+                >
+                  <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+                  <span>Configure rules</span>
+                </button>
               </div>
-              <button
-                type="button"
-                className="pr-btn pr-btn--subtle"
-                onClick={() => setThresholdsOpen(true)}
-              >
-                <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
-                <span>Configure rules</span>
-              </button>
-            </div>
 
-            {skillProgress.length === 0 ? (
-              <p className="pr-meta">No skill activity recorded in this reporting period.</p>
-            ) : (
-              <ul className="pr-skill-list">
-                {skillProgress.map((skill) => {
-                  const meta = CLASSIFICATION_META[skill.classification];
-                  const isInsufficient = skill.classification === 'INSUFFICIENT_DATA';
-                  const barPct =
-                    skill.accuracyPct !== null
-                      ? Math.max(0, Math.min(100, Math.round(skill.accuracyPct)))
-                      : 0;
+              {skillProgress.length === 0 ? (
+                <p className="pr-meta">No skill activity recorded in this reporting period.</p>
+              ) : (
+                <ul className="pr-skill-list">
+                  {skillProgress.map((skill) => {
+                    const meta = CLASSIFICATION_META[skill.classification];
+                    const isInsufficient = skill.classification === 'INSUFFICIENT_DATA';
+                    const ringPct =
+                      skill.accuracyPct !== null
+                        ? Math.max(0, Math.min(100, Math.round(skill.accuracyPct)))
+                        : 0;
+                    const radius = 21;
+                    const circumference = 2 * Math.PI * radius;
+                    const dashOffset = circumference * (1 - ringPct / 100);
+                    const ringColor = isInsufficient
+                      ? '#8E8E93'
+                      : meta.tone === 'green'
+                        ? '#248A3D'
+                        : meta.tone === 'blue'
+                          ? '#2870CF'
+                          : '#B25000';
+
+                    return (
+                      <li key={skill.skillKey} className="pr-skill-row pr-skill-row--ring">
+                        <div
+                          className="pr-skill-ring"
+                          role="progressbar"
+                          aria-label={`${skill.skillName}: ${formatPercentage(skill.accuracyPct, 'No Data')}, ${skill.classificationLabel}`}
+                          aria-valuenow={ringPct}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                        >
+                          <svg
+                            width="52"
+                            height="52"
+                            viewBox="0 0 52 52"
+                            aria-hidden="true"
+                            className="pr-ring-svg"
+                          >
+                            <circle
+                              cx="26"
+                              cy="26"
+                              r={radius}
+                              fill="none"
+                              stroke="#E5E5EA"
+                              strokeWidth="5"
+                              strokeDasharray={isInsufficient ? '3 3' : undefined}
+                            />
+                            {skill.accuracyPct !== null && (
+                              <circle
+                                cx="26"
+                                cy="26"
+                                r={radius}
+                                fill="none"
+                                stroke={ringColor}
+                                strokeWidth="5"
+                                strokeLinecap="round"
+                                strokeDasharray={circumference}
+                                strokeDashoffset={dashOffset}
+                                opacity={isInsufficient ? 0.45 : 1}
+                                transform="rotate(-90 26 26)"
+                              />
+                            )}
+                          </svg>
+                          <span className="pr-ring-label">
+                            {formatPercentage(skill.accuracyPct, '--')}
+                          </span>
+                        </div>
+
+                        <div className="pr-skill-body">
+                          <div className="pr-skill-top">
+                            <span className="pr-skill-name">{skill.skillName}</span>
+                            <span className={`pr-badge pr-badge--${meta.tone}`}>
+                              {skill.classificationLabel}
+                            </span>
+                          </div>
+                          <div className="pr-skill-counts">
+                            <span className="pr-meta pr-tabular">
+                              {skill.totalQuestions > 0
+                                ? `${skill.totalCorrect} of ${skill.totalQuestions} correct, ${skill.sessionsCount} ${skill.sessionsCount === 1 ? 'session' : 'sessions'}`
+                                : `${skill.attemptsCount} incomplete`}
+                            </span>
+                            {skill.comparableDeltaPts !== null && (
+                              <span className="pr-meta">
+                                Same-task: {trendLabel(skill.comparableDeltaPts).text}
+                              </span>
+                            )}
+                          </div>
+                          <p className="pr-supporting">{skill.evidenceNote}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            {/* Independence and Assistance (Right Column) */}
+            {independence && (
+              <section className="pr-surface pr-section" aria-labelledby="sec-independence">
+                <div className="pr-section-head">
+                  <div>
+                    <h2 id="sec-independence" className="pr-section-title">
+                      Independence and assistance
+                    </h2>
+                    <p className="pr-meta">
+                      Correctness and support tracked separately. Unrecorded metadata is never
+                      counted as independent.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Apple Health-style Summary Card + Proportion Bar */}
+                {(() => {
+                  const totalTracked = Math.max(
+                    1,
+                    independence.independentResponses +
+                      independence.verbalPromptResponses +
+                      independence.visualPromptResponses +
+                      independence.gestureAssistanceResponses +
+                      independence.physicalAssistanceResponses +
+                      independence.guidedRetryResponses +
+                      independence.missingAssistanceResponses,
+                  );
+                  const indepW = (independence.independentResponses / totalTracked) * 100;
+                  const promptedW =
+                    ((independence.verbalPromptResponses + independence.visualPromptResponses) /
+                      totalTracked) *
+                    100;
+                  const guidedW =
+                    ((independence.gestureAssistanceResponses +
+                      independence.physicalAssistanceResponses +
+                      independence.guidedRetryResponses) /
+                      totalTracked) *
+                    100;
+                  const unrecW = (independence.missingAssistanceResponses / totalTracked) * 100;
+
                   return (
-                    <li key={skill.skillKey} className="pr-skill-row">
-                      <div className="pr-skill-top">
-                        <div className="pr-skill-identity">
-                          <span className="pr-skill-name">{skill.skillName}</span>
-                          <span className="pr-meta">
-                            {skill.totalQuestions > 0
-                              ? `${skill.totalCorrect} of ${skill.totalQuestions} correct, ${skill.sessionsCount} ${skill.sessionsCount === 1 ? 'session' : 'sessions'}`
-                              : `${skill.attemptsCount} incomplete`}
-                          </span>
+                    <div className="pr-indep-summary-box">
+                      <div className="pr-indep-summary-top">
+                        <div>
+                          <span className="pr-kpi-label">Independent response rate</span>
+                          <div className="pr-meta">
+                            {independence.knownAssistanceResponses > 0
+                              ? `${independence.independentResponses} of ${independence.knownAssistanceResponses} classified responses`
+                              : 'No classified responses in period'}
+                          </div>
                         </div>
-                        <div className="pr-skill-right">
-                          <strong className="pr-skill-pct">
-                            {formatPercentage(skill.accuracyPct, 'No Data')}
-                          </strong>
-                          <span className={`pr-badge pr-badge--${meta.tone}`}>
-                            {skill.classificationLabel}
-                          </span>
-                        </div>
+                        <strong className="pr-independence-hero-value">
+                          {formatPercentage(independence.independentRatePct, 'No Data')}
+                        </strong>
                       </div>
 
                       <div
-                        className={`pr-bar-track ${isInsufficient ? 'pr-bar-track--insufficient' : ''}`}
-                        role="progressbar"
-                        aria-label={`${skill.skillName}: ${formatPercentage(skill.accuracyPct, 'No Data')}, ${skill.classificationLabel}`}
-                        aria-valuenow={barPct}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
+                        className="pr-segment-bar"
+                        role="img"
+                        aria-label={`Response distribution: ${independence.independentResponses} independent, ${independence.verbalPromptResponses + independence.visualPromptResponses} prompted, ${independence.gestureAssistanceResponses + independence.physicalAssistanceResponses + independence.guidedRetryResponses} guided, ${independence.missingAssistanceResponses} unrecorded`}
                       >
-                        <div
-                          className={`pr-bar-fill pr-bar-fill--${isInsufficient ? 'insufficient' : meta.tone}`}
-                          style={{ width: `${barPct}%` }}
-                        />
-                      </div>
-
-                      <div className="pr-skill-foot">
-                        <span className="pr-supporting">{skill.evidenceNote}</span>
-                        {skill.comparableDeltaPts !== null && (
-                          <span className="pr-meta">
-                            Same-task change: {trendLabel(skill.comparableDeltaPts).text}
-                          </span>
+                        {indepW > 0 && (
+                          <span
+                            className="pr-segment-bar-slice pr-segment-bar-slice--indep"
+                            style={{ width: `${indepW}%` }}
+                          />
+                        )}
+                        {promptedW > 0 && (
+                          <span
+                            className="pr-segment-bar-slice pr-segment-bar-slice--prompted"
+                            style={{ width: `${promptedW}%` }}
+                          />
+                        )}
+                        {guidedW > 0 && (
+                          <span
+                            className="pr-segment-bar-slice pr-segment-bar-slice--guided"
+                            style={{ width: `${guidedW}%` }}
+                          />
+                        )}
+                        {unrecW > 0 && (
+                          <span
+                            className="pr-segment-bar-slice pr-segment-bar-slice--unrecorded"
+                            style={{ width: `${unrecW}%` }}
+                          />
                         )}
                       </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
 
-            {historicalComparisons.length > 0 && (
-              <div className="pr-subsection">
-                <div className="pr-subsection-head">
-                  <h3 className="pr-sub-title">Like-for-like activity comparison</h3>
+                      <div className="pr-segment-legend">
+                        <span>
+                          <i className="pr-legend-dot pr-legend-dot--indep" aria-hidden="true" />
+                          Independent
+                        </span>
+                        <span>
+                          <i className="pr-legend-dot pr-legend-dot--prompted" aria-hidden="true" />
+                          Prompted
+                        </span>
+                        <span>
+                          <i className="pr-legend-dot pr-legend-dot--guided" aria-hidden="true" />
+                          Guided
+                        </span>
+                        <span>
+                          <i
+                            className="pr-legend-dot pr-legend-dot--unrecorded"
+                            aria-hidden="true"
+                          />
+                          Unrecorded
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="pr-assist-breakdown">
+                  <div className="pr-assist-row">
+                    <div>
+                      <div className="pr-assist-name">Independent responses</div>
+                      <div className="pr-assist-meta">
+                        {independence.knownAssistanceResponses > 0
+                          ? `${formatPercentage(independence.independentRatePct, 'No Data')} of classified responses`
+                          : 'No classified responses'}
+                      </div>
+                    </div>
+                    <strong className="pr-assist-count">{independence.independentResponses}</strong>
+                  </div>
+                  <div className="pr-assist-row">
+                    <div>
+                      <div className="pr-assist-name">Verbal prompts</div>
+                      <div className="pr-assist-meta">Spoken cues or reminders</div>
+                    </div>
+                    <strong className="pr-assist-count">
+                      {independence.verbalPromptResponses}
+                    </strong>
+                  </div>
+                  <div className="pr-assist-row">
+                    <div>
+                      <div className="pr-assist-name">Visual prompts</div>
+                      <div className="pr-assist-meta">On-screen hints or visual cues</div>
+                    </div>
+                    <strong className="pr-assist-count">
+                      {independence.visualPromptResponses}
+                    </strong>
+                  </div>
+                  <div className="pr-assist-row">
+                    <div>
+                      <div className="pr-assist-name">Gesture or physical assistance</div>
+                      <div className="pr-assist-meta">Pointing, modelling or hand guidance</div>
+                    </div>
+                    <strong className="pr-assist-count">
+                      {independence.gestureAssistanceResponses +
+                        independence.physicalAssistanceResponses}
+                    </strong>
+                  </div>
+                  <div className="pr-assist-row">
+                    <div>
+                      <div className="pr-assist-name">Guided responses</div>
+                      <div className="pr-assist-meta">Completed with educator guidance</div>
+                    </div>
+                    <strong className="pr-assist-count">{independence.guidedRetryResponses}</strong>
+                  </div>
+                  <div className="pr-assist-row">
+                    <div>
+                      <div className="pr-assist-name">Retries recorded</div>
+                      <div className="pr-assist-meta">
+                        {independence.retryResponses} responses with retry (
+                        {formatPercentage(independence.retryRatePct, 'No Data')})
+                      </div>
+                    </div>
+                    <strong className="pr-assist-count">{independence.totalRetries}</strong>
+                  </div>
+                  <div className="pr-assist-row pr-assist-row--muted">
+                    <div>
+                      <div className="pr-assist-name">Unrecorded assistance metadata</div>
+                      <div className="pr-assist-meta">Excluded from independent response rate</div>
+                    </div>
+                    <strong className="pr-assist-count">
+                      {independence.missingAssistanceResponses}
+                    </strong>
+                  </div>
+                </div>
+
+                {independence.missingAssistanceResponses > 0 && (
+                  <div className="pr-info-panel" role="note">
+                    {independence.missingAssistanceResponses} scored{' '}
+                    {independence.missingAssistanceResponses === 1
+                      ? 'response has'
+                      : 'responses have'}{' '}
+                    unrecorded assistance metadata and{' '}
+                    {independence.missingAssistanceResponses === 1 ? 'is' : 'are'} excluded from the
+                    independent response rate.
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+
+          {/* Like-for-like Activity Comparison Table */}
+          {historicalComparisons.length > 0 && (
+            <section className="pr-surface pr-section" aria-labelledby="sec-comparison">
+              <div className="pr-section-head">
+                <div>
+                  <h2 id="sec-comparison" className="pr-section-title">
+                    Like-for-like activity comparison
+                  </h2>
                   <p className="pr-meta">
                     Compares completed attempts only within the same activity and difficulty level.
                   </p>
                 </div>
-                <div className="pr-table-wrap">
-                  <table className="pr-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Activity</th>
-                        <th scope="col">Difficulty</th>
-                        <th scope="col">Completed</th>
-                        <th scope="col">First to latest</th>
-                        <th scope="col">Change</th>
-                        <th scope="col">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {historicalComparisons.map((group) => {
-                        const canCompare = group.completedCount >= 2;
-                        const trend = canCompare ? trendLabel(group.accuracyDeltaPts) : null;
-                        return (
-                          <tr key={`${group.activityId}-${group.difficulty}`}>
-                            <td className="pr-activity-cell">
-                              <span className="pr-strong">{group.activityTitle}</span>
-                              <div className="pr-meta">
-                                {group.activityCode} · {CATEGORY_LABELS[group.activityType]}
-                              </div>
-                            </td>
-                            <td>{DIFFICULTY_LABELS[group.difficulty]}</td>
-                            <td className="pr-tabular">{group.completedCount}</td>
-                            <td className="pr-tabular">
-                              {canCompare
-                                ? `${Math.round(group.firstAccuracyPct)}% to ${Math.round(group.latestAccuracyPct)}%`
-                                : `${Math.round(group.latestAccuracyPct)}%`}
-                            </td>
-                            <td>
-                              {trend ? (
-                                <span className={`pr-trend pr-trend--${trend.tone}`}>
-                                  {trend.symbol} {trend.text}
-                                </span>
-                              ) : (
-                                <span className="pr-meta">Not enough attempts</span>
-                              )}
-                            </td>
-                            <td>
-                              {canCompare ? (
-                                <button
-                                  type="button"
-                                  className="pr-btn pr-btn--subtle pr-btn--sm"
-                                  onClick={() =>
-                                    setComparing({
-                                      activityId: group.activityId,
-                                      activityTitle: group.activityTitle,
-                                      difficulty: group.difficulty,
-                                    })
-                                  }
-                                >
-                                  Compare
-                                </button>
-                              ) : (
-                                <span className="pr-meta">
-                                  Need 2 completed attempts to compare
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
               </div>
-            )}
-          </section>
-
-          {/* Independence and Assistance */}
-          {independence && (
-            <section className="pr-surface pr-section" aria-labelledby="sec-independence">
-              <div className="pr-section-head">
-                <div>
-                  <h2 id="sec-independence" className="pr-section-title">
-                    Independence and assistance
-                  </h2>
-                  <p className="pr-meta">
-                    Correct responses and support levels are tracked separately. Missing assistance
-                    metadata is never counted as independent.
-                  </p>
-                </div>
-                <div className="pr-independence-hero">
-                  <span className="pr-kpi-label">Independent response rate</span>
-                  <strong className="pr-independence-hero-value">
-                    {formatPercentage(independence.independentRatePct, 'No Data')}
-                  </strong>
-                  <span className="pr-meta">
-                    {independence.knownAssistanceResponses > 0
-                      ? `${independence.independentResponses} of ${independence.knownAssistanceResponses} classified responses`
-                      : 'No classified responses in period'}
-                  </span>
-                </div>
+              <div className="pr-table-wrap">
+                <table className="pr-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Activity</th>
+                      <th scope="col">Difficulty</th>
+                      <th scope="col">Completed</th>
+                      <th scope="col">First to latest</th>
+                      <th scope="col">Change</th>
+                      <th scope="col">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historicalComparisons.map((group) => {
+                      const canCompare = group.completedCount >= 2;
+                      const trend = canCompare ? trendLabel(group.accuracyDeltaPts) : null;
+                      return (
+                        <tr key={`${group.activityId}-${group.difficulty}`}>
+                          <td className="pr-activity-cell">
+                            <span className="pr-strong">{group.activityTitle}</span>
+                            <div className="pr-meta">
+                              {group.activityCode} · {CATEGORY_LABELS[group.activityType]}
+                            </div>
+                          </td>
+                          <td>{DIFFICULTY_LABELS[group.difficulty]}</td>
+                          <td className="pr-tabular">{group.completedCount}</td>
+                          <td className="pr-tabular">
+                            {canCompare
+                              ? `${Math.round(group.firstAccuracyPct)}% to ${Math.round(group.latestAccuracyPct)}%`
+                              : `${Math.round(group.latestAccuracyPct)}%`}
+                          </td>
+                          <td>
+                            {trend ? (
+                              <span className={`pr-trend pr-trend--${trend.tone}`}>
+                                {trend.symbol} {trend.text}
+                              </span>
+                            ) : (
+                              <span className="pr-meta">Not enough attempts</span>
+                            )}
+                          </td>
+                          <td>
+                            {canCompare ? (
+                              <button
+                                type="button"
+                                className="pr-btn pr-btn--subtle pr-btn--sm"
+                                onClick={() =>
+                                  setComparing({
+                                    activityId: group.activityId,
+                                    activityTitle: group.activityTitle,
+                                    difficulty: group.difficulty,
+                                  })
+                                }
+                              >
+                                Compare
+                              </button>
+                            ) : (
+                              <span className="pr-meta">Need 2 completed attempts to compare</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-
-              <div className="pr-assist-breakdown">
-                <div className="pr-assist-row">
-                  <span className="pr-assist-name">Independent responses</span>
-                  <span className="pr-assist-meta">
-                    {independence.knownAssistanceResponses > 0
-                      ? `${formatPercentage(independence.independentRatePct, 'No Data')} of classified responses`
-                      : 'No classified responses'}
-                  </span>
-                  <strong className="pr-assist-count">{independence.independentResponses}</strong>
-                </div>
-                <div className="pr-assist-row">
-                  <span className="pr-assist-name">Verbal prompts</span>
-                  <span className="pr-assist-meta">Spoken cues or reminders</span>
-                  <strong className="pr-assist-count">{independence.verbalPromptResponses}</strong>
-                </div>
-                <div className="pr-assist-row">
-                  <span className="pr-assist-name">Visual prompts</span>
-                  <span className="pr-assist-meta">On-screen hints or visual cues</span>
-                  <strong className="pr-assist-count">{independence.visualPromptResponses}</strong>
-                </div>
-                <div className="pr-assist-row">
-                  <span className="pr-assist-name">Gesture or physical assistance</span>
-                  <span className="pr-assist-meta">Pointing, modelling or hand guidance</span>
-                  <strong className="pr-assist-count">
-                    {independence.gestureAssistanceResponses +
-                      independence.physicalAssistanceResponses}
-                  </strong>
-                </div>
-                <div className="pr-assist-row">
-                  <span className="pr-assist-name">Guided responses</span>
-                  <span className="pr-assist-meta">Completed with educator guidance</span>
-                  <strong className="pr-assist-count">{independence.guidedRetryResponses}</strong>
-                </div>
-                <div className="pr-assist-row">
-                  <span className="pr-assist-name">Retries recorded</span>
-                  <span className="pr-assist-meta">
-                    {independence.retryResponses} responses with retry (
-                    {formatPercentage(independence.retryRatePct, 'No Data')})
-                  </span>
-                  <strong className="pr-assist-count">{independence.totalRetries}</strong>
-                </div>
-                <div className="pr-assist-row pr-assist-row--muted">
-                  <span className="pr-assist-name">Unrecorded assistance metadata</span>
-                  <span className="pr-assist-meta">Excluded from independent response rate</span>
-                  <strong className="pr-assist-count">
-                    {independence.missingAssistanceResponses}
-                  </strong>
-                </div>
-              </div>
-
-              {independence.missingAssistanceResponses > 0 && (
-                <div className="pr-info-panel" role="note">
-                  {independence.missingAssistanceResponses} scored{' '}
-                  {independence.missingAssistanceResponses === 1
-                    ? 'response has'
-                    : 'responses have'}{' '}
-                  unrecorded assistance metadata. They are reported separately and excluded from the
-                  independent response rate.
-                </div>
-              )}
             </section>
           )}
 

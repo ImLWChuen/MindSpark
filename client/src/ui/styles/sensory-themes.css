@@ -587,3 +587,81 @@
   color: var(--lp-purple-soft-ink, #5b21b6);
   transform: scale(0.94);
 }
+
+/* ==========================================================================
+   Global Personalised Calm Mode Adaptations
+   Preserves the learner's active visual theme, contrast, typography, and
+   instructional elements while eliminating decorative motion, gradients,
+   visual clutter, and competing shadows.
+   ========================================================================== */
+[data-calm-mode='true'] .ms-sensory-root,
+.ms-sensory-root[data-calm-mode='true'] {
+  --lp-card-shadow: none;
+  background-image: none !important;
+}
+
+[data-calm-mode='true'] .ms-sensory-root *,
+[data-calm-mode='true'] .ms-sensory-root *::before,
+[data-calm-mode='true'] .ms-sensory-root *::after,
+.ms-sensory-root[data-calm-mode='true'] *,
+.ms-sensory-root[data-calm-mode='true'] *::before,
+.ms-sensory-root[data-calm-mode='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Hide strictly decorative chrome in Calm Mode without removing instructional content */
+[data-calm-mode='true'] .ms-calm-decorative,
+.ms-sensory-root[data-calm-mode='true'] .ms-calm-decorative {
+  display: none !important;
+}
+
+/* Soften gradient surfaces in Calm Mode while retaining clear theme contrast */
+[data-calm-mode='true'] .ms-learner-home,
+.ms-learner-home[data-calm-mode='true'],
+[data-calm-mode='true'] .lp-shell,
+.lp-shell[data-calm-mode='true'] {
+  background: var(--lp-bg, #f4f7ff) !important;
+  background-image: none !important;
+}
+
+[data-calm-mode='true'] .ms-learner-now-card,
+.ms-sensory-root[data-calm-mode='true'] .ms-learner-now-card,
+[data-calm-mode='true'] .ms-learner-next-card,
+.ms-sensory-root[data-calm-mode='true'] .ms-learner-next-card,
+[data-calm-mode='true'] .ms-learner-panel,
+.ms-sensory-root[data-calm-mode='true'] .ms-learner-panel,
+[data-calm-mode='true'] .lp-question-card,
+.ms-sensory-root[data-calm-mode='true'] .lp-question-card,
+[data-calm-mode='true'] .lp-option-card,
+.ms-sensory-root[data-calm-mode='true'] .lp-option-card {
+  box-shadow: none !important;
+}
+
+/* Clear Calm Mode toggle button indicator (text + icon + border, never colour alone) */
+.ms-calm-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--ms-tier-target, 48px);
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--lp-border-strong, #c2cff0);
+  background: var(--lp-surface, #ffffff);
+  color: var(--lp-ink, #172033);
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.ms-calm-toggle-btn--active {
+  border-color: var(--lp-accent, #2563eb);
+  background: var(--lp-accent-soft, #e8f0ff);
+  color: var(--lp-accent-soft-ink, #1d4ed8);
+}
+
+.ms-calm-toggle-btn:focus-visible {
+  outline: 3px solid var(--lp-focus-ring, #2563eb);
+  outline-offset: 2px;
+}

@@ -19,6 +19,7 @@ import {
   Star,
   Volume2,
   VolumeX,
+  Wind,
 } from 'lucide-react';
 import {
   detectRapidTap,
@@ -58,7 +59,7 @@ import { classroomService } from '@service/classroom_service/index.js';
 import { evaluateAdaptiveReward } from '@service/feedback_service/index.js';
 import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { useI18n } from '@shared/i18n/index.js';
-import { useDialogFocus } from '@ui/motion/index.js';
+import { useCalmMode, useDialogFocus } from '@ui/motion/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
 import { GlobalPauseOverlay } from './GlobalPauseOverlay.js';
@@ -242,7 +243,11 @@ export function LearningPlayer({
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const { t, locale } = useI18n();
-  const resolvedTheme = useMemo(() => resolveLearnerTheme(student), [student]);
+  const { isCalmMode, toggleCalmMode } = useCalmMode();
+  const resolvedTheme = useMemo(
+    () => resolveLearnerTheme(student, { calmMode: isCalmMode }),
+    [student, isCalmMode],
+  );
   const developmentalTier = resolvedTheme.tier;
   const activeSensoryConfig = resolvedTheme.sensoryConfig;
 
@@ -587,7 +592,7 @@ export function LearningPlayer({
         onError: () => setPraise((prev) => prev && { ...prev, isSpeaking: false }),
       },
     );
-    if (praiseLine) {
+    if (praiseLine && !isCalmMode) {
       setPraise({
         line: praiseLine,
         character: nextPraiseCharacter(),
@@ -1010,6 +1015,18 @@ export function LearningPlayer({
                       <Heart size={16} strokeWidth={2} aria-hidden="true" />
                       <span>Calm Corner</span>
                     </button>
+                    <button
+                      type="button"
+                      className={`btn lp-tool-btn ms-icon-inline ${isCalmMode ? 'lp-audio-pill--on' : ''}`}
+                      aria-pressed={isCalmMode}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        toggleCalmMode();
+                      }}
+                    >
+                      <Wind size={16} strokeWidth={2} aria-hidden="true" />
+                      <span>{isCalmMode ? 'Calm Mode: On' : 'Calm Mode'}</span>
+                    </button>
                   </>
                 )}
 
@@ -1335,6 +1352,7 @@ export function LearningPlayer({
               question={currentQuestion}
               // The question waits its turn: it is read aloud once the tutorial pop-up closes
               audioEnabled={audioEnabled && !showingTutorial}
+              autoPlayAudio={resolvedTheme.effectiveAudio.autoPlayNarration}
               narrationVolume={effectiveNarrationVolume}
               disabled={
                 sessionState.awaitingAdvance ||
