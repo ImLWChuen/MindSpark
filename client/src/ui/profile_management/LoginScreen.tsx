@@ -677,14 +677,14 @@ export function LoginScreen({
           <button
             type="button"
             className="ms-oauth-btn"
-            style={{ width: '100%', justifyContent: 'center', marginBottom: showQrPanel ? 12 : 10 }}
+            style={{ width: '100%', justifyContent: 'center', marginBottom: 12 }}
             aria-expanded={showQrPanel}
             onClick={() => {
               setShowQrPanel((prev) => !prev);
               setError(null);
             }}
           >
-            <QrCode size={18} strokeWidth={2} aria-hidden="true" />
+            <QrCode size={20} strokeWidth={2} aria-hidden="true" />
             <span>Sign in with QR Code</span>
           </button>
 

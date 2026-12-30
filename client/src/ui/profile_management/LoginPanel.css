@@ -406,12 +406,16 @@
   min-height: 48px;
   padding: 10px 16px;
   border-radius: var(--radius-control);
+  background-color: #ffffff;
+  color: var(--ink);
+  border: 1px solid var(--control-border);
   font: 600 0.9375rem/1.4 var(--font-ui);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
 .ms-oauth-logo {
@@ -428,6 +432,7 @@
 }
 
 @media (hover: hover) {
+  .ms-oauth-btn:hover:enabled,
   .ms-oauth-btn--google:hover:enabled {
     background-color: #f8fafc;
   }
