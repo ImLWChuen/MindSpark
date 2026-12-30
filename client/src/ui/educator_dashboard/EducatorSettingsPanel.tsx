@@ -1447,38 +1447,6 @@ export function EducatorSettingsPanel({
                   )}
                 </div>
               </div>
-
-              <div className="ms-linked-account-tile" data-provider="apple">
-                <div className="ms-linked-account-info">
-                  <span
-                    className="ms-provider-logo-wrap ms-provider-logo-wrap--apple"
-                    aria-hidden="true"
-                  >
-                    <img
-                      src="/assets/apple-logo.png"
-                      alt="Apple logo"
-                      className="ms-provider-logo"
-                    />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="ms-settings-label">Apple</div>
-                    <div className="ms-settings-value">
-                      {user.appleConnected
-                        ? user.appleEmail && user.appleEmail !== user.email
-                          ? `Linked (${user.appleEmail})`
-                          : 'Linked to this account'
-                        : 'Not linked'}
-                    </div>
-                  </div>
-                </div>
-                <div className="ms-linked-account-action">
-                  {user.appleConnected ? (
-                    <span className="ms-status-badge ms-status-badge--completed">Linked</span>
-                  ) : (
-                    <span className="ms-settings-readonly">Not linked</span>
-                  )}
-                </div>
-              </div>
             </div>
           </section>
 
@@ -1945,39 +1913,6 @@ export function EducatorSettingsPanel({
                       {isLinkingGoogle ? 'Connecting…' : 'Connect'}
                     </button>
                   </div>
-                ) : (
-                  <span className="ms-settings-readonly">Not connected</span>
-                )}
-              </div>
-
-              <div className="ms-settings-row">
-                <div className="ms-linked-account-info" style={{ minWidth: 0 }}>
-                  <span
-                    className="ms-provider-logo-wrap ms-provider-logo-wrap--apple"
-                    aria-hidden="true"
-                  >
-                    <img
-                      src="/assets/apple-logo.png"
-                      alt="Apple logo"
-                      className="ms-provider-logo"
-                    />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="ms-settings-label">Apple</div>
-                    <div className="ms-settings-value">
-                      {user.appleConnected
-                        ? user.appleEmail && user.appleEmail !== user.email
-                          ? `Linked (${user.appleEmail})`
-                          : 'Linked to this account'
-                        : 'Not linked'}
-                    </div>
-                  </div>
-                </div>
-                {user.appleConnected ? (
-                  <span className="ms-status-badge ms-status-badge--completed ms-icon-inline">
-                    <Check size={13} strokeWidth={2.4} aria-hidden="true" />
-                    <span>Connected</span>
-                  </span>
                 ) : (
                   <span className="ms-settings-readonly">Not connected</span>
                 )}
