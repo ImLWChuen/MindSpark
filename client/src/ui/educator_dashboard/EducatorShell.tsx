@@ -153,6 +153,11 @@ export function EducatorShell({
   onLaunchLearningSession,
 }: EducatorShellProps) {
   const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse | null>(null);
+  const dashboardLoadRef = useRef<{
+    userId: string;
+    controller: AbortController;
+    abortTimer: number | null;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
@@ -267,10 +272,10 @@ export function EducatorShell({
     setUnreadCount(count);
   }
 
-  async function refreshUnreadCount() {
+  async function refreshUnreadCount(signal?: AbortSignal) {
     const gen = ++unreadCountGenRef.current;
     try {
-      const count = await notificationService.getUnreadCount();
+      const count = await notificationService.getUnreadCount(signal);
       if (gen === unreadCountGenRef.current) {
         setUnreadCount(count);
       }
@@ -279,15 +284,22 @@ export function EducatorShell({
     }
   }
 
-  async function loadDashboard(options?: { silent?: boolean }) {
+  async function loadDashboard(options?: { silent?: boolean; signal?: AbortSignal }) {
     if (!options?.silent) {
       setIsLoading(true);
     }
     setError(null);
     try {
-      const summary = await progressService.getDashboardSummary();
-      setDashboardData(summary);
-      void refreshUnreadCount();
+      const [summaryResult, unreadResult] = await Promise.allSettled([
+        progressService.getDashboardSummary(options?.signal),
+        refreshUnreadCount(options?.signal),
+      ]);
+      if (options?.signal?.aborted) return;
+      if (summaryResult.status === 'rejected') throw summaryResult.reason;
+      setDashboardData(summaryResult.value);
+      if (unreadResult.status === 'rejected' && !options?.silent) {
+        // Dashboard remains useful if the independent notification request fails.
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard data.');
     } finally {
@@ -436,7 +448,28 @@ export function EducatorShell({
   }
 
   useEffect(() => {
-    void loadDashboard();
+    let entry = dashboardLoadRef.current;
+    if (!entry || entry.userId !== user.id || entry.controller.signal.aborted) {
+      if (entry && entry.userId !== user.id) entry.controller.abort();
+      entry = { userId: user.id, controller: new AbortController(), abortTimer: null };
+      dashboardLoadRef.current = entry;
+      void loadDashboard({ signal: entry.controller.signal });
+    }
+    if (entry.abortTimer !== null) {
+      window.clearTimeout(entry.abortTimer);
+      entry.abortTimer = null;
+    }
+    const currentEntry = entry;
+    return () => {
+      // React StrictMode replays effects synchronously in development. Defer the
+      // abort one task so the replayed setup can reuse this same request.
+      currentEntry.abortTimer = window.setTimeout(() => {
+        if (dashboardLoadRef.current === currentEntry) {
+          currentEntry.controller.abort();
+          dashboardLoadRef.current = null;
+        }
+      }, 0);
+    };
   }, [user.id]);
 
   // Keep dashboardData (students, preferences, assignments) fresh after edits in Learners/Admin

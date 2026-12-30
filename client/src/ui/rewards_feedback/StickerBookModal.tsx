@@ -333,8 +333,8 @@ export function StickerBookModal({
                 <span className="sb-meta-pill sb-meta-pill--gold">
                   <Crown size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span>
-                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length})
-                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length})
+                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length}) Golden Tier (
+                    {goldenUnlockedCount}/{goldenStickers.length})
                   </span>
                 </span>
               )}
@@ -481,8 +481,9 @@ export function StickerBookModal({
                         key={goal}
                         type="button"
                         onClick={() => handleSelectTokenGoal(goal)}
-                        className={`rf-chip-btn ${tokenBoard.goalLabel === goal ? 'rf-chip-btn--active' : ''
-                          }`}
+                        className={`rf-chip-btn ${
+                          tokenBoard.goalLabel === goal ? 'rf-chip-btn--active' : ''
+                        }`}
                       >
                         {goal}
                       </button>
@@ -512,9 +513,7 @@ export function StickerBookModal({
             {!canEditPraise && (
               <div className="ms-icon-inline sb-note-banner">
                 <Heart size={16} strokeWidth={2.2} aria-hidden="true" />
-                <span>
-                  {praiseNote ? praiseNote.message : DEFAULT_EDUCATOR_PRAISE}
-                </span>
+                <span>{praiseNote ? praiseNote.message : DEFAULT_EDUCATOR_PRAISE}</span>
               </div>
             )}
 
@@ -543,8 +542,9 @@ export function StickerBookModal({
                     onClick={() =>
                       handleChooseFavoriteBuddy(activeSticker.code, activeSticker.name)
                     }
-                    className={`rf-small-btn ${favoriteBuddyCode === activeSticker.code ? 'rf-small-btn--accent' : ''
-                      }`}
+                    className={`rf-small-btn ${
+                      favoriteBuddyCode === activeSticker.code ? 'rf-small-btn--accent' : ''
+                    }`}
                   >
                     <Star
                       size={13}
@@ -593,7 +593,9 @@ export function StickerBookModal({
                 const unlocked =
                   summary.badges.includes(sticker.code) || unlockedByStars.has(sticker.code);
                 const isGolden =
-                  activeSeries === 'golden' ? unlocked : allBaseUnlocked && index < goldenUnlockedCount;
+                  activeSeries === 'golden'
+                    ? unlocked
+                    : allBaseUnlocked && index < goldenUnlockedCount;
                 const starsLeft = Math.max(0, required - summary.totalStars);
                 const artworkCode =
                   activeSeries === 'golden'
@@ -607,12 +609,13 @@ export function StickerBookModal({
                     key={sticker.code}
                     type="button"
                     onClick={() => handleStickerCardClick(sticker, unlocked, isGolden, starsLeft)}
-                    className={`sb-sticker-card ${isGolden
-                      ? 'sb-sticker-card--golden'
-                      : unlocked
-                        ? 'sb-sticker-card--unlocked'
-                        : 'sb-sticker-card--locked'
-                      } ${isSelected ? 'sb-sticker-card--selected' : ''}`}
+                    className={`sb-sticker-card ${
+                      isGolden
+                        ? 'sb-sticker-card--golden'
+                        : unlocked
+                          ? 'sb-sticker-card--unlocked'
+                          : 'sb-sticker-card--locked'
+                    } ${isSelected ? 'sb-sticker-card--selected' : ''}`}
                   >
                     {isBuddy && (
                       <span className="sb-buddy-tag">
@@ -627,12 +630,13 @@ export function StickerBookModal({
                     </div>
                     <div className="sb-sticker-desc">{sticker.description}</div>
                     <div
-                      className={`sb-sticker-status ${isGolden
-                        ? 'sb-sticker-status--golden'
-                        : unlocked
-                          ? 'sb-sticker-status--unlocked'
-                          : ''
-                        }`}
+                      className={`sb-sticker-status ${
+                        isGolden
+                          ? 'sb-sticker-status--golden'
+                          : unlocked
+                            ? 'sb-sticker-status--unlocked'
+                            : ''
+                      }`}
                     >
                       {isGolden ? (
                         <>
@@ -759,8 +763,9 @@ export function StickerBookModal({
                     key={preset}
                     type="button"
                     onClick={() => handleSelectPraise(preset)}
-                    className={`sb-preset-btn ${praiseNote?.message === preset ? 'sb-preset-btn--active' : ''
-                      }`}
+                    className={`sb-preset-btn ${
+                      praiseNote?.message === preset ? 'sb-preset-btn--active' : ''
+                    }`}
                   >
                     {preset}
                   </button>
@@ -806,8 +811,9 @@ export function StickerBookModal({
                 <div className="sb-stat-lbl">Calm</div>
               </div>
               <div
-                className={`sb-stat-card ${moodInsights.recentFatigueAlert ? 'sb-stat-card--warn' : ''
-                  }`}
+                className={`sb-stat-card ${
+                  moodInsights.recentFatigueAlert ? 'sb-stat-card--warn' : ''
+                }`}
               >
                 <div style={{ marginBottom: '4px' }}>
                   <BatteryLow size={24} strokeWidth={2} aria-hidden="true" />

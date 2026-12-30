@@ -2,7 +2,10 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/server.js';
 import { prisma } from '../src/data/database_adapter/index.js';
-import { PrismaStudentRepository } from '../src/data/repositories/prisma.repositories.js';
+import {
+  PrismaAssignmentRepository,
+  PrismaStudentRepository,
+} from '../src/data/repositories/prisma.repositories.js';
 import {
   invalidateLearnerAccessCache,
   signAccessToken,
@@ -65,6 +68,54 @@ describe('Learner At-Home Auth & Privilege Isolation', () => {
       .get('/api/learner-auth/me')
       .set('Authorization', `Bearer ${educatorToken}`);
     expect(res.status).toBe(401);
+  });
+
+  it('returns learner assignments in the flat hydrated API shape', async () => {
+    const accessSpy = vi.spyOn(prisma.student, 'findUnique').mockResolvedValue({
+      isActive: true,
+      consentHomePractice: true,
+    } as never);
+    const assignmentSpy = vi
+      .spyOn(PrismaAssignmentRepository.prototype, 'listHydratedByStudent')
+      .mockResolvedValue([
+        {
+          assignment: {
+            id: 'assignment-1',
+            studentId: 'student-shaped',
+            activityId: 'activity-1',
+            assignedByEducatorId: 'educator-1',
+            difficulty: 'EASY',
+            status: 'PENDING',
+            queueOrder: 1,
+            assignedAt: new Date().toISOString(),
+          },
+          activity: {
+            id: 'activity-1',
+            code: 'COUNT-1',
+            title: 'Count objects',
+            type: 'NUMERACY',
+            isActive: true,
+          },
+        } as never,
+      ]);
+
+    try {
+      const res = await request(app)
+        .get('/api/learner-auth/me/assignments')
+        .set('Authorization', `Bearer ${signLearnerAccessToken('student-shaped')}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.assignments).toHaveLength(1);
+      expect(res.body.assignments[0]).toMatchObject({
+        id: 'assignment-1',
+        activityId: 'activity-1',
+        activity: { id: 'activity-1', title: 'Count objects' },
+      });
+      expect(res.body.assignments[0].assignment).toBeUndefined();
+    } finally {
+      accessSpy.mockRestore();
+      assignmentSpy.mockRestore();
+    }
   });
 
   it('blocks LEARNER A from accessing LEARNER B data with 403', async () => {

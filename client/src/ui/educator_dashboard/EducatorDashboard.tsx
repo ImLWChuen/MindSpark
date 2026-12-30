@@ -220,21 +220,12 @@ export function EducatorDashboard({
     let active = true;
     const targetStudents = data.students;
 
-    void Promise.all(
-      targetStudents.map(async (s) => {
-        const fetched = await feedbackService.fetchStudentSummary(s.id);
-        return [s.id, fetched] as const;
-      }),
-    ).then((entries) => {
-      if (!active) return;
-      setSummariesByStudentId((prev) => {
-        const next = { ...prev };
-        for (const [id, summary] of entries) {
-          next[id] = summary;
-        }
-        return next;
+    void feedbackService
+      .fetchStudentSummaries(targetStudents.map((student) => student.id))
+      .then((summaries) => {
+        if (!active) return;
+        setSummariesByStudentId((prev) => ({ ...prev, ...summaries }));
       });
-    });
 
     const unsubscribe = feedbackService.subscribeSummaryChanges((updated) => {
       if (!active) return;

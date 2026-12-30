@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '@data/database_adapter/index.js';
 import {
@@ -21,6 +21,7 @@ import {
   verifyPassword,
 } from '@infra/authentication/index.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '@infra/error_handling/index.js';
+import { setServerTiming } from '@infra/monitoring/serverTiming.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 import { feedbackService } from '@service/feedback_service/index.js';
 import { LearningEngineService } from '@service/learning_engine/index.js';
@@ -117,6 +118,24 @@ const selectTargetSchema = z
     catalogItemId: z.string().min(1, 'catalogItemId is required.'),
   })
   .strict();
+
+function sendTimedLearnerJson(
+  res: Response,
+  payload: unknown,
+  queryStarted: number,
+  details?: Record<string, number>,
+): void {
+  const queryMs = performance.now() - queryStarted;
+  const serializationStarted = performance.now();
+  const body = JSON.stringify(payload);
+  setServerTiming(res, {
+    authMs: Number(res.locals.learnerAuthMs ?? 0),
+    queryMs,
+    serializeMs: performance.now() - serializationStarted,
+    details,
+  });
+  res.type('application/json').send(body);
+}
 
 const learnerSensoryConfigSchema = z.object({
   schemaVersion: z.literal(1).optional().default(1),
@@ -285,7 +304,13 @@ learnerAuthRouter.post('/logout', (_req, res) => {
 
 // --- Strictly Scoped Authenticated Learner Routes ---
 
-learnerAuthRouter.use('/me', requireLearnerAuth);
+learnerAuthRouter.use('/me', (req, res, next) => {
+  const started = performance.now();
+  void requireLearnerAuth(req, res, (err?: unknown) => {
+    res.locals.learnerAuthMs = performance.now() - started;
+    next(err);
+  });
+});
 
 learnerAuthRouter.get('/me', async (req, res, next) => {
   try {
@@ -300,20 +325,15 @@ learnerAuthRouter.get('/me', async (req, res, next) => {
 });
 
 learnerAuthRouter.get('/me/assignments', async (req, res, next) => {
+  const queryStarted = performance.now();
   try {
     const learnerId = req.learnerId!;
-    const rawAssignments = await assignmentRepo.listByStudent(learnerId);
-    const hydrated = await Promise.all(
-      rawAssignments.map(async (assignment) => {
-        const activity = await activityRepo.findById(assignment.activityId);
-        return {
-          ...assignment,
-          activity: activity && activity.isActive ? activity : null,
-        };
-      }),
+    const hydrated = await assignmentRepo.listHydratedByStudent(learnerId);
+    const assignments = hydrated.flatMap(({ assignment, activity }) =>
+      activity ? [{ ...assignment, activity }] : [],
     );
-    res.json({
-      assignments: hydrated.filter((item) => item.activity !== null),
+    sendTimedLearnerJson(res, { assignments }, queryStarted, {
+      courses_assignments: performance.now() - queryStarted,
     });
   } catch (err) {
     next(err);
@@ -321,11 +341,13 @@ learnerAuthRouter.get('/me/assignments', async (req, res, next) => {
 });
 
 learnerAuthRouter.get('/me/rewards/summary', async (req, res, next) => {
+  const queryStarted = performance.now();
   try {
     const learnerId = req.learnerId!;
-    const { actorId, actorRole } = await resolveOwningStaffActor(learnerId);
-    const summary = await feedbackService.getStudentRewardSummary(actorId, actorRole, learnerId);
-    res.json({ summary });
+    const summary = await feedbackService.getOwnLearnerRewardSummary(learnerId);
+    sendTimedLearnerJson(res, { summary }, queryStarted, {
+      reward_summary: performance.now() - queryStarted,
+    });
   } catch (err) {
     next(err);
   }
@@ -475,19 +497,25 @@ const learnerMoodSchema = z
   .strict();
 
 learnerAuthRouter.get('/me/token-board', async (req, res, next) => {
+  const queryStarted = performance.now();
   try {
     const studentId = req.learnerId!;
     const board = await prisma.studentTokenBoard.findUnique({ where: { studentId } });
-    res.json({
-      tokenBoard: board ?? {
-        studentId,
-        goalLabel: '5 minutes free play',
-        tokensEarned: 0,
-        targetTokens: 5,
-        goalsCompletedCount: 0,
-        updatedAt: new Date().toISOString(),
+    sendTimedLearnerJson(
+      res,
+      {
+        tokenBoard: board ?? {
+          studentId,
+          goalLabel: '5 minutes free play',
+          tokensEarned: 0,
+          targetTokens: 5,
+          goalsCompletedCount: 0,
+          updatedAt: new Date().toISOString(),
+        },
       },
-    });
+      queryStarted,
+      { token_board: performance.now() - queryStarted },
+    );
   } catch (err) {
     next(err);
   }
@@ -518,6 +546,7 @@ learnerAuthRouter.post('/me/token-board/claim', async (req, res, next) => {
 });
 
 learnerAuthRouter.get('/me/praise', async (req, res, next) => {
+  const queryStarted = performance.now();
   try {
     const studentId = req.learnerId!;
     const latest = await prisma.educatorPraise.findFirst({
@@ -525,18 +554,23 @@ learnerAuthRouter.get('/me/praise', async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
       include: { educator: { select: { fullName: true } } },
     });
-    res.json({
-      praise: latest
-        ? {
-            id: latest.id,
-            studentId: latest.studentId,
-            educatorId: latest.educatorId,
-            educatorName: latest.educator.fullName,
-            message: latest.message,
-            updatedAt: latest.createdAt.toISOString(),
-          }
-        : null,
-    });
+    sendTimedLearnerJson(
+      res,
+      {
+        praise: latest
+          ? {
+              id: latest.id,
+              studentId: latest.studentId,
+              educatorId: latest.educatorId,
+              educatorName: latest.educator.fullName,
+              message: latest.message,
+              updatedAt: latest.createdAt.toISOString(),
+            }
+          : null,
+      },
+      queryStarted,
+      { praise: performance.now() - queryStarted },
+    );
   } catch (err) {
     next(err);
   }
@@ -576,6 +610,7 @@ const caregiverNoteSchema = z
   .strict();
 
 learnerAuthRouter.get('/me/visual-schedules', async (req, res, next) => {
+  const queryStarted = performance.now();
   try {
     const studentId = req.learnerId!;
     const schedules = await prisma.visualSchedule.findMany({
@@ -588,7 +623,9 @@ learnerAuthRouter.get('/me/visual-schedules', async (req, res, next) => {
         },
       },
     });
-    res.json({ schedules });
+    sendTimedLearnerJson(res, { schedules }, queryStarted, {
+      visual_schedules: performance.now() - queryStarted,
+    });
   } catch (err) {
     next(err);
   }

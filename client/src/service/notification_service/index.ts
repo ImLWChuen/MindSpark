@@ -29,8 +29,8 @@ export const notificationService = {
     return apiFetch<ListNotificationsResponse>(`/notifications${qs ? `?${qs}` : ''}`);
   },
 
-  async getUnreadCount(): Promise<number> {
-    const res = await apiFetch<UnreadCountResponse>('/notifications/unread-count');
+  async getUnreadCount(signal?: AbortSignal): Promise<number> {
+    const res = await apiFetch<UnreadCountResponse>('/notifications/unread-count', { signal });
     return typeof res?.unreadCount === 'number' ? res.unreadCount : 0;
   },
 

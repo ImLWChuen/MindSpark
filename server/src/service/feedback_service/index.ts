@@ -32,6 +32,20 @@ export interface AwardAttemptOutcome {
   alreadyAwarded: boolean;
 }
 
+type RewardSummaryTransaction = {
+  status: string;
+  rewardType: string;
+  amount: number;
+  badgeCode: string | null;
+};
+
+type RewardSummaryAttempt = { completedAt: Date | null; startedAt: Date };
+type RewardSummaryGoal = {
+  id: string;
+  catalogItemId: string;
+  catalogItem?: { starsRequired: number; code: string; name: string; iconKey: string };
+};
+
 export class FeedbackService {
   private readonly inFlightAwards = new Map<string, Promise<AwardAttemptOutcome>>();
   private readonly catalogRepo = new PrismaCatalogRepository();
@@ -55,25 +69,12 @@ export class FeedbackService {
     return student;
   }
 
-  async getStudentRewardSummary(
-    actorId: string,
-    actorRole: UserRole,
+  private buildStudentRewardSummary(
     studentId: string,
-  ): Promise<RewardSummary> {
-    await this.assertStudentAccess(actorId, actorRole, studentId);
-
-    const [transactions, completedAttempts, activeGoal] = await Promise.all([
-      prisma.rewardTransaction.findMany({
-        where: { studentId },
-        orderBy: { createdAt: 'asc' },
-      }),
-      prisma.attempt.findMany({
-        where: { studentId, status: 'COMPLETED' },
-        select: { completedAt: true, startedAt: true },
-      }),
-      this.catalogRepo.getActiveRewardGoal(studentId),
-    ]);
-
+    transactions: RewardSummaryTransaction[],
+    completedAttempts: RewardSummaryAttempt[],
+    activeGoal: RewardSummaryGoal | null,
+  ): RewardSummary {
     let totalStars = 0;
     let totalPoints = 0;
     const badgeSet = new Set<string>();
@@ -85,22 +86,18 @@ export class FeedbackService {
       if (tx.rewardType === 'POINT') totalPoints += tx.amount;
       if (tx.rewardType === 'BADGE' && tx.badgeCode) badgeSet.add(tx.badgeCode);
     }
+    for (const sticker of getUnlockedStickers(totalStars)) badgeSet.add(sticker.code);
 
-    // Fallback to ensure any stickers whose star thresholds have been reached are included in the list
-    for (const sticker of getUnlockedStickers(totalStars)) {
-      badgeSet.add(sticker.code);
-    }
-
-    // Cumulative practice days in Asia/Kuala_Lumpur — NEVER resets for missed days (ethical gamification)
     const tz = config.APP_TIMEZONE || DEFAULT_REPORT_TIMEZONE;
     const distinctPracticeDays = new Set(
-      completedAttempts.map((a) => getLocalDateKeyInTimeZone(a.completedAt ?? a.startedAt, tz)),
+      completedAttempts.map((attempt) =>
+        getLocalDateKeyInTimeZone(attempt.completedAt ?? attempt.startedAt, tz),
+      ),
     );
 
     let activeTarget: ActiveRewardTargetProgress | null = null;
     if (activeGoal?.catalogItem) {
       const reqStars = Math.max(1, activeGoal.catalogItem.starsRequired);
-      const progressPct = Math.min(100, Math.round((totalStars / reqStars) * 100));
       activeTarget = {
         goalId: activeGoal.id,
         catalogItemId: activeGoal.catalogItemId,
@@ -109,7 +106,7 @@ export class FeedbackService {
         iconKey: activeGoal.catalogItem.iconKey,
         starsRequired: reqStars,
         currentStars: totalStars,
-        progressPct,
+        progressPct: Math.min(100, Math.round((totalStars / reqStars) * 100)),
         achieved: totalStars >= reqStars,
       };
     }
@@ -123,6 +120,110 @@ export class FeedbackService {
       cumulativePracticeDays: distinctPracticeDays.size,
       activeTarget,
     };
+  }
+
+  async getStudentRewardSummary(
+    actorId: string,
+    actorRole: UserRole,
+    studentId: string,
+  ): Promise<RewardSummary> {
+    await this.assertStudentAccess(actorId, actorRole, studentId);
+    return this.loadStudentRewardSummary(studentId);
+  }
+
+  async getOwnLearnerRewardSummary(studentId: string): Promise<RewardSummary> {
+    return this.loadStudentRewardSummary(studentId);
+  }
+
+  private async loadStudentRewardSummary(studentId: string): Promise<RewardSummary> {
+    const [transactions, completedAttempts, activeGoal] = await Promise.all([
+      prisma.rewardTransaction.findMany({
+        where: { studentId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.attempt.findMany({
+        where: { studentId, status: 'COMPLETED' },
+        select: { completedAt: true, startedAt: true },
+      }),
+      this.catalogRepo.getActiveRewardGoal(studentId),
+    ]);
+
+    return this.buildStudentRewardSummary(studentId, transactions, completedAttempts, activeGoal);
+  }
+
+  async getStudentRewardSummaries(
+    actorId: string,
+    actorRole: UserRole,
+    studentIds: string[],
+  ): Promise<Record<string, RewardSummary>> {
+    const uniqueIds = [...new Set(studentIds)];
+    if (uniqueIds.length === 0) return {};
+
+    const [students, accessRows, transactions, completedAttempts, goals] = await Promise.all([
+      prisma.student.findMany({
+        where: { id: { in: uniqueIds }, isActive: true },
+        select: { id: true },
+      }),
+      actorRole === 'ADMIN'
+        ? Promise.resolve([])
+        : prisma.educatorStudentAccess.findMany({
+            where: { educatorId: actorId, studentId: { in: uniqueIds } },
+            select: { studentId: true },
+          }),
+      prisma.rewardTransaction.findMany({
+        where: { studentId: { in: uniqueIds } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.attempt.findMany({
+        where: { studentId: { in: uniqueIds }, status: 'COMPLETED' },
+        select: { studentId: true, completedAt: true, startedAt: true },
+      }),
+      prisma.studentRewardGoal.findMany({
+        where: { studentId: { in: uniqueIds }, isActive: true },
+        include: { catalogItem: true },
+        orderBy: { selectedAt: 'desc' },
+      }),
+    ]);
+
+    const foundIds = new Set(students.map((student) => student.id));
+    if (uniqueIds.some((studentId) => !foundIds.has(studentId))) {
+      throw new NotFoundError('Learner not found or inactive.');
+    }
+    if (actorRole !== 'ADMIN') {
+      const assignedIds = new Set(accessRows.map((access) => access.studentId));
+      if (uniqueIds.some((studentId) => !assignedIds.has(studentId))) {
+        throw new ForbiddenError('You are not assigned to this learner.');
+      }
+    }
+
+    const transactionsByStudent = new Map<string, RewardSummaryTransaction[]>();
+    for (const transaction of transactions) {
+      const rows = transactionsByStudent.get(transaction.studentId) ?? [];
+      rows.push(transaction);
+      transactionsByStudent.set(transaction.studentId, rows);
+    }
+    const attemptsByStudent = new Map<string, RewardSummaryAttempt[]>();
+    for (const attempt of completedAttempts) {
+      const rows = attemptsByStudent.get(attempt.studentId) ?? [];
+      rows.push(attempt);
+      attemptsByStudent.set(attempt.studentId, rows);
+    }
+    const goalsByStudent = new Map<string, RewardSummaryGoal>();
+    for (const goal of goals) {
+      if (!goalsByStudent.has(goal.studentId)) goalsByStudent.set(goal.studentId, goal);
+    }
+
+    return Object.fromEntries(
+      uniqueIds.map((studentId) => [
+        studentId,
+        this.buildStudentRewardSummary(
+          studentId,
+          transactionsByStudent.get(studentId) ?? [],
+          attemptsByStudent.get(studentId) ?? [],
+          goalsByStudent.get(studentId) ?? null,
+        ),
+      ]),
+    );
   }
 
   async listRewardCatalog(tier?: DevelopmentalTier): Promise<RewardCatalogItemRecord[]> {

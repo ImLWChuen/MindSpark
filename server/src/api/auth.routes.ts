@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { type Request, Router } from 'express';
 import { z } from 'zod';
+import { setServerTiming } from '@infra/monitoring/serverTiming.js';
 import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
 import {
   CURRENT_PRIVACY_VERSION,
@@ -973,10 +974,12 @@ authRouter.post('/link-provider', async (req, res, next) => {
 });
 
 authRouter.post('/refresh', async (req, res, next) => {
+  const started = performance.now();
   try {
     const { refreshToken } = refreshSchema.parse(req.body);
     const payload = verifyRefreshToken(refreshToken);
     const user = await userRepo.findById(payload.sub);
+    const queryDone = performance.now();
     if (!user) {
       throw new UnauthorizedError('User account not found');
     }
@@ -984,6 +987,11 @@ authRouter.post('/refresh', async (req, res, next) => {
     assertStaffEligible(user);
 
     const token = signAccessToken({ sub: user.id, username: user.username, role: user.role });
+    setServerTiming(res, {
+      authMs: queryDone - started,
+      queryMs: 0,
+      serializeMs: performance.now() - queryDone,
+    });
     res.json({ token, user });
   } catch (err) {
     next(err);

@@ -129,8 +129,8 @@ async function postNote(
 }
 
 export const progressService = {
-  async getDashboardSummary(): Promise<DashboardSummaryResponse> {
-    return apiFetch<DashboardSummaryResponse>('/dashboard');
+  async getDashboardSummary(signal?: AbortSignal): Promise<DashboardSummaryResponse> {
+    return apiFetch<DashboardSummaryResponse>('/dashboard', { signal });
   },
 
   async getOverview(

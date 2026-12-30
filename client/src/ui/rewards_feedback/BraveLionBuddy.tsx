@@ -18,7 +18,7 @@ export const BraveLionBuddy: React.FC<BraveLionBuddyProps> = ({
   const sharedClassName = `brave-lion-btn ${reduceMotion ? 'lion-static' : `lion-${mood}`} ${className}`;
   const image = (
     <img
-      src="/assets/buddies/brave-lion.png"
+      src="/assets/buddies/brave-lion.webp?v=2"
       alt="Brave Lion"
       width={size}
       height={size}

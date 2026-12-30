@@ -71,6 +71,10 @@ function buildAppLink(): string {
 }
 
 export class NotificationService {
+  private readonly weeklyReportChecks = new Map<
+    string,
+    { expiresAt: number; pending?: Promise<void> }
+  >();
   constructor(private readonly repo: INotificationRepository) {}
 
   async listForUser(
@@ -531,6 +535,31 @@ export class NotificationService {
   }
 
   async ensureWeeklyReportReady(params: {
+    userId: string;
+    week: string;
+    completedCount: number;
+    activeLearnersCount: number;
+  }): Promise<void> {
+    const cacheKey = `${params.userId}:${params.week}`;
+    const cached = this.weeklyReportChecks.get(cacheKey);
+    if (cached?.pending) return cached.pending;
+    if (cached && cached.expiresAt > Date.now()) return;
+
+    const pending = this.createWeeklyReportReady(params);
+    this.weeklyReportChecks.set(cacheKey, { expiresAt: 0, pending });
+    try {
+      await pending;
+    } finally {
+      this.weeklyReportChecks.set(cacheKey, { expiresAt: Date.now() + 10 * 60_000 });
+      if (this.weeklyReportChecks.size > 500) {
+        for (const [key, value] of this.weeklyReportChecks) {
+          if (value.expiresAt && value.expiresAt <= Date.now()) this.weeklyReportChecks.delete(key);
+        }
+      }
+    }
+  }
+
+  private async createWeeklyReportReady(params: {
     userId: string;
     week: string;
     completedCount: number;

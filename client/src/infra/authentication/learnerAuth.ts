@@ -8,6 +8,7 @@ import type { Student } from '@shared/models/student.model.js';
 import type { ApiErrorBody } from '@shared/types/api.types.js';
 import { clientConfig } from '../configuration/index.js';
 import { ApiClientError } from '../error_handling/index.js';
+import { dedupeRead } from './requestDeduplication.js';
 import { bumpSessionGeneration, getSessionGeneration } from './sessionGeneration.js';
 
 const LEARNER_ACCESS_TOKEN_KEY = 'ppdk_learner_access_token';
@@ -94,8 +95,14 @@ async function fetchWithTimeout(
   init: RequestInit,
   timeoutMs: number,
 ): Promise<Response> {
+  const externalSignal = init.signal;
+  if (externalSignal?.aborted) {
+    throw externalSignal.reason ?? new DOMException('Request aborted', 'AbortError');
+  }
   const controller = new AbortController();
   let timedOut = false;
+  const onExternalAbort = () => controller.abort(externalSignal?.reason);
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
   const timer = globalThis.setTimeout(() => {
     timedOut = true;
     controller.abort();
@@ -114,6 +121,7 @@ async function fetchWithTimeout(
     throw err;
   } finally {
     globalThis.clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -206,7 +214,7 @@ async function buildApiError(response: Response): Promise<ApiClientError> {
   });
 }
 
-export async function learnerApiFetch<T>(
+async function learnerApiFetchOnce<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number } = {},
 ): Promise<T> {
@@ -265,4 +273,18 @@ export async function learnerApiFetch<T>(
   }
 
   return (await response.json()) as T;
+}
+
+export function learnerApiFetch<T>(
+  path: string,
+  init: RequestInit & { timeoutMs?: number } = {},
+): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return learnerApiFetchOnce<T>(path, init);
+  const learner = learnerTokenStorage.getLearner();
+  const scope = learner ? `${learner.id}:LEARNER` : 'learner:anonymous';
+  const key = `${scope}:${method}:${clientConfig.apiBaseUrl}${path}`;
+  return dedupeRead(key, init.signal, (signal) =>
+    learnerApiFetchOnce<T>(path, { ...init, signal }),
+  );
 }
