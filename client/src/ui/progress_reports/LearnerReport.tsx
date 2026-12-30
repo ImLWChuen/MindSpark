@@ -33,6 +33,7 @@ import {
   type ReportMetricAttemptInput,
 } from '@shared/utils/reportingMetrics.js';
 import { progressService, type AddNoteResult } from '@service/progress_service/index.js';
+import { apiFetch } from '@infra/authentication/index.js';
 import { MorphButton, ReportSkeleton, type MorphState } from '@ui/motion/index.js';
 import { ComparisonDialog } from './ComparisonDialog.js';
 import { ObservationDialog } from './ObservationDialog.js';
@@ -64,6 +65,10 @@ interface LearnerReportProps {
   onChangeRange?: (range: ReportRange) => void;
   onChangeCustomDates?: (startDate: string, endDate: string) => void;
   onBack: () => void;
+}
+interface SourceBreakdown {
+  classroom: { count: number; averageAccuracy: number };
+  home: { count: number; averageAccuracy: number };
 }
 
 const TIER_LABEL: Record<string, string> = {
@@ -138,6 +143,8 @@ export function LearnerReport({
   const [pdfState, setPdfState] = useState<MorphState>('idle');
   const [actionError, setActionError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [sourceBreakdown, setSourceBreakdown] = useState<SourceBreakdown | null>(null);
+  const [dataSharingConsent, setDataSharingConsent] = useState(true);
 
   // Dialogs
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
@@ -185,6 +192,34 @@ export function LearnerReport({
       );
       if (requestId !== requestIdRef.current) return;
       setReport(next);
+      setSourceBreakdown(null);
+      const breakdownParams = new URLSearchParams();
+      if (appliedStartDate && appliedEndDate) {
+        breakdownParams.set('startDate', appliedStartDate);
+        breakdownParams.set('endDate', appliedEndDate);
+      } else if (localWeek) {
+        breakdownParams.set('week', localWeek);
+      } else if (localRange) {
+        breakdownParams.set('range', localRange);
+      }
+      if (next.timeZone) {
+        breakdownParams.set('tz', next.timeZone);
+      }
+      const breakdownQuery = breakdownParams.toString();
+      void Promise.all([
+        apiFetch<SourceBreakdown>(
+          `/cbr/students/${encodeURIComponent(studentId)}/source-breakdown${
+            breakdownQuery ? `?${breakdownQuery}` : ''
+          }`,
+        ).catch(() => null),
+        apiFetch<{ consent: { consentDataSharing: boolean } }>(
+          `/cbr/students/${encodeURIComponent(studentId)}/consent`,
+        ).catch(() => null),
+      ]).then(([breakdown, consent]) => {
+        if (requestId !== requestIdRef.current) return;
+        setSourceBreakdown(breakdown);
+        setDataSharingConsent(consent?.consent?.consentDataSharing ?? false);
+      });
       setLoadedAt(new Date());
       setCommentsDraft(next.teacherComments?.comments ?? '');
       setStepsDraft(next.teacherComments?.nextTeachingSteps ?? '');
@@ -330,7 +365,7 @@ export function LearnerReport({
   }
 
   async function handleDownloadPdf() {
-    if (!report || pdfState === 'loading') return;
+    if (!report || !dataSharingConsent || pdfState === 'loading') return;
     setPdfState('loading');
     setActionError(null);
     try {
@@ -494,9 +529,12 @@ export function LearnerReport({
             errorLabel="Retry PDF"
             idleIcon={<Download size={15} strokeWidth={2} />}
             className="btn btn-primary pr-small-btn ms-icon-inline"
-            disabled={!report}
+            disabled={!report || !dataSharingConsent}
             onClick={() => void handleDownloadPdf()}
           />
+          {!dataSharingConsent && (
+            <p role="status">PDF export disabled. Guardian data-sharing consent is missing.</p>
+          )}
 
           <button
             type="button"
@@ -664,14 +702,34 @@ export function LearnerReport({
               </div>
 
               <div className="pr-kpi-card">
-                <span className="pr-kpi-label">Response accuracy</span>
-                <strong className="pr-kpi-value">{formatPercentage(accuracyPct, 'No Data')}</strong>
+                <span className="pr-kpi-label">Classroom Mastery</span>
+                <strong className="pr-kpi-value">
+                  {sourceBreakdown?.classroom
+                    ? sourceBreakdown.classroom.count > 0
+                      ? `${Math.round(sourceBreakdown.classroom.averageAccuracy)}%`
+                      : 'No Data'
+                    : formatPercentage(accuracyPct, 'No Data')}
+                </strong>
                 <span className="pr-kpi-sub">
-                  {formatFractionLabel(
-                    report.summary.totalCorrect,
-                    report.summary.totalQuestions,
-                    'responses',
-                  )}
+                  {sourceBreakdown?.classroom
+                    ? `${sourceBreakdown.classroom.count} classroom attempts`
+                    : formatFractionLabel(
+                        report.summary.totalCorrect,
+                        report.summary.totalQuestions,
+                        'responses',
+                      )}
+                </span>
+              </div>
+              <div className="pr-kpi-card">
+                <span className="pr-kpi-label">Home Practice (Supplementary)</span>
+                <strong className="pr-kpi-value">
+                  {sourceBreakdown?.home && sourceBreakdown.home.count > 0
+                    ? `${Math.round(sourceBreakdown.home.averageAccuracy)}%`
+                    : 'No Data'}
+                </strong>
+                <span className="pr-kpi-sub">
+                  {sourceBreakdown?.home?.count ?? 0} attempts · Practice completed at home (may
+                  include caregiver assistance).
                 </span>
               </div>
 

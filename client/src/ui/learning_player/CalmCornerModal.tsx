@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Circle, Heart, RotateCcw, Sparkles, Wind } from 'lucide-react';
 import type { SensoryConfig } from '@shared/models/index.js';
+import { BuddyCompanion } from '@ui/rewards_feedback/BuddyCompanion.js';
 
 export interface CalmCornerModalProps {
   studentName: string;
   sensoryConfig: SensoryConfig;
+  favoriteBuddyCode: string | null;
+  unlockedStickerCodes: string[];
   onResume: (durationSeconds: number) => void;
 }
 
 type CalmActivityTab = 'breathing' | 'bubbles';
 const BREATH_PHASES = ['Breathe In…', 'Hold Gently…', 'Breathe Out…'] as const;
 
-export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCornerModalProps) {
+export function CalmCornerModal({
+  studentName,
+  sensoryConfig,
+  favoriteBuddyCode,
+  unlockedStickerCodes,
+  onResume,
+}: CalmCornerModalProps) {
   const [activityTab, setActivityTab] = useState<CalmActivityTab>('breathing');
   const [countdownMinutes, setCountdownMinutes] = useState<1 | 2 | 3>(1);
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
@@ -109,6 +118,13 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
           }}
         >
           <div>
+            <BuddyCompanion
+              favoriteBuddyCode={favoriteBuddyCode}
+              unlockedStickerCodes={unlockedStickerCodes}
+              mood="calm"
+              reduceMotion={reduceMotion}
+              size={112}
+            />
             <span className="lp-type-pill">
               <Heart size={14} aria-hidden="true" /> Calm Corner
             </span>

@@ -11,13 +11,19 @@ import { OAuth2Client } from 'google-auth-library';
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from 'jose';
 import type { NextFunction, Request, Response } from 'express';
 import type { ApprovalStatus } from '@shared/models/user.model.js';
-import type { AuthTokenPayload } from '@shared/types/auth.types.js';
+import type { AuthTokenPayload, LearnerAuthTokenPayload } from '@shared/types/auth.types.js';
 import { config } from '../configuration/index.js';
-import { TooManyRequestsError, UnauthorizedError } from '../error_handling/index.js';
+import {
+  ForbiddenError,
+  TooManyRequestsError,
+  UnauthorizedError,
+} from '../error_handling/index.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
     user?: AuthTokenPayload;
+    learnerId?: string;
+    learnerToken?: LearnerAuthTokenPayload;
   }
 }
 
@@ -60,7 +66,13 @@ export interface VerifiedAppleIdentity {
 }
 
 function derivePurposeSecret(
-  purpose: 'oauth_state' | 'oauth_consent' | 'oauth_link' | 'asset_signed_url',
+  purpose:
+    | 'oauth_state'
+    | 'oauth_consent'
+    | 'oauth_link'
+    | 'asset_signed_url'
+    | 'learner_access'
+    | 'learner_refresh',
 ): string {
   return crypto
     .createHmac('sha256', config.JWT_SECRET)
@@ -435,6 +447,150 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       }
     }
     req.user = payload;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function signLearnerAccessToken(studentId: string): string {
+  return jwt.sign(
+    {
+      sub: studentId,
+      role: 'LEARNER',
+      tokenType: 'learner',
+      typ: 'learner_access',
+    },
+    derivePurposeSecret('learner_access'),
+    {
+      algorithm: JWT_ALGORITHM,
+      expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    },
+  );
+}
+
+export function signLearnerRefreshToken(studentId: string): string {
+  return jwt.sign(
+    {
+      sub: studentId,
+      role: 'LEARNER',
+      tokenType: 'learner',
+      typ: 'learner_refresh',
+    },
+    derivePurposeSecret('learner_refresh'),
+    {
+      algorithm: JWT_ALGORITHM,
+      expiresIn: config.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    },
+  );
+}
+
+function assertValidLearnerClaims(
+  decoded: unknown,
+  expectedTyp: 'learner_access' | 'learner_refresh',
+): LearnerAuthTokenPayload {
+  if (!decoded || typeof decoded !== 'object') {
+    throw new Error('Invalid learner token payload');
+  }
+  const obj = decoded as Record<string, unknown>;
+  if (
+    obj.typ !== expectedTyp ||
+    obj.tokenType !== 'learner' ||
+    obj.role !== 'LEARNER' ||
+    typeof obj.sub !== 'string' ||
+    !obj.sub.trim()
+  ) {
+    throw new Error('Invalid learner token claims');
+  }
+  return {
+    sub: obj.sub,
+    role: 'LEARNER',
+    tokenType: 'learner',
+    iat: typeof obj.iat === 'number' ? obj.iat : undefined,
+    exp: typeof obj.exp === 'number' ? obj.exp : undefined,
+  };
+}
+
+export function verifyLearnerAccessToken(token: string): LearnerAuthTokenPayload {
+  try {
+    const decoded = jwt.verify(token, derivePurposeSecret('learner_access'), JWT_VERIFY_OPTIONS);
+    return assertValidLearnerClaims(decoded, 'learner_access');
+  } catch {
+    throw new UnauthorizedError('Invalid or expired learner access token');
+  }
+}
+
+export function verifyLearnerRefreshToken(token: string): LearnerAuthTokenPayload {
+  try {
+    const decoded = jwt.verify(token, derivePurposeSecret('learner_refresh'), JWT_VERIFY_OPTIONS);
+    return assertValidLearnerClaims(decoded, 'learner_refresh');
+  } catch {
+    throw new UnauthorizedError('Invalid or expired learner refresh token');
+  }
+}
+
+export type LearnerAccessChecker = (
+  studentId: string,
+) => Promise<{ isActive: boolean; consentHomePractice: boolean } | null>;
+
+let learnerAccessChecker: LearnerAccessChecker | null = null;
+const learnerAccessCache = new Map<
+  string,
+  { isActive: boolean; consentHomePractice: boolean; expiresAt: number }
+>();
+
+export function registerLearnerAccessChecker(checker: LearnerAccessChecker): void {
+  learnerAccessChecker = checker;
+  learnerAccessCache.clear();
+}
+
+export function invalidateLearnerAccessCache(studentId?: string): void {
+  if (studentId) {
+    learnerAccessCache.delete(studentId);
+  } else {
+    learnerAccessCache.clear();
+  }
+}
+
+export async function requireLearnerAuth(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const authHeader = req.header('authorization');
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    next(new UnauthorizedError('Missing or invalid Authorization header'));
+    return;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  try {
+    const payload = verifyLearnerAccessToken(token);
+    if (learnerAccessChecker) {
+      const now = Date.now();
+      const cached = learnerAccessCache.get(payload.sub);
+      let status: { isActive: boolean; consentHomePractice: boolean } | null;
+      if (cached && cached.expiresAt > now) {
+        status = { isActive: cached.isActive, consentHomePractice: cached.consentHomePractice };
+      } else {
+        status = await learnerAccessChecker(payload.sub);
+        if (status) {
+          learnerAccessCache.set(payload.sub, {
+            ...status,
+            expiresAt: now + USER_ACCESS_CACHE_TTL_MS,
+          });
+        }
+      }
+      if (!status || !status.isActive) {
+        next(new UnauthorizedError('Learner account is not active.'));
+        return;
+      }
+      if (!status.consentHomePractice) {
+        next(new ForbiddenError('Home practice consent is required to access learner sessions.'));
+        return;
+      }
+    }
+    req.learnerId = payload.sub;
+    req.learnerToken = payload;
     next();
   } catch (err) {
     next(err);

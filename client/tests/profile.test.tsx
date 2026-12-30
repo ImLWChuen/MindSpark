@@ -285,6 +285,21 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
           }),
         );
       }
+      if (url.includes('/consent')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              consent: {
+                consentPhotoUsage: true,
+                consentHomePractice: true,
+                consentDataSharing: true,
+                consentSignedAt: null,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     });
 
@@ -301,7 +316,9 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
 
     // Edit modal shows Upload photo and Remove photo buttons
     fireEvent.click(screen.getByRole('button', { name: 'Edit Aiman' }));
-    expect(screen.getByRole('button', { name: 'Upload photo' })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Upload photo' })).toBeTruthy();
+    });
     expect(screen.getByRole('button', { name: 'Remove photo' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));

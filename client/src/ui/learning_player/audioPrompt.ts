@@ -1,3 +1,5 @@
+import { getStoredLocale } from '@shared/i18n/index.js';
+
 export interface SpeakPromptOptions {
   /** Volume from 0 to 1, or 0 to 100 (automatically normalized). Defaults to 1. */
   volume?: number;
@@ -81,18 +83,14 @@ export function speakPrompt(
     utterance.rate = options?.rate ?? 0.9;
     utterance.pitch = 1;
     utterance.volume = normalizeVolume(options?.volume);
-    if (options?.lang) {
-      utterance.lang = options.lang;
-    }
+    const resolvedLang = options?.lang ?? (getStoredLocale() === 'ms' ? 'ms-MY' : 'en-MY');
+    utterance.lang = resolvedLang;
 
     try {
       const voices = window.speechSynthesis.getVoices?.() ?? [];
-      const chosen = selectPreferredVoice(voices, options?.lang, options?.voiceName);
+      const chosen = selectPreferredVoice(voices, resolvedLang, options?.voiceName);
       if (chosen) {
         utterance.voice = chosen;
-        if (!options?.lang) {
-          utterance.lang = chosen.lang;
-        }
       }
     } catch {
       // Fall back safely to default platform voice

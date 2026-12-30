@@ -27,6 +27,7 @@ import {
   StickerArtwork,
 } from '@ui/learning_player/artwork/index.js';
 import { sensorySound } from './soundSynthesizer.js';
+import { BuddyCompanion } from './BuddyCompanion.js';
 import './RewardsFeedback.css';
 
 export interface RewardCelebrationModalProps {
@@ -309,6 +310,17 @@ export function RewardCelebrationModal({
             <div className="rf-hero-banner">
               <div className="rf-hero-art">
                 <CelebrationHeroArtwork tier={resolvedTheme.tier} size={112} />
+                <BuddyCompanion
+                  favoriteBuddyCode={celebration.favoriteBuddyCode}
+                  unlockedStickerCodes={STICKER_CATALOG.filter(
+                    (s) =>
+                      celebration.summary.totalStars >= s.requiredStars ||
+                      celebration.summary.badges.includes(s.code),
+                  ).map((s) => s.code)}
+                  mood="happy"
+                  reduceMotion={isReducedMotion || !animationEnabled}
+                  size={104}
+                />
               </div>
 
               {favoriteBuddy && (
@@ -319,6 +331,24 @@ export function RewardCelebrationModal({
               )}
 
               <h2 className="rf-title">Well Done, {student.displayName}!</h2>
+              <p>Brave Lion is proud of you!</p>
+              {(() => {
+                const buddyCode = feedbackService.getFavoriteBuddy(student.id);
+                const buddy = buddyCode ? STICKER_CATALOG.find((s) => s.code === buddyCode) : null;
+                if (!buddy) return null;
+                return (
+                  <p
+                    style={{
+                      margin: '4px 0 0',
+                      fontSize: '0.92rem',
+                      fontWeight: 600,
+                      color: 'var(--lp-muted, #4b5873)',
+                    }}
+                  >
+                    {buddy.emoji} {buddy.name} is proud of you!
+                  </p>
+                );
+              })()}
             </div>
 
             {unlockedItems.length > 0 && (

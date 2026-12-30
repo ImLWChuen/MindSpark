@@ -9,7 +9,7 @@ import type {
   Session,
   SubmitAttemptInput,
 } from '@shared/models/index.js';
-import { apiFetch } from '@infra/authentication/index.js';
+import { apiFetch, isLearnerSessionActive, learnerApiFetch } from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import { submitAnswer, type LearningSessionState } from './sessionState.js';
@@ -88,17 +88,37 @@ export const learningEngineService = {
   },
 
   async startSession(studentId: string, deviceId?: string): Promise<Session> {
+    const resolvedDeviceId = deviceId ?? getDeviceId();
+    if (isLearnerSessionActive()) {
+      const res = await learnerApiFetch<StartSessionResponse>('/learner-auth/me/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentId,
+          deviceId: resolvedDeviceId,
+          source: 'HOME',
+        }),
+      });
+      return res.session;
+    }
     const res = await apiFetch<StartSessionResponse>('/sessions', {
       method: 'POST',
       body: JSON.stringify({
         studentId,
-        deviceId: deviceId ?? getDeviceId(),
+        deviceId: resolvedDeviceId,
+        source: 'CLASSROOM',
       }),
     });
     return res.session;
   },
 
   async endSession(sessionId: string): Promise<Session> {
+    if (isLearnerSessionActive()) {
+      const res = await learnerApiFetch<StartSessionResponse>(
+        `/learner-auth/me/sessions/${encodeURIComponent(sessionId)}/end`,
+        { method: 'PATCH' },
+      );
+      return res.session;
+    }
     const res = await apiFetch<StartSessionResponse>(`/sessions/${sessionId}/end`, {
       method: 'PATCH',
     });
@@ -112,9 +132,11 @@ export const learningEngineService = {
     assignmentId?: string;
     totalQuestions: number;
   }): Promise<PausedSessionCheckpoint | null> {
-    const res = await apiFetch<{ attempts: Attempt[] }>(
-      `/attempts/student/${encodeURIComponent(params.studentId)}`,
-    );
+    const res = isLearnerSessionActive()
+      ? await learnerApiFetch<{ attempts: Attempt[] }>('/learner-auth/me/attempts')
+      : await apiFetch<{ attempts: Attempt[] }>(
+          `/attempts/student/${encodeURIComponent(params.studentId)}`,
+        );
     const match = res.attempts.find(
       (a) =>
         a.status === 'INCOMPLETE' &&
@@ -145,38 +167,70 @@ export const learningEngineService = {
   },
 
   async submitAttempt(input: SubmitAttemptInput): Promise<SubmitAttemptResponse> {
+    const learnerMode = isLearnerSessionActive();
+    const taggedInput: SubmitAttemptInput = {
+      ...input,
+      source: input.source ?? (learnerMode ? 'HOME' : 'CLASSROOM'),
+    };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      enqueueOfflineAttempt(input);
-      clientLogger.warn('learning_engine.offline_queued', { clientId: input.clientId });
+      enqueueOfflineAttempt(taggedInput);
+      clientLogger.warn('learning_engine.offline_queued', { clientId: taggedInput.clientId });
       return { queuedOffline: true };
     }
 
     try {
-      const res = await apiFetch<{ attempt: Attempt; duplicate?: boolean }>('/attempts', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
+      const res = learnerMode
+        ? await learnerApiFetch<{ attempt: Attempt; duplicate?: boolean }>(
+            '/learner-auth/me/attempts',
+            {
+              method: 'POST',
+              body: JSON.stringify(taggedInput),
+            },
+          )
+        : await apiFetch<{ attempt: Attempt; duplicate?: boolean }>('/attempts', {
+            method: 'POST',
+            body: JSON.stringify(taggedInput),
+          });
       return { attempt: res.attempt, duplicate: res.duplicate, queuedOffline: false };
     } catch (err) {
       if (isOfflineOrTransientError(err)) {
-        enqueueOfflineAttempt(input);
-        clientLogger.warn('learning_engine.offline_queued', { clientId: input.clientId });
+        enqueueOfflineAttempt(taggedInput);
+        clientLogger.warn('learning_engine.offline_queued', { clientId: taggedInput.clientId });
         return { queuedOffline: true };
       }
       throw err;
     }
   },
 
-  async flushOfflineAttempts(): Promise<{ synced: number; remaining: number }> {
-    const pending = getOfflineAttemptQueue();
+  async flushOfflineAttempts(studentId?: string): Promise<{ synced: number; remaining: number }> {
+    const learnerMode = isLearnerSessionActive();
+    const pending = getOfflineAttemptQueue(studentId);
     let synced = 0;
 
     for (const item of pending) {
+      const recordedSource = item.source ?? 'CLASSROOM';
+      // Defer entries incompatible with the active auth channel so recorded source is never altered
+      if (learnerMode && recordedSource !== 'HOME') {
+        continue;
+      }
+      if (!learnerMode && recordedSource === 'HOME') {
+        continue;
+      }
       try {
-        await apiFetch<{ attempt: Attempt; duplicate?: boolean }>('/attempts', {
-          method: 'POST',
-          body: JSON.stringify(item),
-        });
+        if (learnerMode) {
+          await learnerApiFetch<{ attempt: Attempt; duplicate?: boolean }>(
+            '/learner-auth/me/attempts',
+            {
+              method: 'POST',
+              body: JSON.stringify({ ...item, source: 'HOME' }),
+            },
+          );
+        } else {
+          await apiFetch<{ attempt: Attempt; duplicate?: boolean }>('/attempts', {
+            method: 'POST',
+            body: JSON.stringify({ ...item, source: 'CLASSROOM' }),
+          });
+        }
         if (item.sessionId) {
           try {
             await this.endSession(item.sessionId);
@@ -187,13 +241,13 @@ export const learningEngineService = {
             }
           }
         }
-        removeOfflineAttempt(item.clientId);
+        removeOfflineAttempt(item.clientId, item.studentId);
         synced += 1;
       } catch {
         // Keep remaining items in queue for next retry
       }
     }
 
-    return { synced, remaining: getOfflineAttemptQueue().length };
+    return { synced, remaining: getOfflineAttemptQueue(studentId).length };
   },
 };

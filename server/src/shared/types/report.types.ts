@@ -154,6 +154,10 @@ export interface CategoryProgressSummary {
 }
 
 export interface StudentProgressReport {
+  sourceBreakdown?: {
+    classroom: { attempts: number; accuracy: number };
+    home: { attempts: number; accuracy: number };
+  };
   student: Student;
   assignedEducatorName?: string;
   range: ReportRange;

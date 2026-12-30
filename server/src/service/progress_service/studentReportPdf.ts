@@ -607,10 +607,17 @@ export async function generateCanonicalStudentPdf(
           : 'No attempts in period',
     },
     {
-      label: 'Response accuracy',
-      value: formatPercentage(accuracyPct, 'No Data'),
-      sub:
-        report.summary.totalQuestions > 0
+      label: 'Classroom Mastery',
+      value: report.sourceBreakdown
+        ? report.sourceBreakdown.classroom.attempts > 0
+          ? `${Math.round(report.sourceBreakdown.classroom.accuracy)}%`
+          : 'No Data'
+        : formatPercentage(accuracyPct, 'No Data'),
+      sub: report.sourceBreakdown
+        ? report.sourceBreakdown.home.attempts > 0
+          ? `Home: ${Math.round(report.sourceBreakdown.home.accuracy)}% (${report.sourceBreakdown.home.attempts})`
+          : 'Home: No Data'
+        : report.summary.totalQuestions > 0
           ? `${report.summary.totalCorrect} of ${report.summary.totalQuestions} responses`
           : 'No scored responses',
     },

@@ -106,6 +106,7 @@ export interface Student {
   classroomGroup?: string;
   avatarEmoji?: string;
   avatarColor: string;
+  hasActiveQr?: boolean;
   notes?: string;
   isActive: boolean;
   preferences: Preference;

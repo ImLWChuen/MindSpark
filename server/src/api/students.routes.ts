@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { prisma } from '@data/database_adapter/index.js';
+import { ForbiddenError } from '@infra/error_handling/index.js';
 import { requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
 import {
@@ -153,6 +155,9 @@ studentsRouter.get('/', async (req, res, next) => {
 studentsRouter.post('/', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const input = createStudentSchema.parse(req.body);
+    if (typeof input.avatarEmoji === 'string' && input.avatarEmoji.startsWith('data:image/')) {
+      throw new ForbiddenError('Guardian photo-consent is required to upload a learner avatar.');
+    }
     const student = await profileService.createStudent(
       req.user!.sub,
       req.user!.role,
@@ -196,6 +201,15 @@ studentsRouter.get('/:studentId', requireAssignedStudent('studentId'), async (re
 studentsRouter.patch('/:studentId', requireAssignedStudent('studentId'), async (req, res, next) => {
   try {
     const input = updateStudentSchema.parse(req.body);
+    if (typeof input.avatarEmoji === 'string' && input.avatarEmoji.startsWith('data:image/')) {
+      const existing = await prisma.student.findUnique({
+        where: { id: String(req.params.studentId) },
+        select: { consentPhotoUsage: true, avatarEmoji: true },
+      });
+      const isNewPhotoUpload = input.avatarEmoji !== existing?.avatarEmoji;
+      if (isNewPhotoUpload && !existing?.consentPhotoUsage)
+        throw new ForbiddenError('Guardian photo-consent is required to upload a learner avatar.');
+    }
     const student = await profileService.updateStudent(
       req.user!.sub,
       String(req.params.studentId),

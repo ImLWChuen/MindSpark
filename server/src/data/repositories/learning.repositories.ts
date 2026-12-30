@@ -26,6 +26,7 @@ function mapSession(row: {
   studentId: string;
   educatorId: string;
   deviceId: string;
+  source: string;
   startedAt: Date;
   endedAt: Date | null;
 }): Session {
@@ -34,6 +35,7 @@ function mapSession(row: {
     studentId: row.studentId,
     educatorId: row.educatorId,
     deviceId: row.deviceId,
+    source: row.source as 'CLASSROOM' | 'HOME',
     startedAt: row.startedAt.toISOString(),
     endedAt: row.endedAt?.toISOString(),
   };
@@ -46,6 +48,7 @@ function mapAttempt(row: {
   assignmentId: string | null;
   studentId: string;
   activityId: string;
+  source: string;
   difficulty: string;
   status: string;
   totalQuestions: number;
@@ -88,6 +91,7 @@ function mapAttempt(row: {
     assignmentId: row.assignmentId ?? undefined,
     studentId: row.studentId,
     activityId: row.activityId,
+    source: row.source as 'CLASSROOM' | 'HOME',
     difficulty: row.difficulty as DifficultyLevel,
     status: row.status as AttemptStatus,
     totalQuestions: row.totalQuestions,
@@ -106,12 +110,18 @@ export class PrismaSessionRepository implements ILearningSessionRepository {
     const row = await prisma.session.findUnique({ where: { id: sessionId } });
     return row ? mapSession(row) : null;
   }
-  async create(studentId: string, educatorId: string, deviceId: string): Promise<Session> {
+  async create(
+    studentId: string,
+    educatorId: string,
+    deviceId: string,
+    source: 'CLASSROOM' | 'HOME' = 'CLASSROOM',
+  ): Promise<Session> {
     const row = await prisma.session.create({
       data: {
         studentId,
         educatorId,
         deviceId,
+        source,
       },
     });
     return mapSession(row);
@@ -198,6 +208,7 @@ export class PrismaAttemptRepository implements IAttemptRepository {
             assignmentId: input.assignmentId ?? null,
             studentId: input.studentId,
             activityId: input.activityId,
+            source: input.source ?? 'CLASSROOM',
             difficulty: input.difficulty,
             status: input.status,
             totalQuestions: metrics.totalQuestions,

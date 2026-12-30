@@ -1,11 +1,37 @@
+export type StickerSeriesId = 'starter' | 'golden';
+
+export interface StickerSeriesMeta {
+  id: StickerSeriesId;
+  label: string;
+  subtitle: string;
+  unlockHint: string;
+}
+
+export const STICKER_SERIES: StickerSeriesMeta[] = [
+  {
+    id: 'starter',
+    label: 'Starter Friends',
+    subtitle: '3–18 ⭐',
+    unlockHint: 'Complete activities to collect bright stars!',
+  },
+  {
+    id: 'golden',
+    label: 'Golden Tier',
+    subtitle: '21–36 ⭐',
+    unlockHint: 'Collect all 6 Starter Friends to unlock Golden Sparkle!',
+  },
+];
+
 export interface StickerDefinition {
   code: string;
   name: string;
   category: 'ANIMALS' | 'SPACE' | 'NATURE' | 'VEHICLES';
+  series?: StickerSeriesId;
   requiredStars: number;
   emoji: string;
   color: string;
   description: string;
+  unlockType?: 'stars' | 'adl';
 }
 
 /**
@@ -22,6 +48,8 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     emoji: '🦕',
     color: '#10B981',
     description: 'Earned your first 3 stars!',
+    series: 'starter',
+    unlockType: 'stars',
   },
   {
     code: 'HAPPY_LION',
@@ -31,6 +59,8 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     emoji: '🦁',
     color: '#F59E0B',
     description: 'Collected 6 bright stars!',
+    series: 'starter',
+    unlockType: 'stars',
   },
   {
     code: 'FIRE_TRUCK',
@@ -40,6 +70,8 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     emoji: '🚒',
     color: '#EF4444',
     description: 'Collected 9 bright stars!',
+    series: 'starter',
+    unlockType: 'stars',
   },
   {
     code: 'SPACE_ROCKET',
@@ -49,6 +81,8 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     emoji: '🚀',
     color: '#3B82F6',
     description: 'Collected 12 bright stars!',
+    series: 'starter',
+    unlockType: 'stars',
   },
   {
     code: 'RAINBOW_STAR',
@@ -58,6 +92,8 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     emoji: '🌈',
     color: '#8B5CF6',
     description: 'Collected 15 bright stars!',
+    series: 'starter',
+    unlockType: 'stars',
   },
   {
     code: 'OCEAN_DOLPHIN',
@@ -67,7 +103,27 @@ export const STICKER_CATALOG: StickerDefinition[] = [
     emoji: '🐬',
     color: '#06B6D4',
     description: 'Mastered 18 bright stars!',
+    series: 'starter',
+    unlockType: 'stars',
   },
+  ...[
+    ['GOLD_DINO', 'Golden Dino', '🦕', '#10B981', 21],
+    ['GOLD_LION', 'Golden Lion', '🦁', '#F59E0B', 24],
+    ['GOLD_TRUCK', 'Golden Fire Truck', '🚒', '#EF4444', 27],
+    ['GOLD_ROCKET', 'Golden Rocket', '🚀', '#3B82F6', 30],
+    ['GOLD_RAINBOW', 'Golden Rainbow', '🌈', '#8B5CF6', 33],
+    ['GOLD_DOLPHIN', 'Golden Dolphin', '🐬', '#06B6D4', 36],
+  ].map(([code, name, emoji, color, stars]) => ({
+    code: String(code),
+    name: String(name),
+    category: 'ANIMALS' as const,
+    series: 'golden' as const,
+    requiredStars: Number(stars),
+    emoji: String(emoji),
+    color: String(color),
+    description: `Collect ${stars} stars to unlock!`,
+    unlockType: 'stars' as const,
+  })),
 ];
 
 export const STARS_PER_STICKER = 3;

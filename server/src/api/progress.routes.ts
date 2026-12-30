@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { prisma } from '@data/database_adapter/index.js';
 import { pdfRateLimiter, requireAuth } from '@infra/authentication/index.js';
 import { requireAssignedStudent, requireRole } from '@infra/authorization/index.js';
 import { config } from '@infra/configuration/index.js';
+import { ForbiddenError } from '@infra/error_handling/index.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
 import {
   PrismaStudentRepository,
@@ -21,7 +23,52 @@ import {
   OBSERVATION_CATEGORIES,
 } from '@shared/models/index.js';
 import { REPORT_RANGES } from '@shared/types/index.js';
-import { slugifyLearnerName } from '@shared/utils/reportWindow.js';
+import { resolveReportWindow, slugifyLearnerName } from '@shared/utils/reportWindow.js';
+
+async function loadScopedSourceBreakdown(
+  studentId: string,
+  opts: {
+    range: (typeof REPORT_RANGES)[number];
+    week?: string;
+    startDate?: string;
+    endDate?: string;
+    timeZone: string;
+  },
+) {
+  const window = resolveReportWindow({
+    range: opts.range,
+    week: opts.week,
+    startDate: opts.startDate,
+    endDate: opts.endDate,
+    timeZone: opts.timeZone,
+  });
+  const startedAtFilter =
+    window.start || window.end
+      ? {
+          ...(window.start ? { gte: window.start } : {}),
+          ...(window.end ? { lt: window.end } : {}),
+        }
+      : undefined;
+
+  const sourceAttempts = await prisma.attempt.findMany({
+    where: {
+      studentId,
+      status: 'COMPLETED',
+      ...(startedAtFilter ? { startedAt: startedAtFilter } : {}),
+    },
+    select: { source: true, accuracy: true },
+  });
+  const classroom = sourceAttempts.filter((a) => a.source === 'CLASSROOM');
+  const home = sourceAttempts.filter((a) => a.source === 'HOME');
+  const avg = (rows: typeof sourceAttempts) =>
+    rows.length
+      ? Math.round((rows.reduce((sum, r) => sum + r.accuracy, 0) / rows.length) * 100) / 100
+      : 0;
+  return {
+    classroom: { attempts: classroom.length, accuracy: avg(classroom) },
+    home: { attempts: home.length, accuracy: avg(home) },
+  };
+}
 
 const userRepo = new PrismaUserRepository();
 const progressReportService = new ProgressReportService(
@@ -145,6 +192,7 @@ progressRouter.get(
     try {
       const { range, week, startDate, endDate, tz } = rangeQuerySchema.parse(req.query);
       const actor = await userRepo.findById(req.user!.sub);
+      const timeZone = tz || config.APP_TIMEZONE;
       const report = await progressReportService.getStudentReport(
         req.user!.sub,
         req.user!.role,
@@ -154,11 +202,21 @@ progressRouter.get(
           week,
           startDate,
           endDate,
-          timeZone: tz || config.APP_TIMEZONE,
+          timeZone,
           assignedEducatorName: actor?.fullName ?? req.user!.username,
         },
       );
-      res.json(report);
+      const sourceBreakdown = await loadScopedSourceBreakdown(String(req.params.studentId), {
+        range,
+        week,
+        startDate,
+        endDate,
+        timeZone,
+      });
+      res.json({
+        ...report,
+        sourceBreakdown,
+      });
     } catch (err) {
       next(err);
     }
@@ -173,13 +231,24 @@ progressRouter.get(
     try {
       const { range, week, startDate, endDate, tz } = rangeQuerySchema.parse(req.query);
       const timeZone = tz || config.APP_TIMEZONE;
+      const studentId = String(req.params.studentId);
       const actor = await userRepo.findById(req.user!.sub);
       const educatorName = actor?.fullName ?? req.user!.username;
+
+      const consent = await prisma.student.findUnique({
+        where: { id: studentId },
+        select: { consentDataSharing: true },
+      });
+      if (!consent?.consentDataSharing) {
+        throw new ForbiddenError(
+          'Guardian data-sharing consent is required to export this report.',
+        );
+      }
 
       const report = await progressReportService.getStudentReport(
         req.user!.sub,
         req.user!.role,
-        String(req.params.studentId),
+        studentId,
         range,
         {
           week,
@@ -189,6 +258,14 @@ progressRouter.get(
           assignedEducatorName: educatorName,
         },
       );
+
+      report.sourceBreakdown = await loadScopedSourceBreakdown(studentId, {
+        range,
+        week,
+        startDate,
+        endDate,
+        timeZone,
+      });
 
       const pdfBytes = await generateCanonicalStudentPdf(report);
       const slug = slugifyLearnerName(report.student.displayName);

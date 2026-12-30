@@ -2,7 +2,11 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { config, getVercelAllowedOrigins } from '@infra/configuration/index.js';
-import { registerUserAccessChecker, requireAuth } from '@infra/authentication/index.js';
+import {
+  registerLearnerAccessChecker,
+  registerUserAccessChecker,
+  requireAuth,
+} from '@infra/authentication/index.js';
 import { errorHandler } from '@infra/error_handling/index.js';
 import {
   registerAuditWriter,
@@ -19,6 +23,7 @@ import {
   PrismaStudentRepository,
 } from '@data/repositories/prisma.repositories.js';
 import { authRouter } from '@api/auth.routes.js';
+import { learnerAuthRouter } from '@api/learnerAuth.routes.js';
 import { studentsRouter } from '@api/students.routes.js';
 import { adminRouter } from '@api/admin.routes.js';
 import { activitiesRouter } from '@api/activities.routes.js';
@@ -34,6 +39,7 @@ import { telemetryRouter } from '@api/telemetry.routes.js';
 import { classroomRouter } from '@api/classroom.routes.js';
 import { curriculumRouter } from '@api/curriculum.routes.js';
 import { analyticsRouter } from '@api/analytics.routes.js';
+import { cbrRouter } from '@api/cbr.routes.js';
 
 const auditRepo = new PrismaAuditLogRepository();
 const studentRepo = new PrismaStudentRepository();
@@ -51,6 +57,19 @@ registerUserAccessChecker(async (userId) => {
     ? {
         isActive: user.isActive,
         approvalStatus: (user.approvalStatus as ApprovalStatus) ?? 'APPROVED',
+      }
+    : null;
+});
+
+registerLearnerAccessChecker(async (studentId) => {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: { isActive: true, consentHomePractice: true },
+  });
+  return student
+    ? {
+        isActive: student.isActive,
+        consentHomePractice: student.consentHomePractice,
       }
     : null;
 });
@@ -163,6 +182,7 @@ app.get('/api/metrics', requireAuth, requireRole('ADMIN'), (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/learner-auth', learnerAuthRouter);
 app.use('/api/students', studentsRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/activities', activitiesRouter);
@@ -178,6 +198,7 @@ app.use('/api/telemetry', telemetryRouter);
 app.use('/api/classroom', classroomRouter);
 app.use('/api/curriculum', curriculumRouter);
 app.use('/api/analytics', analyticsRouter);
+app.use('/api/cbr', cbrRouter);
 
 app.use(errorHandler);
 

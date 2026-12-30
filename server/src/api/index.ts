@@ -8,3 +8,4 @@ export { sessionsRouter } from './sessions.routes.js';
 export { attemptsRouter } from './attempts.routes.js';
 export { rewardsRouter } from './rewards.routes.js';
 export { progressRouter } from './progress.routes.js';
+export { learnerAuthRouter } from './learnerAuth.routes.js';

@@ -31,6 +31,7 @@ export const LEARNING_ENGINE_PACKAGE = 'service.learning_engine';
 export interface StartSessionInput {
   studentId: string;
   deviceId: string;
+  source?: 'CLASSROOM' | 'HOME';
 }
 
 export interface SubmitAttemptResult {
@@ -77,6 +78,7 @@ export class LearningEngineService {
       input.studentId,
       actorId,
       input.deviceId.trim() || 'web-client',
+      input.source ?? 'CLASSROOM',
     );
 
     await recordAudit({

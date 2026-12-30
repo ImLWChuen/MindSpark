@@ -35,6 +35,7 @@ import {
   type UserRole,
 } from '@shared/models/index.js';
 import { profileService, studentFormSchema } from '@service/profile_service/index.js';
+import { apiFetch } from '@infra/authentication/index.js';
 import { StickerBookModal } from '@ui/rewards_feedback/index.js';
 import {
   InlineFieldError,
@@ -58,6 +59,9 @@ import {
   type AvatarPresetCategory,
 } from '@ui/educator_dashboard/LearnerAvatar.js';
 import { ProfilePhotoCropModal } from '@ui/educator_dashboard/ProfilePhotoCropModal.js';
+import { LearnerHomeAccessCard } from './LearnerHomeAccessCard.js';
+import { EducatorCbrPanel } from './EducatorCbrPanel.js';
+import { BatchQrPrintButton } from './BatchQrPrintButton.js';
 import './ManagementPanels.css';
 
 const AVATAR_COLORS = [...GOOGLE_PROFILE_COLORS];
@@ -170,7 +174,30 @@ export function StudentManagementPanel({
 }: StudentManagementPanelProps = {}) {
   const isAdmin = userRole === 'ADMIN';
   const [students, setStudents] = useState<Student[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [consentVersion, setConsentVersion] = useState(0);
+  const [photoConsent, setPhotoConsent] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!editingId) {
+      setPhotoConsent(null);
+      return;
+    }
+    let live = true;
+    setPhotoConsent(null);
+    void apiFetch<{ consent: { consentPhotoUsage: boolean } }>(
+      `/cbr/students/${encodeURIComponent(editingId)}/consent`,
+    )
+      .then((result) => {
+        if (live) setPhotoConsent(Boolean(result.consent?.consentPhotoUsage));
+      })
+      .catch(() => {
+        if (live) setPhotoConsent(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [editingId, consentVersion]);
   const [viewingStickerBookFor, setViewingStickerBookFor] = useState<Student | null>(null);
   const [profileModalMode, setProfileModalMode] = useState<'create' | 'edit' | null>(null);
   const [archiveCandidate, setArchiveCandidate] = useState<Student | null>(null);
@@ -190,7 +217,6 @@ export function StudentManagementPanel({
   const [pendingCropImage, setPendingCropImage] = useState<string | null>(null);
   const studentPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [notes, setNotes] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
@@ -375,11 +401,20 @@ export function StudentManagementPanel({
     setSaveState('loading');
     try {
       if (editingId) {
-        const updated = await profileService.updateStudent(editingId, {
+        const existingStudent = students.find((s) => s.id === editingId);
+        const updatePayload: Parameters<typeof profileService.updateStudent>[1] = {
           ...parsed.data,
           schoolLevel: schoolLevel.trim() ? schoolLevel.trim() : null,
           classroomGroup: classroomGroup.trim() ? classroomGroup.trim() : null,
-        });
+        };
+        if (
+          existingStudent &&
+          isUploadedAvatarImage(parsed.data.avatarEmoji) &&
+          parsed.data.avatarEmoji === existingStudent.avatarEmoji
+        ) {
+          delete updatePayload.avatarEmoji;
+        }
+        const updated = await profileService.updateStudent(editingId, updatePayload);
         setStatusMsg(`Updated ${updated.displayName}.`);
         pushToast({ title: `Updated ${updated.displayName}`, tone: 'success' });
       } else {
@@ -1684,6 +1719,35 @@ export function StudentManagementPanel({
                         </div>
                       </div>
                     </div>
+
+                    {/* Section G: At-Home Student Sign-In Access */}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                      <BatchQrPrintButton
+                        students={students.map((s) => ({
+                          id: s.id,
+                          displayName: s.displayName,
+                          classroomGroup: s.classroomGroup,
+                          hasActiveQr: s.hasActiveQr,
+                        }))}
+                        onIssued={() => void loadStudents()}
+                      />
+                    </div>
+                    <LearnerHomeAccessCard
+                      key={selectedStudent.id}
+                      studentId={selectedStudent.id}
+                      studentName={selectedStudent.displayName}
+                      developmentalTier={selectedStudent.developmentalTier}
+                      consentVersion={consentVersion}
+                      onQrIssued={() => void loadStudents()}
+                    />
+
+                    {/* Section H: CBR Centre & Home Bridge */}
+                    <EducatorCbrPanel
+                      key={`cbr-${selectedStudent.id}`}
+                      studentId={selectedStudent.id}
+                      studentName={selectedStudent.displayName}
+                      onConsentChanged={() => setConsentVersion((v) => v + 1)}
+                    />
                   </>
                 );
               })()
@@ -2053,26 +2117,38 @@ export function StudentManagementPanel({
                       </div>
 
                       <div className="ms-avatar-upload-actions">
-                        <input
-                          ref={studentPhotoInputRef}
-                          type="file"
-                          accept="image/*"
-                          aria-label="Upload student photo"
-                          style={{ display: 'none' }}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            void handleStudentPhotoSelected(file);
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="ms-avatar-upload-btn"
-                          onClick={() => studentPhotoInputRef.current?.click()}
-                        >
-                          <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
-                          <span>Upload photo</span>
-                        </button>
+                        {!editingId ? (
+                          <span role="status">
+                            Save learner and record guardian photo consent before uploading a photo.
+                          </span>
+                        ) : photoConsent === null ? (
+                          <span role="status">Checking photo consent...</span>
+                        ) : photoConsent === false ? (
+                          <span role="status">Photo upload disabled (no guardian consent).</span>
+                        ) : (
+                          <>
+                            <input
+                              ref={studentPhotoInputRef}
+                              type="file"
+                              accept="image/*"
+                              aria-label="Upload student photo"
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                void handleStudentPhotoSelected(file);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="ms-avatar-upload-btn"
+                              onClick={() => studentPhotoInputRef.current?.click()}
+                            >
+                              <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
+                              <span>Upload photo</span>
+                            </button>
+                          </>
+                        )}
                         {isUploadedAvatarImage(avatarEmoji) && (
                           <button
                             type="button"

@@ -301,7 +301,15 @@ export const profileService = {
   },
 
   getCurrentUser(): User | null {
-    return tokenStorage.getUser();
+    const token = tokenStorage.getAccessToken();
+    const user = tokenStorage.getUser();
+    if (!token || !user) {
+      if (user && !token) {
+        tokenStorage.clear();
+      }
+      return null;
+    }
+    return user;
   },
 
   // UC-02: Assigned Student Profiles (with Dexie offline cache fallback)
