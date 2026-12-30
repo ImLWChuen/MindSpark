@@ -848,7 +848,7 @@ export function LearnerHomeShell({
                   className="ms-learner-action-btn ms-learner-action-btn--lg ms-duo-btn-secondary"
                   onClick={() => setCalmCornerOpen(true)}
                 >
-                  <Wind size={20} aria-hidden="true" />
+                  <Heart size={20} aria-hidden="true" />
                   {t('home.calmCorner')}
                 </button>
               </div>

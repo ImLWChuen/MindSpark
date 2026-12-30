@@ -1,7 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Circle, Heart, RotateCcw, Sparkles, Wind } from 'lucide-react';
+import {
+  Car,
+  Check,
+  Circle,
+  Heart,
+  MousePointerClick,
+  PawPrint,
+  RotateCcw,
+  Sparkles,
+  Utensils,
+  Wind,
+} from 'lucide-react';
 import type { SensoryConfig } from '@shared/models/index.js';
 import { BuddyCompanion } from '@ui/rewards_feedback/BuddyCompanion.js';
+import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
+import { StickerArtwork } from './artwork/RewardArtwork.js';
 
 export interface CalmCornerModalProps {
   studentName: string;
@@ -11,8 +24,139 @@ export interface CalmCornerModalProps {
   onResume: (durationSeconds: number) => void;
 }
 
-type CalmActivityTab = 'breathing' | 'bubbles';
-const BREATH_PHASES = ['Breathe In…', 'Hold Gently…', 'Breathe Out…'] as const;
+type CalmActivityTab = 'breathing' | 'bubbles' | 'clicker';
+type ClickerCategory = 'animal' | 'vehicle' | 'food';
+
+interface ClickerItem {
+  id: string;
+  label: string;
+  category: ClickerCategory;
+  kind: 'avatar' | 'sticker' | 'vehicle_svg';
+  presetId?: string;
+  color?: string;
+  stickerCode?: string;
+}
+
+const CLICKER_ITEMS: readonly ClickerItem[] = [
+  // Cute Animals
+  {
+    id: 'bunny',
+    label: 'Bunny',
+    category: 'animal',
+    kind: 'avatar',
+    presetId: 'bunny',
+    color: '#E0EAFF',
+  },
+  { id: 'dino', label: 'Dino', category: 'animal', kind: 'sticker', stickerCode: 'DINO_BUDDY' },
+  { id: 'lion', label: 'Lion', category: 'animal', kind: 'sticker', stickerCode: 'HAPPY_LION' },
+  {
+    id: 'panda',
+    label: 'Panda',
+    category: 'animal',
+    kind: 'avatar',
+    presetId: 'panda',
+    color: '#ECFDF5',
+  },
+  // Cute Vehicles
+  {
+    id: 'rocket',
+    label: 'Rocket',
+    category: 'vehicle',
+    kind: 'sticker',
+    stickerCode: 'SPACE_ROCKET',
+  },
+  {
+    id: 'firetruck',
+    label: 'Fire Truck',
+    category: 'vehicle',
+    kind: 'sticker',
+    stickerCode: 'FIRE_TRUCK',
+  },
+  { id: 'car', label: 'Little Car', category: 'vehicle', kind: 'vehicle_svg' },
+  { id: 'boat', label: 'Sailboat', category: 'vehicle', kind: 'vehicle_svg' },
+  // Cute Food
+  {
+    id: 'apple',
+    label: 'Apple',
+    category: 'food',
+    kind: 'avatar',
+    presetId: 'apple',
+    color: '#FEF2F2',
+  },
+  {
+    id: 'berry',
+    label: 'Berry',
+    category: 'food',
+    kind: 'avatar',
+    presetId: 'berry',
+    color: '#FDF2F8',
+  },
+  {
+    id: 'cupcake',
+    label: 'Cupcake',
+    category: 'food',
+    kind: 'avatar',
+    presetId: 'cupcake',
+    color: '#F5F3FF',
+  },
+  {
+    id: 'melon',
+    label: 'Melon',
+    category: 'food',
+    kind: 'avatar',
+    presetId: 'melon',
+    color: '#ECFDF5',
+  },
+];
+
+const BREATH_PHASES = ['Breathe In...', 'Hold Gently...', 'Breathe Out...'] as const;
+
+function ClickerIllustration({ item, size }: { item: ClickerItem; size: number }) {
+  if (item.kind === 'sticker' && item.stickerCode) {
+    return <StickerArtwork code={item.stickerCode} size={size} />;
+  }
+  if (item.kind === 'avatar' && item.presetId) {
+    return (
+      <LearnerAvatar
+        studentId={`clicker-${item.id}`}
+        displayName={item.label}
+        avatarPreset={item.presetId}
+        avatarColor={item.color ?? '#DBEAFE'}
+        size={size}
+        shape="circle"
+      />
+    );
+  }
+  if (item.id === 'car') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" fill="#E0F2FE" stroke="#7DD3FC" strokeWidth="1.5" />
+        <path d="M14 36C14 32.5 16.5 30 20 30H44C47.5 30 50 32.5 50 36V42H14V36Z" fill="#3B82F6" />
+        <path d="M21 30L25 22H39L43 30H21Z" fill="#60A5FA" />
+        <rect x="25" y="24" width="6" height="5" rx="1.5" fill="#E0F2FE" />
+        <rect x="33" y="24" width="6" height="5" rx="1.5" fill="#E0F2FE" />
+        <circle cx="22" cy="43" r="5" fill="#334155" />
+        <circle cx="22" cy="43" r="2" fill="#E2E8F0" />
+        <circle cx="42" cy="43" r="5" fill="#334155" />
+        <circle cx="42" cy="43" r="2" fill="#E2E8F0" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="#EFF6FF" stroke="#93C5FD" strokeWidth="1.5" />
+      <path d="M31 15V38H18L31 15Z" fill="#8B5CF6" />
+      <path d="M33 20V38H45L33 20Z" fill="#38BDF8" />
+      <path d="M16 40H48L44 47H20L16 40Z" fill="#F59E0B" />
+      <path
+        d="M14 50C19 48 25 48 32 50C39 52 45 52 50 50"
+        stroke="#60A5FA"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 export function CalmCornerModal({
   studentName,
@@ -27,9 +171,22 @@ export function CalmCornerModal({
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [breathIndex, setBreathIndex] = useState<number>(0);
   const [poppedBubbles, setPoppedBubbles] = useState<Set<number>>(() => new Set());
+
+  // Gentle Animal / Vehicle / Food Clicker state
+  const [clickerCategory, setClickerCategory] = useState<ClickerCategory>('animal');
+  const [selectedItemId, setSelectedItemId] = useState<string>('bunny');
+  const [tapCount, setTapCount] = useState<number>(0);
+  const [tapPulse, setTapPulse] = useState<boolean>(false);
+  const pulseTimerRef = useRef<number | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const reduceMotion = sensoryConfig.visual.reduceMotion;
+
+  const categoryItems = CLICKER_ITEMS.filter((item) => item.category === clickerCategory);
+  const selectedItem =
+    CLICKER_ITEMS.find((item) => item.id === selectedItemId) ??
+    categoryItems[0] ??
+    CLICKER_ITEMS[0];
 
   // Move focus into dialog, trap Tab/Shift+Tab inside modal, and restore prior focus on close
   useEffect(() => {
@@ -63,6 +220,9 @@ export function CalmCornerModal({
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      if (pulseTimerRef.current !== null) {
+        window.clearTimeout(pulseTimerRef.current);
+      }
       previouslyFocused?.focus?.();
     };
   }, []);
@@ -92,6 +252,25 @@ export function CalmCornerModal({
       if (next.has(idx)) next.delete(idx);
       else next.add(idx);
       return next;
+    });
+  }
+
+  function handleSelectCategory(next: ClickerCategory) {
+    setClickerCategory(next);
+    const first = CLICKER_ITEMS.find((item) => item.category === next);
+    if (first) setSelectedItemId(first.id);
+  }
+
+  function handleClickerTap() {
+    setTapCount((prev) => prev + 1);
+    if (reduceMotion) return;
+    if (pulseTimerRef.current !== null) {
+      window.clearTimeout(pulseTimerRef.current);
+    }
+    setTapPulse(false);
+    window.requestAnimationFrame(() => {
+      setTapPulse(true);
+      pulseTimerRef.current = window.setTimeout(() => setTapPulse(false), 260);
     });
   }
 
@@ -163,7 +342,7 @@ export function CalmCornerModal({
           <div
             role="tablist"
             aria-label="Calm Corner activities"
-            style={{ display: 'flex', gap: '8px' }}
+            style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
           >
             <button
               type="button"
@@ -184,6 +363,16 @@ export function CalmCornerModal({
             >
               <Sparkles size={16} aria-hidden="true" />
               <span>Tactile Bubbles</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activityTab === 'clicker'}
+              className={`btn ${activityTab === 'clicker' ? 'btn-primary' : ''}`}
+              onClick={() => setActivityTab('clicker')}
+            >
+              <MousePointerClick size={16} aria-hidden="true" />
+              <span>Gentle Clicker</span>
             </button>
           </div>
 
@@ -222,7 +411,7 @@ export function CalmCornerModal({
                 : 'Follow the gentle circle: breathe in for 4, hold for 4, breathe out for 4.'}
             </p>
           </div>
-        ) : (
+        ) : activityTab === 'bubbles' ? (
           <div style={{ textAlign: 'center', padding: '8px 0' }}>
             <div className="ms-bubble-grid" role="group" aria-label="Silent tactile bubble grid">
               {Array.from({ length: 16 }, (_, idx) => {
@@ -254,6 +443,84 @@ export function CalmCornerModal({
               <RotateCcw size={15} aria-hidden="true" />
               <span>Reset Bubbles</span>
             </button>
+          </div>
+        ) : (
+          <div className="ms-clicker-stage">
+            <div className="ms-clicker-categories" role="group" aria-label="Clicker categories">
+              <button
+                type="button"
+                className={`ms-clicker-cat-btn ${clickerCategory === 'animal' ? 'ms-clicker-cat-btn--active' : ''}`}
+                aria-pressed={clickerCategory === 'animal'}
+                onClick={() => handleSelectCategory('animal')}
+              >
+                <PawPrint size={15} aria-hidden="true" />
+                <span>Animals</span>
+              </button>
+              <button
+                type="button"
+                className={`ms-clicker-cat-btn ${clickerCategory === 'vehicle' ? 'ms-clicker-cat-btn--active' : ''}`}
+                aria-pressed={clickerCategory === 'vehicle'}
+                onClick={() => handleSelectCategory('vehicle')}
+              >
+                <Car size={15} aria-hidden="true" />
+                <span>Vehicles</span>
+              </button>
+              <button
+                type="button"
+                className={`ms-clicker-cat-btn ${clickerCategory === 'food' ? 'ms-clicker-cat-btn--active' : ''}`}
+                aria-pressed={clickerCategory === 'food'}
+                onClick={() => handleSelectCategory('food')}
+              >
+                <Utensils size={15} aria-hidden="true" />
+                <span>Food</span>
+              </button>
+            </div>
+
+            <div className="ms-clicker-picker" role="group" aria-label="Choose a character to tap">
+              {categoryItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`ms-clicker-choice ${selectedItem.id === item.id ? 'ms-clicker-choice--active' : ''}`}
+                  aria-pressed={selectedItem.id === item.id}
+                  onClick={() => setSelectedItemId(item.id)}
+                >
+                  <ClickerIllustration item={item} size={36} />
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="ms-clicker-center">
+              <div className="ms-clicker-counter" aria-live="polite" data-testid="clicker-counter">
+                <strong className="ms-tabular">{tapCount}</strong>
+                <span>{tapCount === 1 ? 'tap' : 'taps'}</span>
+              </div>
+
+              <button
+                type="button"
+                className={`ms-clicker-pad ${tapPulse ? 'ms-clicker-pad--pulse' : ''}`}
+                aria-label={`Tap ${selectedItem.label}. Current count ${tapCount}`}
+                onClick={handleClickerTap}
+              >
+                {tapPulse && !reduceMotion && (
+                  <span className="ms-clicker-plus-one" aria-hidden="true">
+                    +1
+                  </span>
+                )}
+                <ClickerIllustration item={selectedItem} size={98} />
+              </button>
+
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setTapCount(0)}
+                disabled={tapCount === 0}
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                <span>Reset Counter</span>
+              </button>
+            </div>
           </div>
         )}
 

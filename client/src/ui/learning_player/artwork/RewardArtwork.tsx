@@ -6,15 +6,49 @@ export interface StickerArtworkProps {
   locked?: boolean;
 }
 
+const GOLDEN_TO_BASE_CODE: Record<string, string> = {
+  GOLD_DINO: 'DINO_BUDDY',
+  GOLD_LION: 'HAPPY_LION',
+  GOLD_TRUCK: 'FIRE_TRUCK',
+  GOLD_ROCKET: 'SPACE_ROCKET',
+  GOLD_RAINBOW: 'RAINBOW_STAR',
+  GOLD_DOLPHIN: 'OCEAN_DOLPHIN',
+};
+
 /**
  * Unified bespoke SVG artwork for all MindSpark stickers so achievement medals
  * render crisply offline at any DPI without relying on raw system emojis.
+ * Supports both Starter Friends and Golden Tier codes with actual character art.
  */
 export function StickerArtwork({ code, size = 56, locked = false }: StickerArtworkProps) {
+  const isGolden = code in GOLDEN_TO_BASE_CODE;
+  const baseCode = GOLDEN_TO_BASE_CODE[code] ?? code;
   const opacity = locked ? 0.42 : 1;
   const filterStyle = locked ? { filter: 'grayscale(0.9)', opacity } : undefined;
 
-  if (code === 'DINO_BUDDY') {
+  const goldOverlay = isGolden ? (
+    <>
+      <circle cx="32" cy="32" r="29.5" fill="none" stroke="#F59E0B" strokeWidth="3" />
+      <circle
+        cx="32"
+        cy="32"
+        r="26.5"
+        fill="none"
+        stroke="#FDE68A"
+        strokeWidth="1.2"
+        strokeDasharray="3 3"
+      />
+      <path
+        d="M52 10L53.4 13.4L57 14.5L53.4 15.6L52 19L50.6 15.6L47 14.5L50.6 13.4L52 10Z"
+        fill="#FACC15"
+        stroke="#D97706"
+        strokeWidth="0.9"
+      />
+      <circle cx="13" cy="14" r="2.2" fill="#FBBF24" />
+    </>
+  ) : null;
+
+  if (baseCode === 'DINO_BUDDY') {
     return (
       <svg
         width={size}
@@ -23,9 +57,16 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         fill="none"
         aria-hidden="true"
         style={filterStyle}
-        data-artwork="sticker-dino"
+        data-artwork={isGolden ? 'sticker-gold-dino' : 'sticker-dino'}
       >
-        <circle cx="32" cy="32" r="29" fill="#E6FBF3" stroke="#6EE7B7" strokeWidth="1.5" />
+        <circle
+          cx="32"
+          cy="32"
+          r="29"
+          fill={isGolden ? '#FFFBEB' : '#E6FBF3'}
+          stroke={isGolden ? '#F59E0B' : '#6EE7B7'}
+          strokeWidth="1.5"
+        />
         <path
           d="M22 45V30C22 22 27 17 33 17C38 17 41 20 41 25C41 29 38 31 35 31H33V36H42C46 36 49 39 49 43V45H22Z"
           fill="#10B981"
@@ -47,11 +88,12 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+        {goldOverlay}
       </svg>
     );
   }
 
-  if (code === 'HAPPY_LION') {
+  if (baseCode === 'HAPPY_LION') {
     return (
       <svg
         width={size}
@@ -60,9 +102,16 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         fill="none"
         aria-hidden="true"
         style={filterStyle}
-        data-artwork="sticker-lion"
+        data-artwork={isGolden ? 'sticker-gold-lion' : 'sticker-lion'}
       >
-        <circle cx="32" cy="32" r="29" fill="#FEF5DC" stroke="#FCD34D" strokeWidth="1.5" />
+        <circle
+          cx="32"
+          cy="32"
+          r="29"
+          fill={isGolden ? '#FFFBEB' : '#FEF5DC'}
+          stroke={isGolden ? '#F59E0B' : '#FCD34D'}
+          strokeWidth="1.5"
+        />
         <circle cx="32" cy="33" r="19" fill="#F59E0B" />
         <circle cx="20" cy="21" r="5" fill="#FBBF24" />
         <circle cx="44" cy="21" r="5" fill="#FBBF24" />
@@ -76,11 +125,12 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
           strokeWidth="2.2"
           strokeLinecap="round"
         />
+        {goldOverlay}
       </svg>
     );
   }
 
-  if (code === 'FIRE_TRUCK') {
+  if (baseCode === 'FIRE_TRUCK') {
     return (
       <svg
         width={size}
@@ -89,9 +139,16 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         fill="none"
         aria-hidden="true"
         style={filterStyle}
-        data-artwork="sticker-firetruck"
+        data-artwork={isGolden ? 'sticker-gold-firetruck' : 'sticker-firetruck'}
       >
-        <circle cx="32" cy="32" r="29" fill="#FFF0F2" stroke="#FDA4AF" strokeWidth="1.5" />
+        <circle
+          cx="32"
+          cy="32"
+          r="29"
+          fill={isGolden ? '#FFFBEB' : '#FFF0F2'}
+          stroke={isGolden ? '#F59E0B' : '#FDA4AF'}
+          strokeWidth="1.5"
+        />
         <rect x="13" y="27" width="38" height="17" rx="6" fill="#F43F5E" />
         <rect x="37" y="30" width="10" height="7" rx="2.5" fill="#E0F2FE" />
         <rect x="16" y="22" width="24" height="3.5" rx="1.75" fill="#FBBF24" />
@@ -100,11 +157,12 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         <circle cx="22" cy="45" r="2" fill="#E2E8F0" />
         <circle cx="43" cy="45" r="5" fill="#334155" />
         <circle cx="43" cy="45" r="2" fill="#E2E8F0" />
+        {goldOverlay}
       </svg>
     );
   }
 
-  if (code === 'SPACE_ROCKET') {
+  if (baseCode === 'SPACE_ROCKET') {
     return (
       <svg
         width={size}
@@ -113,19 +171,27 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         fill="none"
         aria-hidden="true"
         style={filterStyle}
-        data-artwork="sticker-rocket"
+        data-artwork={isGolden ? 'sticker-gold-rocket' : 'sticker-rocket'}
       >
-        <circle cx="32" cy="32" r="29" fill="#EAF2FF" stroke="#93C5FD" strokeWidth="1.5" />
+        <circle
+          cx="32"
+          cy="32"
+          r="29"
+          fill={isGolden ? '#FFFBEB' : '#EAF2FF'}
+          stroke={isGolden ? '#F59E0B' : '#93C5FD'}
+          strokeWidth="1.5"
+        />
         <path d="M32 13C38.5 19 41 27 41 37H23C23 27 25.5 19 32 13Z" fill="#2563EB" />
         <path d="M23 33L16 40L23 41V33Z" fill="#7C3AED" />
         <path d="M41 33L48 40L41 41V33Z" fill="#7C3AED" />
         <circle cx="32" cy="27" r="4.5" fill="#E0F2FE" stroke="#1E40AF" strokeWidth="1.8" />
         <path d="M28 41C29 46 31 49 32 51C33 49 35 46 36 41H28Z" fill="#FBBF24" />
+        {goldOverlay}
       </svg>
     );
   }
 
-  if (code === 'RAINBOW_STAR') {
+  if (baseCode === 'RAINBOW_STAR') {
     return (
       <svg
         width={size}
@@ -134,9 +200,16 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         fill="none"
         aria-hidden="true"
         style={filterStyle}
-        data-artwork="sticker-rainbow"
+        data-artwork={isGolden ? 'sticker-gold-rainbow' : 'sticker-rainbow'}
       >
-        <circle cx="32" cy="32" r="29" fill="#F3EEFF" stroke="#C4B5FD" strokeWidth="1.5" />
+        <circle
+          cx="32"
+          cy="32"
+          r="29"
+          fill={isGolden ? '#FFFBEB' : '#F3EEFF'}
+          stroke={isGolden ? '#F59E0B' : '#C4B5FD'}
+          strokeWidth="1.5"
+        />
         <path
           d="M14 40C14 29 22 21 32 21C42 21 50 29 50 40"
           stroke="#2563EB"
@@ -161,11 +234,12 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
           stroke="#D97706"
           strokeWidth="1.4"
         />
+        {goldOverlay}
       </svg>
     );
   }
 
-  if (code === 'OCEAN_DOLPHIN') {
+  if (baseCode === 'OCEAN_DOLPHIN') {
     return (
       <svg
         width={size}
@@ -174,9 +248,16 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
         fill="none"
         aria-hidden="true"
         style={filterStyle}
-        data-artwork="sticker-dolphin"
+        data-artwork={isGolden ? 'sticker-gold-dolphin' : 'sticker-dolphin'}
       >
-        <circle cx="32" cy="32" r="29" fill="#E6F4FF" stroke="#7DD3FC" strokeWidth="1.5" />
+        <circle
+          cx="32"
+          cy="32"
+          r="29"
+          fill={isGolden ? '#FFFBEB' : '#E6F4FF'}
+          stroke={isGolden ? '#F59E0B' : '#7DD3FC'}
+          strokeWidth="1.5"
+        />
         <path
           d="M17 38C18 27 27 19 37 21C43 22 47 26 48 31C44 31 41 33 40 37C35 35 30 36 27 40L21 43L23 37C20 37 18 37.5 17 38Z"
           fill="#0284C7"
@@ -188,6 +269,7 @@ export function StickerArtwork({ code, size = 56, locked = false }: StickerArtwo
           strokeWidth="2.8"
           strokeLinecap="round"
         />
+        {goldOverlay}
       </svg>
     );
   }
