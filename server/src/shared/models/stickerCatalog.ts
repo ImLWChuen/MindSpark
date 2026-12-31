@@ -1,76 +1,240 @@
+export type StickerTierId =
+  'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'crimson' | 'ascendant' | 'radiant';
+
+export type StickerSeriesId = StickerTierId;
+export type ProfileFrameId = 'classic' | StickerTierId | 'top25';
+
+export interface StickerTierMeta {
+  id: StickerTierId;
+  label: string;
+  shortLabel: string;
+  group?: 'Iridescent';
+  subtitle: string;
+  minStars: number;
+  maxStars: number;
+  accentColor: string;
+  secondaryColor: string;
+  unlockHint: string;
+}
+
+export const STICKER_TIERS: StickerTierMeta[] = [
+  {
+    id: 'bronze',
+    label: 'Bronze',
+    shortLabel: 'Bronze',
+    subtitle: '3–18 ⭐',
+    minStars: 3,
+    maxStars: 18,
+    accentColor: '#B45309',
+    secondaryColor: '#F59E0B',
+    unlockHint: 'Complete activities to collect bright stars!',
+  },
+  {
+    id: 'silver',
+    label: 'Silver',
+    shortLabel: 'Silver',
+    subtitle: '21–36 ⭐',
+    minStars: 21,
+    maxStars: 36,
+    accentColor: '#64748B',
+    secondaryColor: '#CBD5E1',
+    unlockHint: 'Finish all 6 Bronze stickers to unlock Silver!',
+  },
+  {
+    id: 'gold',
+    label: 'Gold',
+    shortLabel: 'Gold',
+    subtitle: '39–54 ⭐',
+    minStars: 39,
+    maxStars: 54,
+    accentColor: '#D97706',
+    secondaryColor: '#FACC15',
+    unlockHint: 'Finish Silver to unlock the gleaming Gold Tier!',
+  },
+  {
+    id: 'platinum',
+    label: 'Platinum',
+    shortLabel: 'Platinum',
+    subtitle: '57–72 ⭐',
+    minStars: 57,
+    maxStars: 72,
+    accentColor: '#0284C7',
+    secondaryColor: '#BAE6FD',
+    unlockHint: 'Finish Gold to unlock crystalline Platinum!',
+  },
+  {
+    id: 'diamond',
+    label: 'Diamond',
+    shortLabel: 'Diamond',
+    subtitle: '75–90 ⭐',
+    minStars: 75,
+    maxStars: 90,
+    accentColor: '#2563EB',
+    secondaryColor: '#38BDF8',
+    unlockHint: 'Finish Platinum to unlock brilliant Diamond!',
+  },
+  {
+    id: 'crimson',
+    label: 'Crimson',
+    shortLabel: 'Crimson',
+    subtitle: '93–108 ⭐',
+    minStars: 93,
+    maxStars: 108,
+    accentColor: '#DC2626',
+    secondaryColor: '#F59E0B',
+    unlockHint: 'Finish Diamond to unlock royal Crimson!',
+  },
+  {
+    id: 'ascendant',
+    label: 'Iridescent: Ascendant',
+    shortLabel: 'Ascendant',
+    group: 'Iridescent',
+    subtitle: '111–126 ⭐',
+    minStars: 111,
+    maxStars: 126,
+    accentColor: '#10B981',
+    secondaryColor: '#8B5CF6',
+    unlockHint: 'Finish Crimson to ascend into Iridescent: Ascendant!',
+  },
+  {
+    id: 'radiant',
+    label: 'Iridescent: Radiant',
+    shortLabel: 'Radiant',
+    group: 'Iridescent',
+    subtitle: '129–144 ⭐',
+    minStars: 129,
+    maxStars: 144,
+    accentColor: '#EC4899',
+    secondaryColor: '#F59E0B',
+    unlockHint: 'Finish Ascendant to shine in Iridescent: Radiant & unlock Top 25!',
+  },
+];
+
+export const STICKER_SERIES = STICKER_TIERS;
+export const RADIANT_COMPLETION_STARS = 144;
+
 export interface StickerDefinition {
   code: string;
+  baseCode: string;
   name: string;
   category: 'ANIMALS' | 'SPACE' | 'NATURE' | 'VEHICLES';
+  tier: StickerTierId;
+  series: StickerTierId;
   requiredStars: number;
   emoji: string;
   color: string;
   description: string;
 }
 
-/**
- * Sticker Catalog Configuration Table:
- * To add any new themed stickers in the future, simply append an object to this array
- * without modifying business logic or UI code (demonstrates Modularity / Extensibility).
- */
-export const STICKER_CATALOG: StickerDefinition[] = [
+const BASE_STICKER_SEEDS = [
   {
     code: 'DINO_BUDDY',
+    shortKey: 'DINO',
     name: 'Friendly Dino',
-    category: 'ANIMALS',
-    requiredStars: 3,
+    shortName: 'Dino',
+    category: 'ANIMALS' as const,
     emoji: '🦕',
     color: '#10B981',
-    description: 'Earned your first 3 stars!',
+    starterDescription: 'Earned your first 3 stars!',
   },
   {
     code: 'HAPPY_LION',
+    shortKey: 'LION',
     name: 'Brave Lion',
-    category: 'ANIMALS',
-    requiredStars: 6,
+    shortName: 'Lion',
+    category: 'ANIMALS' as const,
     emoji: '🦁',
     color: '#F59E0B',
-    description: 'Collected 6 bright stars!',
+    starterDescription: 'Collected 6 bright stars!',
   },
   {
     code: 'FIRE_TRUCK',
+    shortKey: 'TRUCK',
     name: 'Super Fire Truck',
-    category: 'VEHICLES',
-    requiredStars: 9,
+    shortName: 'Fire Truck',
+    category: 'VEHICLES' as const,
     emoji: '🚒',
     color: '#EF4444',
-    description: 'Collected 9 bright stars!',
+    starterDescription: 'Collected 9 bright stars!',
   },
   {
     code: 'SPACE_ROCKET',
+    shortKey: 'ROCKET',
     name: 'Moon Rocket',
-    category: 'SPACE',
-    requiredStars: 12,
+    shortName: 'Rocket',
+    category: 'SPACE' as const,
     emoji: '🚀',
     color: '#3B82F6',
-    description: 'Collected 12 bright stars!',
+    starterDescription: 'Collected 12 bright stars!',
   },
   {
     code: 'RAINBOW_STAR',
+    shortKey: 'RAINBOW',
     name: 'Magic Rainbow',
-    category: 'NATURE',
-    requiredStars: 15,
+    shortName: 'Rainbow',
+    category: 'NATURE' as const,
     emoji: '🌈',
     color: '#8B5CF6',
-    description: 'Collected 15 bright stars!',
+    starterDescription: 'Collected 15 bright stars!',
   },
   {
     code: 'OCEAN_DOLPHIN',
+    shortKey: 'DOLPHIN',
     name: 'Clever Dolphin',
-    category: 'ANIMALS',
-    requiredStars: 18,
+    shortName: 'Dolphin',
+    category: 'ANIMALS' as const,
     emoji: '🐬',
     color: '#06B6D4',
-    description: 'Mastered 18 bright stars!',
+    starterDescription: 'Mastered 18 bright stars!',
   },
 ];
 
+const TIER_CODE_PREFIX: Record<StickerTierId, string> = {
+  bronze: '',
+  silver: 'SILVER_',
+  gold: 'GOLD_',
+  platinum: 'PLATINUM_',
+  diamond: 'DIAMOND_',
+  crimson: 'CRIMSON_',
+  ascendant: 'ASCENDANT_',
+  radiant: 'RADIANT_',
+};
+
+const TIER_NAME_PREFIX: Record<StickerTierId, string> = {
+  bronze: '',
+  silver: 'Silver ',
+  gold: 'Golden ',
+  platinum: 'Platinum ',
+  diamond: 'Diamond ',
+  crimson: 'Crimson ',
+  ascendant: 'Ascendant ',
+  radiant: 'Radiant ',
+};
+
 export const STARS_PER_STICKER = 3;
+
+export const STICKER_CATALOG: StickerDefinition[] = STICKER_TIERS.flatMap((tierMeta, tierIdx) =>
+  BASE_STICKER_SEEDS.map((seed, seedIdx) => {
+    const requiredStars = (tierIdx * BASE_STICKER_SEEDS.length + seedIdx + 1) * STARS_PER_STICKER;
+    const isBronze = tierMeta.id === 'bronze';
+    const code = isBronze ? seed.code : `${TIER_CODE_PREFIX[tierMeta.id]}${seed.shortKey}`;
+    const name = isBronze ? seed.name : `${TIER_NAME_PREFIX[tierMeta.id]}${seed.shortName}`;
+    return {
+      code,
+      baseCode: seed.code,
+      name,
+      category: seed.category,
+      tier: tierMeta.id,
+      series: tierMeta.id,
+      requiredStars,
+      emoji: seed.emoji,
+      color: seed.color,
+      description: isBronze
+        ? seed.starterDescription
+        : `${tierMeta.label} sticker unlocked at ${requiredStars} stars!`,
+    };
+  }),
+);
 
 export function getUnlockedStickers(totalStars: number): StickerDefinition[] {
   return STICKER_CATALOG.filter((s) => totalStars >= s.requiredStars);
@@ -85,4 +249,24 @@ export function getNextStickerTarget(totalStars: number): {
   const starsNeeded = next ? next.requiredStars - totalStars : 0;
   const progressInCurrentCycle = totalStars % STARS_PER_STICKER;
   return { nextSticker: next, starsNeeded, progressInCurrentCycle };
+}
+
+export interface RadiantLeaderboardEntry {
+  rank: number;
+  studentId: string;
+  displayName: string;
+  avatarColor: string;
+  avatarEmoji?: string;
+  totalStars: number;
+  totalPoints: number;
+  isCurrentLearner: boolean;
+}
+
+export interface RadiantLeaderboardResponse {
+  unlocked: boolean;
+  radiantRequiredStars: number;
+  currentLearnerRank: number | null;
+  currentLearnerPoints: number;
+  currentLearnerStars: number;
+  entries: RadiantLeaderboardEntry[];
 }

@@ -1,0 +1,239 @@
+.ms-framed-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-frame-ring {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  box-sizing: border-box;
+  transition: transform 180ms ease;
+}
+
+.ms-frame-ring-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+/* Classic */
+.ms-frame-ring--classic {
+  padding: 2px;
+  background: var(--lp-border, #dce4f5);
+}
+
+/* Bronze */
+.ms-frame-ring--bronze {
+  background: linear-gradient(135deg, #f59e0b 0%, #b45309 55%, #78350f 100%);
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.28);
+}
+
+/* Silver */
+.ms-frame-ring--silver {
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 45%, #64748b 100%);
+  box-shadow: 0 4px 14px rgba(100, 116, 139, 0.3);
+}
+
+/* Gold */
+.ms-frame-ring--gold {
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 35%, #d97706 78%, #fef08a 100%);
+  box-shadow:
+    0 0 0 2px rgba(250, 204, 21, 0.35),
+    0 6px 18px rgba(217, 119, 6, 0.38);
+}
+
+/* Platinum */
+.ms-frame-ring--platinum {
+  background: linear-gradient(135deg, #ffffff 0%, #bae6fd 35%, #0284c7 75%, #e0f2fe 100%);
+  box-shadow:
+    0 0 0 2px rgba(125, 211, 252, 0.4),
+    0 6px 18px rgba(2, 132, 199, 0.3);
+}
+
+/* Diamond */
+.ms-frame-ring--diamond {
+  background: linear-gradient(135deg, #a5f3fc 0%, #38bdf8 35%, #2563eb 72%, #67e8f9 100%);
+  box-shadow:
+    0 0 0 2.5px rgba(56, 189, 248, 0.42),
+    0 8px 22px rgba(37, 99, 235, 0.36);
+}
+
+/* Crimson */
+.ms-frame-ring--crimson {
+  background: linear-gradient(135deg, #facc15 0%, #ef4444 30%, #991b1b 72%, #facc15 100%);
+  box-shadow:
+    0 0 0 2.5px rgba(239, 68, 68, 0.35),
+    0 8px 22px rgba(185, 28, 28, 0.36);
+}
+
+/* Iridescent: Ascendant */
+.ms-frame-ring--ascendant {
+  background: conic-gradient(from 0deg, #10b981, #38bdf8, #6366f1, #ec4899, #10b981);
+  box-shadow:
+    0 0 0 2.5px rgba(99, 102, 241, 0.32),
+    0 8px 24px rgba(99, 102, 241, 0.34);
+}
+
+/* Iridescent: Radiant */
+.ms-frame-ring--radiant {
+  background: conic-gradient(from 30deg, #facc15, #f472b6, #a855f7, #38bdf8, #34d399, #facc15);
+  box-shadow:
+    0 0 0 3px rgba(250, 204, 21, 0.4),
+    0 10px 26px rgba(236, 72, 153, 0.35);
+}
+
+/* Top 25 Champion */
+.ms-frame-ring--top25 {
+  background: conic-gradient(from 0deg, #fde047, #f59e0b, #ec4899, #38bdf8, #facc15, #fde047);
+  box-shadow:
+    0 0 0 3px rgba(245, 158, 11, 0.48),
+    0 10px 28px rgba(245, 158, 11, 0.42);
+}
+
+/* Crown emblem perched at the top of Gold / Crimson / Iridescent / Top 25 frames */
+.ms-frame-crown {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid #f59e0b;
+  color: #f59e0b;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.16);
+}
+
+.ms-frame-crown--crimson {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.ms-frame-crown--ascendant {
+  border-color: #6366f1;
+  color: #6366f1;
+}
+
+.ms-frame-crown--radiant,
+.ms-frame-crown--top25 {
+  background: linear-gradient(135deg, #fffbeb 0%, #fce7f3 100%);
+  border-color: #f59e0b;
+  color: #d97706;
+}
+
+/* Top 25 Champion Medal + #Rank pill */
+.ms-top25-medal {
+  position: absolute;
+  left: -8px;
+  bottom: -5px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef08a 0%, #f59e0b 55%, #d97706 100%);
+  color: #451a03;
+  border: 2px solid #ffffff;
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.4);
+}
+
+/* Decked-out Sticker Buddy perched beside the profile */
+.ms-decked-buddy {
+  position: absolute;
+  right: -8px;
+  bottom: -6px;
+  z-index: 5;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2.5px solid #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+  display: inline-grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.ms-decked-buddy--bronze {
+  border-color: #d97706;
+  background: #fff7ed;
+}
+
+.ms-decked-buddy--silver {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.ms-decked-buddy--gold {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  box-shadow:
+    0 0 0 2px rgba(250, 204, 21, 0.45),
+    0 5px 14px rgba(217, 119, 6, 0.35);
+}
+
+.ms-decked-buddy--platinum {
+  border-color: #0284c7;
+  background: #f0f9ff;
+  box-shadow:
+    0 0 0 2px rgba(125, 211, 252, 0.45),
+    0 5px 14px rgba(2, 132, 199, 0.3);
+}
+
+.ms-decked-buddy--diamond {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow:
+    0 0 0 2px rgba(56, 189, 248, 0.5),
+    0 6px 16px rgba(37, 99, 235, 0.36);
+}
+
+.ms-decked-buddy--crimson {
+  border-color: #dc2626;
+  background: #fef2f2;
+  box-shadow:
+    0 0 0 2px rgba(250, 204, 21, 0.5),
+    0 6px 16px rgba(185, 28, 28, 0.36);
+}
+
+.ms-decked-buddy--ascendant {
+  border-color: #6366f1;
+  background: linear-gradient(135deg, #ecfdf5 0%, #eef2ff 50%, #fdf2f8 100%);
+  box-shadow:
+    0 0 0 2px rgba(99, 102, 241, 0.4),
+    0 6px 18px rgba(16, 185, 129, 0.32);
+}
+
+.ms-decked-buddy--radiant {
+  border-color: #ec4899;
+  background: linear-gradient(135deg, #fffbeb 0%, #fdf2f8 50%, #e0f2fe 100%);
+  box-shadow:
+    0 0 0 2.5px rgba(250, 204, 21, 0.55),
+    0 6px 20px rgba(236, 72, 153, 0.4);
+}
+
+/* Calm Mode & Reduced Motion: keep crisp static borders without glow clutter */
+[data-calm-mode='true'] .ms-frame-ring,
+[data-calm-mode='true'] .ms-decked-buddy,
+[data-calm-mode='true'] .ms-top25-medal {
+  box-shadow: none !important;
+}

@@ -44,7 +44,7 @@ import {
   type Student,
   type SubmitAttemptInput,
 } from '@shared/models/index.js';
-import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
+import { DecoratedLearnerAvatar } from '@ui/rewards_feedback/ProfileFrameAvatar.js';
 import {
   advanceQuestion,
   buildSubmitAttemptInput,
@@ -68,7 +68,11 @@ import { offlineSyncManager } from '@service/sync_manager/index.js';
 import { classroomService } from '@service/classroom_service/index.js';
 import { learnerAuthService } from '@service/learner_auth/index.js';
 import { evaluateAdaptiveReward, feedbackService } from '@service/feedback_service/index.js';
-import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
+import {
+  hasCompletedRadiant,
+  STICKER_CATALOG,
+  type ProfileFrameId,
+} from '@shared/models/stickerCatalog.js';
 import { StickerArtwork } from './artwork/index.js';
 import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { useI18n } from '@shared/i18n/index.js';
@@ -1034,9 +1038,44 @@ export function LearningPlayer({
     !pendingCheckpoint &&
     sessionState.status === 'IN_PROGRESS';
 
-  const favoriteBuddy = useMemo(() => {
-    const code = feedbackService.getFavoriteBuddy(student.id);
-    return code ? (STICKER_CATALOG.find((s) => s.code === code) ?? null) : null;
+  const favoriteBuddyCode = useMemo(
+    () => feedbackService.getFavoriteBuddy(student.id),
+    [student.id],
+  );
+  const favoriteBuddy = useMemo(
+    () =>
+      favoriteBuddyCode
+        ? (STICKER_CATALOG.find((s) => s.code === favoriteBuddyCode) ?? null)
+        : null,
+    [favoriteBuddyCode],
+  );
+  const [profileFrame, setProfileFrame] = useState<ProfileFrameId>(() =>
+    feedbackService.getProfileFrame(student.id),
+  );
+  const [top25Rank, setTop25Rank] = useState<number | null>(null);
+
+  useEffect(() => {
+    setProfileFrame(feedbackService.getProfileFrame(student.id));
+    return feedbackService.subscribeProfileFrameChanges((updatedStudentId, frameId) => {
+      if (updatedStudentId === student.id) {
+        setProfileFrame(frameId);
+      }
+    });
+  }, [student.id]);
+
+  useEffect(() => {
+    const cached = feedbackService.getCachedSummary(student.id);
+    if (!hasCompletedRadiant(cached.totalStars, cached.badges)) {
+      setTop25Rank(null);
+      return;
+    }
+    const controller = new AbortController();
+    void feedbackService.fetchRadiantLeaderboard(student.id, controller.signal).then((res) => {
+      if (!controller.signal.aborted) {
+        setTop25Rank(res.unlocked ? res.currentLearnerRank : null);
+      }
+    });
+    return () => controller.abort();
   }, [student.id]);
 
   return (
@@ -1056,25 +1095,16 @@ export function LearningPlayer({
       )}
       <header className="lp-topbar">
         <div className="lp-learner-chip">
-          <div className="lp-avatar-buddy-wrap">
-            <LearnerAvatar
-              studentId={student.id}
-              displayName={student.displayName}
-              avatarColor={student.avatarColor}
-              avatarPreset={student.avatarEmoji}
-              size={44}
-              shape="circle"
-            />
-            {favoriteBuddy && (
-              <span
-                className="lp-avatar-buddy-badge"
-                title={`Buddy: ${favoriteBuddy.name}`}
-                aria-label={`Learning buddy: ${favoriteBuddy.name}`}
-              >
-                <StickerArtwork code={favoriteBuddy.code} size={20} />
-              </span>
-            )}
-          </div>
+          <DecoratedLearnerAvatar
+            studentId={student.id}
+            displayName={student.displayName}
+            avatarColor={student.avatarColor}
+            avatarPreset={student.avatarEmoji}
+            size={48}
+            frameId={profileFrame}
+            favoriteBuddyCode={favoriteBuddyCode}
+            top25Rank={top25Rank}
+          />
           <div className="lp-learner-meta">
             <div className="lp-learner-name-row">
               <span className="lp-learner-name">{student.displayName}</span>

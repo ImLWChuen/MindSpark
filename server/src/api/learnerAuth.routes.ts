@@ -717,6 +717,16 @@ const learnerTelemetryBatchSchema = z
   })
   .strict();
 
+// Radiant Top 25 leaderboard (only returns ranked entries once the learner finishes Radiant)
+learnerAuthRouter.get('/me/leaderboard', async (req, res, next) => {
+  try {
+    const leaderboard = await feedbackService.getRadiantLeaderboard(req.learnerId!);
+    res.json({ leaderboard });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Active unexpired classroom live commands ("Eyes on Teacher", Send Hint, Unlock Next) for this learner
 learnerAuthRouter.get('/me/commands', async (req, res, next) => {
   try {

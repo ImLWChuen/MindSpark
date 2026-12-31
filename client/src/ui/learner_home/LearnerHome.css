@@ -187,6 +187,30 @@
   border: 1.5px solid var(--lp-border, #dce4f5);
 }
 
+.ms-learner-top25-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b, #ec4899 58%, #6366f1);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: calc(0.95rem * var(--ms-font-scale, 1));
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 4px 12px rgba(236, 72, 153, 0.24);
+  cursor: pointer;
+  touch-action: manipulation;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-calm-mode='true'] .ms-learner-top25-pill {
+  background: var(--lp-purple-soft, #f3eeff);
+  color: var(--lp-purple-soft-ink, #5b21b6);
+  border-color: var(--lp-purple-border, #d8c8fb);
+  box-shadow: none;
+}
+
 .ms-learner-meta-pill {
   display: inline-flex;
   align-items: center;

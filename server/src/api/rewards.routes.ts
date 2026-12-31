@@ -131,6 +131,19 @@ rewardsRouter.get(
   },
 );
 
+rewardsRouter.get(
+  '/students/:studentId/leaderboard',
+  requireAssignedStudent('studentId'),
+  async (req, res, next) => {
+    try {
+      const leaderboard = await feedbackService.getRadiantLeaderboard(String(req.params.studentId));
+      res.json({ leaderboard });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 rewardsRouter.post('/award', async (req, res, next) => {
   try {
     const input = awardRewardSchema.parse(req.body);

@@ -1,5 +1,12 @@
 import type { Attempt, RewardSummary, SubmitAttemptInput } from '@shared/models/index.js';
-import { getUnlockedStickers, STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
+import {
+  getUnlockedStickers,
+  hasCompletedRadiant,
+  RADIANT_COMPLETION_STARS,
+  STICKER_CATALOG,
+  type ProfileFrameId,
+  type RadiantLeaderboardResponse,
+} from '@shared/models/stickerCatalog.js';
 import { apiFetch, isLearnerSessionActive, learnerApiFetch } from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
@@ -28,6 +35,20 @@ const MOOD_LOG_PREFIX = 'ppdk_mood_checkin_';
 const MOOD_HISTORY_PREFIX = 'ppdk_mood_history_';
 const PRACTICE_DAYS_PREFIX = 'ppdk_brave_days_';
 const FAVORITE_BUDDY_PREFIX = 'ppdk_favorite_buddy_';
+const PROFILE_FRAME_PREFIX = 'ppdk_profile_frame_';
+
+type ProfileFrameListener = (studentId: string, frameId: ProfileFrameId) => void;
+const profileFrameListeners = new Set<ProfileFrameListener>();
+
+function notifyProfileFrameListeners(studentId: string, frameId: ProfileFrameId): void {
+  for (const listener of profileFrameListeners) {
+    try {
+      listener(studentId, frameId);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
 
 const processedCelebrations = new Map<string, InstantCelebrationData>();
 
@@ -880,6 +901,67 @@ export const feedbackService = {
         attemptId: item.attemptId,
         clientId: item.clientId,
       });
+    }
+  },
+
+  getProfileFrame(studentId: string): ProfileFrameId {
+    const stored = safeStorageGet(`${PROFILE_FRAME_PREFIX}${studentId}`);
+    if (
+      stored === 'classic' ||
+      stored === 'bronze' ||
+      stored === 'silver' ||
+      stored === 'gold' ||
+      stored === 'platinum' ||
+      stored === 'diamond' ||
+      stored === 'crimson' ||
+      stored === 'ascendant' ||
+      stored === 'radiant' ||
+      stored === 'top25'
+    ) {
+      return stored;
+    }
+    return 'classic';
+  },
+
+  setProfileFrame(studentId: string, frameId: ProfileFrameId): ProfileFrameId {
+    safeStorageSet(`${PROFILE_FRAME_PREFIX}${studentId}`, frameId);
+    notifyProfileFrameListeners(studentId, frameId);
+    return frameId;
+  },
+
+  subscribeProfileFrameChanges(listener: ProfileFrameListener): () => void {
+    profileFrameListeners.add(listener);
+    return () => {
+      profileFrameListeners.delete(listener);
+    };
+  },
+
+  async fetchRadiantLeaderboard(
+    studentId: string,
+    signal?: AbortSignal,
+  ): Promise<RadiantLeaderboardResponse> {
+    try {
+      const data = isLearnerSessionActive()
+        ? await learnerApiFetch<{ leaderboard: RadiantLeaderboardResponse }>(
+            '/learner-auth/me/leaderboard',
+            { signal },
+          )
+        : await apiFetch<{ leaderboard: RadiantLeaderboardResponse }>(
+            `/rewards/students/${encodeURIComponent(studentId)}/leaderboard`,
+            { signal },
+          );
+      return data.leaderboard;
+    } catch {
+      const cached = readCachedSummary(studentId);
+      const unlocked = hasCompletedRadiant(cached.totalStars, cached.badges);
+      return {
+        unlocked,
+        radiantRequiredStars: RADIANT_COMPLETION_STARS,
+        currentLearnerRank: null,
+        currentLearnerPoints: cached.totalPoints,
+        currentLearnerStars: cached.totalStars,
+        entries: [],
+      };
     }
   },
 };

@@ -12,8 +12,10 @@ export { EmotionArtwork, type EmotionArtworkProps } from './EmotionArtwork.js';
 export {
   CelebrationHeroArtwork,
   StickerArtwork,
+  TierCrestIcon,
   type CelebrationHeroArtworkProps,
   type StickerArtworkProps,
+  type TierCrestIconProps,
 } from './RewardArtwork.js';
 export {
   isPictureOnlyLabel,

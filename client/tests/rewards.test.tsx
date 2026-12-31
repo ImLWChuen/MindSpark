@@ -4,7 +4,12 @@ import type { Student } from '@shared/models/student.model.js';
 import type { SubmitAttemptInput } from '@shared/models/attempt.model.js';
 import { feedbackService } from '@service/feedback_service/index.js';
 import { profileService } from '@service/profile_service/index.js';
-import { RewardCelebrationModal, StickerBookModal } from '@ui/rewards_feedback/index.js';
+import {
+  DecoratedLearnerAvatar,
+  RewardCelebrationModal,
+  StickerBookModal,
+} from '@ui/rewards_feedback/index.js';
+import { STICKER_TIERS } from '@shared/models/stickerCatalog.js';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -191,14 +196,14 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
     });
   });
 
-  it('unlocks Golden Sparkle tier after 18 stars and sets Favorite Learning Buddy', async () => {
+  it('unlocks Silver tier after Bronze (21 stars), keeps Top 25 hidden, and sets Favorite Learning Buddy', async () => {
     vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
       studentId: baseStudent.id,
       totalStars: 21,
       totalPoints: 210,
       badges: [
         'DINO_BUDDY',
-        'BRAVE_LION',
+        'HAPPY_LION',
         'FIRE_TRUCK',
         'SPACE_ROCKET',
         'RAINBOW_STAR',
@@ -210,8 +215,16 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
     render(<StickerBookModal student={baseStudent} onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Golden Tier \(1\/6\)/i)).toBeTruthy();
+      expect(screen.getByText(/Silver \(1\/6\)/i)).toBeTruthy();
     });
+
+    // All 8 prestige tiers are present in the tier ribbon
+    for (const tier of STICKER_TIERS) {
+      expect(screen.getByRole('tab', { name: new RegExp(tier.shortLabel, 'i') })).toBeTruthy();
+    }
+
+    // Top 25 leaderboard tab is strictly hidden before completing Radiant (144 stars)
+    expect(screen.queryByRole('tab', { name: /Top 25/i })).toBeNull();
 
     // Tap first unlocked sticker and set as favorite learning buddy
     fireEvent.click(screen.getByRole('button', { name: /Friendly Dino/i }));
@@ -219,6 +232,101 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
 
     expect(feedbackService.getFavoriteBuddy(baseStudent.id)).toBe('DINO_BUDDY');
     expect(screen.getByText(/My Learning Buddy/i)).toBeTruthy();
+  });
+
+  it('unlocks Profile Frame decoration and equips Golden Crown frame at 45 stars', async () => {
+    vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
+      studentId: baseStudent.id,
+      totalStars: 45,
+      totalPoints: 450,
+      badges: ['DINO_BUDDY', 'GOLD_DINO'],
+      hasProvisionalRewards: false,
+    });
+
+    const onProfileFrameChange = vi.fn();
+    render(
+      <StickerBookModal
+        student={baseStudent}
+        onProfileFrameChange={onProfileFrameChange}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Gold \(3\/6\)/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Profile Frame/i }));
+    const goldFrameBtn = screen.getByRole('button', { name: /Golden Crown/i });
+    fireEvent.click(goldFrameBtn);
+
+    expect(feedbackService.getProfileFrame(baseStudent.id)).toBe('gold');
+    expect(onProfileFrameChange).toHaveBeenCalledWith('gold');
+  });
+
+  it('unlocks Top 25 points leaderboard only after finishing Radiant (144+ stars) and renders Top 25 medal & decked buddy', async () => {
+    vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
+      studentId: baseStudent.id,
+      totalStars: 148,
+      totalPoints: 1850,
+      badges: ['DINO_BUDDY', 'RADIANT_DOLPHIN'],
+      hasProvisionalRewards: false,
+    });
+    vi.spyOn(feedbackService, 'fetchRadiantLeaderboard').mockResolvedValue({
+      unlocked: true,
+      radiantRequiredStars: 144,
+      currentLearnerStars: 148,
+      currentLearnerPoints: 1850,
+      currentLearnerRank: 2,
+      entries: [
+        {
+          rank: 1,
+          studentId: 'stu-top-1',
+          displayName: 'Zara',
+          avatarColor: '#F59E0B',
+          totalStars: 162,
+          totalPoints: 2140,
+          isCurrentLearner: false,
+        },
+        {
+          rank: 2,
+          studentId: baseStudent.id,
+          displayName: 'Aina',
+          avatarColor: baseStudent.avatarColor,
+          totalStars: 148,
+          totalPoints: 1850,
+          isCurrentLearner: true,
+        },
+      ],
+    });
+
+    render(<StickerBookModal student={baseStudent} onClose={vi.fn()} />);
+
+    const top25Tab = await screen.findByRole('tab', { name: /Top 25/i });
+    fireEvent.click(top25Tab);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('radiant-top25-leaderboard')).toBeTruthy();
+      expect(screen.getByText('Zara')).toBeTruthy();
+      expect(screen.getByText('2140')).toBeTruthy();
+      expect(screen.getByText('#2')).toBeTruthy();
+    });
+
+    const { container } = render(
+      <DecoratedLearnerAvatar
+        studentId={baseStudent.id}
+        displayName={baseStudent.displayName}
+        frameId="gold"
+        favoriteBuddyCode="RADIANT_DINO"
+        top25Rank={2}
+      />,
+    );
+
+    expect(container.querySelector('[data-profile-frame="gold"]')).toBeTruthy();
+    expect(screen.getByTestId('top25-medal-badge').textContent).toContain('#2');
+    expect(screen.getByTestId('decked-buddy-badge').getAttribute('data-buddy-tier')).toBe(
+      'radiant',
+    );
   });
 
   it('suppresses RewardCelebrationModal completely when student disables rewards', () => {

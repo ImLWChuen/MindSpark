@@ -13,7 +13,12 @@ import type {
   StudentRewardGoalRecord,
   UserRole,
 } from '@shared/models/index.js';
-import { getUnlockedStickers } from '@shared/models/stickerCatalog.js';
+import {
+  getUnlockedStickers,
+  RADIANT_COMPLETION_STARS,
+  type RadiantLeaderboardEntry,
+  type RadiantLeaderboardResponse,
+} from '@shared/models/stickerCatalog.js';
 import { DEFAULT_REPORT_TIMEZONE, getLocalDateKeyInTimeZone } from '@shared/utils/reportWindow.js';
 
 export const FEEDBACK_SERVICE_PACKAGE = 'service.feedback_service';
@@ -133,6 +138,82 @@ export class FeedbackService {
 
   async getOwnLearnerRewardSummary(studentId: string): Promise<RewardSummary> {
     return this.loadStudentRewardSummary(studentId);
+  }
+
+  async getRadiantLeaderboard(studentId: string): Promise<RadiantLeaderboardResponse> {
+    const [students, transactions] = await Promise.all([
+      prisma.student.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          displayName: true,
+          avatarColor: true,
+          avatarEmoji: true,
+        },
+      }),
+      prisma.rewardTransaction.findMany({
+        where: { rewardType: { in: ['STAR', 'POINT'] } },
+        select: { studentId: true, rewardType: true, amount: true },
+      }),
+    ]);
+
+    const totals = new Map<string, { stars: number; points: number }>();
+    for (const tx of transactions) {
+      const entry = totals.get(tx.studentId) ?? { stars: 0, points: 0 };
+      if (tx.rewardType === 'STAR') entry.stars += tx.amount;
+      if (tx.rewardType === 'POINT') entry.points += tx.amount;
+      totals.set(tx.studentId, entry);
+    }
+
+    const meTotals = totals.get(studentId) ?? { stars: 0, points: 0 };
+    const unlocked = meTotals.stars >= RADIANT_COMPLETION_STARS;
+
+    if (!unlocked) {
+      return {
+        unlocked: false,
+        radiantRequiredStars: RADIANT_COMPLETION_STARS,
+        currentLearnerRank: null,
+        currentLearnerPoints: meTotals.points,
+        currentLearnerStars: meTotals.stars,
+        entries: [],
+      };
+    }
+
+    const radiantLearners = students
+      .map((stu) => {
+        const t = totals.get(stu.id) ?? { stars: 0, points: 0 };
+        return {
+          studentId: stu.id,
+          displayName: stu.displayName,
+          avatarColor: stu.avatarColor,
+          avatarEmoji: stu.avatarEmoji ?? undefined,
+          totalStars: t.stars,
+          totalPoints: t.points,
+        };
+      })
+      .filter((row) => row.totalStars >= RADIANT_COMPLETION_STARS)
+      .sort(
+        (a, b) =>
+          b.totalPoints - a.totalPoints ||
+          b.totalStars - a.totalStars ||
+          a.displayName.localeCompare(b.displayName),
+      );
+
+    const top25: RadiantLeaderboardEntry[] = radiantLearners.slice(0, 25).map((row, idx) => ({
+      ...row,
+      rank: idx + 1,
+      isCurrentLearner: row.studentId === studentId,
+    }));
+
+    const myEntry = top25.find((entry) => entry.isCurrentLearner);
+    return {
+      unlocked: true,
+      radiantRequiredStars: RADIANT_COMPLETION_STARS,
+      currentLearnerRank: myEntry?.rank ?? null,
+      currentLearnerPoints: meTotals.points,
+      currentLearnerStars: meTotals.stars,
+      entries: top25,
+    };
   }
 
   private async loadStudentRewardSummary(studentId: string): Promise<RewardSummary> {

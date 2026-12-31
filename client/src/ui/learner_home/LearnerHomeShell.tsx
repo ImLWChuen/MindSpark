@@ -11,6 +11,7 @@ import {
 } from 'react';
 import {
   Activity as ActivityIcon,
+  Award,
   CheckCircle2,
   Clock,
   CloudOff,
@@ -69,7 +70,11 @@ import {
   type LearnerMood,
   type TokenBoardState,
 } from '@service/feedback_service/index.js';
-import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
+import {
+  hasCompletedRadiant,
+  STICKER_CATALOG,
+  type ProfileFrameId,
+} from '@shared/models/stickerCatalog.js';
 import {
   getOfflineAttemptQueue,
   getPausedSessionCheckpoint,
@@ -78,17 +83,16 @@ import {
 import { useI18n, type AppLocale } from '@shared/i18n/index.js';
 import { useCalmMode } from '@ui/motion/index.js';
 import { useDialogFocus } from '@ui/motion/useDialogFocus.js';
-import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import {
   ActivityCoverArt,
   CartoonArt,
   SparkBuddy,
-  StickerArtwork,
   type MotifKey,
 } from '@ui/learning_player/artwork/index.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
 import { CalmCornerModal } from '@ui/learning_player/CalmCornerModal.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
+import { DecoratedLearnerAvatar } from '@ui/rewards_feedback/ProfileFrameAvatar.js';
 import { StickerBookModal } from '@ui/rewards_feedback/StickerBookModal.js';
 import { TokenBoardTrack } from '@ui/rewards_feedback/TokenBoardTrack.js';
 import './LearnerHome.css';
@@ -192,6 +196,10 @@ export function LearnerHomeShell({
   const [favoriteBuddyCode, setFavoriteBuddyCode] = useState<string | null>(() =>
     feedbackService.getFavoriteBuddy(student.id),
   );
+  const [profileFrame, setProfileFrame] = useState<ProfileFrameId>(() =>
+    feedbackService.getProfileFrame(student.id),
+  );
+  const [top25Rank, setTop25Rank] = useState<number | null>(null);
   const [schedules, setSchedules] = useState<LearnerVisualSchedule[]>([]);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [syncStatus, setSyncStatus] = useState<LearnerSyncStatus>('synced');
@@ -464,15 +472,33 @@ export function LearnerHomeShell({
   const nowItem = activeQueue[0] ?? null;
   const nextItems = activeQueue.slice(1, 3);
   const totalStars = rewardSummary?.totalStars ?? 0;
+  const totalPoints = rewardSummary?.totalPoints ?? 0;
+  const radiantComplete = hasCompletedRadiant(totalStars, rewardSummary?.badges);
   const tokenSlots = Math.max(1, tokenBoard.targetTokens || 5);
   const praiseText = latestPraise?.message || DEFAULT_EDUCATOR_PRAISE;
-  const favoriteBuddy = useMemo(
-    () =>
-      favoriteBuddyCode
-        ? (STICKER_CATALOG.find((s) => s.code === favoriteBuddyCode) ?? null)
-        : null,
-    [favoriteBuddyCode],
-  );
+
+  useEffect(() => {
+    setProfileFrame(feedbackService.getProfileFrame(student.id));
+    return feedbackService.subscribeProfileFrameChanges((updatedStudentId, frameId) => {
+      if (updatedStudentId === student.id) {
+        setProfileFrame(frameId);
+      }
+    });
+  }, [student.id]);
+
+  useEffect(() => {
+    if (!radiantComplete) {
+      setTop25Rank(null);
+      return;
+    }
+    const controller = new AbortController();
+    void feedbackService.fetchRadiantLeaderboard(student.id, controller.signal).then((res) => {
+      if (!controller.signal.aborted) {
+        setTop25Rank(res.unlocked ? res.currentLearnerRank : null);
+      }
+    });
+    return () => controller.abort();
+  }, [radiantComplete, student.id]);
 
   async function handleThemeChange(theme: SensoryVisualTheme) {
     if (isSensoryLocked || savingPref) return;
@@ -571,24 +597,16 @@ export function LearnerHomeShell({
       <div className="ms-learner-home-inner">
         <header className="ms-learner-header">
           <div className="ms-learner-identity">
-            <div className="ms-avatar-buddy-wrap">
-              <LearnerAvatar
-                studentId={student.id}
-                displayName={student.displayName}
-                avatarPreset={student.avatarEmoji}
-                avatarColor={student.avatarColor}
-                size={76}
-              />
-              {favoriteBuddy && (
-                <span
-                  className="ms-avatar-buddy-badge"
-                  title={`Buddy: ${favoriteBuddy.name}`}
-                  aria-label={`Learning buddy: ${favoriteBuddy.name}`}
-                >
-                  <StickerArtwork code={favoriteBuddy.code} size={28} />
-                </span>
-              )}
-            </div>
+            <DecoratedLearnerAvatar
+              studentId={student.id}
+              displayName={student.displayName}
+              avatarPreset={student.avatarEmoji}
+              avatarColor={student.avatarColor}
+              size={78}
+              frameId={profileFrame}
+              favoriteBuddyCode={favoriteBuddyCode}
+              top25Rank={top25Rank}
+            />
             <div className="ms-learner-greeting">
               <h1 className="ms-learner-name">
                 {t('home.greeting')}, {student.displayName}!
@@ -598,6 +616,25 @@ export function LearnerHomeShell({
                   <Star size={16} fill="currentColor" aria-hidden="true" />
                   {totalStars} {totalStars === 1 ? t('home.star') : t('home.stars')}
                 </span>
+
+                {radiantComplete && (
+                  <button
+                    type="button"
+                    className="ms-learner-top25-pill"
+                    onClick={() => setStickerBookOpen(true)}
+                    aria-label={
+                      top25Rank
+                        ? `Top 25 Rank ${top25Rank}, ${totalPoints} points`
+                        : `Radiant, ${totalPoints} points`
+                    }
+                  >
+                    <Award size={15} strokeWidth={2.3} aria-hidden="true" />
+                    <span>
+                      {top25Rank ? `Top #${top25Rank} · ` : 'Radiant · '}
+                      {totalPoints} pts
+                    </span>
+                  </button>
+                )}
 
                 {syncStatus === 'offline' && (
                   <span
@@ -1328,6 +1365,7 @@ export function LearnerHomeShell({
           initialSummary={rewardSummary ?? undefined}
           canEditPraise={false}
           onFavoriteBuddyChange={setFavoriteBuddyCode}
+          onProfileFrameChange={setProfileFrame}
           onClose={() => setStickerBookOpen(false)}
         />
       )}
@@ -1339,7 +1377,7 @@ export function LearnerHomeShell({
           favoriteBuddyCode={favoriteBuddyCode}
           unlockedStickerCodes={STICKER_CATALOG.filter(
             (s) =>
-              s.series === 'starter' &&
+              s.tier === 'bronze' &&
               (totalStars >= s.requiredStars || Boolean(rewardSummary?.badges.includes(s.code))),
           ).map((s) => s.code)}
           onResume={() => setCalmCornerOpen(false)}

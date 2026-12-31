@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  Award,
   BarChart3,
   BatteryLow,
   BookOpen,
@@ -8,9 +9,11 @@ import {
   ClipboardCopy,
   Crown,
   Flame,
+  Frame,
   Gift,
   Heart,
   Lightbulb,
+  Lock,
   Moon,
   Palette,
   Pencil,
@@ -24,10 +27,18 @@ import {
 import type { RewardSummary } from '@shared/models/reward.model.js';
 import type { Student } from '@shared/models/student.model.js';
 import {
+  getHighestUnlockedTier,
+  getStickerTierMeta,
   getUnlockedStickers,
+  hasCompletedRadiant,
+  isProfileFrameUnlocked,
+  PROFILE_FRAMES,
+  RADIANT_COMPLETION_STARS,
   STICKER_CATALOG,
-  STICKER_SERIES,
-  type StickerSeriesId,
+  STICKER_TIERS,
+  type ProfileFrameId,
+  type RadiantLeaderboardResponse,
+  type StickerTierId,
 } from '@shared/models/stickerCatalog.js';
 import {
   DEFAULT_EDUCATOR_PRAISE,
@@ -38,10 +49,12 @@ import {
   type TokenBoardState,
 } from '@service/feedback_service/index.js';
 import { profileService } from '@service/profile_service/index.js';
+import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
 import { speakPrompt, stopSpeech } from '@ui/learning_player/audioPrompt.js';
 import { useCalmMode } from '@ui/motion/index.js';
 import { resolveLearnerTheme } from '@ui/learning_player/learnerTheme.js';
-import { StickerArtwork } from '@ui/learning_player/artwork/index.js';
+import { StickerArtwork, TierCrestIcon } from '@ui/learning_player/artwork/index.js';
+import { DecoratedLearnerAvatar } from './ProfileFrameAvatar.js';
 import { sensorySound } from './soundSynthesizer.js';
 import { TokenBoardTrack } from './TokenBoardTrack.js';
 import './RewardsFeedback.css';
@@ -51,11 +64,12 @@ export interface StickerBookModalProps {
   initialSummary?: RewardSummary;
   canEditPraise?: boolean;
   onFavoriteBuddyChange?: (stickerCode: string) => void;
+  onProfileFrameChange?: (frameId: ProfileFrameId) => void;
   onStudentUpdated?: (updated: Student) => void;
   onClose: () => void;
 }
 
-type ModalTab = 'stickers' | 'praise' | 'insights';
+type ModalTab = 'stickers' | 'frames' | 'leaderboard' | 'praise' | 'insights';
 
 function getRequiredStars(sticker: Record<string, unknown>): number {
   if (typeof sticker.requiredStars === 'number') return sticker.requiredStars;
@@ -69,10 +83,11 @@ export function StickerBookModal({
   initialSummary,
   canEditPraise = false,
   onFavoriteBuddyChange,
+  onProfileFrameChange,
   onStudentUpdated,
   onClose,
 }: StickerBookModalProps) {
-  const [activeSeries, setActiveSeries] = useState<StickerSeriesId>('starter');
+  const [activeTier, setActiveTier] = useState<StickerTierId>('bronze');
   const [activeTab, setActiveTab] = useState<ModalTab>('stickers');
   const [editingGoal, setEditingGoal] = useState(false);
 
@@ -88,6 +103,11 @@ export function StickerBookModal({
   const [favoriteBuddyCode, setFavoriteBuddyCode] = useState<string | null>(() =>
     feedbackService.getFavoriteBuddy(student.id),
   );
+  const [profileFrame, setProfileFrame] = useState<ProfileFrameId>(() =>
+    feedbackService.getProfileFrame(student.id),
+  );
+  const [leaderboard, setLeaderboard] = useState<RadiantLeaderboardResponse | null>(null);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
   const [customPraise, setCustomPraise] = useState('');
   const [customGoal, setCustomGoal] = useState('');
   const [selectedStickerCode, setSelectedStickerCode] = useState<string | null>(null);
@@ -110,6 +130,7 @@ export function StickerBookModal({
   const metrics = feedbackService.getResilienceMetrics(student.id);
   const practiceStreak = feedbackService.getPracticeStreak(student.id);
   const moodInsights = feedbackService.getMoodInsights(student.id);
+  const radiantComplete = hasCompletedRadiant(summary.totalStars, summary.badges);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -162,6 +183,32 @@ export function StickerBookModal({
       unsubscribe();
     };
   }, [student.id]);
+
+  // Fetch the Top 25 Hall of Stars leaderboard ONLY once Radiant is finished
+  useEffect(() => {
+    if (!radiantComplete) {
+      setLeaderboard(null);
+      if (activeTab === 'leaderboard') {
+        setActiveTab('stickers');
+      }
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingLeaderboard(true);
+    void feedbackService
+      .fetchRadiantLeaderboard(student.id, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setLeaderboard(res);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingLeaderboard(false);
+        }
+      });
+    return () => controller.abort();
+  }, [radiantComplete, student.id, activeTab]);
 
   async function handleEnableCalmMode() {
     if (enablingCalmMode || isCalmMode) return;
@@ -238,6 +285,16 @@ export function StickerBookModal({
     }
   }
 
+  function handleEquipFrame(frameId: ProfileFrameId, label: string) {
+    const saved = feedbackService.setProfileFrame(student.id, frameId);
+    setProfileFrame(saved);
+    onProfileFrameChange?.(saved);
+    sensorySound.playGentleTap(canPlayAudio);
+    if (canPlayAudio) {
+      speakPrompt(`${label} equipped on your profile!`, true);
+    }
+  }
+
   async function handleCopyParentUpdate() {
     const text = feedbackService.buildParentTakeHomeNote(student.id, student.displayName);
     setParentNoteFallbackText(null);
@@ -259,41 +316,60 @@ export function StickerBookModal({
   function handleStickerCardClick(
     sticker: (typeof STICKER_CATALOG)[number],
     unlocked: boolean,
-    isGolden: boolean,
     starsLeft: number,
   ) {
     setSelectedStickerCode(sticker.code);
     if (unlocked) {
       sensorySound.playGentleTap(canPlayAudio);
       if (canPlayAudio) {
-        const prefix = isGolden ? 'Golden Sparkle ' : '';
-        speakPrompt(
-          `${prefix}${sticker.name}! ${sticker.description}. You earned this sticker!`,
-          true,
-        );
+        speakPrompt(`${sticker.name}! ${sticker.description}. You earned this sticker!`, true);
       }
     } else if (canPlayAudio) {
       speakPrompt(`${sticker.name}. Collect ${starsLeft} more stars to unlock!`, true);
     }
   }
 
-  const unlockedByStars = new Set(getUnlockedStickers(summary.totalStars).map((s) => s.code));
-  const starterStickers = STICKER_CATALOG.filter((s) => (s.series ?? 'starter') === 'starter');
-  const goldenStickers = STICKER_CATALOG.filter((s) => s.series === 'golden');
-  const visibleStickers = activeSeries === 'golden' ? goldenStickers : starterStickers;
-  const unlockedCount = starterStickers.filter(
-    (s) => summary.badges.includes(s.code) || unlockedByStars.has(s.code),
-  ).length;
-  const allBaseUnlocked = starterStickers.length > 0 && unlockedCount === starterStickers.length;
-  const goldenUnlockedCount = goldenStickers.filter(
-    (s) => summary.badges.includes(s.code) || unlockedByStars.has(s.code),
-  ).length;
+  const unlockedByStars = useMemo(
+    () => new Set(getUnlockedStickers(summary.totalStars).map((s) => s.code)),
+    [summary.totalStars],
+  );
+  const badgeSet = useMemo(() => new Set(summary.badges), [summary.badges]);
+
+  const isStickerUnlocked = (code: string) => badgeSet.has(code) || unlockedByStars.has(code);
+
+  const tierProgressMap = useMemo(() => {
+    const map = new Map<StickerTierId, { unlocked: number; total: number }>();
+    for (const tier of STICKER_TIERS) {
+      const stickersInTier = STICKER_CATALOG.filter((s) => s.tier === tier.id);
+      const unlocked = stickersInTier.filter((s) => isStickerUnlocked(s.code)).length;
+      map.set(tier.id, { unlocked, total: stickersInTier.length });
+    }
+    return map;
+  }, [badgeSet, unlockedByStars]);
+
+  const standardTiers = useMemo(() => STICKER_TIERS.filter((t) => !t.group), []);
+  const iridescentTiers = useMemo(() => STICKER_TIERS.filter((t) => t.group === 'Iridescent'), []);
+
+  const activeTierMeta = getStickerTierMeta(activeTier);
+  const visibleStickers = useMemo(
+    () => STICKER_CATALOG.filter((s) => s.tier === activeTier),
+    [activeTier],
+  );
+  const activeTierCounts = tierProgressMap.get(activeTier) ?? { unlocked: 0, total: 6 };
+  const nextTierIndex = STICKER_TIERS.findIndex((t) => t.id === activeTier) + 1;
+  const nextTierMeta = nextTierIndex < STICKER_TIERS.length ? STICKER_TIERS[nextTierIndex] : null;
+  const activeTierCompleted =
+    activeTierCounts.total > 0 && activeTierCounts.unlocked >= activeTierCounts.total;
+
+  const highestTierId = getHighestUnlockedTier(summary.totalStars);
+  const highestTier = getStickerTierMeta(highestTierId ?? 'bronze');
+  const highestTierCounts = tierProgressMap.get(highestTier.id) ?? { unlocked: 0, total: 6 };
+  const top25Rank = leaderboard?.unlocked ? leaderboard.currentLearnerRank : null;
+  const currentPoints = leaderboard?.currentLearnerPoints ?? summary.totalPoints ?? 0;
 
   const goalCompleted = tokenBoard.tokensEarned >= tokenBoard.targetTokens;
   const activeSticker = STICKER_CATALOG.find((s) => s.code === selectedStickerCode) ?? null;
-  const activeStickerUnlocked = activeSticker
-    ? summary.badges.includes(activeSticker.code) || unlockedByStars.has(activeSticker.code)
-    : false;
+  const activeStickerUnlocked = activeSticker ? isStickerUnlocked(activeSticker.code) : false;
   const hasWellbeingAlert = metrics.suggestCalmMode || moodInsights.recentFatigueAlert;
 
   return (
@@ -332,12 +408,18 @@ export function StickerBookModal({
                   {practiceStreak.totalDays} Brave {practiceStreak.totalDays === 1 ? 'Day' : 'Days'}
                 </span>
               </span>
-              {allBaseUnlocked && (
-                <span className="sb-meta-pill sb-meta-pill--gold">
-                  <Crown size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span className={`sb-meta-pill sb-meta-pill--tier-${highestTier.id}`}>
+                <TierCrestIcon tier={highestTier.id} size={15} />
+                <span>
+                  {highestTier.label} ({highestTierCounts.unlocked}/{highestTierCounts.total})
+                </span>
+              </span>
+              {radiantComplete && (
+                <span className="sb-meta-pill sb-meta-pill--top25">
+                  <Award size={14} strokeWidth={2.3} aria-hidden="true" />
                   <span>
-                    Golden Tier ({goldenUnlockedCount}/{goldenStickers.length}) Golden Tier (
-                    {goldenUnlockedCount}/{goldenStickers.length})
+                    {top25Rank ? `Top #${top25Rank} · ` : 'Radiant · '}
+                    {currentPoints} pts
                   </span>
                 </span>
               )}
@@ -350,45 +432,75 @@ export function StickerBookModal({
           </button>
         </div>
 
-        {/* Segmented Tab Bar (Only shown when Educator opens modal) */}
-        {canEditPraise && (
-          <div role="tablist" aria-label="Rewards and Insights Sections" className="sb-tablist">
+        {/* Segmented Tab Bar */}
+        <div
+          role="tablist"
+          aria-label="Rewards and Profile Sections"
+          className="sb-tablist sb-tablist--flex"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'stickers'}
+            onClick={() => setActiveTab('stickers')}
+            className={`sb-tab-btn ${activeTab === 'stickers' ? 'sb-tab-btn--active' : ''}`}
+          >
+            <Palette size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{canEditPraise ? 'Stickers & Goal' : 'Stickers'}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'frames'}
+            onClick={() => setActiveTab('frames')}
+            className={`sb-tab-btn ${activeTab === 'frames' ? 'sb-tab-btn--active' : ''}`}
+          >
+            <Frame size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Profile Frame</span>
+          </button>
+          {radiantComplete && (
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'stickers'}
-              onClick={() => setActiveTab('stickers')}
-              className={`sb-tab-btn ${activeTab === 'stickers' ? 'sb-tab-btn--active' : ''}`}
+              aria-selected={activeTab === 'leaderboard'}
+              onClick={() => setActiveTab('leaderboard')}
+              className={`sb-tab-btn sb-tab-btn--top25 ${activeTab === 'leaderboard' ? 'sb-tab-btn--active' : ''}`}
             >
-              <Palette size={15} strokeWidth={2} aria-hidden="true" />
-              <span>Stickers &amp; Goal</span>
+              <Trophy size={15} strokeWidth={2.1} aria-hidden="true" />
+              <span>Top 25</span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'praise'}
-              onClick={() => setActiveTab('praise')}
-              className={`sb-tab-btn ${activeTab === 'praise' ? 'sb-tab-btn--active' : ''}`}
-            >
-              <Heart size={15} strokeWidth={2} aria-hidden="true" />
-              <span>Encouragement</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'insights'}
-              onClick={() => setActiveTab('insights')}
-              className={`sb-tab-btn ${activeTab === 'insights' ? 'sb-tab-btn--active' : ''}`}
-            >
-              <BarChart3 size={15} strokeWidth={2} aria-hidden="true" />
-              <span>Mood &amp; Insights</span>
-              {hasWellbeingAlert && <span aria-label="Attention needed" className="sb-alert-dot" />}
-            </button>
-          </div>
-        )}
+          )}
+          {canEditPraise && (
+            <>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'praise'}
+                onClick={() => setActiveTab('praise')}
+                className={`sb-tab-btn ${activeTab === 'praise' ? 'sb-tab-btn--active' : ''}`}
+              >
+                <Heart size={15} strokeWidth={2} aria-hidden="true" />
+                <span>Encouragement</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'insights'}
+                onClick={() => setActiveTab('insights')}
+                className={`sb-tab-btn ${activeTab === 'insights' ? 'sb-tab-btn--active' : ''}`}
+              >
+                <BarChart3 size={15} strokeWidth={2} aria-hidden="true" />
+                <span>Mood &amp; Insights</span>
+                {hasWellbeingAlert && (
+                  <span aria-label="Attention needed" className="sb-alert-dot" />
+                )}
+              </button>
+            </>
+          )}
+        </div>
 
         {/* TAB 1: STICKERS & TOKEN BOARD */}
-        {(!canEditPraise || activeTab === 'stickers') && (
+        {activeTab === 'stickers' && (
           <div>
             {/* Compact Token Board Bar */}
             <div className={`rf-journey-card ${goalCompleted ? 'rf-journey-card--complete' : ''}`}>
@@ -526,7 +638,8 @@ export function StickerBookModal({
                 <div className="sb-spotlight-info">
                   <StickerArtwork
                     code={activeSticker.code}
-                    size={48}
+                    tier={activeSticker.tier}
+                    size={50}
                     locked={!activeStickerUnlocked}
                   />
                   <div>
@@ -534,7 +647,7 @@ export function StickerBookModal({
                     <div className="sb-spotlight-desc">
                       {activeStickerUnlocked
                         ? activeSticker.description
-                        : `Collect more stars to unlock ${activeSticker.name}!`}
+                        : `Collect ${Math.max(0, activeSticker.requiredStars - summary.totalStars)} more stars to unlock ${activeSticker.name}!`}
                     </div>
                   </div>
                 </div>
@@ -565,45 +678,89 @@ export function StickerBookModal({
               </div>
             )}
 
-            {/* Series Tabs (defaults to Starter Friends so existing tests stay green) */}
-            <div
-              role="tablist"
-              aria-label="Sticker series"
-              style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}
-            >
-              {STICKER_SERIES.map((series) => {
-                const selected = activeSeries === series.id;
+            {/* Duolingo-Inspired 8-Tier League Ribbon */}
+            <div className="sb-tier-ribbon" role="tablist" aria-label="Sticker tiers">
+              {standardTiers.map((tier) => {
+                const selected = activeTier === tier.id;
+                const progress = tierProgressMap.get(tier.id) ?? { unlocked: 0, total: 6 };
+                const tierLocked = summary.totalStars < tier.minStars && progress.unlocked === 0;
                 return (
                   <button
-                    key={series.id}
+                    key={tier.id}
                     type="button"
                     role="tab"
                     aria-selected={selected}
-                    onClick={() => setActiveSeries(series.id)}
-                    className={`rf-small-btn ${selected ? 'rf-small-btn--accent' : ''}`}
-                    style={{ fontSize: '0.8rem', padding: '5px 10px' }}
+                    onClick={() => setActiveTier(tier.id)}
+                    className={`sb-tier-pill sb-tier-pill--${tier.id} ${selected ? 'sb-tier-pill--active' : ''} ${tierLocked ? 'sb-tier-pill--locked' : ''}`}
                   >
-                    {series.label}
+                    <TierCrestIcon tier={tier.id} size={18} />
+                    <span>{tier.shortLabel}</span>
+                    {tierLocked ? (
+                      <Lock size={11} strokeWidth={2.2} aria-hidden="true" />
+                    ) : (
+                      <span className="sb-tier-pill-count">
+                        {progress.unlocked}/{progress.total}
+                      </span>
+                    )}
                   </button>
                 );
               })}
+
+              <div className="sb-iridescent-group" aria-label="Iridescent tiers">
+                <span className="sb-iridescent-group-label">Iridescent</span>
+                <div className="sb-iridescent-group-btns">
+                  {iridescentTiers.map((tier) => {
+                    const selected = activeTier === tier.id;
+                    const progress = tierProgressMap.get(tier.id) ?? { unlocked: 0, total: 6 };
+                    const tierLocked =
+                      summary.totalStars < tier.minStars && progress.unlocked === 0;
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setActiveTier(tier.id)}
+                        className={`sb-tier-pill sb-tier-pill--${tier.id} ${selected ? 'sb-tier-pill--active' : ''} ${tierLocked ? 'sb-tier-pill--locked' : ''}`}
+                      >
+                        <TierCrestIcon tier={tier.id} size={18} />
+                        <span>{tier.shortLabel}</span>
+                        {tierLocked ? (
+                          <Lock size={11} strokeWidth={2.2} aria-hidden="true" />
+                        ) : (
+                          <span className="sb-tier-pill-count">
+                            {progress.unlocked}/{progress.total}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
-            {/* 3x2 Sticker Grid */}
+            {/* Active Tier Banner */}
+            <div className={`sb-tier-banner sb-tier-banner--${activeTier}`}>
+              <div className="sb-tier-banner-left">
+                <TierCrestIcon tier={activeTier} size={26} />
+                <div>
+                  <div className="sb-tier-banner-title">
+                    {activeTierMeta.label} Tier · {activeTierMeta.subtitle}
+                  </div>
+                  <div className="sb-tier-banner-sub">{activeTierMeta.unlockHint}</div>
+                </div>
+              </div>
+              <span className="sb-tier-banner-badge">
+                {activeTierCounts.unlocked} / {activeTierCounts.total}
+              </span>
+            </div>
+
+            {/* 3x2 Tier-Styled Sticker Grid */}
             <div className="sb-sticker-grid">
-              {visibleStickers.map((sticker, index) => {
+              {visibleStickers.map((sticker) => {
                 const required = getRequiredStars(sticker as unknown as Record<string, unknown>);
-                const unlocked =
-                  summary.badges.includes(sticker.code) || unlockedByStars.has(sticker.code);
-                const isGolden =
-                  activeSeries === 'golden'
-                    ? unlocked
-                    : allBaseUnlocked && index < goldenUnlockedCount;
+                const unlocked = isStickerUnlocked(sticker.code);
                 const starsLeft = Math.max(0, required - summary.totalStars);
-                const artworkCode =
-                  activeSeries === 'golden'
-                    ? (starterStickers[index]?.code ?? sticker.code)
-                    : sticker.code;
                 const isSelected = selectedStickerCode === sticker.code;
                 const isBuddy = favoriteBuddyCode === sticker.code;
 
@@ -611,13 +768,11 @@ export function StickerBookModal({
                   <button
                     key={sticker.code}
                     type="button"
-                    onClick={() => handleStickerCardClick(sticker, unlocked, isGolden, starsLeft)}
+                    onClick={() => handleStickerCardClick(sticker, unlocked, starsLeft)}
                     className={`sb-sticker-card ${
-                      isGolden
-                        ? 'sb-sticker-card--golden'
-                        : unlocked
-                          ? 'sb-sticker-card--unlocked'
-                          : 'sb-sticker-card--locked'
+                      unlocked
+                        ? `sb-sticker-card--unlocked sb-sticker-card--tier-${sticker.tier}`
+                        : 'sb-sticker-card--locked'
                     } ${isSelected ? 'sb-sticker-card--selected' : ''}`}
                   >
                     {isBuddy && (
@@ -626,30 +781,30 @@ export function StickerBookModal({
                         <span>Buddy</span>
                       </span>
                     )}
-                    <StickerArtwork code={artworkCode} size={56} locked={!unlocked} />
+                    <StickerArtwork
+                      code={sticker.code}
+                      tier={sticker.tier}
+                      size={58}
+                      locked={!unlocked}
+                    />
                     <div className="ms-icon-inline sb-sticker-name">
-                      {isGolden && <Crown size={14} strokeWidth={2.2} aria-hidden="true" />}
+                      {(sticker.tier === 'gold' ||
+                        sticker.tier === 'crimson' ||
+                        sticker.tier === 'ascendant' ||
+                        sticker.tier === 'radiant') &&
+                        unlocked && <Crown size={13} strokeWidth={2.2} aria-hidden="true" />}
                       <span>{sticker.name}</span>
                     </div>
                     <div className="sb-sticker-desc">{sticker.description}</div>
                     <div
                       className={`sb-sticker-status ${
-                        isGolden
-                          ? 'sb-sticker-status--golden'
-                          : unlocked
-                            ? 'sb-sticker-status--unlocked'
-                            : ''
+                        unlocked ? `sb-sticker-status--tier-${sticker.tier}` : ''
                       }`}
                     >
-                      {isGolden ? (
-                        <>
-                          <Crown size={12} strokeWidth={2.2} aria-hidden="true" />
-                          <span>Golden Sparkle</span>
-                        </>
-                      ) : unlocked ? (
+                      {unlocked ? (
                         <>
                           <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-                          <span>Unlocked</span>
+                          <span>{activeTierMeta.shortLabel}</span>
                         </>
                       ) : (
                         <>
@@ -663,82 +818,237 @@ export function StickerBookModal({
               })}
             </div>
 
-            {activeSeries === 'starter' && (
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: '10px 14px',
-                  borderRadius: 12,
-                  border: '1px solid var(--lp-border, #dce4f5)',
-                  background: 'var(--lp-surface-2, #f4f7ff)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                }}
-              >
-                {allBaseUnlocked ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      flexWrap: 'wrap',
-                    }}
+            {/* Tier Progression Footer */}
+            <div className="sb-tier-footer">
+              {radiantComplete && activeTier === 'radiant' ? (
+                <div className="sb-tier-footer-row">
+                  <span className="sb-tier-footer-strong">
+                    Radiant Mastered! Keep collecting points to climb the Top 25.
+                  </span>
+                  <button
+                    type="button"
+                    className="rf-small-btn rf-small-btn--accent"
+                    onClick={() => setActiveTab('leaderboard')}
                   >
-                    <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>
-                      ✨ Golden Tier Unlocked!
+                    <Trophy size={14} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Open Top 25</span>
+                  </button>
+                </div>
+              ) : activeTierCompleted && nextTierMeta ? (
+                <div className="sb-tier-footer-row">
+                  <span className="sb-tier-footer-strong">
+                    {activeTierMeta.label} Complete! Ready for {nextTierMeta.label}?
+                  </span>
+                  <button
+                    type="button"
+                    className="rf-small-btn rf-small-btn--accent"
+                    onClick={() => setActiveTier(nextTierMeta.id)}
+                  >
+                    <TierCrestIcon tier={nextTierMeta.id} size={15} />
+                    <span>Open {nextTierMeta.shortLabel}</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="sb-tier-footer-meta">
+                    <span>
+                      {activeTierCounts.unlocked} / {activeTierCounts.total} {activeTierMeta.label}{' '}
+                      stickers collected
                     </span>
-                    <button
-                      type="button"
-                      className="rf-small-btn rf-small-btn--accent"
-                      onClick={() => setActiveSeries('golden')}
-                    >
-                      Open Golden Tier
-                    </button>
+                    <span>
+                      {nextTierMeta
+                        ? `Unlock ${nextTierMeta.shortLabel} at ${nextTierMeta.minStars} ⭐`
+                        : `Complete Radiant at ${RADIANT_COMPLETION_STARS} ⭐ to unlock Top 25`}
+                    </span>
                   </div>
-                ) : (
-                  <>
+                  <div className="sb-tier-progress-track">
                     <div
+                      className={`sb-tier-progress-fill sb-tier-progress-fill--${activeTier}`}
                       style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                        color: 'var(--lp-muted, #4b5873)',
+                        width: `${Math.min(100, Math.round((activeTierCounts.unlocked / Math.max(1, activeTierCounts.total)) * 100))}%`,
                       }}
-                    >
-                      <span>
-                        {unlockedCount} / {starterStickers.length} Starter Friends collected
-                      </span>
-                      <span>Unlock Golden Tier at 18 ⭐</span>
-                    </div>
-                    <div
-                      style={{
-                        height: 6,
-                        borderRadius: 999,
-                        background: 'var(--lp-border, #dce4f5)',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div
-                        style={{
-                          height: '100%',
-                          width: `${Math.min(100, Math.round((unlockedCount / Math.max(1, starterStickers.length)) * 100))}%`,
-                          background: 'var(--lp-accent, #2563eb)',
-                          borderRadius: 999,
-                          transition: 'width 200ms ease',
-                        }}
-                      />
-                    </div>
-                  </>
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: PROFILE FRAME DECORATION STUDIO */}
+        {activeTab === 'frames' && (
+          <div className="sb-frames-panel" data-testid="profile-frames-panel">
+            <div className="sb-frame-preview-hero">
+              <DecoratedLearnerAvatar
+                studentId={student.id}
+                displayName={student.displayName}
+                avatarPreset={student.avatarEmoji}
+                avatarColor={student.avatarColor}
+                size={96}
+                frameId={profileFrame}
+                favoriteBuddyCode={favoriteBuddyCode}
+                top25Rank={top25Rank}
+              />
+              <div className="sb-frame-preview-copy">
+                <div className="sb-frame-preview-kicker">PROFILE SHOWCASE</div>
+                <div className="sb-frame-preview-name">{student.displayName}</div>
+                <div className="sb-frame-preview-meta">
+                  Frame:{' '}
+                  <strong>
+                    {PROFILE_FRAMES.find((f) => f.id === profileFrame)?.label ?? 'Classic'}
+                  </strong>
+                  {favoriteBuddyCode
+                    ? ' · Decked-out Buddy active'
+                    : ' · Pick a Sticker Buddy in Stickers tab'}
+                </div>
+                {top25Rank && (
+                  <div className="sb-frame-top25-callout">
+                    <Award size={14} strokeWidth={2.4} aria-hidden="true" />
+                    <span>Top 25 Champion Medal #{top25Rank} displayed on your profile!</span>
+                  </div>
                 )}
+              </div>
+            </div>
+
+            <div className="sb-frame-grid">
+              {PROFILE_FRAMES.map((frame) => {
+                const unlocked = isProfileFrameUnlocked(frame.id, summary.totalStars, top25Rank);
+                const equipped = profileFrame === frame.id;
+                const lockHint = frame.requiresTop25
+                  ? 'Finish Radiant & rank in Top 25'
+                  : `Unlock at ${frame.requiredStars} ⭐`;
+
+                return (
+                  <button
+                    key={frame.id}
+                    type="button"
+                    disabled={!unlocked}
+                    onClick={() => handleEquipFrame(frame.id, frame.label)}
+                    className={`sb-frame-card ${equipped ? 'sb-frame-card--equipped' : ''} ${!unlocked ? 'sb-frame-card--locked' : ''}`}
+                    aria-pressed={equipped}
+                  >
+                    <DecoratedLearnerAvatar
+                      studentId={student.id}
+                      displayName={student.displayName}
+                      avatarPreset={student.avatarEmoji}
+                      avatarColor={student.avatarColor}
+                      size={48}
+                      frameId={frame.id}
+                      top25Rank={frame.id === 'top25' ? (top25Rank ?? 1) : null}
+                    />
+                    <div className="sb-frame-card-title">{frame.label}</div>
+                    <div className="sb-frame-card-desc">{frame.description}</div>
+                    <div
+                      className={`sb-frame-card-pill ${
+                        equipped
+                          ? 'sb-frame-card-pill--equipped'
+                          : unlocked
+                            ? 'sb-frame-card-pill--ready'
+                            : ''
+                      }`}
+                    >
+                      {equipped ? (
+                        <>
+                          <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+                          <span>Equipped</span>
+                        </>
+                      ) : unlocked ? (
+                        <span>Equip Frame</span>
+                      ) : (
+                        <>
+                          <Lock size={11} strokeWidth={2.2} aria-hidden="true" />
+                          <span>{lockHint}</span>
+                        </>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: TOP 25 RADIANT LEADERBOARD (ONLY SHOWN AFTER COMPLETING RADIANT) */}
+        {radiantComplete && activeTab === 'leaderboard' && (
+          <div className="sb-leaderboard-panel" data-testid="radiant-top25-leaderboard">
+            <div className="sb-leaderboard-hero">
+              <div className="sb-leaderboard-hero-left">
+                <span className="sb-leaderboard-medal-icon" aria-hidden="true">
+                  <Trophy size={24} strokeWidth={2.2} />
+                </span>
+                <div>
+                  <div className="sb-leaderboard-title">Radiant Top 25 Hall of Stars</div>
+                  <div className="sb-leaderboard-sub">
+                    For learners who finished Iridescent: Radiant ({RADIANT_COMPLETION_STARS}+ ⭐)
+                    and keep collecting points.
+                  </div>
+                </div>
+              </div>
+              <div className="sb-leaderboard-my-points">
+                <span className="sb-leaderboard-my-pts-val">{currentPoints} pts</span>
+                <span className="sb-leaderboard-my-pts-rank">
+                  {top25Rank ? `Medal #${top25Rank}` : 'Radiant Finisher'}
+                </span>
+              </div>
+            </div>
+
+            {loadingLeaderboard && !leaderboard ? (
+              <div className="sb-leaderboard-empty">Loading Top 25 rankings...</div>
+            ) : leaderboard && leaderboard.entries.length > 0 ? (
+              <ol className="sb-leaderboard-list">
+                {leaderboard.entries.map((entry) => {
+                  const isPodium = entry.rank <= 3;
+                  return (
+                    <li
+                      key={entry.studentId}
+                      className={`sb-leaderboard-row ${entry.isCurrentLearner ? 'sb-leaderboard-row--me' : ''} ${isPodium ? `sb-leaderboard-row--rank-${entry.rank}` : ''}`}
+                    >
+                      <span
+                        className={`sb-rank-medal ${isPodium ? `sb-rank-medal--${entry.rank}` : ''}`}
+                        aria-label={`Rank ${entry.rank}`}
+                      >
+                        {isPodium ? (
+                          <Crown size={14} strokeWidth={2.4} aria-hidden="true" />
+                        ) : (
+                          <Award size={13} strokeWidth={2.3} aria-hidden="true" />
+                        )}
+                        <span>#{entry.rank}</span>
+                      </span>
+
+                      <LearnerAvatar
+                        studentId={entry.studentId}
+                        displayName={entry.displayName}
+                        avatarPreset={entry.avatarEmoji}
+                        avatarColor={entry.avatarColor}
+                        size={36}
+                      />
+
+                      <div className="sb-leaderboard-name-col">
+                        <div className="sb-leaderboard-name">
+                          <span>{entry.displayName}</span>
+                          {entry.isCurrentLearner && <span className="sb-you-pill">You</span>}
+                        </div>
+                        <div className="sb-leaderboard-stars">{entry.totalStars} ⭐ · Radiant</div>
+                      </div>
+
+                      <div className="sb-leaderboard-points-pill">
+                        <span>{entry.totalPoints}</span>
+                        <span className="sb-leaderboard-points-unit">pts</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <div className="sb-leaderboard-empty">
+                You reached Radiant! Keep completing activities to collect points and climb the Top
+                25.
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 2: EDUCATOR ENCOURAGEMENT NOTE */}
+        {/* TAB 4: EDUCATOR ENCOURAGEMENT NOTE */}
         {canEditPraise && activeTab === 'praise' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             <div className="sb-note-banner" style={{ marginBottom: 0 }}>
