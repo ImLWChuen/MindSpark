@@ -11,7 +11,14 @@ CREATE INDEX IF NOT EXISTS "VisualScheduleItem_activityId_idx" ON "VisualSchedul
 
 DO $$
 BEGIN
-  IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+  IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL
+     AND EXISTS (
+       SELECT 1
+       FROM pg_proc p
+       WHERE p.oid = to_regprocedure('public.rls_auto_enable()')
+         AND pg_get_userbyid(p.proowner) = current_user
+     )
+  THEN
     REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
       REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM anon;
