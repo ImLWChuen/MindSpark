@@ -69,32 +69,42 @@ describe('Client App Shell & Auth Routing', () => {
       updatedAt: new Date().toISOString(),
     });
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          students: [],
-          activities: [],
-          weeklySummary: {
-            completedActivitiesCount: 0,
-            activeLearnersCount: 0,
-            periodStart: '2026-11-27',
-            periodEnd: '2026-12-03',
-          },
-          dailySessions: {
-            startDate: '2026-11-27',
-            endDate: '2026-12-03',
-            totalCompleted: 0,
-            days: [],
-          },
-          recentActivity: [],
-          assignments: [],
-        }),
-        {
+    const emptyDashboardPayload = {
+      students: [],
+      activities: [],
+      weeklySummary: {
+        completedActivitiesCount: 0,
+        activeLearnersCount: 0,
+        periodStart: '2026-11-27',
+        periodEnd: '2026-12-03',
+      },
+      dailySessions: {
+        startDate: '2026-11-27',
+        endDate: '2026-12-03',
+        totalCompleted: 0,
+        days: [],
+      },
+      recentActivity: [],
+      assignments: [],
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(emptyDashboardPayload), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ notifications: [], unreadCount: 0 }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
-        },
-      ),
-    );
+        }),
+      );
+    });
 
     render(<App />);
     await waitFor(() => {

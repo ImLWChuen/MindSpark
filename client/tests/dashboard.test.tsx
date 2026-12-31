@@ -133,6 +133,11 @@ describe('Educator Dashboard', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     tokenStorage.clear();
+    try {
+      window.localStorage?.removeItem?.('ms_classroom_calm_mode');
+    } catch {
+      // Ignore storage stub differences
+    }
     window.location.hash = '';
   });
 
@@ -293,12 +298,24 @@ describe('Educator Dashboard', () => {
 
   it('renders empty state and Select learner control for a new educator', async () => {
     tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify(makeEmptyDashboard()), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    const emptyPayload = makeEmptyDashboard();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(emptyPayload), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ notifications: [], unreadCount: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
 
     render(<App />);
 
@@ -310,19 +327,29 @@ describe('Educator Dashboard', () => {
 
   it('shows error state with Retry button when dashboard request fails', async () => {
     tokenStorage.setSession('tok', 'ref', EDUCATOR_USER);
-    let callCount = 0;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
-      callCount += 1;
-      if (callCount === 1) {
+    let dashCallCount = 0;
+    const emptyPayload = makeEmptyDashboard();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/dashboard')) {
+        dashCallCount += 1;
+        if (dashCallCount === 1) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ message: 'Server error' }), {
+              status: 500,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
         return Promise.resolve(
-          new Response(JSON.stringify({ message: 'Server error' }), {
-            status: 500,
+          new Response(JSON.stringify(emptyPayload), {
+            status: 200,
             headers: { 'Content-Type': 'application/json' },
           }),
         );
       }
       return Promise.resolve(
-        new Response(JSON.stringify(makeEmptyDashboard()), {
+        new Response(JSON.stringify({ notifications: [], unreadCount: 0 }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
