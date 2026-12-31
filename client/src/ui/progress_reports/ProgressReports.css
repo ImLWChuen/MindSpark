@@ -222,6 +222,7 @@
 
 .pr-select,
 .pr-input {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -232,6 +233,16 @@
   background: var(--pr-surface);
   color: var(--pr-ink);
   font: 500 0.875rem/1.35 var(--pr-font);
+}
+
+input[type='date'].pr-input {
+  display: block;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input[type='date'].pr-input::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 .pr-input:focus,
@@ -363,6 +374,8 @@
 .pr-custom-date-field {
   display: grid;
   gap: 6px;
+  min-width: 0;
+  flex: 1 1 180px;
 }
 
 /* Progress Reports Index (Learners List) */
@@ -1334,8 +1347,9 @@
 /* Learning History Timeline */
 .pr-history-filters {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
   gap: 12px;
+  align-items: end;
 }
 
 .pr-filter-field {
@@ -1818,6 +1832,10 @@
 @media (max-width: 1120px) {
   .pr-kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pr-history-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .pr-two-col-overview {
