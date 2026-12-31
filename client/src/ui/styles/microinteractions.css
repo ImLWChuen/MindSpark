@@ -261,12 +261,20 @@
 
 .ms-swipe-actions {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  border-radius: 0 13px 13px 0;
+  overflow: hidden;
   display: flex;
   align-items: stretch;
   z-index: 1;
+}
+
+.ms-swipe-actions--hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .ms-swipe-action-btn {
@@ -295,8 +303,12 @@
   position: relative;
   z-index: 2;
   background: transparent;
-  will-change: transform;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-swipe-content--active,
+.ms-swipe-content--dragging {
+  will-change: transform;
 }
 
 .ms-swipe-content--dragging {

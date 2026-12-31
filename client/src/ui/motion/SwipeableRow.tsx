@@ -142,9 +142,14 @@ export function SwipeableRow({
     }
   }
 
+  const isRevealed = isDragging || offsetX !== 0;
+
   return (
     <div className={`ms-swipe-row ${className}`.trim()} onKeyDown={handleKeyDown}>
-      <div className="ms-swipe-actions" aria-hidden={offsetX === 0}>
+      <div
+        className={`ms-swipe-actions ${isRevealed ? '' : 'ms-swipe-actions--hidden'}`.trim()}
+        aria-hidden={offsetX === 0}
+      >
         {actions.map((action) => (
           <button
             key={action.id}
@@ -167,7 +172,9 @@ export function SwipeableRow({
       </div>
 
       <div
-        className={`ms-swipe-content ${isDragging ? 'ms-swipe-content--dragging' : ''}`}
+        className={`ms-swipe-content ${isRevealed ? 'ms-swipe-content--active' : ''} ${
+          isDragging ? 'ms-swipe-content--dragging' : ''
+        }`.trim()}
         style={{ transform: offsetX === 0 ? undefined : `translate3d(${offsetX}px, 0, 0)` }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
