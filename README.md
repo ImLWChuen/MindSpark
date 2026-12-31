@@ -1,4 +1,4 @@
-# PPDK Digital Learning Platform (Assignment 2 Prototype)
+# PPDK Digital Learning Platform
 
 A web/tablet learning application for special-needs (initially autistic) learners at **PPDK USM**, built following the 4+1 View Model architecture from Assignment 1 (Group 26).
 
@@ -64,9 +64,5 @@ Running `npm run db:seed` (and starting the dev server with `npm run dev`) autom
 
 - **Educators:**
   - `amina@ppdk.usm.my` / `educator123`
-  - `lohwchuen@student.usm.my` / `123456`
-  - `limpeixuan8@student.usm.my` / `123456`
-  - `koaykeying@student.usm.my` / `123456`
-  - `hanzheng05z@student.usm.my` / `123456`
-  - `chengxinyi@student.usm.my` / `123456`
-- **Admin:** `admin` (or `admin@ppdk.usm.my`) / `admin123`
+  
+- **Admin:** `admin@mindspark.my`) / `adminMS12345`
