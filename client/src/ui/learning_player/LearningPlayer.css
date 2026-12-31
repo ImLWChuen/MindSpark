@@ -5,16 +5,62 @@
  */
 
 .lp-shell {
+  position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--lp-bg, #f8f4eb);
   color: var(--lp-ink, #1b2435);
   display: flex;
   flex-direction: column;
+  isolation: isolate;
   padding: calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-top, 0px))
     calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-right, 0px))
     calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-bottom, 0px))
     calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-left, 0px));
+}
+
+.lp-scene-backdrop {
+  position: fixed;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.lp-scene-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(244, 247, 255, 0.46) 55%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+}
+
+.lp-shell[data-sensory-theme='dark_slate'] .lp-scene-backdrop::after {
+  background: rgba(15, 23, 42, 0.7);
+}
+
+.lp-shell--scene-bg .lp-topbar,
+.lp-shell--scene-bg .lp-question-stage {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.lp-shell[data-sensory-theme='dark_slate'].lp-shell--scene-bg .lp-topbar,
+.lp-shell[data-sensory-theme='dark_slate'].lp-shell--scene-bg .lp-question-stage {
+  background: rgba(30, 41, 59, 0.94);
+}
+
+.lp-shell[data-calm-mode='true'] {
+  background: var(--lp-bg, #f8f4eb) !important;
+}
+
+.lp-shell[data-calm-mode='true'] .lp-scene-backdrop {
+  display: none !important;
 }
 
 .lp-sr-only {

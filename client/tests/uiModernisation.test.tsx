@@ -90,7 +90,22 @@ const MOCK_ACTIVITIES: Activity[] = [
   },
 ];
 
+const TODAY_ISO = new Date().toISOString();
+const YESTERDAY_ISO = new Date(Date.now() - 36 * 60 * 60 * 1000).toISOString();
+
 const MOCK_ASSIGNMENTS: HydratedLearnerAssignment[] = [
+  {
+    id: 'asg-yesterday-done',
+    studentId: MOCK_STUDENT.id,
+    activityId: 'act-1',
+    assignedByEducatorId: MOCK_EDUCATOR.id,
+    difficulty: 'EASY',
+    status: 'COMPLETED',
+    queueOrder: 0,
+    assignedAt: YESTERDAY_ISO,
+    completedAt: YESTERDAY_ISO,
+    activity: MOCK_ACTIVITIES[0],
+  },
   {
     id: 'asg-done',
     studentId: MOCK_STUDENT.id,
@@ -99,7 +114,8 @@ const MOCK_ASSIGNMENTS: HydratedLearnerAssignment[] = [
     difficulty: 'EASY',
     status: 'COMPLETED',
     queueOrder: 1,
-    assignedAt: '2026-02-01T08:00:00.000Z',
+    assignedAt: TODAY_ISO,
+    completedAt: TODAY_ISO,
     activity: MOCK_ACTIVITIES[0],
   },
   {
@@ -110,7 +126,7 @@ const MOCK_ASSIGNMENTS: HydratedLearnerAssignment[] = [
     difficulty: 'EASY',
     status: 'PENDING',
     queueOrder: 2,
-    assignedAt: '2026-02-02T08:00:00.000Z',
+    assignedAt: new Date(Date.now() - 60_000).toISOString(),
     activity: MOCK_ACTIVITIES[1],
   },
   {
@@ -121,7 +137,7 @@ const MOCK_ASSIGNMENTS: HydratedLearnerAssignment[] = [
     difficulty: 'EASY',
     status: 'PENDING',
     queueOrder: 3,
-    assignedAt: '2026-02-03T08:00:00.000Z',
+    assignedAt: TODAY_ISO,
     activity: MOCK_ACTIVITIES[2],
   },
 ];
@@ -292,7 +308,7 @@ describe('MindSpark UI Modernisation (iOS 27 / macOS 26 & Duolingo Learning Path
     expect(progressbar.getAttribute('aria-valuenow')).toBe('33');
 
     const doneNode = within(pathSection).getByRole('button', {
-      name: 'Alphabet Match: Completed',
+      name: 'Alphabet Match: Completed, tap to replay',
     });
     const currentNode = within(pathSection).getByRole('button', {
       name: 'Counting Apples: Current',
@@ -305,9 +321,25 @@ describe('MindSpark UI Modernisation (iOS 27 / macOS 26 & Duolingo Learning Path
     expect(doneNode).toBeTruthy();
     expect(nextNode).toBeTruthy();
 
-    // Quick Stickers and Calm Corner pills are immediately accessible while activities remain
-    expect(screen.getByRole('button', { name: /Sticker/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Calm Corner/i })).toBeTruthy();
+    // Yesterday's completed activity is cleared from today's path; newest item sits on the right
+    const buttons = within(pathSection).getAllByRole('button');
+    expect(buttons).toHaveLength(3);
+    expect(buttons[2].getAttribute('aria-label')).toBe('Shape Sorter: Up next');
+
+    // Tapping a completed step replays it immediately
+    fireEvent.click(doneNode);
+    expect(onLaunchActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assignmentId: 'asg-done',
+        activity: MOCK_ACTIVITIES[0],
+      }),
+    );
+
+    // Stickers and Calm Corner live in the top Learner tools toolbar beside Whiteboard
+    const toolbar = screen.getByRole('toolbar', { name: 'Learner tools' });
+    expect(within(toolbar).getByRole('button', { name: /Sticker/i })).toBeTruthy();
+    expect(within(toolbar).getByRole('button', { name: /Calm Corner/i })).toBeTruthy();
+    expect(within(toolbar).getByRole('button', { name: 'Whiteboard' })).toBeTruthy();
 
     // Launching any teacher-assigned path node preserves teacher-controlled flexibility
     fireEvent.click(nextNode);
@@ -317,5 +349,57 @@ describe('MindSpark UI Modernisation (iOS 27 / macOS 26 & Duolingo Learning Path
         activity: MOCK_ACTIVITIES[2],
       }),
     );
+  });
+
+  it('enables horizontal scrolling when today has more than 6 Learning Path items', async () => {
+    const sevenToday: HydratedLearnerAssignment[] = Array.from({ length: 7 }, (_, i) => ({
+      id: `asg-day-${i + 1}`,
+      studentId: MOCK_STUDENT.id,
+      activityId: MOCK_ACTIVITIES[i % MOCK_ACTIVITIES.length].id,
+      assignedByEducatorId: MOCK_EDUCATOR.id,
+      difficulty: 'EASY',
+      status: i < 4 ? 'COMPLETED' : 'PENDING',
+      queueOrder: i + 1,
+      assignedAt: new Date(Date.now() - (7 - i) * 60_000).toISOString(),
+      completedAt: i < 4 ? new Date(Date.now() - (7 - i) * 60_000).toISOString() : undefined,
+      activity: MOCK_ACTIVITIES[i % MOCK_ACTIVITIES.length],
+    }));
+
+    vi.spyOn(learnerAuthService, 'listMyAssignments').mockResolvedValue(sevenToday);
+    vi.spyOn(learnerAuthService, 'listMyVisualSchedules').mockResolvedValue([]);
+    vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
+      studentId: MOCK_STUDENT.id,
+      totalStars: 8,
+      totalPoints: 80,
+      badges: [],
+      hasProvisionalRewards: false,
+    });
+    vi.spyOn(feedbackService, 'fetchTokenBoardFromServer').mockResolvedValue({
+      studentId: MOCK_STUDENT.id,
+      tokensEarned: 4,
+      targetTokens: 5,
+      goalLabel: 'Sticker break',
+      goalsCompletedCount: 1,
+      updatedAt: TODAY_ISO,
+    });
+    vi.spyOn(feedbackService, 'fetchPraiseFromServer').mockResolvedValue(null);
+
+    render(
+      <CalmModeProvider>
+        <ToastProvider>
+          <LearnerHomeShell
+            student={MOCK_STUDENT}
+            onStudentUpdated={vi.fn()}
+            onLaunchActivity={vi.fn()}
+            onLogout={vi.fn()}
+          />
+        </ToastProvider>
+      </CalmModeProvider>,
+    );
+
+    const pathSection = await screen.findByTestId('learner-learning-path');
+    const rail = pathSection.querySelector('ol');
+    expect(rail?.getAttribute('data-scrollable')).toBe('true');
+    expect(within(pathSection).getAllByRole('button')).toHaveLength(7);
   });
 });

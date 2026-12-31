@@ -6683,7 +6683,8 @@
    macOS 26 Grouped Sidebar Sections & Contextual Topbar Title
    ========================================================================== */
 .ms-nav-section-label {
-  padding: 6px 12px 4px;
+  display: block;
+  padding: 6px 12px 10px;
   font: 600 0.7rem/1.2 var(--font-apple, var(--font-ui));
   letter-spacing: 0.045em;
   text-transform: uppercase;
@@ -6693,8 +6694,8 @@
 
 .ms-nav-section-divider {
   list-style: none;
-  margin-top: 10px;
-  padding-top: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid rgba(229, 229, 234, 0.85);
 }
 

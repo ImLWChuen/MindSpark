@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -29,6 +38,7 @@ import {
   type Attempt,
   type ClassroomCommandRecord,
   type DifficultyLevel,
+  type LearnerBackgroundId,
   type LearningEventType,
   type ProgressionLevel,
   type Student,
@@ -72,6 +82,12 @@ import { createShuffleBag, PRAISE_LINES } from './voice/praiseLines.js';
 import { CelebrationHeroArtwork } from './artwork/index.js';
 import { isSpeechSynthesisSupported, speakPrompt, stopSpeech } from './audioPrompt.js';
 import { resolveLearnerTheme } from './learnerTheme.js';
+import {
+  getLearnerBackgroundOption,
+  LEARNER_BACKGROUND_OPTIONS,
+  readStoredLearnerBackground,
+} from '@ui/learner_home/learnerBackgrounds.js';
+import { sensorySound } from '@ui/rewards_feedback/soundSynthesizer.js';
 import './LearningPlayer.css';
 
 const WhiteboardView = lazy(() =>
@@ -556,6 +572,7 @@ export function LearningPlayer({
 
   function handleSelectOption(optionId: string, hasOptionAudio = false) {
     if (calmCornerOpen || activePauseCommand) return;
+    sensorySound.unlock();
     const nowMs = Date.now();
     // Motor debounce protection against accidental double-taps on the SAME option
     const lastSame = lastSameOptionTapRef.current;
@@ -614,6 +631,13 @@ export function LearningPlayer({
 
     if (!nextState.lastEvaluation) return;
     const celebrate = nextState.lastEvaluation.isCorrect && student.preferences.rewardsEnabled;
+    if (
+      nextState.lastEvaluation.isCorrect &&
+      student.preferences.celebrationSoundEnabled &&
+      !isCalmMode
+    ) {
+      sensorySound.playStarChime(true);
+    }
     const praiseLine = celebrate ? nextPraiseLine[locale]() : null;
     const speech = speakPrompt(
       praiseLine ?? nextState.lastEvaluation.feedbackMessage,
@@ -741,8 +765,16 @@ export function LearningPlayer({
 
   function handleAdvance() {
     if (calmCornerOpen || activePauseCommand) return;
+    sensorySound.unlock();
     stopSpeech();
     const nextState = advanceQuestion(sessionState);
+    if (
+      nextState.status === 'COMPLETED' &&
+      student.preferences.celebrationSoundEnabled &&
+      !isCalmMode
+    ) {
+      sensorySound.playCelebrationChime(true);
+    }
     setSessionState(nextState);
   }
 
@@ -933,10 +965,38 @@ export function LearningPlayer({
     totalQuestions > 0 ? Math.min(100, Math.round((completedCount / totalQuestions) * 100)) : 100;
   const isLastQuestion = sessionState.currentQuestionIndex + 1 >= totalQuestions;
 
+  const savedBackgroundId: LearnerBackgroundId = useMemo(() => {
+    const fromProfile = student.preferences.sensoryConfig?.visual.homeBackground;
+    if (fromProfile && LEARNER_BACKGROUND_OPTIONS.some((o) => o.id === fromProfile)) {
+      return fromProfile;
+    }
+    return readStoredLearnerBackground(student.id) ?? 'default';
+  }, [student.id, student.preferences.sensoryConfig?.visual.homeBackground]);
+
+  const effectiveBackgroundId: LearnerBackgroundId =
+    isCalmMode || resolvedTheme.theme === 'high_contrast' ? 'default' : savedBackgroundId;
+  const activeBackgroundOption = useMemo(
+    () => getLearnerBackgroundOption(effectiveBackgroundId),
+    [effectiveBackgroundId],
+  );
+  const hasFancyBackground = activeBackgroundOption.kind !== 'default';
+  const hasSceneBackground =
+    activeBackgroundOption.kind === 'scene' && Boolean(activeBackgroundOption.imageUrl);
+
+  const shellStyle = useMemo<CSSProperties>(() => {
+    const base: CSSProperties = { ...resolvedTheme.cssVars };
+    if (activeBackgroundOption.kind === 'gradient' && activeBackgroundOption.canvasBackground) {
+      base.background = activeBackgroundOption.canvasBackground;
+    }
+    return base;
+  }, [resolvedTheme.cssVars, activeBackgroundOption]);
+
   const shellClasses = [
     'lp-shell',
     'ms-sensory-root',
     !resolvedTheme.isReducedMotion ? 'lp-animated' : '',
+    hasFancyBackground ? 'lp-shell--custom-bg' : '',
+    hasSceneBackground ? 'lp-shell--scene-bg' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -971,9 +1031,17 @@ export function LearningPlayer({
     <div
       className={shellClasses}
       data-testid="learning-player"
+      data-home-bg={effectiveBackgroundId}
       {...resolvedTheme.dataAttributes}
-      style={resolvedTheme.cssVars}
+      style={shellStyle}
     >
+      {hasSceneBackground && activeBackgroundOption.imageUrl && (
+        <div
+          className="lp-scene-backdrop ms-calm-decorative"
+          aria-hidden="true"
+          style={{ backgroundImage: `url("${activeBackgroundOption.imageUrl}")` }}
+        />
+      )}
       <header className="lp-topbar">
         <div className="lp-learner-chip">
           <div className="lp-avatar-buddy-wrap">

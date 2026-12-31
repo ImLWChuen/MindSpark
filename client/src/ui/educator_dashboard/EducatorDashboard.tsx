@@ -141,7 +141,8 @@ export function EducatorDashboard({
   const [selectedDayKey, setSelectedDayKey] = useState<string>(todayKey);
   const [learnerFilterId, setLearnerFilterId] = useState<string>('ALL');
   const [chartWindow, setChartWindow] = useState<'7D' | '30D'>('7D');
-  const [tableSortAsc, setTableSortAsc] = useState<boolean>(true);
+  const [tableSortBy, setTableSortBy] = useState<'assignedAt' | 'title'>('assignedAt');
+  const [tableSortAsc, setTableSortAsc] = useState<boolean>(false);
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const [openRowMenuUp, setOpenRowMenuUp] = useState<boolean>(false);
   const [selectedLearnerId, setSelectedLearnerId] = useState<string>('');
@@ -368,6 +369,14 @@ export function EducatorDashboard({
       : learnerPulseSnapshots.filter((p) => p.student.id === learnerFilterId);
 
   const sortedAssignments = [...visibleAssignments].sort((a, b) => {
+    if (tableSortBy === 'assignedAt') {
+      const aTime = Date.parse(a.assignedAt) || 0;
+      const bTime = Date.parse(b.assignedAt) || 0;
+      if (aTime !== bTime) {
+        return tableSortAsc ? aTime - bTime : bTime - aTime;
+      }
+      return a.activityTitle.localeCompare(b.activityTitle);
+    }
     const cmp = a.activityTitle.localeCompare(b.activityTitle);
     return tableSortAsc ? cmp : -cmp;
   });
@@ -1055,13 +1064,36 @@ export function EducatorDashboard({
                       <button
                         type="button"
                         className="ms-ref-sort-btn"
-                        onClick={() => setTableSortAsc((prev) => !prev)}
+                        onClick={() => {
+                          if (tableSortBy === 'title') {
+                            setTableSortAsc((prev) => !prev);
+                          } else {
+                            setTableSortBy('title');
+                            setTableSortAsc(true);
+                          }
+                        }}
                       >
                         <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
                         <span>Activity name</span>
                       </button>
                     </th>
-                    <th>Assigned</th>
+                    <th>
+                      <button
+                        type="button"
+                        className="ms-ref-sort-btn"
+                        onClick={() => {
+                          if (tableSortBy === 'assignedAt') {
+                            setTableSortAsc((prev) => !prev);
+                          } else {
+                            setTableSortBy('assignedAt');
+                            setTableSortAsc(false);
+                          }
+                        }}
+                      >
+                        <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
+                        <span>Assigned</span>
+                      </button>
+                    </th>
                     <th>Learner</th>
                     <th>Status</th>
                     <th aria-label="Actions" />

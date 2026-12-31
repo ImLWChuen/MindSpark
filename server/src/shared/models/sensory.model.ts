@@ -105,7 +105,7 @@ export type LearnerBackgroundId =
   | 'gradient_sunny_orange'
   | 'gradient_mint_sky'
   | 'gradient_peach_blossom'
-  | 'scene_happy_farm'
+  | 'scene_race_track'
   | 'scene_sunny_school'
   | 'scene_cozy_home'
   | 'scene_green_park'
@@ -127,7 +127,7 @@ export const LEARNER_BACKGROUNDS: readonly LearnerBackgroundId[] = [
   'gradient_sunny_orange',
   'gradient_mint_sky',
   'gradient_peach_blossom',
-  'scene_happy_farm',
+  'scene_race_track',
   'scene_sunny_school',
   'scene_cozy_home',
   'scene_green_park',

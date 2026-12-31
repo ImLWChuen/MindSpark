@@ -2546,29 +2546,25 @@
   padding: 0 15px;
 }
 
-
 /* ==========================================================================
-   Apple iOS 28 Liquid Glass Sheet & macOS Golden Gate Permissions Surfaces
+   Edit / Add Learner Modal — Unified with Learning & Sensory Preferences UI
    ========================================================================== */
 
 .ms-ios-sheet {
   width: 100%;
-  max-width: 600px;
+  max-width: 640px;
   max-height: min(90vh, 90dvh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 28px;
-  background: rgba(242, 242, 247, 0.94);
-  backdrop-filter: blur(32px) saturate(185%);
-  -webkit-backdrop-filter: blur(32px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 22px;
+  background: #ffffff;
+  border: 1px solid #e5ebf3;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 28px 64px rgba(15, 23, 42, 0.24),
-    0 8px 24px rgba(15, 23, 42, 0.08);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-  color: #1d1d1f;
+    0 24px 56px rgba(15, 23, 42, 0.16),
+    0 4px 16px rgba(15, 23, 42, 0.06);
+  font-family: var(--font-ui);
+  color: var(--ink, #172033);
 }
 
 .ms-ios-sheet-header {
@@ -2576,11 +2572,9 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 22px 14px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid rgba(60, 60, 67, 0.12);
+  padding: 20px 24px 16px;
+  background: #ffffff;
+  border-bottom: 1px solid #eef2f7;
   flex-shrink: 0;
 }
 
@@ -2593,39 +2587,44 @@
   font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #1d1d1f;
+  color: var(--ink, #172033);
 }
 
 .ms-ios-sheet-subtitle {
-  margin: 3px 0 0;
-  font-size: 0.84rem;
-  color: #6e6e73;
-  line-height: 1.4;
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted, #64748b);
+  line-height: 1.45;
 }
 
 .ms-ios-close-btn {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
-  border-radius: 999px;
-  border: 1px solid rgba(60, 60, 67, 0.1);
-  background: rgba(118, 118, 128, 0.12);
-  color: #3c3c43;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, transform 120ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 120ms ease;
 }
 
 .ms-ios-close-btn:hover {
-  background: rgba(118, 118, 128, 0.2);
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
 }
 
 .ms-ios-close-btn:active {
-  transform: scale(0.94);
+  transform: scale(0.95);
 }
 
 .ms-ios-sheet-form {
@@ -2637,46 +2636,45 @@
 
 .ms-ios-sheet-body {
   overflow-y: auto;
-  padding: 18px 20px 20px;
+  padding: 20px 24px 24px;
   display: grid;
-  gap: 20px;
+  gap: 22px;
   min-height: 0;
   flex: 1 1 auto;
+  background: #ffffff;
 }
 
 .ms-ios-section {
   display: grid;
-  gap: 7px;
+  gap: 10px;
 }
 
 .ms-ios-section-label {
-  padding-left: 14px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #6e6e73;
+  padding-left: 2px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-transform: none;
+  color: var(--ink, #172033);
 }
 
 .ms-ios-group {
-  background: rgba(255, 255, 255, 0.94);
-  border-radius: 18px;
-  border: 1px solid rgba(60, 60, 67, 0.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1px 3px rgba(15, 23, 42, 0.04);
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e5ebf3;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   overflow: hidden;
 }
 
 .ms-ios-group--padded {
-  padding: 14px 16px;
+  padding: 16px 18px;
   display: grid;
   gap: 14px;
 }
 
 .ms-ios-row-wrap {
   display: grid;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.1);
+  border-bottom: 1px solid #eef2f7;
 }
 
 .ms-ios-row-wrap:last-child {
@@ -2684,17 +2682,17 @@
 }
 
 .ms-ios-row-wrap > .ms-field-error {
-  padding: 0 16px 10px;
+  padding: 0 18px 12px;
 }
 
 .ms-ios-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  min-height: 48px;
-  padding: 8px 16px;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.1);
+  gap: 16px;
+  min-height: 58px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #eef2f7;
 }
 
 .ms-ios-row-wrap > .ms-ios-row {
@@ -2706,35 +2704,44 @@
 }
 
 .ms-ios-row--switch {
-  padding: 12px 16px;
+  padding: 14px 18px;
 }
 
 .ms-ios-switch-copy {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
 }
 
 .ms-ios-row-label {
   font-size: 0.92rem;
-  font-weight: 500;
-  color: #1d1d1f;
+  font-weight: 600;
+  color: var(--ink, #172033);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
+.ms-ios-switch-copy .ms-ios-row-label.ms-icon-inline {
+  justify-content: flex-start;
+}
+
 .ms-ios-row-desc {
-  font-size: 0.78rem;
-  color: #6e6e73;
-  line-height: 1.35;
+  font-size: 0.82rem;
+  color: var(--ink-muted, #64748b);
+  line-height: 1.4;
 }
 
 .ms-ios-icon-badge {
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  background: #007aff;
-  color: #ffffff;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: var(--action, #0066cc);
+  border: 1px solid #dbeafe;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2743,41 +2750,48 @@
 
 .ms-ios-row-input,
 .ms-ios-row-select {
-  flex: 1 1 auto;
+  flex: 0 1 260px;
+  width: 100%;
+  max-width: 260px;
   min-width: 0;
-  min-height: 36px;
-  padding: 6px 8px;
-  border: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: transparent;
-  color: #1d1d1f;
+  background: #f8fafc;
+  color: var(--ink, #172033);
   font-family: inherit;
-  font-size: 0.93rem;
-  text-align: right;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
   outline: none;
-  transition: background-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .ms-ios-row-input:focus,
 .ms-ios-row-select:focus {
-  background: rgba(0, 122, 255, 0.08);
+  background: #ffffff;
+  border-color: var(--action, #0066cc);
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.14);
 }
 
 .ms-ios-row-select {
-  color: #007aff;
-  font-weight: 500;
+  color: var(--ink, #172033);
   cursor: pointer;
 }
 
 .ms-ios-switch-track.ms-switch-track--on {
-  background: #34c759;
-  border-color: #34c759;
+  background: var(--action, #0066cc);
+  border-color: var(--action, #0066cc);
 }
 
 .ms-ios-accom-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid rgba(60, 60, 67, 0.1);
+  border-bottom: 1px solid #eef2f7;
 }
 
 .ms-ios-accom-row {
@@ -2785,14 +2799,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 46px;
-  padding: 9px 16px;
-  font-size: 0.87rem;
+  min-height: 52px;
+  padding: 10px 18px;
+  font-size: 0.88rem;
   font-weight: 500;
-  color: #1d1d1f;
+  color: var(--ink, #172033);
   cursor: pointer;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.08);
-  border-right: 1px solid rgba(60, 60, 67, 0.08);
+  border-bottom: 1px solid #eef2f7;
+  border-right: 1px solid #eef2f7;
+  transition: background-color 140ms ease;
+}
+
+.ms-ios-accom-row:hover:not(.ms-ios-accom-row--disabled) {
+  background: #f8fafc;
 }
 
 .ms-ios-accom-row:nth-child(even) {
@@ -2809,22 +2828,22 @@
 }
 
 .ms-ios-checkbox {
-  width: 20px;
-  height: 20px;
-  accent-color: #007aff;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action, #0066cc);
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .ms-ios-status-note {
-  font-size: 0.78rem;
-  color: #6e6e73;
-  line-height: 1.35;
+  font-size: 0.82rem;
+  color: var(--ink-muted, #64748b);
+  line-height: 1.4;
 }
 
 .ms-ios-segmented {
-  background: rgba(118, 118, 128, 0.12);
-  border: none;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
   padding: 3px;
   border-radius: 12px;
 }
@@ -2835,9 +2854,9 @@
   padding: 12px 16px;
   border: none;
   background: transparent;
-  color: #1d1d1f;
+  color: var(--ink, #172033);
   font-family: inherit;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   line-height: 1.45;
   resize: vertical;
   outline: none;
@@ -2849,37 +2868,62 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-top: 1px solid rgba(60, 60, 67, 0.12);
+  padding: 14px 24px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #ffffff;
+  border-top: 1px solid #eef2f7;
   flex-shrink: 0;
 }
 
-/* iOS 28 & macOS Golden Gate Capsule Buttons */
+@media (max-width: 560px) {
+  .ms-ios-row:not(.ms-ios-row--switch) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .ms-ios-row-input,
+  .ms-ios-row-select {
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+
+  .ms-ios-accom-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-ios-accom-row {
+    border-right: none;
+  }
+
+  .ms-ios-accom-row:nth-last-child(2) {
+    border-bottom: 1px solid #eef2f7;
+  }
+}
+
+/* Primary & Secondary Capsule Buttons */
 .ms-ios-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 42px;
   padding: 8px 18px;
-  border-radius: 999px;
+  border-radius: 12px;
   border: 1px solid transparent;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  font-family: var(--font-ui);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
   transition:
     background-color 140ms ease,
+    border-color 140ms ease,
     transform 120ms ease,
     box-shadow 140ms ease;
 }
 
 .ms-ios-btn:active:enabled {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .ms-ios-btn:disabled {
@@ -2888,22 +2932,24 @@
 }
 
 .ms-ios-btn--primary {
-  background: #007aff;
+  background: var(--action, #0066cc);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 122, 255, 0.28);
+  box-shadow: 0 2px 6px rgba(0, 102, 204, 0.22);
 }
 
 .ms-ios-btn--primary:hover:enabled {
-  background: #0066d6;
+  background: var(--action-hover, #005bb8);
 }
 
 .ms-ios-btn--secondary {
-  background: rgba(118, 118, 128, 0.12);
-  color: #1d1d1f;
+  background: #ffffff;
+  border-color: #dce3ed;
+  color: var(--ink, #172033);
 }
 
 .ms-ios-btn--secondary:hover:enabled {
-  background: rgba(118, 118, 128, 0.2);
+  background: #f8fafc;
+  border-color: #cbd5e1;
 }
 
 .ms-ios-btn--subtle {
@@ -3173,7 +3219,9 @@
   justify-content: center;
   border: none;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .ms-gg-token-remove:hover {

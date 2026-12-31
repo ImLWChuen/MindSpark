@@ -21,6 +21,7 @@ import {
   Palette,
   PenTool,
   Play,
+  RotateCcw,
   Settings,
   SlidersHorizontal,
   Sparkles,
@@ -135,6 +136,20 @@ function estimateDurationMinutes(activity: Activity): number {
   return 4;
 }
 
+function getLocalCalendarDayKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function isSameLocalCalendarDay(iso: string | undefined, dayKey: string): boolean {
+  if (!iso) return false;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return getLocalCalendarDayKey(parsed) === dayKey;
+}
+
 function hasScopedDraft(studentId: string, assignment: HydratedLearnerAssignment): boolean {
   if (assignment.status === 'INCOMPLETE') return true;
   if (
@@ -207,8 +222,40 @@ export function LearnerHomeShell({
   const [parentNoteError, setParentNoteError] = useState<string | null>(null);
   const [parentNoteSending, setParentNoteSending] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
+  const [calendarDayKey, setCalendarDayKey] = useState<string>(() => getLocalCalendarDayKey());
   const { locale, setLocale, t } = useI18n();
   const { isCalmMode, toggleCalmMode } = useCalmMode();
+
+  // Auto-reset daily Learning Path right after local midnight (or on morning wake)
+  useEffect(() => {
+    const syncDay = () => {
+      const current = getLocalCalendarDayKey();
+      setCalendarDayKey((prev) => (prev === current ? prev : current));
+    };
+
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      0,
+      250,
+    );
+    const msUntilMidnight = Math.max(1000, nextMidnight.getTime() - now.getTime());
+    const midnightTimer = window.setTimeout(syncDay, msUntilMidnight);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncDay();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearTimeout(midnightTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [calendarDayKey]);
 
   const resolvedTheme = useMemo(
     () => resolveLearnerTheme(student, { calmMode: isCalmMode }),
@@ -319,20 +366,39 @@ export function LearnerHomeShell({
     () => assignments.filter((a) => a.status !== 'COMPLETED').slice(0, 3),
     [assignments],
   );
-  const completedCount = useMemo(
-    () => assignments.filter((a) => a.status === 'COMPLETED').length,
+  const completedTodayItems = useMemo(
+    () =>
+      assignments
+        .filter(
+          (a) =>
+            a.status === 'COMPLETED' &&
+            isSameLocalCalendarDay(a.completedAt ?? a.assignedAt, calendarDayKey),
+        )
+        .sort(
+          (a, b) =>
+            (Date.parse(a.completedAt ?? a.assignedAt) || 0) -
+            (Date.parse(b.completedAt ?? b.assignedAt) || 0),
+        ),
+    [assignments, calendarDayKey],
+  );
+  const pendingPathItems = useMemo(
+    () =>
+      assignments
+        .filter((a) => a.status !== 'COMPLETED')
+        .sort((a, b) => (Date.parse(a.assignedAt) || 0) - (Date.parse(b.assignedAt) || 0)),
     [assignments],
   );
-  const totalAssignedCount = assignments.length;
+  const learningPathItems = useMemo(
+    () => [...completedTodayItems, ...pendingPathItems],
+    [completedTodayItems, pendingPathItems],
+  );
+  const completedCount = completedTodayItems.length;
+  const totalAssignedCount = learningPathItems.length;
   const pathProgressPct =
     totalAssignedCount > 0
       ? Math.min(100, Math.round((completedCount / totalAssignedCount) * 100))
       : 0;
-  const learningPathItems = useMemo(() => {
-    const completed = assignments.filter((a) => a.status === 'COMPLETED');
-    const pending = assignments.filter((a) => a.status !== 'COMPLETED');
-    return [...completed, ...pending].slice(0, 6);
-  }, [assignments]);
+  const isPathScrollable = learningPathItems.length > 6;
 
   const effectiveBackgroundId: LearnerBackgroundId =
     isCalmMode || resolvedTheme.theme === 'high_contrast' ? 'default' : selectedBackground;
@@ -532,6 +598,34 @@ export function LearnerHomeShell({
 
           <div className="ms-learner-header-actions" style={{ position: 'relative' }}>
             <div className="ms-learner-control-dock" role="toolbar" aria-label="Learner tools">
+              <button
+                type="button"
+                className={`ms-hover-pill-btn ${stickerBookOpen ? 'ms-hover-pill-btn--active' : ''}`}
+                title={t('home.openStickers')}
+                aria-label={t('home.openStickers')}
+                onClick={() => {
+                  stopSpeech();
+                  setSettingsMenuOpen(false);
+                  setStickerBookOpen(true);
+                }}
+              >
+                <Sparkles size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">Stickers</span>
+              </button>
+              <button
+                type="button"
+                className={`ms-hover-pill-btn ${calmCornerOpen ? 'ms-hover-pill-btn--active' : ''}`}
+                title={t('home.calmCorner')}
+                aria-label={t('home.calmCorner')}
+                onClick={() => {
+                  stopSpeech();
+                  setSettingsMenuOpen(false);
+                  setCalmCornerOpen(true);
+                }}
+              >
+                <Heart size={17} strokeWidth={2} aria-hidden="true" />
+                <span className="ms-hover-pill-label">{t('home.calmCorner')}</span>
+              </button>
               <button
                 type="button"
                 className="ms-hover-pill-btn"
@@ -784,35 +878,17 @@ export function LearnerHomeShell({
             <h2 id="my-activities-heading" className="ms-learner-section-title">
               {t('home.myActivities')}
             </h2>
-            <div className="ms-learner-quick-strip">
-              <button
-                type="button"
-                className="ms-duo-quick-pill ms-duo-quick-pill--stickers"
-                onClick={() => setStickerBookOpen(true)}
+            {totalAssignedCount > 0 && (
+              <span
+                className="ms-duo-progress-pill"
+                aria-label={`${completedCount} of ${totalAssignedCount} completed`}
               >
-                <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />
-                <span>{t('home.openStickers')}</span>
-              </button>
-              <button
-                type="button"
-                className="ms-duo-quick-pill ms-duo-quick-pill--calm"
-                onClick={() => setCalmCornerOpen(true)}
-              >
-                <Heart size={15} strokeWidth={2.2} aria-hidden="true" />
-                <span>{t('home.calmCorner')}</span>
-              </button>
-              {totalAssignedCount > 0 && (
-                <span
-                  className="ms-duo-progress-pill"
-                  aria-label={`${completedCount} of ${totalAssignedCount} completed`}
-                >
-                  <CheckCircle2 size={15} strokeWidth={2.3} aria-hidden="true" />
-                  <span>
-                    {completedCount}/{totalAssignedCount} Done
-                  </span>
+                <CheckCircle2 size={15} strokeWidth={2.3} aria-hidden="true" />
+                <span>
+                  {completedCount}/{totalAssignedCount} Done
                 </span>
-              )}
-            </div>
+              </span>
+            )}
           </div>
 
           {!loading && !loadError && learningPathItems.length > 0 && (
@@ -843,16 +919,17 @@ export function LearnerHomeShell({
                   style={{ width: `${pathProgressPct}%` }}
                 />
               </div>
-              <ol className="ms-duo-path-rail">
+              <ol
+                className={`ms-duo-path-rail ${isPathScrollable ? 'ms-duo-path-rail--scrollable' : ''}`}
+                data-scrollable={isPathScrollable ? 'true' : 'false'}
+              >
                 {learningPathItems.map((item, idx) => {
                   const isDone = item.status === 'COMPLETED';
                   const isCurrent = nowItem?.id === item.id;
-                  const stateLabel = isDone ? 'Completed' : isCurrent ? 'Current' : 'Up next';
+                  const stateLabel = isDone ? 'Replay' : isCurrent ? 'Current' : 'Up next';
+                  const ariaStatus = isDone ? 'Completed, tap to replay' : stateLabel;
                   return (
-                    <li
-                      key={item.id}
-                      className={`ms-duo-path-step ${idx % 2 === 1 ? 'ms-duo-path-step--offset' : ''}`}
-                    >
+                    <li key={item.id} className="ms-duo-path-step">
                       <button
                         type="button"
                         className={`ms-duo-path-node ${
@@ -862,9 +939,9 @@ export function LearnerHomeShell({
                               ? 'ms-duo-path-node--current'
                               : 'ms-duo-path-node--upcoming'
                         }`}
-                        title={item.activity.title}
+                        title={isDone ? `Replay ${item.activity.title}` : item.activity.title}
                         aria-current={isCurrent ? 'step' : undefined}
-                        aria-label={`${item.activity.title}: ${stateLabel}`}
+                        aria-label={`${item.activity.title}: ${ariaStatus}`}
                         onClick={() => launchAssignment(item)}
                       >
                         <span className="ms-duo-path-circle" aria-hidden="true">
@@ -877,7 +954,10 @@ export function LearnerHomeShell({
                           )}
                         </span>
                         <span className="ms-duo-path-label">Step {idx + 1}</span>
-                        <span className="ms-duo-path-state">{stateLabel}</span>
+                        <span className="ms-duo-path-state">
+                          {isDone && <RotateCcw size={11} strokeWidth={2.4} aria-hidden="true" />}
+                          <span>{stateLabel}</span>
+                        </span>
                       </button>
                     </li>
                   );
@@ -919,36 +999,6 @@ export function LearnerHomeShell({
                     <span>{t(`mood.${opt.value}` as Parameters<typeof t>[0], opt.label)}</span>
                   </button>
                 ))}
-              </div>
-
-              <div className="ms-learner-dual-exits">
-                <button
-                  type="button"
-                  className="ms-learner-start-btn ms-duo-btn-primary"
-                  onClick={() => setStickerBookOpen(true)}
-                >
-                  <Sparkles size={20} aria-hidden="true" />
-                  {t('home.openStickers')}
-                </button>
-                <button
-                  type="button"
-                  className="ms-learner-action-btn ms-learner-action-btn--lg ms-duo-btn-secondary"
-                  onClick={() => {
-                    stopSpeech();
-                    setWhiteboardOpen(true);
-                  }}
-                >
-                  <PenTool size={20} aria-hidden="true" />
-                  Whiteboard
-                </button>
-                <button
-                  type="button"
-                  className="ms-learner-action-btn ms-learner-action-btn--lg ms-duo-btn-secondary"
-                  onClick={() => setCalmCornerOpen(true)}
-                >
-                  <Heart size={20} aria-hidden="true" />
-                  {t('home.calmCorner')}
-                </button>
               </div>
 
               <span className="ms-learner-saved-badge" role="status">
