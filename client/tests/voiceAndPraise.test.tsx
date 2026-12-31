@@ -9,7 +9,11 @@ import {
   learningEngineService,
 } from '@service/learning_engine/index.js';
 import { LearningPlayer } from '@ui/learning_player/index.js';
-import { selectPreferredVoice } from '@ui/learning_player/audioPrompt.js';
+import {
+  buildClipWordTimeline,
+  resolveTimelineCharIndex,
+  selectPreferredVoice,
+} from '@ui/learning_player/audioPrompt.js';
 import { createShuffleBag, PRAISE_LINES } from '@ui/learning_player/voice/praiseLines.js';
 import { voiceKey } from '@ui/learning_player/voice/voiceKey.js';
 import { listVoiceLines } from '@ui/learning_player/voice/voiceLines.js';
@@ -82,6 +86,33 @@ describe('Recorded voice', () => {
     expect(selectPreferredVoice(voices, 'en-MY')?.name).toContain('Natural');
     expect(selectPreferredVoice(voices, 'ms-MY')?.name).toBe('Google Bahasa Indonesia');
     expect(selectPreferredVoice(voices.slice(0, 1), 'en-MY')?.name).toContain('David');
+  });
+
+  it('weights clip word highlights by syllables, alphanumeric expansions, and punctuation pauses without highlighting dashes', () => {
+    const line =
+      'Board shows: "Rapid Bus T601 - Komtar - Platform 3 - 5 min". Where should you wait?';
+    const timeline = buildClipWordTimeline(line);
+
+    // Bare "-" separators are pauses, never highlighted as words
+    expect(timeline.some((entry) => entry.word === '-')).toBe(false);
+
+    const bus = timeline.find((entry) => entry.word === 'Bus');
+    const code = timeline.find((entry) => entry.word === 'T601');
+    const shows = timeline.find((entry) => entry.word === 'shows:');
+    const board = timeline.find((entry) => entry.word === 'Board');
+    expect(bus && code && shows && board).toBeTruthy();
+
+    // T601 ("T six zero one") + dash pause gets substantially more time than "Bus"
+    expect(code!.endFrac - code!.startFrac).toBeGreaterThan((bus!.endFrac - bus!.startFrac) * 2);
+    // "shows:" holds longer than "Board" because of the colon pause
+    expect(shows!.endFrac - shows!.startFrac).toBeGreaterThan(board!.endFrac - board!.startFrac);
+
+    // Lead-in silence (< 20ms) returns null, mid-clip resolves cleanly inside the sentence
+    expect(resolveTimelineCharIndex(timeline, 0.01, 5.0)).toBeNull();
+    const nearStart = resolveTimelineCharIndex(timeline, 0.06, 5.0);
+    expect(nearStart?.charIndex).toBe(0);
+    const nearEnd = resolveTimelineCharIndex(timeline, 4.85, 5.0);
+    expect(nearEnd?.charIndex).toBe(line.lastIndexOf('wait?'));
   });
 });
 

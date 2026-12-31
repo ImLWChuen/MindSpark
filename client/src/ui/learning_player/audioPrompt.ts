@@ -29,12 +29,249 @@ interface SpeechJob {
 
 /** Some browsers never report the end of speech; do not hold the next line for ever. */
 const QUEUE_TIMEOUT_MS = 12000;
+/** Exact padding applied by client/scripts/generate-voice.mts (adelay=40, apad=0.12). */
+const CLIP_LEAD_PAD_SEC = 0.04;
+const CLIP_TRAIL_PAD_SEC = 0.12;
+
+export interface ClipWordTiming {
+  word: string;
+  charIndex: number;
+  charLength: number;
+  /** Normalized start within the spoken window [0, 1]. */
+  startFrac: number;
+  /** Normalized end within the spoken window [0, 1] (including trailing pause hold). */
+  endFrac: number;
+}
+
+const FAST_FUNCTION_WORDS = new Set([
+  'a',
+  'an',
+  'the',
+  'to',
+  'of',
+  'in',
+  'on',
+  'at',
+  'by',
+  'for',
+  'or',
+  'is',
+  'it',
+  'be',
+  'as',
+  'we',
+  'you',
+  'and',
+]);
+
+const SPOKEN_ABBREVIATION_WEIGHTS: Record<string, number> = {
+  min: 2.2,
+  mins: 2.3,
+  hr: 2.0,
+  hrs: 2.1,
+  sec: 2.1,
+  secs: 2.2,
+  cm: 3.1,
+  km: 3.4,
+  kg: 3.2,
+  ml: 3.4,
+  rm: 2.1,
+  am: 2.0,
+  pm: 2.0,
+};
+
+function countWordSyllables(rawWord: string): number {
+  const lower = rawWord.toLowerCase().replace(/[^a-z]/g, '');
+  if (!lower) return 1;
+  if (lower.length <= 2) return 1;
+  const trimmed = lower.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+  const groups = trimmed.match(/[aeiouy]{1,2}/g);
+  return Math.max(1, groups ? groups.length : 1);
+}
+
+function estimateNumericWeight(numStr: string): number {
+  const clean = numStr.replace(/,/g, '');
+  if (/^\d{1,2}:\d{2}$/.test(clean)) return 3.8; // e.g. "07:30"
+  if (/^\d+\.\d+$/.test(clean)) {
+    const [whole, frac] = clean.split('.');
+    return estimateNumericWeight(whole) + 1.2 + frac.length * 1.1;
+  }
+  const n = Number(clean);
+  if (!Number.isFinite(n)) return Math.max(1.2, clean.length * 1.1);
+  if (n < 10) return 1.25;
+  if (n < 20) return 1.7;
+  if (n < 100) return 2.3;
+  if (n < 1000) return 3.3;
+  return 4.2;
+}
+
+function estimateTokenSpokenWeight(token: string): { spoken: number; pauseAfter: number } {
+  // Strip surrounding quotation marks / brackets while preserving inner content & trailing punctuation
+  const stripped = token.replace(/^["“”'‘’([{]+/, '');
+  const trailingPunctMatch = stripped.match(/([.,!?;:"“”'‘’)\]}]+)$/);
+  const trailingPunct = trailingPunctMatch ? trailingPunctMatch[1] : '';
+  const core = stripped.replace(/[.,!?;:"“”'‘’)\]}]+$/, '');
+
+  // Pure separator / punctuation tokens (e.g. "-", "—", "|", "/") are pauses, not spoken words
+  if (!core || /^[-–—|•·/]+$/.test(core)) {
+    const isDashSep = /^[-–—|]+$/.test(token);
+    return { spoken: 0, pauseAfter: isDashSep ? 2.6 : 1.0 };
+  }
+
+  let pauseAfter = 0;
+  if (/[.!?]/.test(trailingPunct)) pauseAfter = 3.6;
+  else if (/[:;]/.test(trailingPunct)) pauseAfter = 2.6;
+  else if (/,/.test(trailingPunct)) pauseAfter = 1.7;
+
+  // Math / symbol tokens spoken as words in generate-voice.mts
+  if (core === '+') return { spoken: 1.35, pauseAfter };
+  if (core === '=') return { spoken: 2.0, pauseAfter };
+  if (core === '%') return { spoken: 2.0, pauseAfter };
+  if (core === '×' || core === '*') return { spoken: 1.4, pauseAfter };
+  if (core === '÷') return { spoken: 2.6, pauseAfter };
+
+  // Malaysian currency like "RM10" or "RM12.50" -> spoken as "<amount> ringgit"
+  const rmMatch = /^RM(\d+(?:\.\d{1,2})?)$/i.exec(core);
+  if (rmMatch) {
+    return { spoken: estimateNumericWeight(rmMatch[1]) + 2.1, pauseAfter };
+  }
+
+  // Unit-attached numbers like "5cm", "10%"
+  const pctMatch = /^(\d+(?:\.\d+)?)%$/.exec(core);
+  if (pctMatch) {
+    return { spoken: estimateNumericWeight(pctMatch[1]) + 2.0, pauseAfter };
+  }
+  const unitMatch = /^(\d+(?:\.\d+)?)(cm|km|kg|ml|min|mins|hr|hrs)$/i.exec(core);
+  if (unitMatch) {
+    const unitWeight = SPOKEN_ABBREVIATION_WEIGHTS[unitMatch[2].toLowerCase()] ?? 2.0;
+    return { spoken: estimateNumericWeight(unitMatch[1]) + unitWeight, pauseAfter };
+  }
+
+  // Pure numbers or clock times
+  if (/^\d[\d,.:]*$/.test(core)) {
+    return { spoken: estimateNumericWeight(core), pauseAfter };
+  }
+
+  // Alphanumeric transit/bus codes like "T601" -> letter + individual digits ("T six zero one")
+  const codeMatch = /^([A-Za-z]{1,2})(\d+)$/.exec(core);
+  if (codeMatch) {
+    const letters = codeMatch[1].length * 1.15;
+    const digits = codeMatch[2].length * 1.25;
+    return { spoken: letters + digits, pauseAfter };
+  }
+
+  // Known abbreviations
+  const lowerCore = core.toLowerCase();
+  if (lowerCore in SPOKEN_ABBREVIATION_WEIGHTS) {
+    return { spoken: SPOKEN_ABBREVIATION_WEIGHTS[lowerCore], pauseAfter };
+  }
+
+  // Short ALL-CAPS acronyms like "CH" or "USM" -> spelled letter-by-letter
+  if (/^[A-Z]{2,4}$/.test(core)) {
+    return { spoken: core.length * 1.25, pauseAfter };
+  }
+
+  // Hyphenated words like "step-by-step"
+  if (core.includes('-')) {
+    const parts = core.split('-').filter(Boolean);
+    const weight = parts.reduce((sum, part) => sum + 0.35 + countWordSyllables(part), 0);
+    return { spoken: Math.max(1.2, weight), pauseAfter };
+  }
+
+  // Fast function words vs normal English words
+  if (FAST_FUNCTION_WORDS.has(lowerCore)) {
+    return { spoken: 0.9, pauseAfter };
+  }
+
+  const syllables = countWordSyllables(core);
+  return { spoken: 0.4 + syllables * 1.0, pauseAfter };
+}
+
+/**
+ * Estimates a realistic word-by-word timeline over [0, 1] for a pre-recorded voice clip,
+ * accounting for syllables, spoken expansions (T601, RM10, 5 min), and punctuation pauses.
+ */
+export function buildClipWordTimeline(text: string): ClipWordTiming[] {
+  const entries: Array<{
+    word: string;
+    charIndex: number;
+    charLength: number;
+    spoken: number;
+    pauseAfter: number;
+  }> = [];
+
+  const regex = /\S+/g;
+  let match: RegExpExecArray | null = regex.exec(text);
+  while (match !== null) {
+    const word = match[0];
+    const { spoken, pauseAfter } = estimateTokenSpokenWeight(word);
+    if (spoken > 0) {
+      entries.push({
+        word,
+        charIndex: match.index,
+        charLength: word.length,
+        spoken,
+        pauseAfter,
+      });
+    } else if (entries.length > 0) {
+      // Attach separator pauses (like " - ") onto the preceding spoken word's hold window
+      entries[entries.length - 1].pauseAfter += pauseAfter;
+    }
+    match = regex.exec(text);
+  }
+
+  if (entries.length === 0) return [];
+  // Do not add a trailing pause after the final word (handled by CLIP_TRAIL_PAD_SEC)
+  entries[entries.length - 1].pauseAfter = 0;
+
+  const totalWeight = entries.reduce((sum, e) => sum + e.spoken + e.pauseAfter, 0);
+  if (totalWeight <= 0) return [];
+
+  let cursor = 0;
+  return entries.map((e, i) => {
+    const startFrac = cursor / totalWeight;
+    cursor += e.spoken + e.pauseAfter;
+    const endFrac = i === entries.length - 1 ? 1 : cursor / totalWeight;
+    return {
+      word: e.word,
+      charIndex: e.charIndex,
+      charLength: e.charLength,
+      startFrac,
+      endFrac,
+    };
+  });
+}
+
+/** Maps a clip's current playback timestamp to the active word's character index, or -1 during lead-in silence. */
+export function resolveTimelineCharIndex(
+  timeline: ClipWordTiming[],
+  currentTimeSec: number,
+  durationSec: number,
+): { charIndex: number; charLength: number } | null {
+  if (timeline.length === 0 || !Number.isFinite(durationSec) || durationSec <= 0) return null;
+  if (!Number.isFinite(currentTimeSec) || currentTimeSec < 0) return null;
+
+  const leadPad = Math.min(CLIP_LEAD_PAD_SEC, durationSec * 0.08);
+  const trailPad = Math.min(CLIP_TRAIL_PAD_SEC, durationSec * 0.15);
+  const spokenDuration = Math.max(0.05, durationSec - leadPad - trailPad);
+  if (currentTimeSec < leadPad * 0.5) return null;
+
+  const progress = Math.max(0, Math.min(0.999999, (currentTimeSec - leadPad) / spokenDuration));
+  for (let i = 0; i < timeline.length; i += 1) {
+    const entry = timeline[i];
+    if (progress < entry.endFrac || i === timeline.length - 1) {
+      return { charIndex: entry.charIndex, charLength: entry.charLength };
+    }
+  }
+  return null;
+}
 
 let currentJob: SpeechJob | null = null;
 let queuedJobs: SpeechJob[] = [];
 let queueTimer: number | undefined;
 let clipPlayer: HTMLAudioElement | null = null;
-let clipTicker: number | undefined;
+let clipRafId: number | undefined;
+let clipTimeUpdateHandler: (() => void) | null = null;
 const clipUrls = new Map<string, Promise<string>>();
 
 export function isSpeechSynthesisSupported(): boolean {
@@ -130,10 +367,21 @@ export function selectPreferredVoice(
   return voices[0];
 }
 
+function clearClipSync(): void {
+  if (clipRafId !== undefined && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(clipRafId);
+  }
+  clipRafId = undefined;
+  if (clipPlayer && clipTimeUpdateHandler) {
+    clipPlayer.removeEventListener('timeupdate', clipTimeUpdateHandler);
+  }
+  clipTimeUpdateHandler = null;
+}
+
 function finishJob(job: SpeechJob, errorReason?: string): void {
   if (job.cancelled) return;
   job.cancelled = true;
-  window.clearInterval(clipTicker);
+  clearClipSync();
   if (currentJob === job) currentJob = null;
   if (errorReason) job.options?.onError?.(errorReason);
   else job.options?.onEnd?.();
@@ -161,26 +409,71 @@ async function playClip(job: SpeechJob): Promise<void> {
   try {
     const url = await loadClip(job.text);
     if (job.cancelled || !player) return;
+    clearClipSync();
+    player.pause();
+    player.onended = null;
+    player.onerror = null;
+
+    let clipMetadataReady = false;
+    const onMetadata = () => {
+      if (!job.cancelled) clipMetadataReady = true;
+    };
+    player.addEventListener('loadedmetadata', onMetadata, { once: true });
+    player.addEventListener('playing', onMetadata, { once: true });
+
     player.src = url;
+    try {
+      player.currentTime = 0;
+    } catch {
+      // Ignore if seekable range is not ready yet
+    }
     player.volume = normalizeVolume(job.options?.volume);
     player.playbackRate = job.options?.clipRate ?? 1;
     player.onended = () => finishJob(job);
     player.onerror = () => {
+      clearClipSync();
       if (!job.cancelled) speakWithBrowserVoice(job);
     };
-    if (job.options?.onWordBoundary) {
-      // Recordings carry no word timings, so follow along by how much has been played
-      window.clearInterval(clipTicker);
-      clipTicker = window.setInterval(() => {
-        if (job.cancelled || !(player.duration > 0)) return;
-        const progress = Math.min(1, player.currentTime / player.duration);
-        job.options?.onWordBoundary?.(
-          Math.min(job.text.length - 1, Math.floor(progress * job.text.length)),
-        );
-      }, 80);
-    }
+
+    const timeline = job.options?.onWordBoundary ? buildClipWordTimeline(job.text) : [];
+    let lastEmittedCharIndex = -1;
+
+    const syncHighlight = () => {
+      if (job.cancelled || !job.options?.onWordBoundary) return;
+      if (
+        !clipMetadataReady ||
+        player.paused ||
+        player.readyState < 2 ||
+        !Number.isFinite(player.duration) ||
+        player.duration <= 0
+      ) {
+        return;
+      }
+      const resolved = resolveTimelineCharIndex(timeline, player.currentTime, player.duration);
+      if (resolved && resolved.charIndex !== lastEmittedCharIndex) {
+        lastEmittedCharIndex = resolved.charIndex;
+        job.options.onWordBoundary(resolved.charIndex, resolved.charLength);
+      }
+    };
+
     await player.play();
+    if (job.cancelled) return;
+    clipMetadataReady = true;
+
+    if (job.options?.onWordBoundary && timeline.length > 0) {
+      clipTimeUpdateHandler = syncHighlight;
+      player.addEventListener('timeupdate', syncHighlight);
+      const tick = () => {
+        if (job.cancelled) return;
+        syncHighlight();
+        if (typeof requestAnimationFrame === 'function') {
+          clipRafId = requestAnimationFrame(tick);
+        }
+      };
+      tick();
+    }
   } catch {
+    clearClipSync();
     if (!job.cancelled) speakWithBrowserVoice(job);
   }
 }
@@ -211,6 +504,8 @@ function speakWithBrowserVoice(job: SpeechJob): SpeakPromptResult {
 
     utterance.onboundary = (event: SpeechSynthesisEvent) => {
       if (job.cancelled) return;
+      // Ignore sentence boundaries (iPadOS Safari emits both 'sentence' and 'word')
+      if (event.name && event.name !== 'word') return;
       if (typeof event.charIndex === 'number' && event.charIndex >= 0) {
         options?.onWordBoundary?.(event.charIndex, event.charLength);
       }
@@ -265,8 +560,12 @@ export function stopSpeech(): void {
   queuedJobs = [];
   if (typeof window === 'undefined') return;
   window.clearTimeout(queueTimer);
-  window.clearInterval(clipTicker);
-  clipPlayer?.pause();
+  clearClipSync();
+  if (clipPlayer) {
+    clipPlayer.onended = null;
+    clipPlayer.onerror = null;
+    clipPlayer.pause();
+  }
   if (!('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();

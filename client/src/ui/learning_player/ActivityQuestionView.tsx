@@ -58,6 +58,7 @@ interface WordSpan {
   word: string;
   start: number;
   end: number;
+  speakable: boolean;
 }
 
 function buildWordSpans(text: string): WordSpan[] {
@@ -65,14 +66,52 @@ function buildWordSpans(text: string): WordSpan[] {
   const regex = /\S+/g;
   let match: RegExpExecArray | null = regex.exec(text);
   while (match !== null) {
+    const word = match[0];
+    const core = word.replace(/^["“”'‘’([{]+/, '').replace(/[.,!?;:"“”'‘’)\]}]+$/, '');
+    const speakable = Boolean(core) && !/^[-–—|•·/]+$/.test(core);
     spans.push({
-      word: match[0],
+      word,
       start: match.index,
-      end: match.index + match[0].length,
+      end: match.index + word.length,
+      speakable,
     });
     match = regex.exec(text);
   }
   return spans;
+}
+
+function resolveWordSpanIndex(
+  spans: WordSpan[],
+  charIndex: number,
+  spokenText: string,
+  displayText: string,
+): number {
+  if (spans.length === 0) return -1;
+  // When spoken audio text differs from visible text (e.g. simplified wording or custom promptAudioText),
+  // map spoken progress proportionally across the visible speakable words.
+  if (spokenText.trim() !== displayText.trim() && spokenText.length > 0) {
+    const speakableIndices = spans
+      .map((s, idx) => (s.speakable ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (speakableIndices.length === 0) return -1;
+    const ratio = Math.max(0, Math.min(0.999999, charIndex / spokenText.length));
+    return speakableIndices[Math.floor(ratio * speakableIndices.length)];
+  }
+
+  // Exact match on speakable token
+  const exact = spans.findIndex(
+    (span) => span.speakable && charIndex >= span.start && charIndex < span.end,
+  );
+  if (exact >= 0) return exact;
+
+  // If boundary landed on whitespace or a bare separator like "-", snap to the nearest speakable word
+  const nextSpeakable = spans.findIndex((span) => span.speakable && span.start >= charIndex);
+  if (nextSpeakable >= 0) return nextSpeakable;
+
+  for (let i = spans.length - 1; i >= 0; i -= 1) {
+    if (spans[i].speakable) return i;
+  }
+  return -1;
 }
 
 export function ActivityQuestionView({
@@ -122,7 +161,7 @@ export function ActivityQuestionView({
       volume: narrationVolume,
       onWordBoundary: (charIndex) => {
         if (!tierConfig.wordHighlightingDefault) return;
-        const idx = wordSpans.findIndex((span) => charIndex >= span.start && charIndex < span.end);
+        const idx = resolveWordSpanIndex(wordSpans, charIndex, spokenPrompt, displayPromptText);
         if (idx >= 0) {
           setHighlightedWordIdx(idx);
         }
