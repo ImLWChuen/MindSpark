@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import '@fontsource/montserrat/400.css';
 import '@fontsource/montserrat/600.css';
 import '@fontsource/montserrat/700.css';
@@ -12,8 +13,11 @@ import '@ui/styles/sensory-themes.css';
 import '@ui/styles/liquid-glass.css';
 import '@ui/styles/microinteractions.css';
 import { GlobalErrorBoundary } from '@infra/error_handling/index.js';
+import { initWebVitalsReporting } from '@infra/telemetry/webVitals.js';
 import { createSwReloadGuard } from '@shared/utils/swUpdateGuard.js';
 import { App } from './App.js';
+
+initWebVitalsReporting();
 
 // Automatically check for and apply updated PWA deployments while protecting active learning
 // sessions on iOS/iPadOS Safari from mid-lesson reloads.
@@ -50,6 +54,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <GlobalErrorBoundary>
       <App />
+      {import.meta.env.PROD && <SpeedInsights />}
     </GlobalErrorBoundary>
   </StrictMode>,
 );

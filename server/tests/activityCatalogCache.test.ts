@@ -97,4 +97,24 @@ describe('PrismaActivityRepository TTL cache & invalidation', () => {
     expect(afterArchive).toHaveLength(0);
     expect(findManySpy).toHaveBeenCalledTimes(3);
   });
+
+  it('returns slim summary projections without question arrays while preserving exact question counts', async () => {
+    vi.spyOn(seeder, 'ensurePredefinedActivitiesSeeded').mockResolvedValue();
+    const row = buildActivityRow('act-1', 'LIT-01', 'Alphabet Match');
+    const findManySpy = vi.spyOn(prisma.activity, 'findMany').mockResolvedValue([row] as never);
+
+    const repo = new PrismaActivityRepository({ cacheTtlMs: 60_000 });
+    const slimList = await repo.list({ summary: true });
+    expect(slimList).toHaveLength(1);
+    expect(slimList[0]?.isSummary).toBe(true);
+    expect(slimList[0]?.questionsByDifficulty.EASY).toEqual([]);
+    expect(slimList[0]?.questionCountsByDifficulty).toEqual({ EASY: 1, MEDIUM: 0, HARD: 0 });
+    expect(slimList[0]?.questionsByProgression).toBeUndefined();
+
+    // Hydrating full activity via findById serves from the same warm cache without another DB query
+    const hydrated = await repo.findById('act-1');
+    expect(hydrated?.isSummary).toBeUndefined();
+    expect(hydrated?.questionsByDifficulty.EASY).toHaveLength(1);
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+  });
 });

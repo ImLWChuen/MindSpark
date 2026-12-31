@@ -174,4 +174,53 @@ describe('ActivitiesCatalogPanel', () => {
       expect(screen.getAllByRole('button', { name: 'Remove' }).length).toBe(1);
     });
   });
+
+  it('displays question counts for slim summary activities and hydrates full questions on Preview', async () => {
+    const slimActivity: Activity = {
+      ...MOCK_ACTIVITIES[0],
+      questionsByDifficulty: { EASY: [], MEDIUM: [], HARD: [] },
+      questionCountsByDifficulty: { EASY: 1, MEDIUM: 0, HARD: 0 },
+      isSummary: true,
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/activities/act-1')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ activity: MOCK_ACTIVITIES[0] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ assignments: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    render(
+      <ActivitiesCatalogPanel
+        activities={[slimActivity]}
+        students={[]}
+        isLoading={false}
+        error={null}
+        onRetry={vi.fn()}
+        onAssignActivity={vi.fn()}
+      />,
+    );
+
+    // Question count chip displays count from slim projection without loading questions yet
+    expect(screen.getByText('Easy (1 Q)')).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('/activities/act-1'),
+      expect.anything(),
+    );
+
+    // Clicking Preview hydrates full questions from GET /api/activities/:id
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('Which starts with A?')).toBeTruthy();
+  });
 });

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Check, Lightbulb, Play } from 'lucide-react';
 import {
+  getActivityQuestionCount,
   LEARNING_STAGE_CONFIG,
   resolveActivityLearningStage,
   type Activity,
@@ -98,6 +99,7 @@ function PreviewQuestion({
 export interface ActivityPreviewDialogProps {
   activity: Activity;
   initialDifficulty: DifficultyLevel;
+  isHydrating?: boolean;
   onClose: () => void;
   onAssign: () => void;
 }
@@ -105,6 +107,7 @@ export interface ActivityPreviewDialogProps {
 export function ActivityPreviewDialog({
   activity,
   initialDifficulty,
+  isHydrating = false,
   onClose,
   onAssign,
 }: ActivityPreviewDialogProps) {
@@ -158,12 +161,16 @@ export function ActivityPreviewDialog({
                   disabled={!activity.supportedDifficulties.includes(level)}
                   onClick={() => setDifficulty(level)}
                 >
-                  {DIFFICULTY_LABELS[level]} ({activity.questionsByDifficulty[level]?.length ?? 0})
+                  {DIFFICULTY_LABELS[level]} ({getActivityQuestionCount(activity, level)})
                 </button>
               ))}
             </div>
 
-            {questions.length === 0 ? (
+            {isHydrating && questions.length === 0 ? (
+              <p className="ms-prev-desc" role="status" aria-busy="true">
+                Loading activity questions…
+              </p>
+            ) : questions.length === 0 ? (
               <p className="ms-prev-desc">
                 No questions defined for {DIFFICULTY_LABELS[difficulty]}.
               </p>

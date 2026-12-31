@@ -25,6 +25,8 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  getActivityQuestionCount,
+  isActivitySummaryOnly,
   LEARNING_STAGES,
   LEARNING_STAGE_CONFIG,
   resolveActivityLearningStage,
@@ -234,6 +236,8 @@ export function ActivitiesCatalogPanel({
   // Activity Preview modal state
   const [previewActivity, setPreviewActivity] = useState<Activity | null>(null);
   const [previewDifficulty, setPreviewDifficulty] = useState<DifficultyLevel>('EASY');
+  const [previewHydrating, setPreviewHydrating] = useState<boolean>(false);
+  const previewReqIdRef = useRef<number>(0);
 
   // Add Question Set modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -414,6 +418,27 @@ export function ActivitiesCatalogPanel({
         : (activity.supportedDifficulties[0] ?? 'EASY');
     setPreviewDifficulty(initialDiff);
     setPreviewActivity(activity);
+    const reqId = ++previewReqIdRef.current;
+    if (!isActivitySummaryOnly(activity)) {
+      setPreviewHydrating(false);
+      return;
+    }
+    setPreviewHydrating(true);
+    void activityCatalogService
+      .getActivityById(activity.id)
+      .then((hydrated) => {
+        if (previewReqIdRef.current === reqId) {
+          setPreviewActivity(hydrated);
+        }
+      })
+      .catch(() => {
+        // Keep metadata preview open if offline
+      })
+      .finally(() => {
+        if (previewReqIdRef.current === reqId) {
+          setPreviewHydrating(false);
+        }
+      });
   }
 
   function openAddModal() {
@@ -758,7 +783,7 @@ export function ActivitiesCatalogPanel({
                       {activity.supportedDifficulties.map((level) => (
                         <span key={level} className="ms-cat-diff-chip ms-tabular">
                           {formatDifficultyLabel(level)} (
-                          {activity.questionsByDifficulty[level]?.length ?? 0} Q)
+                          {getActivityQuestionCount(activity, level)} Q)
                         </span>
                       ))}
                     </div>
@@ -856,9 +881,7 @@ export function ActivitiesCatalogPanel({
               const act = activityById.get(item.activityId);
               const isCompleted = item.status === 'COMPLETED';
               const isBusy = queueBusyId === item.id;
-              const questionCount = act
-                ? (act.questionsByDifficulty[item.difficulty]?.length ?? 0)
-                : 0;
+              const questionCount = act ? getActivityQuestionCount(act, item.difficulty) : 0;
               const slotText = queueSlotLabel(idx, item.status);
               const slotClass = isCompleted
                 ? 'ms-cat-slot-pill--done'
@@ -941,9 +964,16 @@ export function ActivitiesCatalogPanel({
         <ActivityPreviewDialog
           activity={previewActivity}
           initialDifficulty={previewDifficulty}
-          onClose={() => setPreviewActivity(null)}
+          isHydrating={previewHydrating}
+          onClose={() => {
+            previewReqIdRef.current += 1;
+            setPreviewHydrating(false);
+            setPreviewActivity(null);
+          }}
           onAssign={() => {
             const id = previewActivity.id;
+            previewReqIdRef.current += 1;
+            setPreviewHydrating(false);
             setPreviewActivity(null);
             onAssignActivity(id, effectiveStudentId || undefined);
           }}

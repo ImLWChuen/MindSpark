@@ -23,6 +23,10 @@ dashboardRouter.get('/', async (req, res, next) => {
   const started = performance.now();
   const details: Record<string, number> = {};
   try {
+    const wantsSlimCatalog =
+      req.query.activitiesSummary === 'true' ||
+      req.query.activitiesSummary === '1' ||
+      req.header('X-MindSpark-Activities-Projection') === 'summary';
     const summary = await progressService.getDashboardSummary(
       req.user!.sub,
       req.user!.role,
@@ -30,6 +34,7 @@ dashboardRouter.get('/', async (req, res, next) => {
       (phase, durationMs) => {
         details[phase] = durationMs;
       },
+      { activitiesSummary: wantsSlimCatalog },
     );
     const queryDone = performance.now();
     setServerTiming(res, {

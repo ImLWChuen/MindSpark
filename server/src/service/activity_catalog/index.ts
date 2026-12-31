@@ -29,6 +29,7 @@ export class ActivityCatalogService {
     subject?: string;
     skillCategory?: string;
     progressionLevel?: ProgressionLevel;
+    summary?: boolean;
   }): Promise<Activity[]> {
     return this.activityRepo.list(filter);
   }

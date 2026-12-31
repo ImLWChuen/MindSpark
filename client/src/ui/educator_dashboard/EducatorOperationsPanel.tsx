@@ -58,7 +58,7 @@ export function EducatorOperationsPanel() {
     try {
       const [stuList, actList, schedList, assetList] = await Promise.all([
         profileService.listStudents(),
-        activityCatalogService.listActivities(),
+        activityCatalogService.listActivities({ summary: true }),
         classroomService.listVisualSchedules().catch(() => []),
         classroomService.listAssets().catch(() => []),
       ]);

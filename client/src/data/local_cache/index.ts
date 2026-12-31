@@ -162,26 +162,68 @@ export async function getCachedStudentAssignments(
 }
 
 export async function cacheActivities(activities: Activity[]): Promise<void> {
+  const merged = activities.map((activity) => {
+    const existing = memActivities.get(activity.id);
+    if (activity.isSummary && existing && !existing.isSummary) {
+      return existing;
+    }
+    return activity;
+  });
   memActivities.clear();
-  for (const act of activities) {
+  for (const act of merged) {
     memActivities.set(act.id, act);
   }
   const db = getOfflineDb();
   if (!db) return;
   const now = new Date().toISOString();
   await db.transaction('rw', db.cachedActivities, async () => {
+    const existingRows = await db.cachedActivities.toArray();
+    const existingById = new Map(existingRows.map((row) => [row.id, row.activity]));
     await db.cachedActivities.clear();
-    if (activities.length > 0) {
+    if (merged.length > 0) {
       await db.cachedActivities.bulkPut(
-        activities.map((activity) => ({
-          id: activity.id,
-          code: activity.code,
-          activity,
-          updatedAt: now,
-        })),
+        merged.map((activity) => {
+          const prev = existingById.get(activity.id);
+          const toStore = activity.isSummary && prev && !prev.isSummary ? prev : activity;
+          return {
+            id: toStore.id,
+            code: toStore.code,
+            activity: toStore,
+            updatedAt: now,
+          };
+        }),
       );
     }
   });
+}
+
+export async function cacheSingleActivity(activity: Activity): Promise<void> {
+  const existing = memActivities.get(activity.id);
+  if (activity.isSummary && existing && !existing.isSummary) {
+    return;
+  }
+  memActivities.set(activity.id, activity);
+  const db = getOfflineDb();
+  if (!db) return;
+  const prev = await db.cachedActivities.get(activity.id);
+  if (activity.isSummary && prev && !prev.activity.isSummary) {
+    return;
+  }
+  await db.cachedActivities.put({
+    id: activity.id,
+    code: activity.code,
+    activity,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function getCachedActivityById(activityId: string): Promise<Activity | null> {
+  const db = getOfflineDb();
+  if (!db) {
+    return memActivities.get(activityId) ?? null;
+  }
+  const row = await db.cachedActivities.get(activityId);
+  return row?.activity ?? memActivities.get(activityId) ?? null;
 }
 
 export async function getCachedActivities(): Promise<Activity[]> {

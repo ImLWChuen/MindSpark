@@ -7,6 +7,7 @@ import {
   deriveSuggestedTier,
   normalizeLearnerAccommodations,
   normalizeSensoryConfig,
+  toActivitySummary,
   type Activity,
   type ActivityQuestion,
   type ActivityType,
@@ -1258,6 +1259,7 @@ export class PrismaActivityRepository implements IActivityRepository {
     subject?: string;
     skillCategory?: string;
     progressionLevel?: ProgressionLevel;
+    summary?: boolean;
   }): Promise<Activity[]> {
     let activities = await this.loadAllActiveActivities();
     if (filter?.type) {
@@ -1291,6 +1293,9 @@ export class PrismaActivityRepository implements IActivityRepository {
         }
         return true;
       });
+    }
+    if (filter?.summary) {
+      return activities.map(toActivitySummary);
     }
     return activities.slice();
   }

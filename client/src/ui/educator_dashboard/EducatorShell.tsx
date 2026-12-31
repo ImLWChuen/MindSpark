@@ -17,13 +17,14 @@ import {
   User as UserIcon,
   Users,
 } from 'lucide-react';
-import type {
-  Activity,
-  AssignmentStatus,
-  DifficultyLevel,
-  ProgressionLevel,
-  Student,
-  User,
+import {
+  isActivitySummaryOnly,
+  type Activity,
+  type AssignmentStatus,
+  type DifficultyLevel,
+  type ProgressionLevel,
+  type Student,
+  type User,
 } from '@shared/models/index.js';
 import type {
   DashboardAssignmentItem,
@@ -32,6 +33,7 @@ import type {
 import type { AppNotification } from '@shared/types/notification.types.js';
 import type { SearchResultItem } from '@shared/types/search.types.js';
 import { lazyWithRecovery, SectionErrorBoundary } from '@infra/error_handling/index.js';
+import { activityCatalogService } from '@service/activity_catalog/index.js';
 import { progressService } from '@service/progress_service/index.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { MindSparkWordmark } from '@ui/profile_management/AuthSplitLayout.js';
@@ -479,15 +481,46 @@ export function EducatorShell({
     const student = dashboardData.students.find((s) => s.id === item.studentId);
     const activity = dashboardData.activities.find((a) => a.id === item.activityId);
     if (!student || !activity) return;
-    onLaunchLearningSession({
-      student,
-      activity,
-      difficulty: item.difficulty,
-      progressionLevel: item.progressionLevel,
-      showTutorial: item.showTutorial,
-      assignmentId: item.id,
-      assignmentStatus: item.status,
-    });
+
+    const launchWithActivity = (hydrated: Activity) => {
+      onLaunchLearningSession({
+        student,
+        activity: hydrated,
+        difficulty: item.difficulty,
+        progressionLevel: item.progressionLevel,
+        showTutorial: item.showTutorial,
+        assignmentId: item.id,
+        assignmentStatus: item.status,
+      });
+    };
+
+    if (!isActivitySummaryOnly(activity)) {
+      launchWithActivity(activity);
+      return;
+    }
+
+    void activityCatalogService
+      .getActivityById(activity.id)
+      .then((fullActivity) => {
+        setDashboardData((prev) =>
+          prev
+            ? {
+                ...prev,
+                activities: prev.activities.map((a) =>
+                  a.id === fullActivity.id ? fullActivity : a,
+                ),
+              }
+            : prev,
+        );
+        launchWithActivity(fullActivity);
+      })
+      .catch((err) => {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load activity questions. Check your connection and try again.',
+        );
+      });
   }
 
   useEffect(() => {
