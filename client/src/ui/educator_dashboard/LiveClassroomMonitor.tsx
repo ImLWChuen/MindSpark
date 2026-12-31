@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Circle,
+  Clock,
   Eye,
   Heart,
   HelpCircle,
@@ -23,6 +24,10 @@ const STATUS_META: Record<LiveLearnerStatus, { label: string; pillClass: string 
   ACTIVE: {
     label: 'Active',
     pillClass: 'ap-pill ap-pill--green',
+  },
+  IDLE: {
+    label: 'Idle',
+    pillClass: 'ap-pill ap-pill--slate',
   },
   NEEDS_PROMPT: {
     label: 'Needs Prompt',
@@ -73,6 +78,7 @@ function formatStatusNote(reason: string): string {
 function StatusIcon({ status }: { status: LiveLearnerStatus }) {
   if (status === 'ACTIVE')
     return <Circle size={9} strokeWidth={2.5} fill="currentColor" aria-hidden="true" />;
+  if (status === 'IDLE') return <Clock size={12} strokeWidth={2.2} aria-hidden="true" />;
   if (status === 'NEEDS_PROMPT')
     return <AlertTriangle size={12} strokeWidth={2.2} aria-hidden="true" />;
   if (status === 'IN_CALM_CORNER') return <Heart size={12} strokeWidth={2.2} aria-hidden="true" />;

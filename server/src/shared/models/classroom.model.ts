@@ -28,7 +28,8 @@ export interface ClassroomCommandAckRecord {
   latencyMs?: number;
 }
 
-export type LiveLearnerStatus = 'ACTIVE' | 'NEEDS_PROMPT' | 'IN_CALM_CORNER' | 'LESSON_COMPLETE';
+export type LiveLearnerStatus =
+  'ACTIVE' | 'IDLE' | 'NEEDS_PROMPT' | 'IN_CALM_CORNER' | 'LESSON_COMPLETE';
 
 export interface LiveLearnerMonitorItem {
   studentId: string;

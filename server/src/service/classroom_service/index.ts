@@ -82,6 +82,10 @@ export function computeLiveLearnerStatus(
       ? Math.max(0, Math.floor((nowMs - calmEnteredMs) / 1000))
       : 0;
 
+  const inActivity = Boolean(
+    snapshot.sessionId && (snapshot.currentActivityId || snapshot.currentCardId),
+  );
+
   if (snapshot.inCalmCorner) {
     return {
       status: 'IN_CALM_CORNER',
@@ -92,14 +96,20 @@ export function computeLiveLearnerStatus(
     };
   }
 
-  if (
-    !snapshot.sessionId &&
-    snapshot.hasCompletedRecentAssignment &&
-    !snapshot.hasPendingAssignments
-  ) {
+  if (!inActivity && snapshot.hasCompletedRecentAssignment && !snapshot.hasPendingAssignments) {
     return {
       status: 'LESSON_COMPLETE',
       reason: 'Assigned learning queue completed.',
+      connectivity,
+      idleSeconds,
+      calmCornerDurationSeconds: 0,
+    };
+  }
+
+  if (!inActivity) {
+    return {
+      status: 'IDLE',
+      reason: 'On main screen (idle).',
       connectivity,
       idleSeconds,
       calmCornerDurationSeconds: 0,
@@ -116,7 +126,7 @@ export function computeLiveLearnerStatus(
     };
   }
 
-  if (snapshot.sessionId && idleMs > NEEDS_PROMPT_IDLE_MS) {
+  if (idleMs > NEEDS_PROMPT_IDLE_MS) {
     return {
       status: 'NEEDS_PROMPT',
       reason: `Idle for ${idleSeconds}s (> 45s threshold).`,
@@ -128,9 +138,7 @@ export function computeLiveLearnerStatus(
 
   return {
     status: 'ACTIVE',
-    reason: snapshot.sessionId
-      ? 'Actively engaged in current learning card.'
-      : 'Ready to begin assigned learning activity.',
+    reason: 'Actively engaged in current learning card.',
     connectivity,
     idleSeconds,
     calmCornerDurationSeconds: 0,

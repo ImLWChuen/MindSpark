@@ -135,13 +135,14 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
     expect(fifthTap.triggered).toBe(true);
   });
 
-  it('computes Live Classroom Monitor statuses accurately (Active, Needs Prompt, Calm Corner, Complete)', () => {
+  it('computes Live Classroom Monitor statuses accurately (Active, Idle, Needs Prompt, Calm Corner, Complete)', () => {
     const now = Date.parse('2026-12-26T04:00:00.000Z');
 
     const active = computeLiveLearnerStatus(
       {
         studentId: 's1',
         sessionId: 'sess-1',
+        currentActivityId: 'act-1',
         currentCardRetries: 1,
         inCalmCorner: false,
         lastHeartbeatAt: '2026-12-26T03:59:45.000Z',
@@ -153,13 +154,28 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
     expect(active.status).toBe('ACTIVE');
     expect(active.connectivity).toBe('ONLINE');
 
+    const idleOnMainScreen = computeLiveLearnerStatus(
+      {
+        studentId: 's1-idle',
+        sessionId: 'sess-main-only',
+        currentCardRetries: 0,
+        inCalmCorner: false,
+        lastHeartbeatAt: '2026-12-26T03:50:00.000Z', // >45s idle but NOT in an activity
+        hasCompletedRecentAssignment: false,
+        hasPendingAssignments: true,
+      },
+      now,
+    );
+    expect(idleOnMainScreen.status).toBe('IDLE');
+
     const needsPromptIdle = computeLiveLearnerStatus(
       {
         studentId: 's2',
         sessionId: 'sess-2',
+        currentActivityId: 'act-2',
         currentCardRetries: 0,
         inCalmCorner: false,
-        lastHeartbeatAt: '2026-12-26T03:59:00.000Z', // 60s idle > 45s
+        lastHeartbeatAt: '2026-12-26T03:59:00.000Z', // 60s idle > 45s inside activity
         hasCompletedRecentAssignment: false,
         hasPendingAssignments: true,
       },
@@ -171,6 +187,7 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
       {
         studentId: 's3',
         sessionId: 'sess-3',
+        currentActivityId: 'act-3',
         currentCardRetries: 3,
         inCalmCorner: false,
         lastHeartbeatAt: '2026-12-26T03:59:55.000Z',
