@@ -16,6 +16,7 @@ import {
   Shield,
   User as UserIcon,
   Users,
+  X,
 } from 'lucide-react';
 import {
   isActivitySummaryOnly,
@@ -632,6 +633,14 @@ export function EducatorShell({
                 }`}
               />
             </button>
+            <button
+              type="button"
+              className="ms-sidebar-mobile-close"
+              aria-label="Close navigation menu"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <X size={18} strokeWidth={2.2} aria-hidden="true" />
+            </button>
           </div>
 
           <nav aria-label="Educator workspace">
@@ -1158,7 +1167,7 @@ export function EducatorShell({
 
       {/* Workspace-wide Apple Liquid Glass Quick Actions Dock (portaled to body for iPadOS fixed stability) */}
       <ClassroomQuickDock
-        visible={activeTab !== 'whiteboard'}
+        visible={activeTab !== 'whiteboard' && !mobileMenuOpen}
         classroomCalmMode={classroomCalmMode}
         canBoardView={Boolean(dashboardData)}
         onAssign={() => setAssignModal({ open: true })}
@@ -1170,8 +1179,9 @@ export function EducatorShell({
       {/* Native iOS 27 Floating Liquid Glass Bottom Tab Bar on mobile viewports (<=767px) */}
       {isCompactMobile && (
         <nav
-          className="ms-ios-tabbar pr-no-print"
+          className={`ms-ios-tabbar pr-no-print ${mobileMenuOpen ? 'ms-ios-tabbar--hidden' : ''}`}
           aria-label="Mobile quick navigation"
+          aria-hidden={mobileMenuOpen || undefined}
           data-testid="ios-mobile-tabbar"
         >
           {user.role === 'ADMIN' ? (
