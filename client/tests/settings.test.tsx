@@ -111,7 +111,7 @@ describe('Educator Settings Page', () => {
     fireEvent.click(profileBtn);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Profile & Settings' }));
     expect(profileBtn.getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Profile' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('amina.binti.razak.long.address@ppdk.usm.my')).toBeTruthy();
     expect(screen.getAllByText(/PPDK USM/i).length).toBeGreaterThanOrEqual(1);

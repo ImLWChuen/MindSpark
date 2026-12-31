@@ -106,7 +106,7 @@ describe('StudentManagementPanel (UC-02, UC-03)', () => {
     expect(audioToggle.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(audioToggle);
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getByText('Save failed')).toBeTruthy();
     });
     expect(audioToggle.getAttribute('aria-pressed')).toBe('false');
   });

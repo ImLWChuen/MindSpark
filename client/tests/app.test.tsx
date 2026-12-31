@@ -15,31 +15,31 @@ describe('Client App Shell & Auth Routing', () => {
     expect(screen.getByRole('button', { name: 'Create an account' })).toBeTruthy();
   });
 
-  it('renders public registration, forgot-password, reset-password, and legal pages', () => {
+  it('renders public registration, forgot-password, reset-password, and legal pages', async () => {
     window.location.hash = '#/register';
     const { unmount } = render(<App />);
-    expect(screen.getByRole('heading', { name: 'Create an account' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Create an account' })).toBeTruthy();
     unmount();
 
     window.location.hash = '#/forgot-password';
     const r2 = render(<App />);
-    expect(screen.getByRole('heading', { name: 'Forgot password?' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Forgot password?' })).toBeTruthy();
     r2.unmount();
 
     window.location.hash = '#/reset-password?token=abc123456789012345';
     const r3 = render(<App />);
-    expect(screen.getByRole('heading', { name: 'Set a new password' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Set a new password' })).toBeTruthy();
     r3.unmount();
 
     window.location.hash = '#/terms';
     const r4 = render(<App />);
-    expect(screen.getByRole('heading', { name: 'Terms of Service' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Terms of Service' })).toBeTruthy();
     expect(screen.getAllByText(/PDPA 2024/i).length).toBeGreaterThan(0);
     r4.unmount();
 
     window.location.hash = '#/privacy';
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Privacy Policy' })).toBeTruthy();
     expect(
       screen.getByText(/Data Protection Officer \(DPO\) at privacy@mindspark\.my/i),
     ).toBeTruthy();
@@ -117,7 +117,7 @@ describe('Client App Shell & Auth Routing', () => {
     expect(screen.queryByRole('heading', { name: /Welcome back,/ })).toBeNull();
   });
 
-  it('allows ADMIN direct navigation to #/admin/create-educator', () => {
+  it('allows ADMIN direct navigation to #/admin/create-educator', async () => {
     window.location.hash = '#/admin/create-educator';
     tokenStorage.setSession('tok', 'ref', {
       id: 'adm-1',
@@ -131,6 +131,6 @@ describe('Client App Shell & Auth Routing', () => {
     });
 
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Create educator account' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Create educator account' })).toBeTruthy();
   });
 });

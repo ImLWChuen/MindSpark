@@ -468,7 +468,7 @@ describe('Whiteboard Engine & Multi-Input Reliability', () => {
 
     // Open Keyboard Shortcuts modal via '?' key
     fireEvent.keyDown(window, { key: '?' });
-    expect(screen.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Keyboard shortcuts' })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('heading', { name: 'Keyboard shortcuts' })).toBeNull();
 

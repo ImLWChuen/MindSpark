@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { prisma } from '../src/data/database_adapter/index.js';
+import * as seeder from '../src/data/database_adapter/ensurePredefinedActivities.js';
+import { PrismaActivityRepository } from '../src/data/repositories/prisma.repositories.js';
+
+function buildActivityRow(id: string, code: string, title: string) {
+  const now = new Date('2026-12-31T00:00:00.000Z');
+  return {
+    id,
+    code,
+    title,
+    description: 'Sample activity description',
+    type: 'LITERACY',
+    supportedDifficulties: JSON.stringify(['EASY']),
+    estimatedMinutes: 5,
+    questionsJson: JSON.stringify({
+      EASY: [
+        {
+          id: 'q1',
+          prompt: 'Pick A',
+          options: [{ id: 'a', label: 'A' }],
+          correctOptionId: 'a',
+        },
+      ],
+    }),
+    recommendedTier: 'PRIMARY',
+    learningStage: 'PRIMARY',
+    ageRange: '7-12',
+    subject: 'Literacy',
+    skillCategory: 'Reading',
+    learningObjectivesJson: JSON.stringify(['Read letter A']),
+    coverImageUrl: null,
+    progressionJson: null,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+describe('PrismaActivityRepository TTL cache & invalidation', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('serves repeated list() and findById() reads from the warm TTL cache and coalesces concurrent calls', async () => {
+    const seedSpy = vi.spyOn(seeder, 'ensurePredefinedActivitiesSeeded').mockResolvedValue();
+    const row = buildActivityRow('act-1', 'LIT-01', 'Alphabet Match');
+    const findManySpy = vi.spyOn(prisma.activity, 'findMany').mockResolvedValue([row] as never);
+    const findUniqueSpy = vi.spyOn(prisma.activity, 'findUnique').mockResolvedValue(row as never);
+
+    const repo = new PrismaActivityRepository({ cacheTtlMs: 60_000 });
+
+    // Concurrent cold reads coalesce into a single DB query
+    const [first, second] = await Promise.all([repo.list(), repo.list({ type: 'LITERACY' })]);
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+    expect(seedSpy).toHaveBeenCalledTimes(1);
+
+    // Subsequent findById hits warm cache without querying DB
+    const byId = await repo.findById('act-1');
+    expect(byId?.title).toBe('Alphabet Match');
+    expect(findUniqueSpy).not.toHaveBeenCalled();
+
+    // Mutating returned array does not corrupt internal cache
+    first.pop();
+    const third = await repo.list();
+    expect(third).toHaveLength(1);
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates the cache immediately on create, update, and archive', async () => {
+    vi.spyOn(seeder, 'ensurePredefinedActivitiesSeeded').mockResolvedValue();
+    const row1 = buildActivityRow('act-1', 'LIT-01', 'Alphabet Match');
+    const row2 = buildActivityRow('act-1', 'LIT-01', 'Alphabet Match Updated');
+
+    const findManySpy = vi
+      .spyOn(prisma.activity, 'findMany')
+      .mockResolvedValueOnce([row1] as never)
+      .mockResolvedValueOnce([row2] as never)
+      .mockResolvedValueOnce([] as never);
+    vi.spyOn(prisma.activity, 'update').mockResolvedValue(row2 as never);
+
+    const repo = new PrismaActivityRepository({ cacheTtlMs: 60_000 });
+
+    const before = await repo.list();
+    expect(before[0]?.title).toBe('Alphabet Match');
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+
+    await repo.update('act-1', { title: 'Alphabet Match Updated' });
+    const afterUpdate = await repo.list();
+    expect(afterUpdate[0]?.title).toBe('Alphabet Match Updated');
+    expect(findManySpy).toHaveBeenCalledTimes(2);
+
+    await repo.archive('act-1');
+    const afterArchive = await repo.list();
+    expect(afterArchive).toHaveLength(0);
+    expect(findManySpy).toHaveBeenCalledTimes(3);
+  });
+});

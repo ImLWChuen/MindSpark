@@ -51,7 +51,9 @@ export const activityCatalogService = {
     if (filter?.progressionLevel) params.set('progressionLevel', filter.progressionLevel);
     const qs = params.toString();
     try {
-      const res = await apiFetch<{ activities: Activity[] }>(`/activities${qs ? `?${qs}` : ''}`);
+      const res = await apiFetch<{ activities: Activity[] }>(`/activities${qs ? `?${qs}` : ''}`, {
+        cacheTtlMs: 30_000,
+      });
       if (!qs) {
         void cacheActivities(res.activities).catch(() => {});
       }

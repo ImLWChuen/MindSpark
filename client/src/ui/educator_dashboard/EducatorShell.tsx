@@ -34,19 +34,37 @@ import type { SearchResultItem } from '@shared/types/search.types.js';
 import { lazyWithRecovery, SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { progressService } from '@service/progress_service/index.js';
 import { notificationService } from '@service/notification_service/index.js';
-import { LegalConsentModal, MindSparkWordmark } from '@ui/profile_management/index.js';
+import { MindSparkWordmark } from '@ui/profile_management/AuthSplitLayout.js';
+import { LegalConsentModal } from '@ui/profile_management/LegalConsentModal.js';
 import { useCalmMode, useToast } from '@ui/motion/index.js';
-import { AssignActivityModal } from './AssignActivityModal.js';
 import { BoardViewOverlay } from './BoardViewOverlay.js';
 import { ClassroomQuickDock } from './ClassroomQuickDock.js';
 import { ConnectivityBanner } from './ConnectivityBanner.js';
 import { EducatorDashboard } from './EducatorDashboard.js';
-import { EducatorSettingsPanel } from './EducatorSettingsPanel.js';
 import { GlobalSearchBar } from './GlobalSearchBar.js';
-import { KeyboardShortcutsModal } from './KeyboardShortcutsModal.js';
 import { NotificationBell } from './NotificationBell.js';
-import { SchedulePanel } from './SchedulePanel.js';
 import './EducatorDashboard.css';
+
+const AssignActivityModal = lazyWithRecovery(() =>
+  import('./AssignActivityModal.js').then((m) => ({
+    default: m.AssignActivityModal,
+  })),
+);
+const EducatorSettingsPanel = lazyWithRecovery(() =>
+  import('./EducatorSettingsPanel.js').then((m) => ({
+    default: m.EducatorSettingsPanel,
+  })),
+);
+const KeyboardShortcutsModal = lazyWithRecovery(() =>
+  import('./KeyboardShortcutsModal.js').then((m) => ({
+    default: m.KeyboardShortcutsModal,
+  })),
+);
+const SchedulePanel = lazyWithRecovery(() =>
+  import('./SchedulePanel.js').then((m) => ({
+    default: m.SchedulePanel,
+  })),
+);
 
 const WhiteboardView = lazyWithRecovery(() =>
   import('@ui/whiteboard/WhiteboardView.js').then((m) => ({
@@ -963,13 +981,17 @@ export function EducatorShell({
         )}
 
         {activeTab === 'schedule' && (
-          <SchedulePanel
-            assignments={dashboardData?.assignments ?? []}
-            students={dashboardData?.students ?? []}
-            onAssignActivity={() => setAssignModal({ open: true })}
-            onStartAssignment={onLaunchLearningSession ? handleStartAssignment : undefined}
-            onOpenLearner={onOpenLearner}
-          />
+          <SectionErrorBoundary sectionName="Schedule" resetKey={activeTab}>
+            <Suspense fallback={<SectionLoadingFallback label="schedule" />}>
+              <SchedulePanel
+                assignments={dashboardData?.assignments ?? []}
+                students={dashboardData?.students ?? []}
+                onAssignActivity={() => setAssignModal({ open: true })}
+                onStartAssignment={onLaunchLearningSession ? handleStartAssignment : undefined}
+                onOpenLearner={onOpenLearner}
+              />
+            </Suspense>
+          </SectionErrorBoundary>
         )}
 
         {activeTab === 'students' && renderLearnersView()}
@@ -1012,12 +1034,14 @@ export function EducatorShell({
 
         {activeTab === 'settings' && (
           <SectionErrorBoundary sectionName="Settings" resetKey={activeTab}>
-            <EducatorSettingsPanel
-              user={user}
-              onUserUpdated={(updatedUser) => onUserUpdated?.(updatedUser)}
-              onGoToLearners={() => handleNavClick('students')}
-              searchQuery={settingsSearch}
-            />
+            <Suspense fallback={<SectionLoadingFallback label="settings" />}>
+              <EducatorSettingsPanel
+                user={user}
+                onUserUpdated={(updatedUser) => onUserUpdated?.(updatedUser)}
+                onGoToLearners={() => handleNavClick('students')}
+                searchQuery={settingsSearch}
+              />
+            </Suspense>
           </SectionErrorBoundary>
         )}
 
@@ -1062,22 +1086,28 @@ export function EducatorShell({
       </main>
 
       {assignModal.open && (
-        <AssignActivityModal
-          students={dashboardData?.students ?? []}
-          activities={dashboardData?.activities ?? []}
-          initialStudentId={assignModal.studentId}
-          initialActivityId={assignModal.activityId}
-          onClose={() => setAssignModal({ open: false })}
-          onAssigned={() => loadDashboard()}
-          onGoToLearners={() => handleNavClick('students')}
-        />
+        <Suspense fallback={null}>
+          <AssignActivityModal
+            students={dashboardData?.students ?? []}
+            activities={dashboardData?.activities ?? []}
+            initialStudentId={assignModal.studentId}
+            initialActivityId={assignModal.activityId}
+            onClose={() => setAssignModal({ open: false })}
+            onAssigned={() => loadDashboard()}
+            onGoToLearners={() => handleNavClick('students')}
+          />
+        </Suspense>
       )}
 
       {footerLegalDoc && (
         <LegalConsentModal doc={footerLegalDoc} onClose={() => setFooterLegalDoc(null)} />
       )}
 
-      {shortcutsOpen && <KeyboardShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {shortcutsOpen && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal onClose={() => setShortcutsOpen(false)} />
+        </Suspense>
+      )}
 
       {shellBoardViewOpen && dashboardData && (
         <BoardViewOverlay
