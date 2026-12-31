@@ -323,6 +323,7 @@ export function EducatorShell({
   }>({ open: false });
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const unreadCountGenRef = useRef<number>(0);
+  const launchReqIdRef = useRef<number>(0);
 
   function handleUnreadCountChange(count: number) {
     unreadCountGenRef.current += 1;
@@ -477,11 +478,21 @@ export function EducatorShell({
     return () => window.removeEventListener('keydown', handleGlobalShortcuts);
   }, []);
 
+  useEffect(() => {
+    launchReqIdRef.current += 1;
+    return () => {
+      launchReqIdRef.current += 1;
+    };
+  }, [activeTab, user.id]);
+
   function handleStartAssignment(item: DashboardAssignmentItem) {
     if (!dashboardData || !onLaunchLearningSession) return;
     const student = dashboardData.students.find((s) => s.id === item.studentId);
     const activity = dashboardData.activities.find((a) => a.id === item.activityId);
     if (!student || !activity) return;
+
+    const launchReqId = ++launchReqIdRef.current;
+    setError(null);
 
     const launchWithActivity = (hydrated: Activity) => {
       onLaunchLearningSession({
@@ -503,6 +514,7 @@ export function EducatorShell({
     void activityCatalogService
       .getActivityById(activity.id)
       .then((fullActivity) => {
+        if (launchReqIdRef.current !== launchReqId) return;
         setDashboardData((prev) =>
           prev
             ? {
@@ -516,6 +528,7 @@ export function EducatorShell({
         launchWithActivity(fullActivity);
       })
       .catch((err) => {
+        if (launchReqIdRef.current !== launchReqId) return;
         setError(
           err instanceof Error
             ? err.message
@@ -961,6 +974,29 @@ export function EducatorShell({
         {permissionNotice && (
           <div role="alert" className="ms-alert-error">
             {permissionNotice}
+          </div>
+        )}
+
+        {error && activeTab !== 'dashboard' && activeTab !== 'activities' && (
+          <div
+            role="alert"
+            className="ms-alert-error"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+            }}
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ minHeight: '36px', padding: '4px 12px', fontSize: '0.84rem' }}
+              onClick={() => setError(null)}
+            >
+              Dismiss
+            </button>
           </div>
         )}
 

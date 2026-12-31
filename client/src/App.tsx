@@ -47,11 +47,12 @@ const ResetPasswordScreen = lazyWithRecovery(() =>
     default: m.ResetPasswordScreen,
   })),
 );
-const LegalPageScreen = lazyWithRecovery(() =>
-  import('@ui/profile_management/LegalPageScreen.js').then((m) => ({
-    default: m.LegalPageScreen,
-  })),
-);
+const createLegalPageScreen = () =>
+  lazyWithRecovery(() =>
+    import('@ui/profile_management/LegalPageScreen.js').then((m) => ({
+      default: m.LegalPageScreen,
+    })),
+  );
 
 const LearnerHomeShell = lazyWithRecovery(() =>
   import('@ui/learner_home/LearnerHomeShell.js').then((m) => ({
@@ -253,6 +254,7 @@ function AppShell() {
   const [publicRoute, setPublicRoute] = useState<
     PublicAuthRoute | 'reset-password' | 'oauth-callback'
   >(initialPublic.route);
+  const [LegalPageComponent, setLegalPageComponent] = useState(() => createLegalPageScreen());
   const [resetToken, setResetToken] = useState<string>(initialPublic.resetToken);
   const [oauthCode, setOAuthCode] = useState<string>(initialPublic.oauthCode);
   const [learnerQrToken, setLearnerQrToken] = useState<string>(initialPublic.learnerQrToken);
@@ -520,9 +522,18 @@ function AppShell() {
       );
     } else if (publicRoute === 'terms' || publicRoute === 'privacy') {
       content = (
-        <Suspense fallback={<LazyViewFallback label="legal notice" />}>
-          <LegalPageScreen page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />
-        </Suspense>
+        <SectionErrorBoundary
+          sectionName="Legal notice"
+          resetKey={publicRoute}
+          onReset={() => {
+            setLegalPageComponent(() => createLegalPageScreen());
+            navigatePublic('login');
+          }}
+        >
+          <Suspense fallback={<LazyViewFallback label="legal notice" />}>
+            <LegalPageComponent page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />
+          </Suspense>
+        </SectionErrorBoundary>
       );
     } else {
       content = (

@@ -56,8 +56,10 @@ function removeStorage(key: string): void {
 
 const MAX_SCOPED_READ_CACHE_ENTRIES = 60;
 const scopedReadCache = new Map<string, { gen: number; expiresAt: number; value: unknown }>();
+let scopedReadCacheEpoch = 0;
 
 export function clearScopedReadCache(): void {
+  scopedReadCacheEpoch += 1;
   scopedReadCache.clear();
 }
 
@@ -71,8 +73,16 @@ function getCachedRead<T>(key: string, expectedGen: number): T | undefined {
   return entry.value as T;
 }
 
-function setCachedRead<T>(key: string, gen: number, ttlMs: number, value: T): void {
-  if (ttlMs <= 0 || gen !== getSessionGeneration()) return;
+function setCachedRead<T>(
+  key: string,
+  gen: number,
+  expectedEpoch: number,
+  ttlMs: number,
+  value: T,
+): void {
+  if (ttlMs <= 0 || gen !== getSessionGeneration() || expectedEpoch !== scopedReadCacheEpoch) {
+    return;
+  }
   if (scopedReadCache.size >= MAX_SCOPED_READ_CACHE_ENTRIES) {
     const oldestKey = scopedReadCache.keys().next().value;
     if (oldestKey !== undefined) {
@@ -424,10 +434,11 @@ export function apiFetch<T>(
       return Promise.resolve(cached);
     }
   }
+  const cacheEpoch = scopedReadCacheEpoch;
   return dedupeRead(key, requestInit.signal, async (signal) => {
     const data = await apiFetchOnce<T>(path, { ...requestInit, signal });
     if (cacheTtlMs > 0) {
-      setCachedRead(key, gen, cacheTtlMs, data);
+      setCachedRead(key, gen, cacheEpoch, cacheTtlMs, data);
     }
     return data;
   });

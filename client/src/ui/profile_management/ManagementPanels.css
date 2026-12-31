@@ -3255,8 +3255,10 @@
 
   .ms-ios-row-input,
   .ms-ios-row-select {
+    flex: 1 1 auto;
+    max-width: 100%;
     text-align: left;
-    padding-left: 0;
+    padding-left: 12px;
   }
 
   .ms-ios-accom-grid {

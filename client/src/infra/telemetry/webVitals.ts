@@ -132,32 +132,67 @@ export function initWebVitalsReporting(): () => void {
     },
   );
 
-  // 3. Cumulative Layout Shift (CLS)
-  let clsValue = 0;
+  // 3. Cumulative Layout Shift (CLS — session window max: <=1s gap, <=5s window)
+  let maxClsValue = 0;
+  let sessionValue = 0;
+  let firstSessionEntryTime = 0;
+  let lastSessionEntryTime = 0;
   tryObserve('layout-shift', { type: 'layout-shift', buffered: true }, (entries) => {
+    let sawShift = false;
     for (const entry of entries) {
       const shift = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean };
       if (!shift.hadRecentInput && typeof shift.value === 'number') {
-        clsValue += shift.value;
+        sawShift = true;
+        const startTime = typeof shift.startTime === 'number' ? shift.startTime : 0;
+        if (
+          sessionValue > 0 &&
+          (startTime - lastSessionEntryTime >= 1000 || startTime - firstSessionEntryTime >= 5000)
+        ) {
+          sessionValue = 0;
+          firstSessionEntryTime = startTime;
+        } else if (sessionValue === 0) {
+          firstSessionEntryTime = startTime;
+        }
+        sessionValue += shift.value;
+        lastSessionEntryTime = startTime;
+        if (sessionValue > maxClsValue) {
+          maxClsValue = sessionValue;
+        }
       }
     }
-    recordMetric('CLS', clsValue);
+    if (sawShift) {
+      recordMetric('CLS', maxClsValue);
+    }
   });
 
-  // 4. Interaction to Next Paint (INP - worst observed interaction duration)
-  let worstInp = 0;
+  // 4. Interaction to Next Paint (INP — distinct interactions, excluding 1 outlier per 50 interactions)
+  const interactionDurations = new Map<number, number>();
+  let lastRecordedInp: number | null = null;
   tryObserve(
     'event',
     { type: 'event', buffered: true, durationThreshold: 40 } as PerformanceObserverInit,
     (entries) => {
+      let updated = false;
       for (const entry of entries) {
         const evt = entry as PerformanceEntry & { interactionId?: number; duration?: number };
         if (evt.interactionId && evt.interactionId > 0 && typeof evt.duration === 'number') {
-          if (evt.duration > worstInp) {
-            worstInp = evt.duration;
-            recordMetric('INP', worstInp);
+          const prev = interactionDurations.get(evt.interactionId) ?? 0;
+          if (evt.duration > prev) {
+            interactionDurations.set(evt.interactionId, evt.duration);
+            updated = true;
           }
         }
+      }
+      if (!updated || interactionDurations.size === 0) return;
+      const sortedDesc = Array.from(interactionDurations.values()).sort((a, b) => b - a);
+      const targetIndex = Math.min(
+        sortedDesc.length - 1,
+        Math.floor(interactionDurations.size / 50),
+      );
+      const nextInp = sortedDesc[targetIndex];
+      if (nextInp !== lastRecordedInp) {
+        lastRecordedInp = nextInp;
+        recordMetric('INP', nextInp);
       }
     },
   );

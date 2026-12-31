@@ -8,9 +8,7 @@ import { profileService } from '@service/profile_service/index.js';
 import './QRScannerModal.css';
 
 export type ParsedQrSignIn =
-  | { kind: 'staff'; token: string }
-  | { kind: 'learner'; token: string }
-  | null;
+  { kind: 'staff'; token: string } | { kind: 'learner'; token: string } | null;
 
 /**
  * Parses either a Staff QR link/token (`#/?staffQr=...`, `#/staff-login?qr=...`, or `msq_...`)

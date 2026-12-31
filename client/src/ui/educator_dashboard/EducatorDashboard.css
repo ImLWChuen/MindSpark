@@ -6830,8 +6830,46 @@
   }
 }
 
+.ms-ref-mobile-sort {
+  display: none;
+}
+
 /* Mobile Responsive Card Rows for Assigned Activities Table (<= 640px) */
 @media (max-width: 640px) {
+  .ms-ref-mobile-sort {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .ms-ref-mobile-sort-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--control-border, #707c8d);
+    background: var(--apple-surface, #ffffff);
+    color: var(--ink, #1d1d1f);
+    font: 600 0.82rem/1 var(--font-apple, var(--font-ui));
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ms-ref-mobile-sort-btn--active {
+    background: rgba(0, 102, 204, 0.1);
+    border-color: var(--action, #0066cc);
+    color: var(--action, #0066cc);
+  }
+
+  .ms-ref-mobile-sort-btn:focus-visible {
+    outline: 2.5px solid var(--action, #0066cc);
+    outline-offset: 2px;
+  }
+
   .ms-ref-table-scroll {
     height: auto;
     min-height: 0;
@@ -6840,11 +6878,7 @@
   }
 
   .ms-ref-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
+    display: none;
   }
 
   .ms-ref-table,

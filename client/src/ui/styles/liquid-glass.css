@@ -246,17 +246,17 @@
 /* Crisp Apple primary button surface */
 .btn-primary {
   position: relative;
-  background: var(--apple-blue, #007aff);
+  background: var(--action, #0066cc);
   box-shadow:
-    0 2px 8px rgba(0, 122, 255, 0.22),
+    0 2px 8px rgba(0, 102, 204, 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 @media (hover: hover) {
   .btn-primary:hover:enabled {
-    background: var(--action, #0066cc);
+    background: var(--action-hover, #005bb8);
     box-shadow:
-      0 4px 14px rgba(0, 102, 204, 0.26),
+      0 4px 14px rgba(0, 91, 184, 0.26),
       inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 }

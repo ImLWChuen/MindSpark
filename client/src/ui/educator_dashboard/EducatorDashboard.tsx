@@ -1056,187 +1056,227 @@ export function EducatorDashboard({
               </button>
             </div>
           ) : (
-            <div className="ms-ref-table-scroll">
-              <table className="ms-ref-table">
-                <thead>
-                  <tr>
-                    <th>
-                      <button
-                        type="button"
-                        className="ms-ref-sort-btn"
-                        onClick={() => {
-                          if (tableSortBy === 'title') {
-                            setTableSortAsc((prev) => !prev);
-                          } else {
-                            setTableSortBy('title');
-                            setTableSortAsc(true);
-                          }
-                        }}
-                      >
-                        <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
-                        <span>Activity name</span>
-                      </button>
-                    </th>
-                    <th>
-                      <button
-                        type="button"
-                        className="ms-ref-sort-btn"
-                        onClick={() => {
-                          if (tableSortBy === 'assignedAt') {
-                            setTableSortAsc((prev) => !prev);
-                          } else {
-                            setTableSortBy('assignedAt');
-                            setTableSortAsc(false);
-                          }
-                        }}
-                      >
-                        <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
-                        <span>Assigned</span>
-                      </button>
-                    </th>
-                    <th>Learner</th>
-                    <th>Status</th>
-                    <th aria-label="Actions" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedAssignments.map((row) => {
-                    const isDone = row.status === 'COMPLETED';
-                    const isMenuOpen = openRowMenuId === row.id;
-                    return (
-                      <tr key={row.id}>
-                        <td>
-                          <div className="ms-ref-table-activity">
-                            <span className="ms-ref-table-link-icon" aria-hidden="true">
-                              <BookOpen size={15} strokeWidth={2} />
-                            </span>
-                            <div className="ms-ref-table-title-wrap">
-                              <span className="ms-ref-table-title">{row.activityTitle}</span>
-                              <span className="ms-ref-table-meta ms-tabular">
-                                {row.activityCode} · {row.estimatedMinutes} min · {row.difficulty}
+            <>
+              <div
+                className="ms-ref-mobile-sort"
+                role="group"
+                aria-label="Sort assigned activities"
+              >
+                <button
+                  type="button"
+                  className={`ms-ref-mobile-sort-btn ${tableSortBy === 'title' ? 'ms-ref-mobile-sort-btn--active' : ''}`}
+                  aria-pressed={tableSortBy === 'title'}
+                  onClick={() => {
+                    if (tableSortBy === 'title') {
+                      setTableSortAsc((prev) => !prev);
+                    } else {
+                      setTableSortBy('title');
+                      setTableSortAsc(true);
+                    }
+                  }}
+                >
+                  <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>Sort: Activity name</span>
+                </button>
+                <button
+                  type="button"
+                  className={`ms-ref-mobile-sort-btn ${tableSortBy === 'assignedAt' ? 'ms-ref-mobile-sort-btn--active' : ''}`}
+                  aria-pressed={tableSortBy === 'assignedAt'}
+                  onClick={() => {
+                    if (tableSortBy === 'assignedAt') {
+                      setTableSortAsc((prev) => !prev);
+                    } else {
+                      setTableSortBy('assignedAt');
+                      setTableSortAsc(false);
+                    }
+                  }}
+                >
+                  <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>Sort: Assigned</span>
+                </button>
+              </div>
+              <div className="ms-ref-table-scroll">
+                <table className="ms-ref-table">
+                  <thead>
+                    <tr>
+                      <th>
+                        <button
+                          type="button"
+                          className="ms-ref-sort-btn"
+                          onClick={() => {
+                            if (tableSortBy === 'title') {
+                              setTableSortAsc((prev) => !prev);
+                            } else {
+                              setTableSortBy('title');
+                              setTableSortAsc(true);
+                            }
+                          }}
+                        >
+                          <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
+                          <span>Activity name</span>
+                        </button>
+                      </th>
+                      <th>
+                        <button
+                          type="button"
+                          className="ms-ref-sort-btn"
+                          onClick={() => {
+                            if (tableSortBy === 'assignedAt') {
+                              setTableSortAsc((prev) => !prev);
+                            } else {
+                              setTableSortBy('assignedAt');
+                              setTableSortAsc(false);
+                            }
+                          }}
+                        >
+                          <ArrowUpDown size={13} strokeWidth={2} aria-hidden="true" />
+                          <span>Assigned</span>
+                        </button>
+                      </th>
+                      <th>Learner</th>
+                      <th>Status</th>
+                      <th aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedAssignments.map((row) => {
+                      const isDone = row.status === 'COMPLETED';
+                      const isMenuOpen = openRowMenuId === row.id;
+                      return (
+                        <tr key={row.id}>
+                          <td>
+                            <div className="ms-ref-table-activity">
+                              <span className="ms-ref-table-link-icon" aria-hidden="true">
+                                <BookOpen size={15} strokeWidth={2} />
                               </span>
+                              <div className="ms-ref-table-title-wrap">
+                                <span className="ms-ref-table-title">{row.activityTitle}</span>
+                                <span className="ms-ref-table-meta ms-tabular">
+                                  {row.activityCode} · {row.estimatedMinutes} min · {row.difficulty}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="ms-ref-table-date ms-tabular">
-                          {formatTableDate(row.assignedAt)}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="ms-ref-table-learner"
-                            onClick={() => onOpenLearner(row.studentId)}
-                          >
-                            <LearnerAvatar
-                              studentId={row.studentId}
-                              displayName={row.studentName}
-                              avatarColor={row.studentAvatarColor}
-                              avatarPreset={row.studentAvatarEmoji}
-                              size={30}
-                              shape="circle"
-                            />
-                            <span>{row.studentName}</span>
-                          </button>
-                        </td>
-                        <td>
-                          <span
-                            className={`ms-ref-status-pill ${
-                              isDone
-                                ? 'ms-ref-status-pill--completed'
-                                : row.status === 'INCOMPLETE'
-                                  ? 'ms-ref-status-pill--warning'
-                                  : 'ms-ref-status-pill--active'
-                            }`}
-                          >
-                            {isDone ? (
-                              <CheckCircle2 size={14} strokeWidth={2.2} aria-hidden="true" />
-                            ) : row.status === 'INCOMPLETE' ? (
-                              <AlertCircle size={14} strokeWidth={2.2} aria-hidden="true" />
-                            ) : (
-                              <Play size={13} strokeWidth={2.2} aria-hidden="true" />
-                            )}
-                            <span>{formatStatusLabel(row.status)}</span>
-                          </span>
-                        </td>
-                        <td className="ms-ref-table-action-cell">
-                          <div
-                            className="ms-ref-row-menu-wrap"
-                            ref={isMenuOpen ? rowMenuRef : undefined}
-                          >
+                          </td>
+                          <td className="ms-ref-table-date ms-tabular">
+                            {formatTableDate(row.assignedAt)}
+                          </td>
+                          <td>
                             <button
                               type="button"
-                              className="ms-ref-kebab-btn"
-                              aria-label={`Actions for ${row.activityTitle}`}
-                              aria-expanded={isMenuOpen}
-                              aria-haspopup="menu"
-                              onClick={(e) => {
-                                const btn = e.currentTarget;
-                                const container = btn.closest('.ms-ref-table-scroll');
-                                if (container) {
-                                  const btnRect = btn.getBoundingClientRect();
-                                  const boxRect = container.getBoundingClientRect();
-                                  setOpenRowMenuUp(boxRect.bottom - btnRect.bottom < 140);
-                                } else {
-                                  setOpenRowMenuUp(false);
-                                }
-                                setOpenRowMenuId((prev) => (prev === row.id ? null : row.id));
-                              }}
+                              className="ms-ref-table-learner"
+                              onClick={() => onOpenLearner(row.studentId)}
                             >
-                              <MoreVertical size={17} strokeWidth={2} aria-hidden="true" />
+                              <LearnerAvatar
+                                studentId={row.studentId}
+                                displayName={row.studentName}
+                                avatarColor={row.studentAvatarColor}
+                                avatarPreset={row.studentAvatarEmoji}
+                                size={30}
+                                shape="circle"
+                              />
+                              <span>{row.studentName}</span>
                             </button>
-                            {isMenuOpen && (
-                              <div
-                                className={`ms-ref-row-popover ${openRowMenuUp ? 'ms-ref-row-popover--up' : ''}`.trim()}
-                                role="menu"
+                          </td>
+                          <td>
+                            <span
+                              className={`ms-ref-status-pill ${
+                                isDone
+                                  ? 'ms-ref-status-pill--completed'
+                                  : row.status === 'INCOMPLETE'
+                                    ? 'ms-ref-status-pill--warning'
+                                    : 'ms-ref-status-pill--active'
+                              }`}
+                            >
+                              {isDone ? (
+                                <CheckCircle2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                              ) : row.status === 'INCOMPLETE' ? (
+                                <AlertCircle size={14} strokeWidth={2.2} aria-hidden="true" />
+                              ) : (
+                                <Play size={13} strokeWidth={2.2} aria-hidden="true" />
+                              )}
+                              <span>{formatStatusLabel(row.status)}</span>
+                            </span>
+                          </td>
+                          <td className="ms-ref-table-action-cell">
+                            <div
+                              className="ms-ref-row-menu-wrap"
+                              ref={isMenuOpen ? rowMenuRef : undefined}
+                            >
+                              <button
+                                type="button"
+                                className="ms-ref-kebab-btn"
+                                aria-label={`Actions for ${row.activityTitle}`}
+                                aria-expanded={isMenuOpen}
+                                aria-haspopup="menu"
+                                onClick={(e) => {
+                                  const btn = e.currentTarget;
+                                  const container = btn.closest('.ms-ref-table-scroll');
+                                  if (container) {
+                                    const btnRect = btn.getBoundingClientRect();
+                                    const boxRect = container.getBoundingClientRect();
+                                    setOpenRowMenuUp(boxRect.bottom - btnRect.bottom < 140);
+                                  } else {
+                                    setOpenRowMenuUp(false);
+                                  }
+                                  setOpenRowMenuId((prev) => (prev === row.id ? null : row.id));
+                                }}
                               >
-                                {onStartSession && (
+                                <MoreVertical size={17} strokeWidth={2} aria-hidden="true" />
+                              </button>
+                              {isMenuOpen && (
+                                <div
+                                  className={`ms-ref-row-popover ${openRowMenuUp ? 'ms-ref-row-popover--up' : ''}`.trim()}
+                                  role="menu"
+                                >
+                                  {onStartSession && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="ms-ref-row-popover-item"
+                                      onClick={() => {
+                                        setOpenRowMenuId(null);
+                                        onStartSession(row);
+                                      }}
+                                    >
+                                      <Play size={14} strokeWidth={2.2} aria-hidden="true" />
+                                      <span>Start session</span>
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     role="menuitem"
                                     className="ms-ref-row-popover-item"
                                     onClick={() => {
                                       setOpenRowMenuId(null);
-                                      onStartSession(row);
+                                      handleToggleMarkDone(row);
                                     }}
                                   >
-                                    <Play size={14} strokeWidth={2.2} aria-hidden="true" />
-                                    <span>Start session</span>
+                                    <Check size={14} strokeWidth={2.2} aria-hidden="true" />
+                                    <span>{isDone ? 'Completed' : 'Mark Done'}</span>
                                   </button>
-                                )}
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="ms-ref-row-popover-item"
-                                  onClick={() => {
-                                    setOpenRowMenuId(null);
-                                    handleToggleMarkDone(row);
-                                  }}
-                                >
-                                  <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                                  <span>{isDone ? 'Completed' : 'Mark Done'}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="ms-ref-row-popover-item"
-                                  onClick={() => {
-                                    setOpenRowMenuId(null);
-                                    onOpenLearner(row.studentId);
-                                  }}
-                                >
-                                  <UserIcon size={14} strokeWidth={2} aria-hidden="true" />
-                                  <span>Open learner</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="ms-ref-row-popover-item"
+                                    onClick={() => {
+                                      setOpenRowMenuId(null);
+                                      onOpenLearner(row.studentId);
+                                    }}
+                                  >
+                                    <UserIcon size={14} strokeWidth={2} aria-hidden="true" />
+                                    <span>Open learner</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
 

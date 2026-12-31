@@ -574,11 +574,7 @@ export class PrismaUserRepository implements IUserRepository {
     });
   }
 
-  async issueStaffQrToken(
-    userId: string,
-    tokenHash: string,
-    expiresAt: Date,
-  ): Promise<void> {
+  async issueStaffQrToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
     const now = new Date();
     await prisma.$transaction(async (tx) => {
       await tx.refreshToken.updateMany({
@@ -1234,10 +1230,16 @@ function mapAssignment(row: {
 
 const DEFAULT_ACTIVITY_CATALOG_CACHE_TTL_MS = 60_000;
 
+let sharedActiveActivitiesCache: {
+  expiresAt: number;
+  generation: number;
+  activities: Activity[];
+} | null = null;
+let sharedInflightActiveLoad: { generation: number; promise: Promise<Activity[]> } | null = null;
+let sharedActivityCacheGeneration = 0;
+
 export class PrismaActivityRepository implements IActivityRepository {
   private readonly cacheTtlMs: number;
-  private cachedActiveActivities: { expiresAt: number; activities: Activity[] } | null = null;
-  private inflightActiveLoad: Promise<Activity[]> | null = null;
 
   constructor(options?: { cacheTtlMs?: number }) {
     this.cacheTtlMs =
@@ -1246,21 +1248,28 @@ export class PrismaActivityRepository implements IActivityRepository {
   }
 
   invalidateCache(): void {
-    this.cachedActiveActivities = null;
-    this.inflightActiveLoad = null;
+    sharedActivityCacheGeneration += 1;
+    sharedActiveActivitiesCache = null;
+    sharedInflightActiveLoad = null;
   }
 
   private async loadAllActiveActivities(): Promise<Activity[]> {
     const now = Date.now();
+    const loadGeneration = sharedActivityCacheGeneration;
     if (
       this.cacheTtlMs > 0 &&
-      this.cachedActiveActivities &&
-      this.cachedActiveActivities.expiresAt > now
+      sharedActiveActivitiesCache &&
+      sharedActiveActivitiesCache.generation === loadGeneration &&
+      sharedActiveActivitiesCache.expiresAt > now
     ) {
-      return this.cachedActiveActivities.activities;
+      return sharedActiveActivitiesCache.activities;
     }
-    if (this.cacheTtlMs > 0 && this.inflightActiveLoad) {
-      return this.inflightActiveLoad;
+    if (
+      this.cacheTtlMs > 0 &&
+      sharedInflightActiveLoad &&
+      sharedInflightActiveLoad.generation === loadGeneration
+    ) {
+      return sharedInflightActiveLoad.promise;
     }
 
     const loadPromise = (async () => {
@@ -1270,9 +1279,10 @@ export class PrismaActivityRepository implements IActivityRepository {
         orderBy: { code: 'asc' },
       });
       const mapped = rows.map(mapActivity);
-      if (this.cacheTtlMs > 0) {
-        this.cachedActiveActivities = {
+      if (this.cacheTtlMs > 0 && sharedActivityCacheGeneration === loadGeneration) {
+        sharedActiveActivitiesCache = {
           expiresAt: Date.now() + this.cacheTtlMs,
+          generation: loadGeneration,
           activities: mapped,
         };
       }
@@ -1280,12 +1290,13 @@ export class PrismaActivityRepository implements IActivityRepository {
     })();
 
     if (this.cacheTtlMs > 0) {
-      this.inflightActiveLoad = loadPromise;
+      const inflightEntry = { generation: loadGeneration, promise: loadPromise };
+      sharedInflightActiveLoad = inflightEntry;
       try {
         return await loadPromise;
       } finally {
-        if (this.inflightActiveLoad === loadPromise) {
-          this.inflightActiveLoad = null;
+        if (sharedInflightActiveLoad === inflightEntry) {
+          sharedInflightActiveLoad = null;
         }
       }
     }
@@ -1344,10 +1355,11 @@ export class PrismaActivityRepository implements IActivityRepository {
   async findById(id: string): Promise<Activity | null> {
     if (
       this.cacheTtlMs > 0 &&
-      this.cachedActiveActivities &&
-      this.cachedActiveActivities.expiresAt > Date.now()
+      sharedActiveActivitiesCache &&
+      sharedActiveActivitiesCache.generation === sharedActivityCacheGeneration &&
+      sharedActiveActivitiesCache.expiresAt > Date.now()
     ) {
-      const cached = this.cachedActiveActivities.activities.find((a) => a.id === id);
+      const cached = sharedActiveActivitiesCache.activities.find((a) => a.id === id);
       if (cached) return cached;
     }
     const row = await prisma.activity.findUnique({ where: { id } });

@@ -237,6 +237,7 @@ export function ActivitiesCatalogPanel({
   const [previewActivity, setPreviewActivity] = useState<Activity | null>(null);
   const [previewDifficulty, setPreviewDifficulty] = useState<DifficultyLevel>('EASY');
   const [previewHydrating, setPreviewHydrating] = useState<boolean>(false);
+  const [previewHydrationError, setPreviewHydrationError] = useState<string | null>(null);
   const previewReqIdRef = useRef<number>(0);
 
   // Add Question Set modal state
@@ -418,6 +419,7 @@ export function ActivitiesCatalogPanel({
         : (activity.supportedDifficulties[0] ?? 'EASY');
     setPreviewDifficulty(initialDiff);
     setPreviewActivity(activity);
+    setPreviewHydrationError(null);
     const reqId = ++previewReqIdRef.current;
     if (!isActivitySummaryOnly(activity)) {
       setPreviewHydrating(false);
@@ -429,10 +431,17 @@ export function ActivitiesCatalogPanel({
       .then((hydrated) => {
         if (previewReqIdRef.current === reqId) {
           setPreviewActivity(hydrated);
+          setPreviewHydrationError(null);
         }
       })
-      .catch(() => {
-        // Keep metadata preview open if offline
+      .catch((err) => {
+        if (previewReqIdRef.current === reqId) {
+          setPreviewHydrationError(
+            err instanceof Error
+              ? err.message
+              : 'Could not load activity questions. Check your connection and try again.',
+          );
+        }
       })
       .finally(() => {
         if (previewReqIdRef.current === reqId) {
@@ -965,15 +974,19 @@ export function ActivitiesCatalogPanel({
           activity={previewActivity}
           initialDifficulty={previewDifficulty}
           isHydrating={previewHydrating}
+          hydrationError={previewHydrationError}
+          onRetryHydration={() => openPreview(previewActivity)}
           onClose={() => {
             previewReqIdRef.current += 1;
             setPreviewHydrating(false);
+            setPreviewHydrationError(null);
             setPreviewActivity(null);
           }}
           onAssign={() => {
             const id = previewActivity.id;
             previewReqIdRef.current += 1;
             setPreviewHydrating(false);
+            setPreviewHydrationError(null);
             setPreviewActivity(null);
             onAssignActivity(id, effectiveStudentId || undefined);
           }}

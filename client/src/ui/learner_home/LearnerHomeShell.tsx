@@ -385,7 +385,10 @@ export function LearnerHomeShell({
     () =>
       assignments
         .filter((a) => a.status !== 'COMPLETED')
-        .sort((a, b) => (Date.parse(a.assignedAt) || 0) - (Date.parse(b.assignedAt) || 0)),
+        .sort(
+          (a, b) =>
+            (a.queueOrder ?? Number.MAX_SAFE_INTEGER) - (b.queueOrder ?? Number.MAX_SAFE_INTEGER),
+        ),
     [assignments],
   );
   const learningPathItems = useMemo(
@@ -610,7 +613,7 @@ export function LearnerHomeShell({
                 }}
               >
                 <Sparkles size={17} strokeWidth={2} aria-hidden="true" />
-                <span className="ms-hover-pill-label">Stickers</span>
+                <span className="ms-hover-pill-label">{t('home.stickersShort')}</span>
               </button>
               <button
                 type="button"
@@ -881,11 +884,11 @@ export function LearnerHomeShell({
             {totalAssignedCount > 0 && (
               <span
                 className="ms-duo-progress-pill"
-                aria-label={`${completedCount} of ${totalAssignedCount} completed`}
+                aria-label={`${completedCount} ${t('home.of')} ${totalAssignedCount} ${t('home.completed').toLowerCase()}`}
               >
                 <CheckCircle2 size={15} strokeWidth={2.3} aria-hidden="true" />
                 <span>
-                  {completedCount}/{totalAssignedCount} Done
+                  {completedCount}/{totalAssignedCount} {t('home.done')}
                 </span>
               </span>
             )}
@@ -894,14 +897,15 @@ export function LearnerHomeShell({
           {!loading && !loadError && learningPathItems.length > 0 && (
             <section
               className="ms-duo-path-card ms-duo-surface"
-              aria-label="Learning path"
+              aria-label={t('home.learningPathAria')}
               data-testid="learner-learning-path"
             >
               <div className="ms-duo-path-head">
                 <div>
-                  <span className="ms-duo-path-kicker">Your Learning Path</span>
+                  <span className="ms-duo-path-kicker">{t('home.learningPath')}</span>
                   <span className="ms-duo-path-summary">
-                    {completedCount} of {totalAssignedCount} activities completed
+                    {completedCount} {t('home.of')} {totalAssignedCount}{' '}
+                    {t('home.activitiesCompletedOf')}
                   </span>
                 </div>
                 <span className="ms-duo-path-pct ms-tabular">{pathProgressPct}%</span>
@@ -909,7 +913,7 @@ export function LearnerHomeShell({
               <div
                 className="ms-duo-path-progress-track"
                 role="progressbar"
-                aria-label="Learning path progress"
+                aria-label={t('home.learningPathProgress')}
                 aria-valuenow={pathProgressPct}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -926,8 +930,12 @@ export function LearnerHomeShell({
                 {learningPathItems.map((item, idx) => {
                   const isDone = item.status === 'COMPLETED';
                   const isCurrent = nowItem?.id === item.id;
-                  const stateLabel = isDone ? 'Replay' : isCurrent ? 'Current' : 'Up next';
-                  const ariaStatus = isDone ? 'Completed, tap to replay' : stateLabel;
+                  const stateLabel = isDone
+                    ? t('home.pathReplay')
+                    : isCurrent
+                      ? t('home.pathCurrent')
+                      : t('home.pathUpNext');
+                  const ariaStatus = isDone ? t('home.pathCompletedReplay') : stateLabel;
                   return (
                     <li key={item.id} className="ms-duo-path-step">
                       <button
@@ -939,7 +947,11 @@ export function LearnerHomeShell({
                               ? 'ms-duo-path-node--current'
                               : 'ms-duo-path-node--upcoming'
                         }`}
-                        title={isDone ? `Replay ${item.activity.title}` : item.activity.title}
+                        title={
+                          isDone
+                            ? `${t('home.pathReplay')} ${item.activity.title}`
+                            : item.activity.title
+                        }
                         aria-current={isCurrent ? 'step' : undefined}
                         aria-label={`${item.activity.title}: ${ariaStatus}`}
                         onClick={() => launchAssignment(item)}
@@ -953,7 +965,9 @@ export function LearnerHomeShell({
                             <span>{idx + 1}</span>
                           )}
                         </span>
-                        <span className="ms-duo-path-label">Step {idx + 1}</span>
+                        <span className="ms-duo-path-label">
+                          {t('home.step')} {idx + 1}
+                        </span>
                         <span className="ms-duo-path-state">
                           {isDone && <RotateCcw size={11} strokeWidth={2.4} aria-hidden="true" />}
                           <span>{stateLabel}</span>

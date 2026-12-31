@@ -352,54 +352,62 @@ describe('MindSpark UI Modernisation (iOS 27 / macOS 26 & Duolingo Learning Path
   });
 
   it('enables horizontal scrolling when today has more than 6 Learning Path items', async () => {
-    const sevenToday: HydratedLearnerAssignment[] = Array.from({ length: 7 }, (_, i) => ({
-      id: `asg-day-${i + 1}`,
-      studentId: MOCK_STUDENT.id,
-      activityId: MOCK_ACTIVITIES[i % MOCK_ACTIVITIES.length].id,
-      assignedByEducatorId: MOCK_EDUCATOR.id,
-      difficulty: 'EASY',
-      status: i < 4 ? 'COMPLETED' : 'PENDING',
-      queueOrder: i + 1,
-      assignedAt: new Date(Date.now() - (7 - i) * 60_000).toISOString(),
-      completedAt: i < 4 ? new Date(Date.now() - (7 - i) * 60_000).toISOString() : undefined,
-      activity: MOCK_ACTIVITIES[i % MOCK_ACTIVITIES.length],
-    }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const localNoon = new Date(2026, 5, 15, 12, 0, 0);
+      vi.setSystemTime(localNoon);
+      const noonMs = localNoon.getTime();
+      const sevenToday: HydratedLearnerAssignment[] = Array.from({ length: 7 }, (_, i) => ({
+        id: `asg-day-${i + 1}`,
+        studentId: MOCK_STUDENT.id,
+        activityId: MOCK_ACTIVITIES[i % MOCK_ACTIVITIES.length].id,
+        assignedByEducatorId: MOCK_EDUCATOR.id,
+        difficulty: 'EASY',
+        status: i < 4 ? 'COMPLETED' : 'PENDING',
+        queueOrder: i + 1,
+        assignedAt: new Date(noonMs - (7 - i) * 60_000).toISOString(),
+        completedAt: i < 4 ? new Date(noonMs - (7 - i) * 60_000).toISOString() : undefined,
+        activity: MOCK_ACTIVITIES[i % MOCK_ACTIVITIES.length],
+      }));
 
-    vi.spyOn(learnerAuthService, 'listMyAssignments').mockResolvedValue(sevenToday);
-    vi.spyOn(learnerAuthService, 'listMyVisualSchedules').mockResolvedValue([]);
-    vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
-      studentId: MOCK_STUDENT.id,
-      totalStars: 8,
-      totalPoints: 80,
-      badges: [],
-      hasProvisionalRewards: false,
-    });
-    vi.spyOn(feedbackService, 'fetchTokenBoardFromServer').mockResolvedValue({
-      studentId: MOCK_STUDENT.id,
-      tokensEarned: 4,
-      targetTokens: 5,
-      goalLabel: 'Sticker break',
-      goalsCompletedCount: 1,
-      updatedAt: TODAY_ISO,
-    });
-    vi.spyOn(feedbackService, 'fetchPraiseFromServer').mockResolvedValue(null);
+      vi.spyOn(learnerAuthService, 'listMyAssignments').mockResolvedValue(sevenToday);
+      vi.spyOn(learnerAuthService, 'listMyVisualSchedules').mockResolvedValue([]);
+      vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
+        studentId: MOCK_STUDENT.id,
+        totalStars: 8,
+        totalPoints: 80,
+        badges: [],
+        hasProvisionalRewards: false,
+      });
+      vi.spyOn(feedbackService, 'fetchTokenBoardFromServer').mockResolvedValue({
+        studentId: MOCK_STUDENT.id,
+        tokensEarned: 4,
+        targetTokens: 5,
+        goalLabel: 'Sticker break',
+        goalsCompletedCount: 1,
+        updatedAt: localNoon.toISOString(),
+      });
+      vi.spyOn(feedbackService, 'fetchPraiseFromServer').mockResolvedValue(null);
 
-    render(
-      <CalmModeProvider>
-        <ToastProvider>
-          <LearnerHomeShell
-            student={MOCK_STUDENT}
-            onStudentUpdated={vi.fn()}
-            onLaunchActivity={vi.fn()}
-            onLogout={vi.fn()}
-          />
-        </ToastProvider>
-      </CalmModeProvider>,
-    );
+      render(
+        <CalmModeProvider>
+          <ToastProvider>
+            <LearnerHomeShell
+              student={MOCK_STUDENT}
+              onStudentUpdated={vi.fn()}
+              onLaunchActivity={vi.fn()}
+              onLogout={vi.fn()}
+            />
+          </ToastProvider>
+        </CalmModeProvider>,
+      );
 
-    const pathSection = await screen.findByTestId('learner-learning-path');
-    const rail = pathSection.querySelector('ol');
-    expect(rail?.getAttribute('data-scrollable')).toBe('true');
-    expect(within(pathSection).getAllByRole('button')).toHaveLength(7);
+      const pathSection = await screen.findByTestId('learner-learning-path');
+      const rail = pathSection.querySelector('ol');
+      expect(rail?.getAttribute('data-scrollable')).toBe('true');
+      expect(within(pathSection).getAllByRole('button')).toHaveLength(7);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

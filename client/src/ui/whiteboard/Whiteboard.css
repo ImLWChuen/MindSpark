@@ -152,7 +152,9 @@
 .ms-wb-shell[data-sensory-theme='high_contrast'] .ms-wb-toolbar,
 .ms-wb-shell[data-sensory-theme='high_contrast'] .ms-wb-context-bar,
 [data-classroom-calm='true'] .ms-wb-toolbar,
-[data-classroom-calm='true'] .ms-wb-context-bar {
+[data-classroom-calm='true'] .ms-wb-context-bar,
+[data-calm-mode='true'] .ms-wb-toolbar,
+[data-calm-mode='true'] .ms-wb-context-bar {
   background: var(--lp-surface-2, #f4f7ff);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

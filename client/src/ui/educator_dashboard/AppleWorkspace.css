@@ -163,15 +163,15 @@
 }
 
 .ap-btn--primary {
-  background: var(--apple-blue, #007aff);
-  border-color: var(--apple-blue, #007aff);
+  background: var(--action, #0066cc);
+  border-color: var(--action, #0066cc);
   color: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 122, 255, 0.22);
+  box-shadow: 0 1px 2px rgba(0, 102, 204, 0.22);
 }
 
 .ap-btn--primary:hover:not(:disabled) {
-  background: var(--action, #0066cc);
-  border-color: var(--action, #0066cc);
+  background: var(--action-hover, #005bb8);
+  border-color: var(--action-hover, #005bb8);
 }
 
 .ap-btn--icon {

@@ -633,7 +633,7 @@ export function LearningPlayer({
     const celebrate = nextState.lastEvaluation.isCorrect && student.preferences.rewardsEnabled;
     if (
       nextState.lastEvaluation.isCorrect &&
-      student.preferences.celebrationSoundEnabled &&
+      resolvedTheme.effectiveAudio.celebrationSoundEnabled &&
       !isCalmMode
     ) {
       sensorySound.playStarChime(true);
@@ -770,7 +770,7 @@ export function LearningPlayer({
     const nextState = advanceQuestion(sessionState);
     if (
       nextState.status === 'COMPLETED' &&
-      student.preferences.celebrationSoundEnabled &&
+      resolvedTheme.effectiveAudio.celebrationSoundEnabled &&
       !isCalmMode
     ) {
       sensorySound.playCelebrationChime(true);
