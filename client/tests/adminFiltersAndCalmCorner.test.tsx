@@ -217,6 +217,57 @@ describe('AdminManagementPanel educator and learner access filters', () => {
       expect(deleteStuSpy).toHaveBeenCalledWith('stu-revoked');
     });
   });
+
+  it('allows adding a student from the Admin permissions page and supports date and name sorting', async () => {
+    vi.spyOn(profileService, 'listEducators').mockResolvedValue(MOCK_EDUCATORS);
+    vi.spyOn(profileService, 'listAllStudentsAdmin').mockResolvedValue(MOCK_STUDENTS);
+    const createStudentSpy = vi.spyOn(profileService, 'createStudent').mockResolvedValue({
+      ...MOCK_STUDENTS[0],
+      id: 'stu-new',
+      displayName: 'Jayne',
+      ageGroup: '17',
+    });
+    const assignSpy = vi.spyOn(profileService, 'assignStudentToEducator').mockResolvedValue();
+
+    render(
+      <ToastProvider>
+        <AdminManagementPanel />
+      </ToastProvider>,
+    );
+
+    const learnerSection = screen.getByRole('region', { name: 'Access Permissions' });
+    await waitFor(() => {
+      expect(
+        within(learnerSection).getByText('Aiman', { selector: '.ms-mgmt-person-name' }),
+      ).toBeTruthy();
+    });
+
+    // Sort learners Z-A and verify Danial appears before Aiman
+    fireEvent.change(within(learnerSection).getByLabelText('Sort learners'), {
+      target: { value: 'name_desc' },
+    });
+    const sortedNames = Array.from(learnerSection.querySelectorAll('.ms-mgmt-person-name')).map(
+      (el) => el.textContent,
+    );
+    expect(sortedNames[0]).toBe('Danial');
+
+    // Open Add Student sheet directly from Admin permissions page
+    fireEvent.click(within(learnerSection).getByRole('button', { name: /Add student/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Add Student Profile' });
+    fireEvent.change(within(dialog).getByLabelText('Display Name'), { target: { value: 'Jayne' } });
+    fireEvent.change(within(dialog).getByLabelText('Age'), { target: { value: '17' } });
+    fireEvent.change(within(dialog).getByLabelText('Assign Educator (Optional)'), {
+      target: { value: 'edu-active' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Create Student/i }));
+
+    await waitFor(() => {
+      expect(createStudentSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ displayName: 'Jayne', ageGroup: '17' }),
+      );
+      expect(assignSpy).toHaveBeenCalledWith('edu-active', 'stu-new');
+    });
+  });
 });
 
 describe('CalmCornerModal Box Breathing & Duolingo-styled fidget games', () => {

@@ -1870,483 +1870,509 @@ export function StudentManagementPanel({
               role="dialog"
               aria-modal="true"
               aria-label={profileModalMode === 'edit' ? 'Edit learner' : 'Add Student Profile'}
-              className="ms-mgmt-card ms-mgmt-modal"
+              className="ms-ios-sheet"
             >
-              <div className="ms-mgmt-card-head">
-                <div>
-                  <h3 className="ms-mgmt-title">
+              <div className="ms-ios-sheet-header">
+                <div className="ms-ios-sheet-title-wrap">
+                  <h3 className="ms-ios-sheet-title">
                     {profileModalMode === 'edit' ? 'Edit learner' : 'Add Student Profile'}
                   </h3>
-                  <p className="ms-mgmt-subtitle">
+                  <p className="ms-ios-sheet-subtitle">
                     Learner profiles do not use email addresses or passwords.
                   </p>
                 </div>
                 <button
                   type="button"
-                  className="ms-mgmt-modal-close"
+                  className="ms-ios-close-btn"
                   aria-label="Close dialog"
                   onClick={closeProfileModal}
                 >
-                  <X size={18} strokeWidth={2} aria-hidden="true" />
+                  <X size={17} strokeWidth={2.4} aria-hidden="true" />
                 </button>
               </div>
 
               <form
                 onSubmit={handleSaveStudent}
                 noValidate
-                className={`ms-mgmt-form ${shakeClassName}`.trim()}
+                className={`ms-ios-sheet-form ${shakeClassName}`.trim()}
               >
-                <div className="ms-mgmt-field">
-                  <label htmlFor="stu-name" className="ms-mgmt-label">
-                    Display Name
-                  </label>
-                  <input
-                    id="stu-name"
-                    type="text"
-                    required
-                    aria-invalid={Boolean(nameError) || undefined}
-                    aria-describedby={nameError ? 'stu-name-error' : undefined}
-                    value={displayName}
-                    onChange={(e) => {
-                      setDisplayName(e.target.value);
-                      if (nameError) setNameError(null);
-                    }}
-                    placeholder="e.g. Aiman"
-                    className="ms-mgmt-input"
-                  />
-                  <InlineFieldError id="stu-name-error" message={nameError} />
-                </div>
+                <div className="ms-ios-sheet-body">
+                  {/* Section 1: Learner Identity */}
+                  <div className="ms-ios-section">
+                    <span className="ms-ios-section-label">Learner Identity</span>
+                    <div className="ms-ios-group">
+                      <div className="ms-ios-row-wrap">
+                        <div className="ms-ios-row">
+                          <label htmlFor="stu-name" className="ms-ios-row-label">
+                            Display Name
+                          </label>
+                          <input
+                            id="stu-name"
+                            type="text"
+                            required
+                            aria-invalid={Boolean(nameError) || undefined}
+                            aria-describedby={nameError ? 'stu-name-error' : undefined}
+                            value={displayName}
+                            onChange={(e) => {
+                              setDisplayName(e.target.value);
+                              if (nameError) setNameError(null);
+                            }}
+                            placeholder="e.g. Aiman"
+                            className="ms-ios-row-input"
+                          />
+                        </div>
+                        <InlineFieldError id="stu-name-error" message={nameError} />
+                      </div>
 
-                <div className="ms-mgmt-field">
-                  <label htmlFor="stu-age" className="ms-mgmt-label">
-                    Age
-                  </label>
-                  <input
-                    id="stu-age"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={120}
-                    step={1}
-                    value={ageGroup}
-                    aria-invalid={ageError ? 'true' : undefined}
-                    aria-describedby={ageError ? 'stu-age-error' : undefined}
-                    onKeyDown={(e) => {
-                      if (['-', '+', 'e', 'E', '.'].includes(e.key)) {
-                        e.preventDefault();
-                      }
-                    }}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAgeGroup(val);
-                      if (val.trim() === '') {
-                        setAgeError(null);
-                      } else if (!/^[1-9]\d*$/.test(val.trim()) || Number(val) > 120) {
-                        setAgeError('Age must be a positive whole number greater than 0.');
-                      } else {
-                        setAgeError(null);
-                      }
-                    }}
-                    placeholder="e.g. 8"
-                    className="ms-mgmt-input"
-                  />
-                  <InlineFieldError id="stu-age-error" message={ageError} />
-                </div>
+                      <div className="ms-ios-row-wrap">
+                        <div className="ms-ios-row">
+                          <label htmlFor="stu-age" className="ms-ios-row-label">
+                            Age
+                          </label>
+                          <input
+                            id="stu-age"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={120}
+                            step={1}
+                            value={ageGroup}
+                            aria-invalid={ageError ? 'true' : undefined}
+                            aria-describedby={ageError ? 'stu-age-error' : undefined}
+                            onKeyDown={(e) => {
+                              if (['-', '+', 'e', 'E', '.'].includes(e.key)) {
+                                e.preventDefault();
+                              }
+                            }}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAgeGroup(val);
+                              if (val.trim() === '') {
+                                setAgeError(null);
+                              } else if (!/^[1-9]\d*$/.test(val.trim()) || Number(val) > 120) {
+                                setAgeError('Age must be a positive whole number greater than 0.');
+                              } else {
+                                setAgeError(null);
+                              }
+                            }}
+                            placeholder="e.g. 8"
+                            className="ms-ios-row-input"
+                          />
+                        </div>
+                        <InlineFieldError id="stu-age-error" message={ageError} />
+                      </div>
 
-                <div className="ms-mgmt-field">
-                  <label htmlFor="stu-tier" className="ms-mgmt-label">
-                    Developmental Tier
-                  </label>
-                  <select
-                    id="stu-tier"
-                    value={developmentalTier}
-                    onChange={(e) => setDevelopmentalTier(e.target.value as DevelopmentalTier)}
-                    className="ms-mgmt-input"
-                  >
-                    {DEVELOPMENTAL_TIERS.map((tier) => (
-                      <option key={tier} value={tier}>
-                        {TIER_EXPERIENCE_CONFIG[tier].label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                      <div className="ms-ios-row">
+                        <label htmlFor="stu-tier" className="ms-ios-row-label">
+                          Developmental Tier
+                        </label>
+                        <select
+                          id="stu-tier"
+                          value={developmentalTier}
+                          onChange={(e) =>
+                            setDevelopmentalTier(e.target.value as DevelopmentalTier)
+                          }
+                          className="ms-ios-row-select"
+                        >
+                          {DEVELOPMENTAL_TIERS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              {TIER_EXPERIENCE_CONFIG[tier].label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                <div className="ms-mgmt-field">
-                  <label htmlFor="stu-school-level" className="ms-mgmt-label">
-                    School Year or Level (Optional)
-                  </label>
-                  <select
-                    id="stu-school-level"
-                    value={schoolLevel}
-                    onChange={(e) => setSchoolLevel(e.target.value)}
-                    className="ms-mgmt-input"
-                  >
-                    <option value="">Not specified</option>
-                    {SCHOOL_LEVELS.map((lvl) => (
-                      <option key={lvl} value={lvl}>
-                        {lvl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                      <div className="ms-ios-row">
+                        <label htmlFor="stu-school-level" className="ms-ios-row-label">
+                          School Year or Level (Optional)
+                        </label>
+                        <select
+                          id="stu-school-level"
+                          value={schoolLevel}
+                          onChange={(e) => setSchoolLevel(e.target.value)}
+                          className="ms-ios-row-select"
+                        >
+                          <option value="">Not specified</option>
+                          {SCHOOL_LEVELS.map((lvl) => (
+                            <option key={lvl} value={lvl}>
+                              {lvl}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                <div className="ms-mgmt-field">
-                  <div className="ms-audio-req-card">
-                    <div className="ms-audio-req-copy">
-                      <span className="ms-mgmt-label ms-icon-inline" style={{ marginBottom: 0 }}>
-                        <Volume2 size={16} strokeWidth={2.2} color="#0066CC" aria-hidden="true" />
-                        <span>Audio cues required</span>
-                      </span>
-                      <span className="ms-ws-setting-desc">
-                        This learner relies on spoken instructions during activities.
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={audioCuesRequired}
-                      aria-label="Audio cues required"
-                      className="ms-ws-switch-btn"
-                      onClick={() => {
-                        const next = !audioCuesRequired;
-                        setAudioCuesRequired(next);
-                        if (next) {
-                          setAccommodations((prev) => ({
-                            ...prev,
-                            spokenInstructions: true,
-                          }));
-                        }
-                      }}
-                    >
-                      <span
-                        className={`ms-switch-track ${
-                          audioCuesRequired ? 'ms-switch-track--on' : ''
-                        }`}
-                        aria-hidden="true"
-                      >
-                        <span className="ms-switch-thumb" />
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="ms-mgmt-field">
-                  <span className="ms-mgmt-label">Individual Accommodations</span>
-                  <div className="ms-accom-grid">
-                    <label className="ms-accom-item">
-                      <input
-                        type="checkbox"
-                        checked={accommodations.visualPrompts}
-                        onChange={(e) =>
-                          setAccommodations((prev) => ({
-                            ...prev,
-                            visualPrompts: e.target.checked,
-                          }))
-                        }
-                      />
-                      <span>Visual prompts</span>
-                    </label>
-                    <label className="ms-accom-item">
-                      <input
-                        type="checkbox"
-                        checked={accommodations.repeatInstructions}
-                        onChange={(e) =>
-                          setAccommodations((prev) => ({
-                            ...prev,
-                            repeatInstructions: e.target.checked,
-                          }))
-                        }
-                      />
-                      <span>Repeat instructions</span>
-                    </label>
-                    <label className="ms-accom-item">
-                      <input
-                        type="checkbox"
-                        checked={accommodations.reducedAnswerChoices}
-                        onChange={(e) =>
-                          setAccommodations((prev) => ({
-                            ...prev,
-                            reducedAnswerChoices: e.target.checked,
-                          }))
-                        }
-                      />
-                      <span>Reduced answer choices</span>
-                    </label>
-                    <label className="ms-accom-item">
-                      <input
-                        type="checkbox"
-                        checked={accommodations.simplifiedWording}
-                        onChange={(e) =>
-                          setAccommodations((prev) => ({
-                            ...prev,
-                            simplifiedWording: e.target.checked,
-                          }))
-                        }
-                      />
-                      <span>Simplified wording</span>
-                    </label>
-                    <label className="ms-accom-item">
-                      <input
-                        type="checkbox"
-                        checked={accommodations.tapOnlyInteraction}
-                        onChange={(e) =>
-                          setAccommodations((prev) => ({
-                            ...prev,
-                            tapOnlyInteraction: e.target.checked,
-                            optionalDragInteraction: e.target.checked
-                              ? false
-                              : prev.optionalDragInteraction,
-                          }))
-                        }
-                      />
-                      <span>Tap-only interaction</span>
-                    </label>
-                    <label className="ms-accom-item">
-                      <input
-                        type="checkbox"
-                        disabled={accommodations.tapOnlyInteraction}
-                        checked={
-                          !accommodations.tapOnlyInteraction &&
-                          accommodations.optionalDragInteraction
-                        }
-                        onChange={(e) =>
-                          setAccommodations((prev) => ({
-                            ...prev,
-                            optionalDragInteraction: e.target.checked,
-                          }))
-                        }
-                      />
-                      <span>Optional drag interaction</span>
-                    </label>
-                  </div>
-                  <label
-                    htmlFor="stu-extra-time"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      marginTop: '8px',
-                      fontSize: '0.84rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                    }}
-                  >
-                    <span>Additional response time</span>
-                    <select
-                      id="stu-extra-time"
-                      className="ms-mgmt-input"
-                      style={{ width: 'auto', minWidth: '140px', minHeight: '40px' }}
-                      value={accommodations.additionalResponseTimeMs}
-                      onChange={(e) =>
-                        setAccommodations((prev) => ({
-                          ...prev,
-                          additionalResponseTimeMs: Number(e.target.value) || 0,
-                        }))
-                      }
-                    >
-                      <option value={0}>Standard</option>
-                      <option value={3000}>+3 seconds</option>
-                      <option value={5000}>+5 seconds</option>
-                      <option value={10000}>+10 seconds</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="ms-mgmt-field">
-                  <label htmlFor="stu-group" className="ms-mgmt-label">
-                    Classroom Group (Optional)
-                  </label>
-                  <input
-                    id="stu-group"
-                    type="text"
-                    value={classroomGroup}
-                    onChange={(e) => setClassroomGroup(e.target.value)}
-                    placeholder="e.g. Room A, Morning"
-                    className="ms-mgmt-input"
-                  />
-                </div>
-
-                <div className="ms-mgmt-field">
-                  <span className="ms-mgmt-label">Profile Picture</span>
-                  <div className="ms-avatar-picker-card">
-                    <div className="ms-avatar-picker-preview">
-                      <div className="ms-avatar-picker-preview-left">
-                        <LearnerAvatar
-                          studentId={editingId ?? 'new-learner'}
-                          displayName={displayName || 'Learner'}
-                          avatarColor={avatarColor}
-                          avatarPreset={avatarEmoji}
-                          size={60}
-                          shape="circle"
+                      <div className="ms-ios-row">
+                        <label htmlFor="stu-group" className="ms-ios-row-label">
+                          Classroom Group (Optional)
+                        </label>
+                        <input
+                          id="stu-group"
+                          type="text"
+                          value={classroomGroup}
+                          onChange={(e) => setClassroomGroup(e.target.value)}
+                          placeholder="e.g. Room A, Morning"
+                          className="ms-ios-row-input"
                         />
-                        <div className="ms-avatar-picker-preview-meta">
-                          <strong>
-                            {isUploadedAvatarImage(avatarEmoji)
-                              ? 'Uploaded photo'
-                              : (GOOGLE_AVATAR_PRESETS.find((p) => p.id === avatarEmoji)?.label ??
-                                'Fox')}
-                          </strong>
-                          <span>Upload a photo or pick a colour and graphic</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 2: Audio & Individual Accommodations */}
+                  <div className="ms-ios-section">
+                    <span className="ms-ios-section-label">Audio &amp; Accommodations</span>
+                    <div className="ms-ios-group">
+                      <div className="ms-ios-row ms-ios-row--switch">
+                        <div className="ms-ios-switch-copy">
+                          <span className="ms-ios-row-label ms-icon-inline">
+                            <span className="ms-ios-icon-badge" aria-hidden="true">
+                              <Volume2 size={14} strokeWidth={2.4} />
+                            </span>
+                            <span>Audio cues required</span>
+                          </span>
+                          <span className="ms-ios-row-desc">
+                            This learner relies on spoken instructions during activities.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={audioCuesRequired}
+                          aria-label="Audio cues required"
+                          className="ms-ws-switch-btn"
+                          onClick={() => {
+                            const next = !audioCuesRequired;
+                            setAudioCuesRequired(next);
+                            if (next) {
+                              setAccommodations((prev) => ({
+                                ...prev,
+                                spokenInstructions: true,
+                              }));
+                            }
+                          }}
+                        >
+                          <span
+                            className={`ms-switch-track ms-ios-switch-track ${
+                              audioCuesRequired ? 'ms-switch-track--on' : ''
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <span className="ms-switch-thumb" />
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="ms-ios-accom-grid" aria-label="Individual Accommodations">
+                        <label className="ms-ios-accom-row">
+                          <span>Visual prompts</span>
+                          <input
+                            type="checkbox"
+                            className="ms-ios-checkbox"
+                            checked={accommodations.visualPrompts}
+                            onChange={(e) =>
+                              setAccommodations((prev) => ({
+                                ...prev,
+                                visualPrompts: e.target.checked,
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className="ms-ios-accom-row">
+                          <span>Repeat instructions</span>
+                          <input
+                            type="checkbox"
+                            className="ms-ios-checkbox"
+                            checked={accommodations.repeatInstructions}
+                            onChange={(e) =>
+                              setAccommodations((prev) => ({
+                                ...prev,
+                                repeatInstructions: e.target.checked,
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className="ms-ios-accom-row">
+                          <span>Reduced answer choices</span>
+                          <input
+                            type="checkbox"
+                            className="ms-ios-checkbox"
+                            checked={accommodations.reducedAnswerChoices}
+                            onChange={(e) =>
+                              setAccommodations((prev) => ({
+                                ...prev,
+                                reducedAnswerChoices: e.target.checked,
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className="ms-ios-accom-row">
+                          <span>Simplified wording</span>
+                          <input
+                            type="checkbox"
+                            className="ms-ios-checkbox"
+                            checked={accommodations.simplifiedWording}
+                            onChange={(e) =>
+                              setAccommodations((prev) => ({
+                                ...prev,
+                                simplifiedWording: e.target.checked,
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className="ms-ios-accom-row">
+                          <span>Tap-only interaction</span>
+                          <input
+                            type="checkbox"
+                            className="ms-ios-checkbox"
+                            checked={accommodations.tapOnlyInteraction}
+                            onChange={(e) =>
+                              setAccommodations((prev) => ({
+                                ...prev,
+                                tapOnlyInteraction: e.target.checked,
+                                optionalDragInteraction: e.target.checked
+                                  ? false
+                                  : prev.optionalDragInteraction,
+                              }))
+                            }
+                          />
+                        </label>
+                        <label
+                          className={`ms-ios-accom-row ${
+                            accommodations.tapOnlyInteraction ? 'ms-ios-accom-row--disabled' : ''
+                          }`}
+                        >
+                          <span>Optional drag interaction</span>
+                          <input
+                            type="checkbox"
+                            className="ms-ios-checkbox"
+                            disabled={accommodations.tapOnlyInteraction}
+                            checked={
+                              !accommodations.tapOnlyInteraction &&
+                              accommodations.optionalDragInteraction
+                            }
+                            onChange={(e) =>
+                              setAccommodations((prev) => ({
+                                ...prev,
+                                optionalDragInteraction: e.target.checked,
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      <div className="ms-ios-row">
+                        <label htmlFor="stu-extra-time" className="ms-ios-row-label">
+                          Additional response time
+                        </label>
+                        <select
+                          id="stu-extra-time"
+                          className="ms-ios-row-select"
+                          value={accommodations.additionalResponseTimeMs}
+                          onChange={(e) =>
+                            setAccommodations((prev) => ({
+                              ...prev,
+                              additionalResponseTimeMs: Number(e.target.value) || 0,
+                            }))
+                          }
+                        >
+                          <option value={0}>Standard</option>
+                          <option value={3000}>+3 seconds</option>
+                          <option value={5000}>+5 seconds</option>
+                          <option value={10000}>+10 seconds</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 3: Profile Picture */}
+                  <div className="ms-ios-section">
+                    <span className="ms-ios-section-label">Profile Picture</span>
+                    <div className="ms-ios-group ms-ios-group--padded">
+                      <div className="ms-avatar-picker-preview">
+                        <div className="ms-avatar-picker-preview-left">
+                          <LearnerAvatar
+                            studentId={editingId ?? 'new-learner'}
+                            displayName={displayName || 'Learner'}
+                            avatarColor={avatarColor}
+                            avatarPreset={avatarEmoji}
+                            size={60}
+                            shape="circle"
+                          />
+                          <div className="ms-avatar-picker-preview-meta">
+                            <strong>
+                              {isUploadedAvatarImage(avatarEmoji)
+                                ? 'Uploaded photo'
+                                : (GOOGLE_AVATAR_PRESETS.find((p) => p.id === avatarEmoji)?.label ??
+                                  'Fox')}
+                            </strong>
+                            <span>Upload a photo or pick a colour and graphic</span>
+                          </div>
+                        </div>
+
+                        <div className="ms-avatar-upload-actions">
+                          {!editingId ? (
+                            <span role="status" className="ms-ios-status-note">
+                              Save learner and record guardian photo consent before uploading a
+                              photo.
+                            </span>
+                          ) : photoConsent === null ? (
+                            <span role="status" className="ms-ios-status-note">
+                              Checking photo consent...
+                            </span>
+                          ) : photoConsent === false ? (
+                            <span role="status" className="ms-ios-status-note">
+                              Photo upload disabled (no guardian consent).
+                            </span>
+                          ) : (
+                            <>
+                              <input
+                                ref={studentPhotoInputRef}
+                                type="file"
+                                accept="image/*"
+                                aria-label="Upload student photo"
+                                style={{ display: 'none' }}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = '';
+                                  void handleStudentPhotoSelected(file);
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="ms-avatar-upload-btn"
+                                onClick={() => studentPhotoInputRef.current?.click()}
+                              >
+                                <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
+                                <span>Upload photo</span>
+                              </button>
+                            </>
+                          )}
+                          {isUploadedAvatarImage(avatarEmoji) && (
+                            <button
+                              type="button"
+                              className="ms-avatar-remove-btn"
+                              onClick={() => {
+                                const fallback = resolveAvatarPreset(
+                                  editingId ?? 'new-learner',
+                                  avatarColor,
+                                );
+                                setAvatarEmoji(fallback.id);
+                                setAvatarCategory(fallback.category);
+                              }}
+                            >
+                              <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                              <span>Remove photo</span>
+                            </button>
+                          )}
                         </div>
                       </div>
 
-                      <div className="ms-avatar-upload-actions">
-                        {!editingId ? (
-                          <span role="status">
-                            Save learner and record guardian photo consent before uploading a photo.
-                          </span>
-                        ) : photoConsent === null ? (
-                          <span role="status">Checking photo consent...</span>
-                        ) : photoConsent === false ? (
-                          <span role="status">Photo upload disabled (no guardian consent).</span>
-                        ) : (
-                          <>
-                            <input
-                              ref={studentPhotoInputRef}
-                              type="file"
-                              accept="image/*"
-                              aria-label="Upload student photo"
-                              style={{ display: 'none' }}
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = '';
-                                void handleStudentPhotoSelected(file);
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="ms-avatar-upload-btn"
-                              onClick={() => studentPhotoInputRef.current?.click()}
-                            >
-                              <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
-                              <span>Upload photo</span>
-                            </button>
-                          </>
-                        )}
-                        {isUploadedAvatarImage(avatarEmoji) && (
+                      <div className="ms-color-swatches" role="group" aria-label="Avatar colour">
+                        {AVATAR_COLORS.map((color) => (
                           <button
+                            key={color}
                             type="button"
-                            className="ms-avatar-remove-btn"
-                            onClick={() => {
-                              const fallback = resolveAvatarPreset(
-                                editingId ?? 'new-learner',
-                                avatarColor,
-                              );
-                              setAvatarEmoji(fallback.id);
-                              setAvatarCategory(fallback.category);
-                            }}
+                            aria-label={`Select color ${color}`}
+                            aria-pressed={avatarColor === color}
+                            onClick={() => setAvatarColor(color)}
+                            className={`ms-color-swatch ${
+                              avatarColor === color ? 'ms-color-swatch--selected' : ''
+                            }`}
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </div>
+
+                      <div
+                        className="ms-avatar-category-tabs ms-ios-segmented"
+                        role="tablist"
+                        aria-label="Graphic category"
+                      >
+                        {AVATAR_CATEGORIES.map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            role="tab"
+                            aria-selected={avatarCategory === cat}
+                            className={`ms-avatar-cat-tab ${
+                              avatarCategory === cat ? 'ms-avatar-cat-tab--active' : ''
+                            }`}
+                            onClick={() => setAvatarCategory(cat)}
                           >
-                            <Trash2 size={14} strokeWidth={2.2} aria-hidden="true" />
-                            <span>Remove photo</span>
+                            {AVATAR_CATEGORY_LABELS[cat]}
                           </button>
+                        ))}
+                      </div>
+
+                      <div
+                        className="ms-avatar-preset-grid"
+                        role="group"
+                        aria-label={`${AVATAR_CATEGORY_LABELS[avatarCategory]} graphics`}
+                      >
+                        {GOOGLE_AVATAR_PRESETS.filter((p) => p.category === avatarCategory).map(
+                          (preset) => {
+                            const selected = avatarEmoji === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                aria-label={preset.label}
+                                aria-pressed={selected}
+                                className={`ms-avatar-preset-btn ${
+                                  selected ? 'ms-avatar-preset-btn--selected' : ''
+                                }`}
+                                onClick={() => setAvatarEmoji(preset.id)}
+                              >
+                                <LearnerAvatar
+                                  studentId={editingId ?? 'preview'}
+                                  displayName={preset.label}
+                                  avatarColor={avatarColor}
+                                  avatarPreset={preset.id}
+                                  size={40}
+                                  shape="circle"
+                                />
+                                <span className="ms-avatar-preset-label">{preset.label}</span>
+                              </button>
+                            );
+                          },
                         )}
                       </div>
                     </div>
+                  </div>
 
-                    <div className="ms-color-swatches" role="group" aria-label="Avatar colour">
-                      {AVATAR_COLORS.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          aria-label={`Select color ${color}`}
-                          aria-pressed={avatarColor === color}
-                          onClick={() => setAvatarColor(color)}
-                          className={`ms-color-swatch ${
-                            avatarColor === color ? 'ms-color-swatch--selected' : ''
-                          }`}
-                          style={{ backgroundColor: color }}
-                        />
-                      ))}
-                    </div>
-
-                    <div
-                      className="ms-avatar-category-tabs"
-                      role="tablist"
-                      aria-label="Graphic category"
-                    >
-                      {AVATAR_CATEGORIES.map((cat) => (
-                        <button
-                          key={cat}
-                          type="button"
-                          role="tab"
-                          aria-selected={avatarCategory === cat}
-                          className={`ms-avatar-cat-tab ${
-                            avatarCategory === cat ? 'ms-avatar-cat-tab--active' : ''
-                          }`}
-                          onClick={() => setAvatarCategory(cat)}
-                        >
-                          {AVATAR_CATEGORY_LABELS[cat]}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div
-                      className="ms-avatar-preset-grid"
-                      role="group"
-                      aria-label={`${AVATAR_CATEGORY_LABELS[avatarCategory]} graphics`}
-                    >
-                      {GOOGLE_AVATAR_PRESETS.filter((p) => p.category === avatarCategory).map(
-                        (preset) => {
-                          const selected = avatarEmoji === preset.id;
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              aria-label={preset.label}
-                              aria-pressed={selected}
-                              className={`ms-avatar-preset-btn ${
-                                selected ? 'ms-avatar-preset-btn--selected' : ''
-                              }`}
-                              onClick={() => setAvatarEmoji(preset.id)}
-                            >
-                              <LearnerAvatar
-                                studentId={editingId ?? 'preview'}
-                                displayName={preset.label}
-                                avatarColor={avatarColor}
-                                avatarPreset={preset.id}
-                                size={40}
-                                shape="circle"
-                              />
-                              <span className="ms-avatar-preset-label">{preset.label}</span>
-                            </button>
-                          );
-                        },
-                      )}
+                  {/* Section 4: Notes */}
+                  <div className="ms-ios-section">
+                    <label htmlFor="stu-notes" className="ms-ios-section-label">
+                      Sensory / Learning Notes
+                    </label>
+                    <div className="ms-ios-group">
+                      <textarea
+                        id="stu-notes"
+                        rows={3}
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Optional sensory cues, pacing notes, or preferred prompts"
+                        className="ms-ios-textarea"
+                      />
                     </div>
                   </div>
                 </div>
 
-                <div className="ms-mgmt-field">
-                  <label htmlFor="stu-notes" className="ms-mgmt-label">
-                    Sensory / Learning Notes
-                  </label>
-                  <textarea
-                    id="stu-notes"
-                    rows={2}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Optional sensory cues, pacing notes, or preferred prompts"
-                    className="ms-mgmt-textarea"
-                  />
-                </div>
-
-                <div className="ms-mgmt-btn-row" style={{ marginTop: '4px' }}>
+                <div className="ms-ios-sheet-footer">
+                  <button
+                    type="button"
+                    onClick={closeProfileModal}
+                    className="ms-ios-btn ms-ios-btn--secondary"
+                  >
+                    Cancel
+                  </button>
                   <MorphButton
                     type="submit"
                     state={saveState}
                     idleLabel={profileModalMode === 'edit' ? 'Save Changes' : 'Create Student'}
                     loadingLabel={profileModalMode === 'edit' ? 'Saving...' : 'Creating...'}
                     successLabel={profileModalMode === 'edit' ? 'Saved' : 'Created'}
-                    className="ms-mgmt-btn ms-mgmt-btn--primary ms-mgmt-btn--full"
+                    className="ms-ios-btn ms-ios-btn--primary"
                   />
-                  <button
-                    type="button"
-                    onClick={closeProfileModal}
-                    className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                  >
-                    Cancel
-                  </button>
                 </div>
               </form>
             </section>

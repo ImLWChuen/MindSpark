@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  ArrowUpDown,
+  Calendar,
   Clock,
   Lock,
   Mail,
@@ -8,13 +10,24 @@ import {
   ShieldCheck,
   Trash2,
   User as UserIcon,
+  UserPlus,
   Users,
+  Volume2,
   X,
 } from 'lucide-react';
+import {
+  DEVELOPMENTAL_TIERS,
+  TIER_EXPERIENCE_CONFIG,
+  type DevelopmentalTier,
+} from '@shared/models/sensory.model.js';
 import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
 import type { AdminAuditLogEntry } from '@shared/types/api.types.js';
-import { educatorFormSchema, profileService } from '@service/profile_service/index.js';
+import {
+  educatorFormSchema,
+  profileService,
+  studentFormSchema,
+} from '@service/profile_service/index.js';
 import {
   InlineFieldError,
   MorphButton,
@@ -24,7 +37,14 @@ import {
   useToast,
   type MorphState,
 } from '@ui/motion/index.js';
-import { LearnerAvatar } from '@ui/educator_dashboard/LearnerAvatar.js';
+import {
+  AVATAR_CATEGORIES,
+  AVATAR_CATEGORY_LABELS,
+  GOOGLE_AVATAR_PRESETS,
+  GOOGLE_PROFILE_COLORS,
+  LearnerAvatar,
+  type AvatarPresetCategory,
+} from '@ui/educator_dashboard/LearnerAvatar.js';
 import './ManagementPanels.css';
 
 interface AdminManagementPanelProps {
@@ -40,6 +60,46 @@ type PendingRevokeTarget =
 
 type EducatorAccessFilter = 'all' | 'has_access' | 'pending' | 'no_access';
 type StudentAccessFilter = 'all' | 'has_access' | 'revoked' | 'assigned' | 'unassigned';
+type DateRangeFilter = 'all' | 'today' | '7d' | '30d';
+type DirectorySortOrder = 'name_asc' | 'name_desc' | 'newest' | 'oldest';
+
+function matchesDateFilter(isoDate: string | undefined, filter: DateRangeFilter): boolean {
+  if (filter === 'all' || !isoDate) return true;
+  const ts = Date.parse(isoDate);
+  if (Number.isNaN(ts)) return true;
+  const now = new Date();
+  if (filter === 'today') {
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return ts >= startOfDay;
+  }
+  const days = filter === '7d' ? 7 : 30;
+  return ts >= now.getTime() - days * 86_400_000;
+}
+
+function formatShortDate(isoDate?: string): string {
+  if (!isoDate) return '';
+  const ts = Date.parse(isoDate);
+  if (Number.isNaN(ts)) return '';
+  return new Date(ts).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function compareBySortOrder(
+  nameA: string,
+  dateA: string,
+  nameB: string,
+  dateB: string,
+  order: DirectorySortOrder,
+): number {
+  if (order === 'name_asc') return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+  if (order === 'name_desc') return nameB.localeCompare(nameA, undefined, { sensitivity: 'base' });
+  const timeA = Date.parse(dateA) || 0;
+  const timeB = Date.parse(dateB) || 0;
+  return order === 'newest' ? timeB - timeA : timeA - timeB;
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -59,8 +119,24 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [educatorFilter, setEducatorFilter] = useState('');
   const [educatorAccessFilter, setEducatorAccessFilter] = useState<EducatorAccessFilter>('all');
+  const [educatorDateFilter, setEducatorDateFilter] = useState<DateRangeFilter>('all');
+  const [educatorSort, setEducatorSort] = useState<DirectorySortOrder>('name_asc');
   const [studentFilter, setStudentFilter] = useState('');
   const [studentAccessFilter, setStudentAccessFilter] = useState<StudentAccessFilter>('all');
+  const [studentDateFilter, setStudentDateFilter] = useState<DateRangeFilter>('all');
+  const [studentSort, setStudentSort] = useState<DirectorySortOrder>('name_asc');
+  const [showAddStudent, setShowAddStudent] = useState(false);
+  const [newStudentName, setNewStudentName] = useState('');
+  const [newStudentAge, setNewStudentAge] = useState('8');
+  const [newStudentTier, setNewStudentTier] = useState<DevelopmentalTier>('PRIMARY');
+  const [newStudentEducatorId, setNewStudentEducatorId] = useState('');
+  const [newStudentAudioReq, setNewStudentAudioReq] = useState(false);
+  const [newStudentColor, setNewStudentColor] = useState<string>(GOOGLE_PROFILE_COLORS[0]);
+  const [newStudentPreset, setNewStudentPreset] = useState<string>('fox');
+  const [newStudentAvatarCat, setNewStudentAvatarCat] = useState<AvatarPresetCategory>('animal');
+  const [newStudentNameError, setNewStudentNameError] = useState<string | null>(null);
+  const [newStudentAgeError, setNewStudentAgeError] = useState<string | null>(null);
+  const [createStudentState, setCreateStudentState] = useState<MorphState>('idle');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -136,15 +212,81 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   }, []);
 
   useEffect(() => {
-    if (!pendingRevoke || revokingAction) return;
+    if ((!pendingRevoke && !showAddStudent) || revokingAction) return;
     function handleKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setPendingRevoke(null);
+        if (pendingRevoke) setPendingRevoke(null);
+        else if (showAddStudent) setShowAddStudent(false);
       }
     }
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [pendingRevoke, revokingAction]);
+  }, [pendingRevoke, showAddStudent, revokingAction]);
+
+  function openAddStudentModal() {
+    setNewStudentName('');
+    setNewStudentAge('8');
+    setNewStudentTier('PRIMARY');
+    setNewStudentEducatorId('');
+    setNewStudentAudioReq(false);
+    setNewStudentColor(GOOGLE_PROFILE_COLORS[0]);
+    setNewStudentPreset('fox');
+    setNewStudentAvatarCat('animal');
+    setNewStudentNameError(null);
+    setNewStudentAgeError(null);
+    setShowAddStudent(true);
+  }
+
+  async function handleCreateStudentFromAdmin(e: FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setNewStudentNameError(null);
+    setNewStudentAgeError(null);
+
+    const parsed = studentFormSchema.safeParse({
+      displayName: newStudentName,
+      ageGroup: newStudentAge,
+      developmentalTier: newStudentTier,
+      audioCuesRequired: newStudentAudioReq,
+      avatarColor: newStudentColor,
+      avatarEmoji: newStudentPreset,
+    });
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const msg = firstIssue?.message ?? 'Invalid learner details.';
+      if (firstIssue?.path?.[0] === 'ageGroup') {
+        setNewStudentAgeError(msg);
+      } else {
+        setNewStudentNameError(msg);
+      }
+      triggerShake();
+      return;
+    }
+
+    setCreateStudentState('loading');
+    try {
+      const created = await profileService.createStudent(parsed.data);
+      if (newStudentEducatorId) {
+        await profileService.assignStudentToEducator(newStudentEducatorId, created.id);
+      }
+      setCreateStudentState('success');
+      window.setTimeout(() => setCreateStudentState('idle'), 1400);
+      setShowAddStudent(false);
+      const msg = newStudentEducatorId
+        ? `Added learner "${created.displayName}" and assigned educator access.`
+        : `Added learner "${created.displayName}".`;
+      setStatusMsg(msg);
+      pushToast({ title: msg, tone: 'success' });
+      await loadAll();
+      window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
+    } catch (err) {
+      setCreateStudentState('error');
+      window.setTimeout(() => setCreateStudentState('idle'), 1800);
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to create learner');
+      triggerShake();
+    }
+  }
 
   async function handleCreateEducator(e: FormEvent) {
     e.preventDefault();
@@ -353,38 +495,48 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   const unassignedStudentCount = students.filter((s) => s.assignedEducators.length === 0).length;
 
   const normalizedFilter = educatorFilter.trim().toLowerCase();
-  const visibleEducators = educators.filter((e) => {
-    const status = e.approvalStatus ?? 'APPROVED';
-    if (educatorAccessFilter === 'has_access') {
-      if (!e.isActive || status === 'PENDING' || status === 'REJECTED') return false;
-    } else if (educatorAccessFilter === 'pending') {
-      if (status !== 'PENDING') return false;
-    } else if (educatorAccessFilter === 'no_access') {
-      if (!(status === 'REJECTED' || (!e.isActive && status !== 'PENDING'))) return false;
-    }
-    if (!normalizedFilter) return true;
-    return (
-      e.fullName.toLowerCase().includes(normalizedFilter) ||
-      e.email.toLowerCase().includes(normalizedFilter)
+  const visibleEducators = educators
+    .filter((e) => {
+      const status = e.approvalStatus ?? 'APPROVED';
+      if (educatorAccessFilter === 'has_access') {
+        if (!e.isActive || status === 'PENDING' || status === 'REJECTED') return false;
+      } else if (educatorAccessFilter === 'pending') {
+        if (status !== 'PENDING') return false;
+      } else if (educatorAccessFilter === 'no_access') {
+        if (!(status === 'REJECTED' || (!e.isActive && status !== 'PENDING'))) return false;
+      }
+      if (!matchesDateFilter(e.createdAt, educatorDateFilter)) return false;
+      if (!normalizedFilter) return true;
+      return (
+        e.fullName.toLowerCase().includes(normalizedFilter) ||
+        e.email.toLowerCase().includes(normalizedFilter)
+      );
+    })
+    .sort((a, b) =>
+      compareBySortOrder(a.fullName, a.createdAt, b.fullName, b.createdAt, educatorSort),
     );
-  });
 
   const normalizedStudentFilter = studentFilter.trim().toLowerCase();
-  const visibleStudents = students.filter((stu) => {
-    if (studentAccessFilter === 'has_access' && !stu.isActive) return false;
-    if (studentAccessFilter === 'revoked' && stu.isActive) return false;
-    if (studentAccessFilter === 'assigned' && stu.assignedEducators.length === 0) return false;
-    if (studentAccessFilter === 'unassigned' && stu.assignedEducators.length > 0) return false;
-    if (!normalizedStudentFilter) return true;
-    if (stu.displayName.toLowerCase().includes(normalizedStudentFilter)) return true;
-    return stu.assignedEducators.some((eduId) => {
-      const edu = educators.find((e) => e.id === eduId);
-      return edu
-        ? edu.fullName.toLowerCase().includes(normalizedStudentFilter) ||
-            edu.email.toLowerCase().includes(normalizedStudentFilter)
-        : false;
-    });
-  });
+  const visibleStudents = students
+    .filter((stu) => {
+      if (studentAccessFilter === 'has_access' && !stu.isActive) return false;
+      if (studentAccessFilter === 'revoked' && stu.isActive) return false;
+      if (studentAccessFilter === 'assigned' && stu.assignedEducators.length === 0) return false;
+      if (studentAccessFilter === 'unassigned' && stu.assignedEducators.length > 0) return false;
+      if (!matchesDateFilter(stu.createdAt, studentDateFilter)) return false;
+      if (!normalizedStudentFilter) return true;
+      if (stu.displayName.toLowerCase().includes(normalizedStudentFilter)) return true;
+      return stu.assignedEducators.some((eduId) => {
+        const edu = educators.find((e) => e.id === eduId);
+        return edu
+          ? edu.fullName.toLowerCase().includes(normalizedStudentFilter) ||
+              edu.email.toLowerCase().includes(normalizedStudentFilter)
+          : false;
+      });
+    })
+    .sort((a, b) =>
+      compareBySortOrder(a.displayName, a.createdAt, b.displayName, b.createdAt, studentSort),
+    );
 
   return (
     <PullToRefresh onRefresh={loadAll}>
@@ -583,21 +735,53 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
 
             {educators.length > 0 && (
               <div className="ms-mgmt-filter-stack">
-                <div className="ms-mgmt-input-wrap">
-                  <Search
-                    className="ms-mgmt-input-icon"
-                    size={16}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    aria-label="Filter educators"
-                    placeholder="Filter educators by name or email…"
-                    value={educatorFilter}
-                    onChange={(e) => setEducatorFilter(e.target.value)}
-                    className="ms-mgmt-input ms-mgmt-input--with-icon"
-                  />
+                <div className="ms-apple-search-row">
+                  <div className="ms-mgmt-input-wrap ms-apple-search-grow">
+                    <Search
+                      className="ms-mgmt-input-icon"
+                      size={16}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      aria-label="Filter educators"
+                      placeholder="Filter educators by name or email…"
+                      value={educatorFilter}
+                      onChange={(e) => setEducatorFilter(e.target.value)}
+                      className="ms-mgmt-input ms-mgmt-input--with-icon ms-apple-search-input"
+                    />
+                  </div>
+                  <div className="ms-apple-select-pills">
+                    <label className="ms-apple-pill-select-wrap">
+                      <Calendar size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <select
+                        aria-label="Filter educators by date"
+                        value={educatorDateFilter}
+                        onChange={(e) => setEducatorDateFilter(e.target.value as DateRangeFilter)}
+                        className="ms-apple-pill-select"
+                      >
+                        <option value="all">All dates</option>
+                        <option value="today">Today</option>
+                        <option value="7d">Last 7 days</option>
+                        <option value="30d">Last 30 days</option>
+                      </select>
+                    </label>
+                    <label className="ms-apple-pill-select-wrap">
+                      <ArrowUpDown size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <select
+                        aria-label="Sort educators"
+                        value={educatorSort}
+                        onChange={(e) => setEducatorSort(e.target.value as DirectorySortOrder)}
+                        className="ms-apple-pill-select"
+                      >
+                        <option value="name_asc">Name A-Z</option>
+                        <option value="name_desc">Name Z-A</option>
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                      </select>
+                    </label>
+                  </div>
                 </div>
                 <div
                   className="ms-mgmt-filter-bar"
@@ -638,13 +822,16 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                     <p className="ms-mgmt-subtitle" style={{ margin: 0 }}>
                       No educators match your filter.
                     </p>
-                    {(educatorFilter || educatorAccessFilter !== 'all') && (
+                    {(educatorFilter ||
+                      educatorAccessFilter !== 'all' ||
+                      educatorDateFilter !== 'all') && (
                       <button
                         type="button"
                         className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
                         onClick={() => {
                           setEducatorFilter('');
                           setEducatorAccessFilter('all');
+                          setEducatorDateFilter('all');
                         }}
                       >
                         Reset filters
@@ -768,7 +955,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
           </section>
 
           {/* Learner Access Permissions */}
-          <section aria-label="Access Permissions" className="ms-mgmt-card">
+          <section aria-label="Access Permissions" className="ms-mgmt-card ms-gg-panel">
             <div className="ms-mgmt-card-head">
               <div>
                 <h3 className="ms-mgmt-title">
@@ -776,49 +963,61 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   <span className="ms-mgmt-count-pill">{students.length}</span>
                 </h3>
                 <p className="ms-mgmt-subtitle">
-                  Assign educators or revoke educator and learner access.
+                  Add learners, assign educators, or manage learner access.
                 </p>
+              </div>
+              <div className="ms-mgmt-btn-row">
+                <button
+                  type="button"
+                  className="ms-ios-btn ms-ios-btn--primary ms-icon-inline"
+                  onClick={openAddStudentModal}
+                >
+                  <UserPlus size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Add student</span>
+                </button>
               </div>
             </div>
 
-            <div className="ms-mgmt-form ms-mgmt-form--box">
-              <label className="ms-mgmt-field">
-                <span className="ms-mgmt-label">Educator</span>
-                <select
-                  value={selectedEducatorId}
-                  onChange={(e) => setSelectedEducatorId(e.target.value)}
-                  className="ms-mgmt-select"
-                  disabled={eligibleEducators.length === 0}
-                >
-                  {eligibleEducators.length === 0 ? (
-                    <option value="">No active educators available</option>
-                  ) : (
-                    eligibleEducators.map((edu) => (
-                      <option key={edu.id} value={edu.id}>
-                        {edu.fullName} ({edu.email})
+            <div className="ms-gg-assign-card">
+              <div className="ms-gg-assign-group">
+                <label className="ms-gg-assign-row">
+                  <span className="ms-gg-assign-label">Educator</span>
+                  <select
+                    value={selectedEducatorId}
+                    onChange={(e) => setSelectedEducatorId(e.target.value)}
+                    className="ms-gg-assign-select"
+                    disabled={eligibleEducators.length === 0}
+                  >
+                    {eligibleEducators.length === 0 ? (
+                      <option value="">No active educators available</option>
+                    ) : (
+                      eligibleEducators.map((edu) => (
+                        <option key={edu.id} value={edu.id}>
+                          {edu.fullName} ({edu.email})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+
+                <label className="ms-gg-assign-row">
+                  <span className="ms-gg-assign-label">Learner</span>
+                  <select
+                    value={selectedStudentId}
+                    onChange={(e) => setSelectedStudentId(e.target.value)}
+                    className="ms-gg-assign-select"
+                  >
+                    {students.map((stu) => (
+                      <option key={stu.id} value={stu.id}>
+                        {stu.displayName}
+                        {!stu.isActive ? ' (Access revoked)' : ''}
                       </option>
-                    ))
-                  )}
-                </select>
-              </label>
+                    ))}
+                  </select>
+                </label>
+              </div>
 
-              <label className="ms-mgmt-field">
-                <span className="ms-mgmt-label">Learner</span>
-                <select
-                  value={selectedStudentId}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                  className="ms-mgmt-select"
-                >
-                  {students.map((stu) => (
-                    <option key={stu.id} value={stu.id}>
-                      {stu.displayName}
-                      {!stu.isActive ? ' (Access revoked)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="ms-mgmt-btn-row">
+              <div className="ms-gg-assign-actions">
                 <MorphButton
                   type="button"
                   state={assignState}
@@ -827,13 +1026,13 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   successLabel="Assigned"
                   onClick={() => void handleAssign()}
                   disabled={!selectedEducatorId || !selectedStudentId}
-                  className="ms-mgmt-btn ms-mgmt-btn--primary ms-mgmt-btn--full"
+                  className="ms-ios-btn ms-ios-btn--primary ms-mgmt-btn--full"
                 />
                 <button
                   type="button"
                   onClick={() => handleUnassign()}
                   disabled={!selectedEducatorId || !selectedStudentId}
-                  className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-mgmt-btn--full"
+                  className="ms-ios-btn ms-ios-btn--danger-soft ms-mgmt-btn--full"
                 >
                   Remove Access
                 </button>
@@ -842,21 +1041,53 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
 
             {students.length > 0 && (
               <div className="ms-mgmt-filter-stack">
-                <div className="ms-mgmt-input-wrap">
-                  <Search
-                    className="ms-mgmt-input-icon"
-                    size={16}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    aria-label="Filter learners"
-                    placeholder="Filter learners by name or assigned educator…"
-                    value={studentFilter}
-                    onChange={(e) => setStudentFilter(e.target.value)}
-                    className="ms-mgmt-input ms-mgmt-input--with-icon"
-                  />
+                <div className="ms-apple-search-row">
+                  <div className="ms-mgmt-input-wrap ms-apple-search-grow">
+                    <Search
+                      className="ms-mgmt-input-icon"
+                      size={16}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      aria-label="Filter learners"
+                      placeholder="Filter learners by name or assigned educator…"
+                      value={studentFilter}
+                      onChange={(e) => setStudentFilter(e.target.value)}
+                      className="ms-mgmt-input ms-mgmt-input--with-icon ms-apple-search-input"
+                    />
+                  </div>
+                  <div className="ms-apple-select-pills">
+                    <label className="ms-apple-pill-select-wrap">
+                      <Calendar size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <select
+                        aria-label="Filter learners by date"
+                        value={studentDateFilter}
+                        onChange={(e) => setStudentDateFilter(e.target.value as DateRangeFilter)}
+                        className="ms-apple-pill-select"
+                      >
+                        <option value="all">All dates</option>
+                        <option value="today">Today</option>
+                        <option value="7d">Last 7 days</option>
+                        <option value="30d">Last 30 days</option>
+                      </select>
+                    </label>
+                    <label className="ms-apple-pill-select-wrap">
+                      <ArrowUpDown size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <select
+                        aria-label="Sort learners"
+                        value={studentSort}
+                        onChange={(e) => setStudentSort(e.target.value as DirectorySortOrder)}
+                        className="ms-apple-pill-select"
+                      >
+                        <option value="name_asc">Name A-Z</option>
+                        <option value="name_desc">Name Z-A</option>
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                      </select>
+                    </label>
+                  </div>
                 </div>
                 <div
                   className="ms-mgmt-filter-bar"
@@ -898,13 +1129,16 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                     <p className="ms-mgmt-subtitle" style={{ margin: 0 }}>
                       No learners match your filter.
                     </p>
-                    {(studentFilter || studentAccessFilter !== 'all') && (
+                    {(studentFilter ||
+                      studentAccessFilter !== 'all' ||
+                      studentDateFilter !== 'all') && (
                       <button
                         type="button"
                         className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
                         onClick={() => {
                           setStudentFilter('');
                           setStudentAccessFilter('all');
+                          setStudentDateFilter('all');
                         }}
                       >
                         Reset filters
@@ -912,110 +1146,140 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                     )}
                   </div>
                 ) : (
-                  visibleStudents.map((stu) => (
-                    <div
-                      key={stu.id}
-                      className={`ms-access-row ${!stu.isActive ? 'ms-access-row--revoked' : ''}`}
-                    >
-                      <div className="ms-access-row-head">
-                        <div className="ms-mgmt-person">
-                          <LearnerAvatar
-                            studentId={stu.id}
-                            displayName={stu.displayName}
-                            avatarColor={stu.avatarColor}
-                            avatarPreset={stu.avatarEmoji}
-                            size={36}
-                            shape="circle"
-                          />
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <div className="ms-mgmt-person-name">{stu.displayName}</div>
-                            {!stu.isActive && (
-                              <span className="ms-mgmt-pill ms-mgmt-pill--rejected">
-                                Access revoked
-                              </span>
+                  visibleStudents.map((stu) => {
+                    const addedLabel = formatShortDate(stu.createdAt);
+                    return (
+                      <div
+                        key={stu.id}
+                        className={`ms-access-row ms-gg-access-card ${
+                          !stu.isActive ? 'ms-access-row--revoked' : ''
+                        }`}
+                      >
+                        <div className="ms-access-row-head">
+                          <div className="ms-mgmt-person">
+                            <LearnerAvatar
+                              studentId={stu.id}
+                              displayName={stu.displayName}
+                              avatarColor={stu.avatarColor}
+                              avatarPreset={stu.avatarEmoji}
+                              size={42}
+                              shape="circle"
+                            />
+                            <div className="ms-gg-learner-meta">
+                              <div className="ms-gg-learner-title-row">
+                                <div className="ms-mgmt-person-name">{stu.displayName}</div>
+                                <span
+                                  className={`ms-gg-status-pill ${
+                                    stu.isActive
+                                      ? 'ms-gg-status-pill--active'
+                                      : 'ms-gg-status-pill--revoked'
+                                  }`}
+                                >
+                                  <span className="ms-gg-status-dot" aria-hidden="true" />
+                                  <span>{stu.isActive ? 'Active' : 'Access revoked'}</span>
+                                </span>
+                              </div>
+                              <div className="ms-gg-learner-sub">
+                                {stu.ageGroup ? <span>Age {stu.ageGroup}</span> : null}
+                                {stu.ageGroup && addedLabel ? (
+                                  <span aria-hidden="true">·</span>
+                                ) : null}
+                                {addedLabel ? <span>Added {addedLabel}</span> : null}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="ms-mgmt-btn-row">
+                            {stu.assignedEducators.length > 0 && (
+                              <button
+                                type="button"
+                                className="ms-ios-btn ms-ios-btn--subtle ms-access-btn-sm"
+                                aria-label={`Revoke all educators for ${stu.displayName}`}
+                                onClick={() =>
+                                  setPendingRevoke({ kind: 'student_all_educators', student: stu })
+                                }
+                              >
+                                Revoke all
+                              </button>
+                            )}
+                            {stu.isActive ? (
+                              <button
+                                type="button"
+                                className="ms-ios-btn ms-ios-btn--danger-soft ms-access-btn-sm"
+                                aria-label={`Revoke learner access for ${stu.displayName}`}
+                                onClick={() => setPendingRevoke({ kind: 'student', student: stu })}
+                              >
+                                Revoke access
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="ms-ios-btn ms-ios-btn--subtle ms-access-btn-sm"
+                                  aria-label={`Restore learner access for ${stu.displayName}`}
+                                  onClick={() => void handleRestoreStudent(stu)}
+                                >
+                                  Restore access
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ms-ios-btn ms-ios-btn--danger-soft ms-access-btn-sm ms-icon-inline"
+                                  aria-label={`Delete ${stu.displayName} permanently`}
+                                  onClick={() =>
+                                    setPendingRevoke({ kind: 'delete_student', student: stu })
+                                  }
+                                >
+                                  <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                                  <span>Delete</span>
+                                </button>
+                              </>
                             )}
                           </div>
                         </div>
 
-                        <div className="ms-mgmt-btn-row">
-                          {stu.assignedEducators.length > 0 && (
-                            <button
-                              type="button"
-                              className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
-                              aria-label={`Revoke all educators for ${stu.displayName}`}
-                              onClick={() =>
-                                setPendingRevoke({ kind: 'student_all_educators', student: stu })
-                              }
-                            >
-                              Revoke all
-                            </button>
-                          )}
-                          {stu.isActive ? (
-                            <button
-                              type="button"
-                              className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-access-btn-sm"
-                              aria-label={`Revoke learner access for ${stu.displayName}`}
-                              onClick={() => setPendingRevoke({ kind: 'student', student: stu })}
-                            >
-                              Revoke access
-                            </button>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
-                                aria-label={`Restore learner access for ${stu.displayName}`}
-                                onClick={() => void handleRestoreStudent(stu)}
-                              >
-                                Restore access
-                              </button>
-                              <button
-                                type="button"
-                                className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-access-btn-sm ms-icon-inline"
-                                aria-label={`Delete ${stu.displayName} permanently`}
-                                onClick={() =>
-                                  setPendingRevoke({ kind: 'delete_student', student: stu })
-                                }
-                              >
-                                <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
-                                <span>Delete</span>
-                              </button>
-                            </>
-                          )}
+                        <div className="ms-gg-assigned-strip">
+                          <div className="ms-gg-assigned-label">
+                            <Users size={12} strokeWidth={2.3} aria-hidden="true" />
+                            <span>
+                              Assigned to{' '}
+                              <strong className="ms-tabular">{stu.assignedEducators.length}</strong>
+                            </span>
+                          </div>
+                          <div className="ms-access-chips">
+                            {stu.assignedEducators.length === 0 ? (
+                              <span className="ms-gg-unassigned-pill">Unassigned</span>
+                            ) : (
+                              stu.assignedEducators.map((id) => {
+                                const eduObj = educators.find((e) => e.id === id);
+                                const eduName = eduObj?.fullName ?? id;
+                                return (
+                                  <span key={id} className="ms-access-chip ms-gg-person-token">
+                                    <span className="ms-gg-token-avatar" aria-hidden="true">
+                                      {eduObj?.avatarUrl ? (
+                                        <img src={eduObj.avatarUrl} alt="" />
+                                      ) : (
+                                        getInitials(eduName)
+                                      )}
+                                    </span>
+                                    <span className="ms-gg-token-name">{eduName}</span>
+                                    <button
+                                      type="button"
+                                      className="ms-access-chip-remove ms-gg-token-remove"
+                                      aria-label={`Remove ${eduName} from ${stu.displayName}`}
+                                      title={`Remove ${eduName}`}
+                                      onClick={() => handleUnassign(id, stu.id)}
+                                    >
+                                      <X size={11} strokeWidth={2.6} aria-hidden="true" />
+                                    </button>
+                                  </span>
+                                );
+                              })
+                            )}
+                          </div>
                         </div>
                       </div>
-                      <div className="ms-access-chips">
-                        {stu.assignedEducators.length === 0 ? (
-                          <span className="ms-mgmt-pill ms-mgmt-pill--muted">Unassigned</span>
-                        ) : (
-                          stu.assignedEducators.map((id) => {
-                            const eduName = educators.find((e) => e.id === id)?.fullName ?? id;
-                            return (
-                              <span key={id} className="ms-access-chip">
-                                <span>{eduName}</span>
-                                <button
-                                  type="button"
-                                  className="ms-access-chip-remove"
-                                  aria-label={`Remove ${eduName} from ${stu.displayName}`}
-                                  title={`Remove ${eduName}`}
-                                  onClick={() => handleUnassign(id, stu.id)}
-                                >
-                                  <X size={12} strokeWidth={2.5} aria-hidden="true" />
-                                </button>
-                              </span>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             )}
@@ -1140,6 +1404,297 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
             </div>
           )}
         </section>
+
+        {showAddStudent && (
+          <div
+            className="ms-mgmt-modal-backdrop"
+            role="presentation"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowAddStudent(false);
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-label="Add Student Profile"
+              className="ms-ios-sheet"
+            >
+              <div className="ms-ios-sheet-header">
+                <div className="ms-ios-sheet-title-wrap">
+                  <h3 className="ms-ios-sheet-title">Add Student Profile</h3>
+                  <p className="ms-ios-sheet-subtitle">
+                    Create a learner profile and optionally assign an educator right away.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="ms-ios-close-btn"
+                  aria-label="Close add student dialog"
+                  onClick={() => setShowAddStudent(false)}
+                >
+                  <X size={17} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleCreateStudentFromAdmin}
+                noValidate
+                className={`ms-ios-sheet-form ${shakeClassName}`.trim()}
+              >
+                <div className="ms-ios-sheet-body">
+                  <div className="ms-ios-section">
+                    <span className="ms-ios-section-label">Learner Identity</span>
+                    <div className="ms-ios-group">
+                      <div className="ms-ios-row-wrap">
+                        <div className="ms-ios-row">
+                          <label htmlFor="admin-stu-name" className="ms-ios-row-label">
+                            Display Name
+                          </label>
+                          <input
+                            id="admin-stu-name"
+                            type="text"
+                            required
+                            value={newStudentName}
+                            aria-invalid={Boolean(newStudentNameError) || undefined}
+                            onChange={(e) => {
+                              setNewStudentName(e.target.value);
+                              if (newStudentNameError) setNewStudentNameError(null);
+                            }}
+                            placeholder="e.g. Jayne"
+                            className="ms-ios-row-input"
+                          />
+                        </div>
+                        <InlineFieldError id="admin-stu-name-error" message={newStudentNameError} />
+                      </div>
+
+                      <div className="ms-ios-row-wrap">
+                        <div className="ms-ios-row">
+                          <label htmlFor="admin-stu-age" className="ms-ios-row-label">
+                            Age
+                          </label>
+                          <input
+                            id="admin-stu-age"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={120}
+                            step={1}
+                            value={newStudentAge}
+                            aria-invalid={Boolean(newStudentAgeError) || undefined}
+                            onKeyDown={(e) => {
+                              if (['-', '+', 'e', 'E', '.'].includes(e.key)) e.preventDefault();
+                            }}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewStudentAge(val);
+                              if (val.trim() === '') {
+                                setNewStudentAgeError(null);
+                              } else if (!/^[1-9]\d*$/.test(val.trim()) || Number(val) > 120) {
+                                setNewStudentAgeError(
+                                  'Age must be a positive whole number greater than 0.',
+                                );
+                              } else {
+                                setNewStudentAgeError(null);
+                              }
+                            }}
+                            placeholder="e.g. 8"
+                            className="ms-ios-row-input"
+                          />
+                        </div>
+                        <InlineFieldError id="admin-stu-age-error" message={newStudentAgeError} />
+                      </div>
+
+                      <div className="ms-ios-row">
+                        <label htmlFor="admin-stu-tier" className="ms-ios-row-label">
+                          Developmental Tier
+                        </label>
+                        <select
+                          id="admin-stu-tier"
+                          value={newStudentTier}
+                          onChange={(e) => setNewStudentTier(e.target.value as DevelopmentalTier)}
+                          className="ms-ios-row-select"
+                        >
+                          {DEVELOPMENTAL_TIERS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              {TIER_EXPERIENCE_CONFIG[tier].label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="ms-ios-row">
+                        <label htmlFor="admin-stu-educator" className="ms-ios-row-label">
+                          Assign Educator (Optional)
+                        </label>
+                        <select
+                          id="admin-stu-educator"
+                          value={newStudentEducatorId}
+                          onChange={(e) => setNewStudentEducatorId(e.target.value)}
+                          className="ms-ios-row-select"
+                        >
+                          <option value="">Assign later</option>
+                          {eligibleEducators.map((edu) => (
+                            <option key={edu.id} value={edu.id}>
+                              {edu.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="ms-ios-section">
+                    <span className="ms-ios-section-label">Accessibility</span>
+                    <div className="ms-ios-group">
+                      <div className="ms-ios-row ms-ios-row--switch">
+                        <div className="ms-ios-switch-copy">
+                          <span className="ms-ios-row-label ms-icon-inline">
+                            <span className="ms-ios-icon-badge" aria-hidden="true">
+                              <Volume2 size={14} strokeWidth={2.4} />
+                            </span>
+                            <span>Audio cues required</span>
+                          </span>
+                          <span className="ms-ios-row-desc">
+                            This learner relies on spoken instructions during activities.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={newStudentAudioReq}
+                          aria-label="Audio cues required"
+                          className="ms-ws-switch-btn"
+                          onClick={() => setNewStudentAudioReq((prev) => !prev)}
+                        >
+                          <span
+                            className={`ms-switch-track ms-ios-switch-track ${
+                              newStudentAudioReq ? 'ms-switch-track--on' : ''
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <span className="ms-switch-thumb" />
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="ms-ios-section">
+                    <span className="ms-ios-section-label">Profile Picture</span>
+                    <div className="ms-ios-group ms-ios-group--padded">
+                      <div className="ms-avatar-picker-preview-left">
+                        <LearnerAvatar
+                          studentId="admin-new-learner"
+                          displayName={newStudentName || 'Learner'}
+                          avatarColor={newStudentColor}
+                          avatarPreset={newStudentPreset}
+                          size={52}
+                          shape="circle"
+                        />
+                        <div className="ms-avatar-picker-preview-meta">
+                          <strong>
+                            {GOOGLE_AVATAR_PRESETS.find((p) => p.id === newStudentPreset)?.label ??
+                              'Fox'}
+                          </strong>
+                          <span>Pick a colour and graphic</span>
+                        </div>
+                      </div>
+
+                      <div className="ms-color-swatches" role="group" aria-label="Avatar colour">
+                        {GOOGLE_PROFILE_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            aria-label={`Select color ${color}`}
+                            aria-pressed={newStudentColor === color}
+                            onClick={() => setNewStudentColor(color)}
+                            className={`ms-color-swatch ${
+                              newStudentColor === color ? 'ms-color-swatch--selected' : ''
+                            }`}
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </div>
+
+                      <div
+                        className="ms-avatar-category-tabs ms-ios-segmented"
+                        role="tablist"
+                        aria-label="Graphic category"
+                      >
+                        {AVATAR_CATEGORIES.map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            role="tab"
+                            aria-selected={newStudentAvatarCat === cat}
+                            className={`ms-avatar-cat-tab ${
+                              newStudentAvatarCat === cat ? 'ms-avatar-cat-tab--active' : ''
+                            }`}
+                            onClick={() => setNewStudentAvatarCat(cat)}
+                          >
+                            {AVATAR_CATEGORY_LABELS[cat]}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div
+                        className="ms-avatar-preset-grid"
+                        role="group"
+                        aria-label={`${AVATAR_CATEGORY_LABELS[newStudentAvatarCat]} graphics`}
+                      >
+                        {GOOGLE_AVATAR_PRESETS.filter(
+                          (p) => p.category === newStudentAvatarCat,
+                        ).map((preset) => {
+                          const selected = newStudentPreset === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              aria-label={preset.label}
+                              aria-pressed={selected}
+                              className={`ms-avatar-preset-btn ${
+                                selected ? 'ms-avatar-preset-btn--selected' : ''
+                              }`}
+                              onClick={() => setNewStudentPreset(preset.id)}
+                            >
+                              <LearnerAvatar
+                                studentId="admin-new-preview"
+                                displayName={preset.label}
+                                avatarColor={newStudentColor}
+                                avatarPreset={preset.id}
+                                size={38}
+                                shape="circle"
+                              />
+                              <span className="ms-avatar-preset-label">{preset.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="ms-ios-sheet-footer">
+                  <button
+                    type="button"
+                    className="ms-ios-btn ms-ios-btn--secondary"
+                    onClick={() => setShowAddStudent(false)}
+                  >
+                    Cancel
+                  </button>
+                  <MorphButton
+                    type="submit"
+                    state={createStudentState}
+                    idleLabel="Create Student"
+                    loadingLabel="Creating..."
+                    successLabel="Created"
+                    className="ms-ios-btn ms-ios-btn--primary"
+                  />
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
 
         {pendingRevoke && (
           <div
