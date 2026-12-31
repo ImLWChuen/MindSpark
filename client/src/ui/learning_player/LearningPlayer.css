@@ -6,11 +6,15 @@
 
 .lp-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--lp-bg, #f8f4eb);
   color: var(--lp-ink, #1b2435);
   display: flex;
   flex-direction: column;
-  padding: clamp(12px, 2.2vw, 24px);
+  padding: calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-top, 0px))
+    calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-right, 0px))
+    calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-bottom, 0px))
+    calc(clamp(12px, 2.2vw, 24px) + env(safe-area-inset-left, 0px));
 }
 
 .lp-sr-only {
@@ -154,8 +158,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
-  min-width: 40px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0 11px;
   gap: 0;
   border: none;
@@ -163,11 +167,18 @@
   background: transparent;
   color: var(--lp-muted, #4b5873);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition:
     padding 180ms ease,
     gap 180ms ease,
     background-color 140ms ease,
     color 140ms ease;
+}
+
+.lp-hover-pill-btn:active:not(:disabled) {
+  background: var(--lp-accent-soft, #dbeafe);
+  color: var(--lp-accent-soft-ink, #1d4ed8);
 }
 
 .lp-hover-pill-label {

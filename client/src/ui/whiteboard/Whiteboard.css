@@ -22,6 +22,7 @@
   gap: 12px;
   width: 100%;
   min-height: calc(100vh - 170px);
+  min-height: calc(100dvh - 170px);
   padding: clamp(12px, 2vw, 18px);
   border-radius: 24px;
   background: var(--lp-surface, #ffffff);
@@ -35,10 +36,14 @@
   inset: 0;
   z-index: 920;
   min-height: 100vh;
+  min-height: 100dvh;
   border-radius: 0;
   border: none;
   background: var(--lp-bg, #f4f7ff);
-  padding: 14px 18px;
+  padding: calc(14px + env(safe-area-inset-top, 0px))
+    calc(18px + env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px))
+    calc(18px + env(safe-area-inset-left, 0px));
 }
 
 .ms-wb-shell--drawer {
@@ -60,7 +65,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(16px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
   overscroll-behavior: contain;
 }
 

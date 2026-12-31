@@ -147,7 +147,8 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 40px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0 16px;
   border-radius: 12px;
   border: 1px solid var(--pr-sep);
@@ -156,6 +157,8 @@
   font: 600 0.875rem/1 var(--pr-font);
   cursor: pointer;
   white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color 140ms ease,
     border-color 140ms ease,

@@ -61,6 +61,7 @@ import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import { StickerArtwork } from './artwork/index.js';
 import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { useI18n } from '@shared/i18n/index.js';
+import { setLearningSessionActive } from '@shared/utils/swUpdateGuard.js';
 import { useCalmMode, useDialogFocus } from '@ui/motion/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
@@ -257,6 +258,15 @@ export function LearningPlayer({
   );
   const developmentalTier = resolvedTheme.tier;
   const activeSensoryConfig = resolvedTheme.sensoryConfig;
+
+  // Protect active learning sessions from mid-lesson Service Worker auto-reloads on iPadOS/Safari
+  useEffect(() => {
+    const isActive = sessionState.status === 'IN_PROGRESS';
+    setLearningSessionActive(isActive);
+    return () => {
+      setLearningSessionActive(false);
+    };
+  }, [sessionState.status]);
 
   useEffect(() => {
     if (!moreMenuOpen) return;

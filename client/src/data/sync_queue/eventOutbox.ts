@@ -17,10 +17,33 @@ import {
 const MAX_BACKOFF_MS = 60_000;
 const BASE_BACKOFF_MS = 1_000;
 
-// In-memory fallback when IndexedDB is unavailable in restricted environments
+// In-memory fallback when IndexedDB is unavailable or fails in restricted Safari contexts
 const memEvents = new Map<string, PendingEventRecord>();
 const memAttempts = new Map<string, PendingAttemptRecord>();
 const memDeadLetters = new Map<string, DeadLetterRecord>();
+let idbDegradedToMemory = false;
+
+export function isOutboxDegradedToMemory(): boolean {
+  return idbDegradedToMemory;
+}
+
+async function runWithIdbFallback<T>(
+  idbTask: (db: NonNullable<ReturnType<typeof getOfflineDb>>) => Promise<T>,
+  memTask: () => T | Promise<T>,
+): Promise<T> {
+  const db = getOfflineDb();
+  if (!db) {
+    return await memTask();
+  }
+  try {
+    return await idbTask(db);
+  } catch {
+    // iOS/iPadOS Safari may throw InvalidStateError, AbortError, or QuotaExceededError
+    // after backgrounding or under storage pressure; degrade seamlessly to memory outbox.
+    idbDegradedToMemory = true;
+    return await memTask();
+  }
+}
 
 export function computeBackoffWithJitterMs(
   retryCount: number,
@@ -50,14 +73,16 @@ export async function enqueueLearningEvent(
     enqueuedAt: new Date().toISOString(),
   };
 
-  const db = getOfflineDb();
-  if (!db) {
-    memEvents.set(record.eventId, record);
-    return record;
-  }
-
-  await db.pendingEvents.put(record);
-  return record;
+  return runWithIdbFallback(
+    async (db) => {
+      await db.pendingEvents.put(record);
+      return record;
+    },
+    () => {
+      memEvents.set(record.eventId, record);
+      return record;
+    },
+  );
 }
 
 export async function enqueueLearningEventsBulk(
@@ -77,14 +102,16 @@ export async function enqueueLearningEventsBulk(
     enqueuedAt: nowIso,
   }));
 
-  const db = getOfflineDb();
-  if (!db) {
-    for (const r of records) memEvents.set(r.eventId, r);
-    return records.length;
-  }
-
-  await db.pendingEvents.bulkPut(records);
-  return records.length;
+  return runWithIdbFallback(
+    async (db) => {
+      await db.pendingEvents.bulkPut(records);
+      return records.length;
+    },
+    () => {
+      for (const r of records) memEvents.set(r.eventId, r);
+      return records.length;
+    },
+  );
 }
 
 export async function getDuePendingEvents(
@@ -92,65 +119,73 @@ export async function getDuePendingEvents(
   limit = 100,
   nowMs = Date.now(),
 ): Promise<PendingEventRecord[]> {
-  const db = getOfflineDb();
-  if (!db) {
-    return Array.from(memEvents.values())
-      .filter((r) => r.accountId === accountId && r.nextAttemptAt <= nowMs)
-      .sort((a, b) => a.timestampUtc.localeCompare(b.timestampUtc))
-      .slice(0, limit);
-  }
-
-  const rows = await db.pendingEvents
-    .where('accountId')
-    .equals(accountId)
-    .filter((r) => r.nextAttemptAt <= nowMs)
-    .sortBy('timestampUtc');
-  return rows.slice(0, limit);
+  return runWithIdbFallback(
+    async (db) => {
+      const rows = await db.pendingEvents
+        .where('accountId')
+        .equals(accountId)
+        .filter((r) => r.nextAttemptAt <= nowMs)
+        .sortBy('timestampUtc');
+      return rows.slice(0, limit);
+    },
+    () =>
+      Array.from(memEvents.values())
+        .filter((r) => r.accountId === accountId && r.nextAttemptAt <= nowMs)
+        .sort((a, b) => a.timestampUtc.localeCompare(b.timestampUtc))
+        .slice(0, limit),
+  );
 }
 
 export async function getPendingEventCount(accountId?: string): Promise<number> {
-  const db = getOfflineDb();
-  if (!db) {
-    if (!accountId) return memEvents.size;
-    let count = 0;
-    for (const r of memEvents.values()) {
-      if (r.accountId === accountId) count += 1;
-    }
-    return count;
-  }
-  if (!accountId) return db.pendingEvents.count();
-  return db.pendingEvents.where('accountId').equals(accountId).count();
+  return runWithIdbFallback(
+    async (db) => {
+      if (!accountId) return db.pendingEvents.count();
+      return db.pendingEvents.where('accountId').equals(accountId).count();
+    },
+    () => {
+      if (!accountId) return memEvents.size;
+      let count = 0;
+      for (const r of memEvents.values()) {
+        if (r.accountId === accountId) count += 1;
+      }
+      return count;
+    },
+  );
 }
 
 export async function getEarliestPendingEventAttemptAt(accountId: string): Promise<number | null> {
-  const db = getOfflineDb();
-  if (!db) {
-    let earliest: number | null = null;
-    for (const r of memEvents.values()) {
-      if (r.accountId !== accountId) continue;
-      if (earliest === null || r.nextAttemptAt < earliest) {
-        earliest = r.nextAttemptAt;
+  return runWithIdbFallback(
+    async (db) => {
+      const rows = await db.pendingEvents.where('accountId').equals(accountId).toArray();
+      if (rows.length === 0) return null;
+      let earliest = rows[0].nextAttemptAt;
+      for (let i = 1; i < rows.length; i += 1) {
+        if (rows[i].nextAttemptAt < earliest) earliest = rows[i].nextAttemptAt;
       }
-    }
-    return earliest;
-  }
-  const rows = await db.pendingEvents.where('accountId').equals(accountId).toArray();
-  if (rows.length === 0) return null;
-  let earliest = rows[0].nextAttemptAt;
-  for (let i = 1; i < rows.length; i += 1) {
-    if (rows[i].nextAttemptAt < earliest) earliest = rows[i].nextAttemptAt;
-  }
-  return earliest;
+      return earliest;
+    },
+    () => {
+      let earliest: number | null = null;
+      for (const r of memEvents.values()) {
+        if (r.accountId !== accountId) continue;
+        if (earliest === null || r.nextAttemptAt < earliest) {
+          earliest = r.nextAttemptAt;
+        }
+      }
+      return earliest;
+    },
+  );
 }
 
 export async function removeSyncedEvents(eventIds: string[]): Promise<void> {
   if (eventIds.length === 0) return;
-  const db = getOfflineDb();
-  if (!db) {
-    for (const id of eventIds) memEvents.delete(id);
-    return;
-  }
-  await db.pendingEvents.bulkDelete(eventIds);
+  for (const id of eventIds) memEvents.delete(id);
+  await runWithIdbFallback(
+    async (db) => {
+      await db.pendingEvents.bulkDelete(eventIds);
+    },
+    () => undefined,
+  );
 }
 
 export async function markEventsRetryableFailure(
@@ -160,40 +195,42 @@ export async function markEventsRetryableFailure(
 ): Promise<void> {
   if (eventIds.length === 0) return;
   const nowMs = options?.nowMs ?? Date.now();
-  const db = getOfflineDb();
 
-  if (!db) {
-    for (const id of eventIds) {
-      const existing = memEvents.get(id);
-      if (!existing) continue;
-      const nextRetry = existing.retryCount + 1;
-      memEvents.set(id, {
-        ...existing,
-        retryCount: nextRetry,
-        nextAttemptAt: nowMs + computeBackoffWithJitterMs(nextRetry, options?.retryAfterSeconds),
-        lastError: errorMsg,
+  await runWithIdbFallback(
+    async (db) => {
+      await db.transaction('rw', db.pendingEvents, async () => {
+        const existingRows = await db.pendingEvents.bulkGet(eventIds);
+        const updated: PendingEventRecord[] = [];
+        for (const row of existingRows) {
+          if (!row) continue;
+          const nextRetry = row.retryCount + 1;
+          updated.push({
+            ...row,
+            retryCount: nextRetry,
+            nextAttemptAt:
+              nowMs + computeBackoffWithJitterMs(nextRetry, options?.retryAfterSeconds),
+            lastError: errorMsg,
+          });
+        }
+        if (updated.length > 0) {
+          await db.pendingEvents.bulkPut(updated);
+        }
       });
-    }
-    return;
-  }
-
-  await db.transaction('rw', db.pendingEvents, async () => {
-    const existingRows = await db.pendingEvents.bulkGet(eventIds);
-    const updated: PendingEventRecord[] = [];
-    for (const row of existingRows) {
-      if (!row) continue;
-      const nextRetry = row.retryCount + 1;
-      updated.push({
-        ...row,
-        retryCount: nextRetry,
-        nextAttemptAt: nowMs + computeBackoffWithJitterMs(nextRetry, options?.retryAfterSeconds),
-        lastError: errorMsg,
-      });
-    }
-    if (updated.length > 0) {
-      await db.pendingEvents.bulkPut(updated);
-    }
-  });
+    },
+    () => {
+      for (const id of eventIds) {
+        const existing = memEvents.get(id);
+        if (!existing) continue;
+        const nextRetry = existing.retryCount + 1;
+        memEvents.set(id, {
+          ...existing,
+          retryCount: nextRetry,
+          nextAttemptAt: nowMs + computeBackoffWithJitterMs(nextRetry, options?.retryAfterSeconds),
+          lastError: errorMsg,
+        });
+      }
+    },
+  );
 }
 
 export async function quarantineDeadLetterEvents(
@@ -219,36 +256,41 @@ export async function quarantineDeadLetterEvents(
     quarantinedAt: nowIso,
   }));
 
-  const db = getOfflineDb();
-  if (!db) {
-    for (const { record } of records) memEvents.delete(record.eventId);
-    for (const item of dlqItems) memDeadLetters.set(item.id, item);
-    return;
-  }
-
-  await db.transaction('rw', db.pendingEvents, db.deadLetterQueue, async () => {
-    await db.pendingEvents.bulkDelete(records.map((r) => r.record.eventId));
-    await db.deadLetterQueue.bulkPut(dlqItems);
-  });
+  await runWithIdbFallback(
+    async (db) => {
+      await db.transaction('rw', db.pendingEvents, db.deadLetterQueue, async () => {
+        await db.pendingEvents.bulkDelete(records.map((r) => r.record.eventId));
+        await db.deadLetterQueue.bulkPut(dlqItems);
+      });
+    },
+    () => {
+      for (const { record } of records) memEvents.delete(record.eventId);
+      for (const item of dlqItems) memDeadLetters.set(item.id, item);
+    },
+  );
 }
 
 export async function listDeadLetterItems(accountId?: string): Promise<DeadLetterRecord[]> {
-  const db = getOfflineDb();
-  if (!db) {
-    const all = Array.from(memDeadLetters.values());
-    return accountId ? all.filter((d) => d.accountId === accountId) : all;
-  }
-  if (!accountId) return db.deadLetterQueue.toArray();
-  return db.deadLetterQueue.where('accountId').equals(accountId).toArray();
+  return runWithIdbFallback(
+    async (db) => {
+      if (!accountId) return db.deadLetterQueue.toArray();
+      return db.deadLetterQueue.where('accountId').equals(accountId).toArray();
+    },
+    () => {
+      const all = Array.from(memDeadLetters.values());
+      return accountId ? all.filter((d) => d.accountId === accountId) : all;
+    },
+  );
 }
 
 export async function getDeadLetterCount(accountId?: string): Promise<number> {
-  const db = getOfflineDb();
-  if (!db) {
-    return (await listDeadLetterItems(accountId)).length;
-  }
-  if (!accountId) return db.deadLetterQueue.count();
-  return db.deadLetterQueue.where('accountId').equals(accountId).count();
+  return runWithIdbFallback(
+    async (db) => {
+      if (!accountId) return db.deadLetterQueue.count();
+      return db.deadLetterQueue.where('accountId').equals(accountId).count();
+    },
+    async () => (await listDeadLetterItems(accountId)).length,
+  );
 }
 
 // --- Durable Dexie Attempts Outbox ---
@@ -265,33 +307,42 @@ export async function enqueuePendingAttemptDexie(
     nextAttemptAt: 0,
     completedAt: attempt.completedAt,
   };
-  const db = getOfflineDb();
-  if (!db) {
-    memAttempts.set(rec.clientId, rec);
-    return;
-  }
-  await db.pendingAttempts.put(rec);
+  await runWithIdbFallback(
+    async (db) => {
+      await db.pendingAttempts.put(rec);
+    },
+    () => {
+      memAttempts.set(rec.clientId, rec);
+    },
+  );
 }
 
 export async function getPendingAttemptsDexie(accountId?: string): Promise<PendingAttemptRecord[]> {
-  const db = getOfflineDb();
-  if (!db) {
-    const all = Array.from(memAttempts.values());
-    return accountId ? all.filter((a) => a.accountId === accountId) : all;
-  }
-  if (!accountId) return db.pendingAttempts.toArray();
-  return db.pendingAttempts.where('accountId').equals(accountId).toArray();
+  return runWithIdbFallback(
+    async (db) => {
+      if (!accountId) return db.pendingAttempts.toArray();
+      return db.pendingAttempts.where('accountId').equals(accountId).toArray();
+    },
+    () => {
+      const all = Array.from(memAttempts.values());
+      return accountId ? all.filter((a) => a.accountId === accountId) : all;
+    },
+  );
 }
 
 export async function removePendingAttemptDexie(clientId: string): Promise<void> {
   memAttempts.delete(clientId);
-  const db = getOfflineDb();
-  if (!db) return;
-  await db.pendingAttempts.delete(clientId);
+  await runWithIdbFallback(
+    async (db) => {
+      await db.pendingAttempts.delete(clientId);
+    },
+    () => undefined,
+  );
 }
 
 export async function clearOutboxMemoryFallback(): Promise<void> {
   memEvents.clear();
   memAttempts.clear();
   memDeadLetters.clear();
+  idbDegradedToMemory = false;
 }

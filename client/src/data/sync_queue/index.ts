@@ -25,6 +25,7 @@ export {
   getEarliestPendingEventAttemptAt,
   getPendingAttemptsDexie,
   getPendingEventCount,
+  isOutboxDegradedToMemory,
   listDeadLetterItems,
   markEventsRetryableFailure,
   quarantineDeadLetterEvents,
