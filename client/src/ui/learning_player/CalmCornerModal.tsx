@@ -117,6 +117,9 @@ interface BoxBreathPhase {
   shortLabel: string;
   accent: string;
   accentDark: string;
+  gradStart: string;
+  gradMid: string;
+  gradEnd: string;
   softBg: string;
 }
 
@@ -126,54 +129,76 @@ const BOX_BREATH_PHASES: readonly BoxBreathPhase[] = [
     label: 'Breathe In',
     shortLabel: 'Inhale',
     accent: '#1CB0F6',
-    accentDark: '#1899D6',
-    softBg: '#E6F7FF',
+    accentDark: '#0284C7',
+    gradStart: '#38BDF8',
+    gradMid: '#3B82F6',
+    gradEnd: '#8B5CF6',
+    softBg: '#F0F9FF',
   },
   {
     id: 'hold',
-    label: 'Hold Gently',
+    label: 'Hold',
     shortLabel: 'Hold',
     accent: '#A855F7',
-    accentDark: '#7E22CE',
-    softBg: '#F4EBFF',
+    accentDark: '#7C3AED',
+    gradStart: '#6366F1',
+    gradMid: '#A855F7',
+    gradEnd: '#EC4899',
+    softBg: '#F5F3FF',
   },
   {
     id: 'exhale',
     label: 'Breathe Out',
     shortLabel: 'Exhale',
-    accent: '#58CC02',
-    accentDark: '#46A302',
-    softBg: '#EAFFDA',
+    accent: '#22C55E',
+    accentDark: '#16A34A',
+    gradStart: '#06B6D4',
+    gradMid: '#10B981',
+    gradEnd: '#58CC02',
+    softBg: '#F0FDF4',
   },
   {
     id: 'rest',
-    label: 'Calm Rest',
+    label: 'Rest',
     shortLabel: 'Rest',
-    accent: '#FF9600',
+    accent: '#F59E0B',
     accentDark: '#D97706',
-    softBg: '#FFF4DC',
+    gradStart: '#EC4899',
+    gradMid: '#F97316',
+    gradEnd: '#FBBF24',
+    softBg: '#FFFBEB',
   },
 ];
 
 const PHASE_DURATION_MS = 4000;
 const FULL_CYCLE_MS = PHASE_DURATION_MS * BOX_BREATH_PHASES.length;
 
-// 4 corners for Box Breathing square inside 220x220 viewBox
+// Single clean rounded square path (clockwise from top-left, r=24) inside 220x220 viewBox
+const ROUNDED_SQUARE_PATH =
+  'M 48 24 H 172 A 24 24 0 0 1 196 48 V 172 A 24 24 0 0 1 172 196 H 48 A 24 24 0 0 1 24 172 V 48 A 24 24 0 0 1 48 24 Z';
+
+// Fallback vertices for jsdom (where SVGPathElement.getTotalLength is unavailable)
 const SQUARE_VERTICES: readonly [number, number][] = [
-  [32, 32],
-  [188, 32],
-  [188, 188],
-  [32, 188],
+  [36, 24],
+  [184, 24],
+  [196, 36],
+  [196, 184],
+  [184, 196],
+  [36, 196],
+  [24, 184],
+  [24, 36],
 ];
 
 // 6 vertices for Polygon (Hexagon) Breathing inside 220x220 viewBox (top point up)
 const HEXAGON_VERTICES: readonly [number, number][] = Array.from({ length: 6 }, (_, i) => {
   const angleRad = ((-90 + i * 60) * Math.PI) / 180;
   return [
-    Number((110 + 82 * Math.cos(angleRad)).toFixed(2)),
-    Number((110 + 82 * Math.sin(angleRad)).toFixed(2)),
+    Number((110 + 88 * Math.cos(angleRad)).toFixed(2)),
+    Number((110 + 88 * Math.sin(angleRad)).toFixed(2)),
   ] as [number, number];
 });
+
+const HEXAGON_PATH = `${HEXAGON_VERTICES.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ')} Z`;
 
 function interpolatePolygonPoint(
   vertices: readonly [number, number][],
@@ -190,10 +215,6 @@ function interpolatePolygonPoint(
     x: x1 + (x2 - x1) * t,
     y: y1 + (y2 - y1) * t,
   };
-}
-
-function buildPolygonPointsAttr(vertices: readonly [number, number][]): string {
-  return vertices.map(([x, y]) => `${x},${y}`).join(' ');
 }
 
 function ClickerIllustration({ item, size }: { item: ClickerItem; size: number }) {
@@ -264,7 +285,7 @@ const BURST_PARTICLES: ReadonlyArray<{
 
 const BUBBLE_ROW_THEMES = ['sky', 'green', 'gold', 'purple'] as const;
 
-export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCornerModalProps) {
+export function CalmCornerModal({ studentName, onResume }: CalmCornerModalProps) {
   const { isCalmMode } = useCalmMode();
   const [activityTab, setActivityTab] = useState<CalmActivityTab>('breathing');
   const [breathShape, setBreathShape] = useState<BreathShape>('square');
@@ -282,9 +303,8 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
   const burstIdRef = useRef<number>(0);
   const cleanupTimersRef = useRef<number[]>([]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const breathTrackPathRef = useRef<SVGPathElement | null>(null);
 
-  const reduceMotion = sensoryConfig.visual.reduceMotion;
-  const suppressMotion = reduceMotion || isCalmMode;
   const suppressClickerEffects = isCalmMode;
 
   const categoryItems = CLICKER_ITEMS.filter((item) => item.category === clickerCategory);
@@ -345,26 +365,20 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
     return () => window.clearInterval(interval);
   }, []);
 
-  // Box / Polygon breathing clock: smooth rAF tracing when motion is enabled, gentle 1s steps when reduced
+  // Smooth 60fps YouTube-playbar-style breathing outline sweep (always animates gently as a
+  // linear 16s guide so learners watch the box outline grow and shift colors smoothly)
   useEffect(() => {
     if (activityTab !== 'breathing') return;
     const startedAt = performance.now();
-
-    if (suppressMotion) {
-      const interval = window.setInterval(() => {
-        setBreathElapsedMs((prev) => prev + 1000);
-      }, 1000);
-      return () => window.clearInterval(interval);
-    }
-
     let rafId = 0;
+
     const tick = (now: number) => {
-      setBreathElapsedMs(now - startedAt);
+      setBreathElapsedMs(Math.max(0, now - startedAt));
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [activityTab, suppressMotion, breathShape]);
+  }, [activityTab, breathShape]);
 
   function toggleBubble(idx: number) {
     setPoppedBubbles((prev) => {
@@ -396,35 +410,42 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const ss = String(secondsLeft % 60).padStart(2, '0');
 
-  // Box / Polygon breathing calculations
+  // Box / Polygon breathing calculations (16s smooth YouTube-playbar-style gradient sweep)
   const cycleElapsed = breathElapsedMs % FULL_CYCLE_MS;
-  const breathCycleNumber = Math.floor(breathElapsedMs / FULL_CYCLE_MS) + 1;
   const breathIndex = Math.floor(cycleElapsed / PHASE_DURATION_MS) % BOX_BREATH_PHASES.length;
-  const phaseProgress = (cycleElapsed % PHASE_DURATION_MS) / PHASE_DURATION_MS;
   const phaseSecondsLeft = Math.max(1, 4 - Math.floor((cycleElapsed % PHASE_DURATION_MS) / 1000));
   const activePhase = BOX_BREATH_PHASES[breathIndex];
 
-  const cycleProgress = suppressMotion
-    ? (breathIndex + 0.5) / BOX_BREATH_PHASES.length
-    : cycleElapsed / FULL_CYCLE_MS;
+  const cycleProgress = cycleElapsed / FULL_CYCLE_MS;
+  const outlinePathD = breathShape === 'square' ? ROUNDED_SQUARE_PATH : HEXAGON_PATH;
+  const fallbackVertices = breathShape === 'square' ? SQUARE_VERTICES : HEXAGON_VERTICES;
 
-  const vertices = breathShape === 'square' ? SQUARE_VERTICES : HEXAGON_VERTICES;
-  const tracerPoint = interpolatePolygonPoint(vertices, cycleProgress);
+  // Compute exact playhead position along the SVG path (with clean math fallback in jsdom)
+  let tracerPoint = interpolatePolygonPoint(fallbackVertices, cycleProgress);
+  const pathEl = breathTrackPathRef.current;
+  if (
+    pathEl &&
+    typeof pathEl.getTotalLength === 'function' &&
+    typeof pathEl.getPointAtLength === 'function'
+  ) {
+    try {
+      const totalLen = pathEl.getTotalLength();
+      if (totalLen > 0) {
+        const pt = pathEl.getPointAtLength(totalLen * cycleProgress);
+        tracerPoint = { x: pt.x, y: pt.y };
+      }
+    } catch {
+      // Fall back to vertex interpolation
+    }
+  }
 
-  // Compute approximate perimeter for animated dash stroke
-  const perimeter = breathShape === 'square' ? 156 * 4 : 6 * 82;
-  const activeDashOffset = perimeter * (1 - cycleProgress);
-
-  // Gentle breathing scale for interior fill (disabled when reduceMotion / Calm Mode is active)
-  const breathScale = suppressMotion
-    ? 1
-    : activePhase.id === 'inhale'
-      ? 0.92 + 0.14 * phaseProgress
-      : activePhase.id === 'hold'
-        ? 1.06
-        : activePhase.id === 'exhale'
-          ? 1.06 - 0.14 * phaseProgress
-          : 0.92;
+  // Continuously rotate gradient angle as the outline sweeps so colors visibly flow
+  const gradAngle = cycleProgress * Math.PI * 2;
+  const gradX1 = `${Math.round(50 - 50 * Math.cos(gradAngle))}%`;
+  const gradY1 = `${Math.round(50 - 50 * Math.sin(gradAngle))}%`;
+  const gradX2 = `${Math.round(50 + 50 * Math.cos(gradAngle))}%`;
+  const gradY2 = `${Math.round(50 + 50 * Math.sin(gradAngle))}%`;
+  const activeDashOffset = 100 * (1 - cycleProgress);
 
   const poppedCount = poppedBubbles.size;
   const poppedPct = Math.round((poppedCount / 16) * 100);
@@ -524,38 +545,35 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
 
         {activityTab === 'breathing' ? (
           <div className="ms-box-breath-stage" data-testid="box-breathing-stage">
-            <div className="ms-box-breath-top-bar">
-              <div className="ms-breath-shape-toggle" role="group" aria-label="Breathing shape">
-                <button
-                  type="button"
-                  className={`ms-breath-shape-btn ${
-                    breathShape === 'square' ? 'ms-breath-shape-btn--active' : ''
-                  }`}
-                  aria-pressed={breathShape === 'square'}
-                  onClick={() => {
-                    setBreathShape('square');
-                    setBreathElapsedMs(0);
-                  }}
-                >
-                  <Square size={15} strokeWidth={2.4} aria-hidden="true" />
-                  <span>Square Box</span>
-                </button>
-                <button
-                  type="button"
-                  className={`ms-breath-shape-btn ${
-                    breathShape === 'polygon' ? 'ms-breath-shape-btn--active' : ''
-                  }`}
-                  aria-pressed={breathShape === 'polygon'}
-                  onClick={() => {
-                    setBreathShape('polygon');
-                    setBreathElapsedMs(0);
-                  }}
-                >
-                  <Hexagon size={15} strokeWidth={2.4} aria-hidden="true" />
-                  <span>Polygon</span>
-                </button>
-              </div>
-              <span className="ms-breath-cycle-pill ms-tabular">Cycle {breathCycleNumber}</span>
+            <div className="ms-breath-shape-toggle" role="group" aria-label="Breathing shape">
+              <button
+                type="button"
+                className={`ms-breath-shape-btn ${
+                  breathShape === 'square' ? 'ms-breath-shape-btn--active' : ''
+                }`}
+                aria-pressed={breathShape === 'square'}
+                onClick={() => {
+                  setBreathShape('square');
+                  setBreathElapsedMs(0);
+                }}
+              >
+                <Square size={15} strokeWidth={2.4} aria-hidden="true" />
+                <span>Square</span>
+              </button>
+              <button
+                type="button"
+                className={`ms-breath-shape-btn ${
+                  breathShape === 'polygon' ? 'ms-breath-shape-btn--active' : ''
+                }`}
+                aria-pressed={breathShape === 'polygon'}
+                onClick={() => {
+                  setBreathShape('polygon');
+                  setBreathElapsedMs(0);
+                }}
+              >
+                <Hexagon size={15} strokeWidth={2.4} aria-hidden="true" />
+                <span>Polygon</span>
+              </button>
             </div>
 
             <div className="ms-box-breath-visual">
@@ -565,88 +583,66 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
                 role="img"
                 aria-label={`${breathShape === 'square' ? 'Box breathing square' : 'Polygon breathing hexagon'}: ${activePhase.label}, ${phaseSecondsLeft} seconds`}
               >
-                {/* Soft inner breathing polygon/square */}
-                <g
-                  style={{
-                    transformOrigin: '110px 110px',
-                    transform: `scale(${breathScale.toFixed(3)})`,
-                  }}
-                >
-                  {breathShape === 'square' ? (
-                    <rect
-                      x="46"
-                      y="46"
-                      width="128"
-                      height="128"
-                      rx="24"
-                      fill={activePhase.softBg}
-                      stroke={activePhase.accent}
-                      strokeWidth="2.5"
-                      strokeOpacity="0.45"
-                    />
-                  ) : (
-                    <polygon
-                      points={buildPolygonPointsAttr(
-                        HEXAGON_VERTICES.map(([x, y]) => [
-                          110 + (x - 110) * 0.82,
-                          110 + (y - 110) * 0.82,
-                        ]),
-                      )}
-                      fill={activePhase.softBg}
-                      stroke={activePhase.accent}
-                      strokeWidth="2.5"
-                      strokeOpacity="0.45"
-                      strokeLinejoin="round"
-                    />
-                  )}
-                </g>
+                <defs>
+                  <linearGradient
+                    id="ms-breath-playbar-grad"
+                    x1={gradX1}
+                    y1={gradY1}
+                    x2={gradX2}
+                    y2={gradY2}
+                  >
+                    <stop offset="0%" stopColor={activePhase.gradStart} />
+                    <stop offset="52%" stopColor={activePhase.gradMid} />
+                    <stop offset="100%" stopColor={activePhase.gradEnd} />
+                  </linearGradient>
+                </defs>
 
-                {/* Base track (exact same polygon path as progress stroke & traveling dot) */}
-                <polygon
-                  points={buildPolygonPointsAttr(vertices)}
-                  fill="none"
+                {/* Single clean rounded box / polygon track */}
+                <path
+                  ref={breathTrackPathRef}
+                  d={outlinePathD}
+                  fill={activePhase.softBg}
                   stroke="var(--lp-border, #DCE4F5)"
                   strokeWidth="10"
                   strokeLinejoin="round"
+                  className="ms-box-breath-surface"
                 />
 
-                {/* Animated colored box/polygon progress path */}
-                <polygon
-                  points={buildPolygonPointsAttr(vertices)}
+                {/* Soft ambient gradient glow behind the active playbar outline */}
+                {!isCalmMode && (
+                  <path
+                    d={outlinePathD}
+                    pathLength={100}
+                    fill="none"
+                    stroke="url(#ms-breath-playbar-grad)"
+                    strokeWidth="16"
+                    strokeOpacity="0.24"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={100}
+                    strokeDashoffset={activeDashOffset}
+                  />
+                )}
+
+                {/* Animated YouTube-playbar-style gradient outline */}
+                <path
+                  d={outlinePathD}
+                  pathLength={100}
                   fill="none"
-                  stroke={activePhase.accent}
+                  stroke="url(#ms-breath-playbar-grad)"
                   strokeWidth="10"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  strokeDasharray={perimeter}
+                  strokeDasharray={100}
                   strokeDashoffset={activeDashOffset}
                 />
 
-                {/* Corner milestone dots */}
-                {vertices.map(([vx, vy], idx) => {
-                  const cornerThreshold = idx / vertices.length;
-                  const reached = cycleProgress >= cornerThreshold;
-                  return (
-                    <circle
-                      key={idx}
-                      cx={vx}
-                      cy={vy}
-                      r={reached ? 6.5 : 5}
-                      fill={reached ? activePhase.accent : 'var(--lp-surface, #FFFFFF)'}
-                      stroke={reached ? activePhase.accentDark : 'var(--lp-border-strong, #CBD5E1)'}
-                      strokeWidth="2.5"
-                    />
-                  );
-                })}
-
-                {/* Glowing traveling tracer bead */}
+                {/* Sleek glowing playhead dot gliding along the outline */}
                 <g
                   transform={`translate(${tracerPoint.x.toFixed(1)}, ${tracerPoint.y.toFixed(1)})`}
                 >
-                  {!suppressMotion && (
-                    <circle r="15" fill={activePhase.accent} fillOpacity="0.22" />
-                  )}
-                  <circle r="9.5" fill={activePhase.accent} stroke="#FFFFFF" strokeWidth="3" />
+                  {!isCalmMode && <circle r="14" fill={activePhase.gradEnd} fillOpacity="0.28" />}
+                  <circle r="8.5" fill={activePhase.gradEnd} stroke="#FFFFFF" strokeWidth="3" />
                 </g>
               </svg>
 
@@ -693,12 +689,6 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
                 );
               })}
             </div>
-
-            <p className="ms-calm-hint">
-              {suppressMotion
-                ? 'Calm reduced motion is active. Follow the 4-second box rhythm at your own pace.'
-                : 'Trace each side gently: breathe in for 4, hold for 4, breathe out for 4, rest for 4.'}
-            </p>
           </div>
         ) : activityTab === 'bubbles' ? (
           <div className="ms-bubbles-stage">

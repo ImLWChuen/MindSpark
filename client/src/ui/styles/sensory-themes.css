@@ -841,6 +841,10 @@
   overflow: visible;
 }
 
+.ms-box-breath-surface {
+  transition: fill 450ms ease;
+}
+
 .ms-box-breath-center {
   position: absolute;
   inset: 0;
