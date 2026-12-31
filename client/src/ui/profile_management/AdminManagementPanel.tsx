@@ -6,6 +6,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Trash2,
   User as UserIcon,
   Users,
   X,
@@ -33,7 +34,9 @@ interface AdminManagementPanelProps {
 type PendingRevokeTarget =
   | { kind: 'educator'; educator: User }
   | { kind: 'student'; student: Student }
-  | { kind: 'student_all_educators'; student: Student };
+  | { kind: 'student_all_educators'; student: Student }
+  | { kind: 'delete_educator'; educator: User }
+  | { kind: 'delete_student'; student: Student };
 
 type EducatorAccessFilter = 'all' | 'has_access' | 'pending' | 'no_access';
 type StudentAccessFilter = 'all' | 'has_access' | 'revoked' | 'assigned' | 'unassigned';
@@ -223,16 +226,37 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
         setStatusMsg(msg);
         pushToast({ title: msg, tone: 'info' });
         window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
-      } else {
+      } else if (pendingRevoke.kind === 'student_all_educators') {
         await profileService.revokeAllStudentEducators(pendingRevoke.student.id);
         const msg = `Revoked all educator access for ${pendingRevoke.student.displayName}.`;
         setStatusMsg(msg);
         pushToast({ title: msg, tone: 'info' });
+      } else if (pendingRevoke.kind === 'delete_educator') {
+        await profileService.deleteEducatorPermanently(pendingRevoke.educator.id);
+        const msg = `Permanently deleted educator account and history for ${pendingRevoke.educator.fullName}.`;
+        setStatusMsg(msg);
+        pushToast({ title: msg, tone: 'info' });
+      } else {
+        const deletedId = pendingRevoke.student.id;
+        await profileService.deleteStudentPermanently(deletedId);
+        if (selectedStudentId === deletedId) {
+          setSelectedStudentId('');
+        }
+        const msg = `Permanently deleted learner profile and history for ${pendingRevoke.student.displayName}.`;
+        setStatusMsg(msg);
+        pushToast({ title: msg, tone: 'info' });
+        window.dispatchEvent(new CustomEvent('ppdk:students-updated'));
       }
       setPendingRevoke(null);
       await loadAll();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke access');
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : pendingRevoke.kind === 'delete_educator' || pendingRevoke.kind === 'delete_student'
+            ? 'Failed to permanently delete account'
+            : 'Failed to revoke access',
+      );
     } finally {
       setRevokingAction(false);
     }
@@ -713,14 +737,27 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                             Revoke access
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                            aria-label={`Restore access for ${edu.fullName}`}
-                            onClick={() => void handleRestoreEducator(edu)}
-                          >
-                            Restore access
-                          </button>
+                          <div className="ms-mgmt-btn-row">
+                            <button
+                              type="button"
+                              className="ms-mgmt-btn ms-mgmt-btn--secondary"
+                              aria-label={`Restore access for ${edu.fullName}`}
+                              onClick={() => void handleRestoreEducator(edu)}
+                            >
+                              Restore access
+                            </button>
+                            <button
+                              type="button"
+                              className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-icon-inline"
+                              aria-label={`Delete ${edu.fullName} permanently`}
+                              onClick={() =>
+                                setPendingRevoke({ kind: 'delete_educator', educator: edu })
+                              }
+                            >
+                              <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         )}
                       </div>
                     );
@@ -930,14 +967,27 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                               Revoke access
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
-                              aria-label={`Restore learner access for ${stu.displayName}`}
-                              onClick={() => void handleRestoreStudent(stu)}
-                            >
-                              Restore access
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                className="ms-mgmt-btn ms-mgmt-btn--secondary ms-access-btn-sm"
+                                aria-label={`Restore learner access for ${stu.displayName}`}
+                                onClick={() => void handleRestoreStudent(stu)}
+                              >
+                                Restore access
+                              </button>
+                              <button
+                                type="button"
+                                className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-access-btn-sm ms-icon-inline"
+                                aria-label={`Delete ${stu.displayName} permanently`}
+                                onClick={() =>
+                                  setPendingRevoke({ kind: 'delete_student', student: stu })
+                                }
+                              >
+                                <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                                <span>Delete</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
@@ -1109,7 +1159,11 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   ? `Revoke access for ${pendingRevoke.educator.fullName}`
                   : pendingRevoke.kind === 'student'
                     ? `Revoke learner access for ${pendingRevoke.student.displayName}`
-                    : `Revoke all educators for ${pendingRevoke.student.displayName}`
+                    : pendingRevoke.kind === 'student_all_educators'
+                      ? `Revoke all educators for ${pendingRevoke.student.displayName}`
+                      : pendingRevoke.kind === 'delete_educator'
+                        ? `Permanently delete ${pendingRevoke.educator.fullName}`
+                        : `Permanently delete ${pendingRevoke.student.displayName}`
               }
               className="ms-mgmt-card ms-mgmt-modal ms-ws-confirm-modal"
             >
@@ -1118,14 +1172,22 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   ? `Revoke access for ${pendingRevoke.educator.fullName}?`
                   : pendingRevoke.kind === 'student'
                     ? `Revoke access for ${pendingRevoke.student.displayName}?`
-                    : `Revoke all educators for ${pendingRevoke.student.displayName}?`}
+                    : pendingRevoke.kind === 'student_all_educators'
+                      ? `Revoke all educators for ${pendingRevoke.student.displayName}?`
+                      : pendingRevoke.kind === 'delete_educator'
+                        ? `Are you sure you want to permanently delete ${pendingRevoke.educator.fullName}?`
+                        : `Are you sure you want to permanently delete ${pendingRevoke.student.displayName}?`}
               </h3>
               <p className="ms-ws-desc" style={{ marginTop: '8px' }}>
                 {pendingRevoke.kind === 'educator'
                   ? 'This educator will be signed out and blocked from accessing MindSpark and learner records until restored.'
                   : pendingRevoke.kind === 'student'
                     ? 'This disables quick sign-in, new assignments, and learning sessions for this learner. All progress and reports remain saved until restored.'
-                    : 'All educators currently assigned to this learner will lose visibility until reassigned.'}
+                    : pendingRevoke.kind === 'student_all_educators'
+                      ? 'All educators currently assigned to this learner will lose visibility until reassigned.'
+                      : pendingRevoke.kind === 'delete_educator'
+                        ? 'This will permanently delete this educator account along with their sessions, assignments, observation notes, and history. This action cannot be undone.'
+                        : 'This will permanently delete this learner profile along with all attempts, progress reports, rewards, and learning history. This action cannot be undone.'}
               </p>
               <div className="ms-ws-confirm-actions">
                 <button
@@ -1143,10 +1205,16 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   onClick={() => void handleConfirmPendingRevoke()}
                 >
                   {revokingAction
-                    ? 'Revoking…'
+                    ? pendingRevoke.kind === 'delete_educator' ||
+                      pendingRevoke.kind === 'delete_student'
+                      ? 'Deleting…'
+                      : 'Revoking…'
                     : pendingRevoke.kind === 'student_all_educators'
                       ? 'Revoke all'
-                      : 'Revoke access'}
+                      : pendingRevoke.kind === 'delete_educator' ||
+                          pendingRevoke.kind === 'delete_student'
+                        ? 'Yes, delete permanently'
+                        : 'Revoke access'}
                 </button>
               </div>
             </section>

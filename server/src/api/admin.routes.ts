@@ -138,6 +138,16 @@ adminRouter.post('/educators/:educatorId/restore', async (req, res, next) => {
   }
 });
 
+adminRouter.delete('/educators/:educatorId', async (req, res, next) => {
+  try {
+    const educatorId = String(req.params.educatorId);
+    await profileService.deleteEducatorPermanently(req.user!.sub, educatorId);
+    res.json({ deleted: true, educatorId });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // UC-06: Manage Access Permissions
 adminRouter.get('/students', async (_req, res, next) => {
   try {
@@ -167,6 +177,16 @@ adminRouter.post('/students/:studentId/restore', async (req, res, next) => {
       String(req.params.studentId),
     );
     res.json({ student });
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.delete('/students/:studentId', async (req, res, next) => {
+  try {
+    const studentId = String(req.params.studentId);
+    await profileService.deleteStudentPermanently(req.user!.sub, studentId);
+    res.json({ deleted: true, studentId });
   } catch (err) {
     next(err);
   }

@@ -1,11 +1,17 @@
 import type { CSSProperties } from 'react';
 
-export type AvatarPresetCategory = 'animal' | 'food' | 'item';
+export type AvatarPresetCategory = 'animal' | 'insect' | 'food' | 'item';
 
-export const AVATAR_CATEGORIES: readonly AvatarPresetCategory[] = ['animal', 'food', 'item'];
+export const AVATAR_CATEGORIES: readonly AvatarPresetCategory[] = [
+  'animal',
+  'insect',
+  'food',
+  'item',
+];
 
 export const AVATAR_CATEGORY_LABELS: Record<AvatarPresetCategory, string> = {
   animal: 'Animals',
+  insect: 'Insects',
   food: 'Food',
   item: 'Items',
 };
@@ -22,7 +28,7 @@ export interface GoogleAvatarPreset {
 
 /**
  * Google Chrome-inspired two-tone pastel profile palettes paired with calm vector graphics
- * across Animals, Food, and Items categories.
+ * across Animals, Insects, Food, and Items categories.
  */
 export const GOOGLE_AVATAR_PRESETS: readonly GoogleAvatarPreset[] = [
   // Animals
@@ -97,6 +103,79 @@ export const GOOGLE_AVATAR_PRESETS: readonly GoogleAvatarPreset[] = [
     bgAccent: '#FDBA74',
     iconPrimary: '#334155',
     iconSecondary: '#F8FAFC',
+  },
+  // Insects & Hives
+  {
+    id: 'bee',
+    label: 'Bee',
+    category: 'insect',
+    bgLight: '#FEF9C3',
+    bgAccent: '#FDE047',
+    iconPrimary: '#F59E0B',
+    iconSecondary: '#1E293B',
+  },
+  {
+    id: 'dragonfly',
+    label: 'Dragonfly',
+    category: 'insect',
+    bgLight: '#CCFBF1',
+    bgAccent: '#5EEAD4',
+    iconPrimary: '#0D9488',
+    iconSecondary: '#38BDF8',
+  },
+  {
+    id: 'butterfly',
+    label: 'Butterfly',
+    category: 'insect',
+    bgLight: '#FCE7F3',
+    bgAccent: '#F9A8D4',
+    iconPrimary: '#A855F7',
+    iconSecondary: '#F472B6',
+  },
+  {
+    id: 'beehive',
+    label: 'Beehive',
+    category: 'insect',
+    bgLight: '#FEF3C7',
+    bgAccent: '#FCD34D',
+    iconPrimary: '#D97706',
+    iconSecondary: '#FBBF24',
+  },
+  {
+    id: 'ladybug',
+    label: 'Ladybug',
+    category: 'insect',
+    bgLight: '#FEE2E2',
+    bgAccent: '#FCA5A5',
+    iconPrimary: '#DC2626',
+    iconSecondary: '#1E293B',
+  },
+  {
+    id: 'caterpillar',
+    label: 'Caterpillar',
+    category: 'insect',
+    bgLight: '#DCFCE7',
+    bgAccent: '#86EFAC',
+    iconPrimary: '#22C55E',
+    iconSecondary: '#15803D',
+  },
+  {
+    id: 'firefly',
+    label: 'Firefly',
+    category: 'insect',
+    bgLight: '#E0E7FF',
+    bgAccent: '#A5B4FC',
+    iconPrimary: '#312E81',
+    iconSecondary: '#FACC15',
+  },
+  {
+    id: 'beetle',
+    label: 'Beetle',
+    category: 'insect',
+    bgLight: '#EDE9FE',
+    bgAccent: '#C4B5FD',
+    iconPrimary: '#4F46E5',
+    iconSecondary: '#312E81',
   },
   // Food
   {
@@ -342,6 +421,265 @@ function PresetGlyph({ preset }: { preset: GoogleAvatarPreset }) {
           <circle cx="16.8" cy="18" r="1.3" fill="#FFFFFF" />
           <circle cx="23.2" cy="18" r="1.3" fill="#FFFFFF" />
           <polygon points="18,20.5 22,20.5 20,23.5" fill="#F97316" />
+        </>
+      );
+    case 'bee':
+      return (
+        <>
+          <ellipse
+            cx="15"
+            cy="14.5"
+            rx="4.5"
+            ry="3.2"
+            transform="rotate(-24 15 14.5)"
+            fill="#E0F2FE"
+            stroke="#93C5FD"
+            strokeWidth="1"
+          />
+          <ellipse
+            cx="25"
+            cy="14.5"
+            rx="4.5"
+            ry="3.2"
+            transform="rotate(24 25 14.5)"
+            fill="#E0F2FE"
+            stroke="#93C5FD"
+            strokeWidth="1"
+          />
+          <ellipse cx="20" cy="22.5" rx="9.5" ry="6.8" fill={iconPrimary} />
+          <rect x="15.5" y="16" width="2.4" height="13" rx="1" fill={iconSecondary} />
+          <rect x="20.2" y="15.8" width="2.4" height="13.4" rx="1" fill={iconSecondary} />
+          <path
+            d="M27.5 19.5 Q29.5 15.5 31.5 15"
+            stroke={iconSecondary}
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+          <circle cx="26" cy="21" r="1.3" fill={iconSecondary} />
+          <polygon points="10.8,22.5 8.2,21.4 8.2,23.6" fill={iconSecondary} />
+        </>
+      );
+    case 'dragonfly':
+      return (
+        <>
+          <ellipse
+            cx="13.5"
+            cy="16.5"
+            rx="6.2"
+            ry="2.5"
+            transform="rotate(-14 13.5 16.5)"
+            fill={iconSecondary}
+            fillOpacity="0.65"
+          />
+          <ellipse
+            cx="26.5"
+            cy="16.5"
+            rx="6.2"
+            ry="2.5"
+            transform="rotate(14 26.5 16.5)"
+            fill={iconSecondary}
+            fillOpacity="0.65"
+          />
+          <ellipse
+            cx="14"
+            cy="21.5"
+            rx="5.2"
+            ry="2.1"
+            transform="rotate(12 14 21.5)"
+            fill="#A5F3FC"
+          />
+          <ellipse
+            cx="26"
+            cy="21.5"
+            rx="5.2"
+            ry="2.1"
+            transform="rotate(-12 26 21.5)"
+            fill="#A5F3FC"
+          />
+          <rect x="18.7" y="15" width="2.6" height="16" rx="1.3" fill={iconPrimary} />
+          <circle cx="20" cy="13.2" r="3" fill={iconPrimary} />
+          <circle cx="18.4" cy="12.5" r="1.3" fill="#FFFFFF" />
+          <circle cx="21.6" cy="12.5" r="1.3" fill="#FFFFFF" />
+        </>
+      );
+    case 'butterfly':
+      return (
+        <>
+          <path d="M20 19 C15 11 8.5 11.5 9.5 18 C10 21 14.5 22 20 20.5 Z" fill={iconPrimary} />
+          <path d="M20 19 C25 11 31.5 11.5 30.5 18 C30 21 25.5 22 20 20.5 Z" fill={iconPrimary} />
+          <path d="M20 20.5 C15 21 11 25 13 28.5 C15 30.5 19 28 20 24 Z" fill={iconSecondary} />
+          <path d="M20 20.5 C25 21 29 25 27 28.5 C25 30.5 21 28 20 24 Z" fill={iconSecondary} />
+          <circle cx="14" cy="16.8" r="1.6" fill="#FDE047" />
+          <circle cx="26" cy="16.8" r="1.6" fill="#FDE047" />
+          <rect x="18.9" y="14" width="2.2" height="13.5" rx="1.1" fill="#312E81" />
+          <path
+            d="M19.4 14.5 Q17 10.5 15.5 11"
+            stroke="#312E81"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M20.6 14.5 Q23 10.5 24.5 11"
+            stroke="#312E81"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+        </>
+      );
+    case 'beehive':
+      return (
+        <>
+          <line
+            x1="11"
+            y1="10.5"
+            x2="29"
+            y2="10.5"
+            stroke="#92400E"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <rect x="15" y="11.5" width="10" height="4.2" rx="2.1" fill={iconSecondary} />
+          <rect x="12.5" y="15.2" width="15" height="4.6" rx="2.3" fill={iconPrimary} />
+          <rect x="11" y="19.2" width="18" height="5" rx="2.5" fill={iconSecondary} />
+          <rect x="12.5" y="23.6" width="15" height="4.8" rx="2.4" fill={iconPrimary} />
+          <path d="M17.5 28.4 V24.4 A2.5 2.5 0 0 1 22.5 24.4 V28.4 Z" fill="#451A03" />
+          <circle cx="28.5" cy="15.5" r="2" fill="#F59E0B" />
+          <circle cx="29.4" cy="14.5" r="0.9" fill="#1E293B" />
+        </>
+      );
+    case 'ladybug':
+      return (
+        <>
+          <path
+            d="M17 12.5 Q15 9.5 13.5 10"
+            stroke={iconSecondary}
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M23 12.5 Q25 9.5 26.5 10"
+            stroke={iconSecondary}
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <circle cx="20" cy="14" r="4.2" fill={iconSecondary} />
+          <circle cx="20" cy="22.2" r="8.8" fill={iconPrimary} />
+          <line x1="20" y1="14.5" x2="20" y2="31" stroke={iconSecondary} strokeWidth="1.6" />
+          <circle cx="15.8" cy="19.5" r="1.6" fill={iconSecondary} />
+          <circle cx="24.2" cy="19.5" r="1.6" fill={iconSecondary} />
+          <circle cx="16.4" cy="25.2" r="1.5" fill={iconSecondary} />
+          <circle cx="23.6" cy="25.2" r="1.5" fill={iconSecondary} />
+        </>
+      );
+    case 'caterpillar':
+      return (
+        <>
+          <circle cx="11.5" cy="23.5" r="3.6" fill={iconSecondary} />
+          <circle cx="16.2" cy="21.5" r="4" fill={iconPrimary} />
+          <circle cx="21.5" cy="22.5" r="4" fill={iconSecondary} />
+          <circle cx="26.8" cy="19.2" r="4.8" fill={iconPrimary} />
+          <path
+            d="M25.5 14.8 Q24.5 11.5 23 11.5"
+            stroke={iconSecondary}
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M28.2 14.8 Q29.5 11.5 31 11.5"
+            stroke={iconSecondary}
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+          <circle cx="25.8" cy="18.5" r="1.1" fill="#1E293B" />
+          <circle cx="28.8" cy="18.5" r="1.1" fill="#1E293B" />
+        </>
+      );
+    case 'firefly':
+      return (
+        <>
+          <ellipse
+            cx="14"
+            cy="18"
+            rx="5.2"
+            ry="2.6"
+            transform="rotate(-18 14 18)"
+            fill="#E0E7FF"
+            stroke="#818CF8"
+            strokeWidth="1"
+          />
+          <ellipse
+            cx="26"
+            cy="18"
+            rx="5.2"
+            ry="2.6"
+            transform="rotate(18 26 18)"
+            fill="#E0E7FF"
+            stroke="#818CF8"
+            strokeWidth="1"
+          />
+          <circle cx="20" cy="26.8" r="5.6" fill={iconSecondary} fillOpacity="0.35" />
+          <ellipse cx="20" cy="25.5" rx="4.2" ry="4" fill={iconSecondary} />
+          <ellipse cx="20" cy="18" rx="4.4" ry="5" fill={iconPrimary} />
+          <circle cx="20" cy="12.5" r="3" fill={iconPrimary} />
+          <circle cx="18.8" cy="12" r="0.9" fill="#FFFFFF" />
+          <circle cx="21.2" cy="12" r="0.9" fill="#FFFFFF" />
+        </>
+      );
+    case 'beetle':
+      return (
+        <>
+          <path
+            d="M17.2 12 Q14.5 9.5 13 10.5"
+            stroke={iconSecondary}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M22.8 12 Q25.5 9.5 27 10.5"
+            stroke={iconSecondary}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <line
+            x1="11.5"
+            y1="18"
+            x2="14.5"
+            y2="19.5"
+            stroke={iconSecondary}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <line
+            x1="11"
+            y1="23"
+            x2="14.5"
+            y2="23"
+            stroke={iconSecondary}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <line
+            x1="28.5"
+            y1="18"
+            x2="25.5"
+            y2="19.5"
+            stroke={iconSecondary}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <line
+            x1="29"
+            y1="23"
+            x2="25.5"
+            y2="23"
+            stroke={iconSecondary}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <circle cx="20" cy="14" r="3.8" fill={iconSecondary} />
+          <ellipse cx="20" cy="22.8" rx="7.2" ry="8.4" fill={iconPrimary} />
+          <line x1="20" y1="15.2" x2="20" y2="31" stroke={iconSecondary} strokeWidth="1.5" />
+          <ellipse cx="16.8" cy="19.5" rx="1.4" ry="2.6" fill="#A5B4FC" fillOpacity="0.6" />
         </>
       );
     case 'apple':

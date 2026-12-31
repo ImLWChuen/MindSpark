@@ -3,8 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { DEFAULT_PREFERENCES, DEFAULT_SENSORY_CONFIG } from '@shared/models/index.js';
 import type { Student } from '@shared/models/student.model.js';
 import type { User } from '@shared/models/user.model.js';
-import { profileService } from '@service/profile_service/index.js';
+import { profileService, studentFormSchema } from '@service/profile_service/index.js';
 import { CalmModeProvider, ToastProvider } from '@ui/motion/index.js';
+import {
+  AVATAR_CATEGORIES,
+  GOOGLE_AVATAR_PRESETS,
+  LearnerAvatar,
+} from '@ui/educator_dashboard/LearnerAvatar.js';
 import { AdminManagementPanel } from '@ui/profile_management/AdminManagementPanel.js';
 import { CalmCornerModal } from '@ui/learning_player/CalmCornerModal.js';
 
@@ -151,6 +156,67 @@ describe('AdminManagementPanel educator and learner access filters', () => {
       within(learnerSection).queryByText('Bala', { selector: '.ms-mgmt-person-name' }),
     ).toBeNull();
   });
+
+  it('shows Delete button only for revoked educators and learners and requires Are You Sure confirmation', async () => {
+    vi.spyOn(profileService, 'listEducators').mockResolvedValue(MOCK_EDUCATORS);
+    vi.spyOn(profileService, 'listAllStudentsAdmin').mockResolvedValue(MOCK_STUDENTS);
+    const deleteEduSpy = vi
+      .spyOn(profileService, 'deleteEducatorPermanently')
+      .mockResolvedValue(undefined);
+    const deleteStuSpy = vi
+      .spyOn(profileService, 'deleteStudentPermanently')
+      .mockResolvedValue(undefined);
+
+    render(
+      <ToastProvider>
+        <AdminManagementPanel />
+      </ToastProvider>,
+    );
+
+    const eduSection = screen.getByRole('region', { name: 'Educator Accounts' });
+    const learnerSection = screen.getByRole('region', { name: 'Access Permissions' });
+
+    await waitFor(() => {
+      expect(within(eduSection).getByText('Revoked Educator')).toBeTruthy();
+      expect(
+        within(learnerSection).getByText('Danial', { selector: '.ms-mgmt-person-name' }),
+      ).toBeTruthy();
+    });
+
+    // Active accounts do NOT expose permanent delete
+    expect(
+      within(eduSection).queryByRole('button', { name: 'Delete Cikgu Amina permanently' }),
+    ).toBeNull();
+    expect(
+      within(learnerSection).queryByRole('button', { name: 'Delete Aiman permanently' }),
+    ).toBeNull();
+
+    // Revoked educator exposes Delete -> Are You Sure modal -> calls deleteEducatorPermanently
+    fireEvent.click(
+      within(eduSection).getByRole('button', { name: 'Delete Revoked Educator permanently' }),
+    );
+    const eduDialog = screen.getByRole('dialog', { name: /Permanently delete Revoked Educator/i });
+    expect(
+      within(eduDialog).getByText(/Are you sure you want to permanently delete Revoked Educator/i),
+    ).toBeTruthy();
+    fireEvent.click(within(eduDialog).getByRole('button', { name: /Yes, delete permanently/i }));
+    await waitFor(() => {
+      expect(deleteEduSpy).toHaveBeenCalledWith('edu-revoked');
+    });
+
+    // Revoked learner exposes Delete -> Are You Sure modal -> calls deleteStudentPermanently
+    fireEvent.click(
+      within(learnerSection).getByRole('button', { name: 'Delete Danial permanently' }),
+    );
+    const stuDialog = screen.getByRole('dialog', { name: /Permanently delete Danial/i });
+    expect(
+      within(stuDialog).getByText(/Are you sure you want to permanently delete Danial/i),
+    ).toBeTruthy();
+    fireEvent.click(within(stuDialog).getByRole('button', { name: /Yes, delete permanently/i }));
+    await waitFor(() => {
+      expect(deleteStuSpy).toHaveBeenCalledWith('stu-revoked');
+    });
+  });
 });
 
 describe('CalmCornerModal Box Breathing & Duolingo-styled fidget games', () => {
@@ -188,5 +254,36 @@ describe('CalmCornerModal Box Breathing & Duolingo-styled fidget games', () => {
     const pad = screen.getByRole('button', { name: /Tap Rocket/i });
     fireEvent.click(pad);
     expect(screen.getByTestId('clicker-counter').textContent).toContain('1');
+  });
+});
+
+describe('Learner Age validation and Insects/Beehive profile graphics', () => {
+  it('rejects 0 and negative ages while accepting positive whole numbers', () => {
+    expect(studentFormSchema.safeParse({ displayName: 'Aiman', ageGroup: '0' }).success).toBe(
+      false,
+    );
+    expect(studentFormSchema.safeParse({ displayName: 'Aiman', ageGroup: '-5' }).success).toBe(
+      false,
+    );
+    expect(studentFormSchema.safeParse({ displayName: 'Aiman', ageGroup: '7.5' }).success).toBe(
+      false,
+    );
+    expect(studentFormSchema.safeParse({ displayName: 'Aiman', ageGroup: '17' }).success).toBe(
+      true,
+    );
+    expect(studentFormSchema.safeParse({ displayName: 'Aiman', ageGroup: '' }).success).toBe(true);
+  });
+
+  it('includes Insects category with bee, dragonfly, butterfly, and beehive graphics', () => {
+    expect(AVATAR_CATEGORIES).toContain('insect');
+    const insectIds = GOOGLE_AVATAR_PRESETS.filter((p) => p.category === 'insect').map((p) => p.id);
+    expect(insectIds).toEqual(
+      expect.arrayContaining(['bee', 'dragonfly', 'butterfly', 'beehive', 'ladybug']),
+    );
+
+    const { container } = render(
+      <LearnerAvatar studentId="stu-1" displayName="Aiman" avatarPreset="beehive" />,
+    );
+    expect(container.querySelector('svg')).toBeTruthy();
   });
 });

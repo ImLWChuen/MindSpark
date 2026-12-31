@@ -205,7 +205,8 @@ export function StudentManagementPanel({
   const [archiveCandidate, setArchiveCandidate] = useState<Student | null>(null);
   const [mobileListOpen, setMobileListOpen] = useState<boolean>(false);
   const [displayName, setDisplayName] = useState('');
-  const [ageGroup, setAgeGroup] = useState('7-9');
+  const [ageGroup, setAgeGroup] = useState('8');
+  const [ageError, setAgeError] = useState<string | null>(null);
   const [developmentalTier, setDevelopmentalTier] = useState<DevelopmentalTier>('PRIMARY');
   const [schoolLevel, setSchoolLevel] = useState<string>('');
   const [audioCuesRequired, setAudioCuesRequired] = useState<boolean>(false);
@@ -288,11 +289,20 @@ export function StudentManagementPanel({
     void loadStudents();
   }, [initialStudentId]);
 
+  function normalizeEditableAge(raw?: string | null): string {
+    if (!raw) return '';
+    const match = /\d+/.exec(raw.trim());
+    if (!match) return '';
+    const n = Number(match[0]);
+    return Number.isInteger(n) && n >= 1 ? String(n) : '';
+  }
+
   function openCreateModal() {
     if (!isAdmin) return;
     setEditingId(null);
     setDisplayName('');
-    setAgeGroup('7-9');
+    setAgeGroup('8');
+    setAgeError(null);
     setDevelopmentalTier('PRIMARY');
     setSchoolLevel('');
     setAudioCuesRequired(false);
@@ -310,7 +320,8 @@ export function StudentManagementPanel({
   function startEdit(student: Student) {
     setEditingId(student.id);
     setDisplayName(student.displayName);
-    setAgeGroup(student.ageGroup ?? '7-9');
+    setAgeGroup(normalizeEditableAge(student.ageGroup));
+    setAgeError(null);
     setDevelopmentalTier(student.developmentalTier ?? 'PRIMARY');
     setSchoolLevel(student.schoolLevel ?? '');
     setAudioCuesRequired(Boolean(student.audioCuesRequired));
@@ -338,6 +349,7 @@ export function StudentManagementPanel({
     setProfileModalMode(null);
     setEditingId(null);
     setNameError(null);
+    setAgeError(null);
     setPendingCropImage(null);
   }
 
@@ -370,6 +382,7 @@ export function StudentManagementPanel({
     setErrorMsg(null);
     setStatusMsg(null);
     setNameError(null);
+    setAgeError(null);
 
     if (!editingId && !isAdmin) {
       setErrorMsg('Only administrators can add new learners.');
@@ -394,8 +407,13 @@ export function StudentManagementPanel({
       notes,
     });
     if (!parsed.success) {
-      const msg = parsed.error.issues[0]?.message ?? 'Invalid learner details.';
-      setNameError(msg);
+      const firstIssue = parsed.error.issues[0];
+      const msg = firstIssue?.message ?? 'Invalid learner details.';
+      if (firstIssue?.path?.[0] === 'ageGroup') {
+        setAgeError(msg);
+      } else {
+        setNameError(msg);
+      }
       setErrorMsg(msg);
       triggerShake();
       return;
@@ -1901,16 +1919,38 @@ export function StudentManagementPanel({
 
                 <div className="ms-mgmt-field">
                   <label htmlFor="stu-age" className="ms-mgmt-label">
-                    Age Group
+                    Age
                   </label>
                   <input
                     id="stu-age"
-                    type="text"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={120}
+                    step={1}
                     value={ageGroup}
-                    onChange={(e) => setAgeGroup(e.target.value)}
-                    placeholder="e.g. 7-9"
+                    aria-invalid={ageError ? 'true' : undefined}
+                    aria-describedby={ageError ? 'stu-age-error' : undefined}
+                    onKeyDown={(e) => {
+                      if (['-', '+', 'e', 'E', '.'].includes(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAgeGroup(val);
+                      if (val.trim() === '') {
+                        setAgeError(null);
+                      } else if (!/^[1-9]\d*$/.test(val.trim()) || Number(val) > 120) {
+                        setAgeError('Age must be a positive whole number greater than 0.');
+                      } else {
+                        setAgeError(null);
+                      }
+                    }}
+                    placeholder="e.g. 8"
                     className="ms-mgmt-input"
                   />
+                  <InlineFieldError id="stu-age-error" message={ageError} />
                 </div>
 
                 <div className="ms-mgmt-field">
