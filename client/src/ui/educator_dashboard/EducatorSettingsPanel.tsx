@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { Check } from 'lucide-react';
+import { Check, QrCode } from 'lucide-react';
 import {
   DEFAULT_EMAIL_NOTIFICATION_PREFERENCES,
   type EmailNotificationPreferences,
@@ -17,6 +17,7 @@ import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { LegalConsentModal } from '@ui/profile_management/LegalConsentModal.js';
+import { QRIdentityCardModal } from '@ui/profile_management/QRIdentityCard.js';
 import { requestGoogleIdToken } from '@ui/profile_management/oauthClient.js';
 import { ProfilePhotoCropModal } from './ProfilePhotoCropModal.js';
 import { SearchableSelect } from './SearchableSelect.js';
@@ -151,6 +152,23 @@ export function EducatorSettingsPanel({
   const [testEmailError, setTestEmailError] = useState<string | null>(null);
 
   const [legalModalDoc, setLegalModalDoc] = useState<'terms' | 'privacy' | null>(null);
+  const [educatorQrOpen, setEducatorQrOpen] = useState(false);
+
+  const educatorVCardPayload = useMemo(() => {
+    const lines = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      `FN:${user.fullName}`,
+      `ORG:${ORGANIZATION_WORKSPACE.centreName};MindSpark`,
+      `TITLE:${getRoleLabel(user.role)}`,
+      `EMAIL:${user.email}`,
+    ];
+    if (user.officePhone) lines.push(`TEL;TYPE=WORK:${user.officePhone}`);
+    if (user.personalPhone) lines.push(`TEL;TYPE=CELL:${user.personalPhone}`);
+    if (user.roomNumber) lines.push(`NOTE:Room ${user.roomNumber}`);
+    lines.push('END:VCARD');
+    return lines.join('\n');
+  }, [user]);
 
   const phoneCountryOptions = useMemo(
     () =>
@@ -1380,6 +1398,80 @@ export function EducatorSettingsPanel({
                 </div>
               </form>
             )}
+          </section>
+
+          <section
+            className="ms-card ms-settings-card"
+            aria-label="Educator QR Identity Card"
+            style={{ marginTop: '16px' }}
+          >
+            <div
+              className="ms-settings-section-head"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <h3 className="ms-card-title" style={{ marginBottom: '4px' }}>
+                  Educator QR Identity Card
+                </h3>
+                <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
+                  Preview, copy, or print your MindSpark staff ID pass with your profile photo and
+                  contact QR code.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{
+                  minHeight: '44px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  touchAction: 'manipulation',
+                }}
+                onClick={() => setEducatorQrOpen(true)}
+              >
+                <QrCode size={17} strokeWidth={2.2} aria-hidden="true" />
+                <span>Generate QR</span>
+              </button>
+            </div>
+
+            <QRIdentityCardModal
+              open={educatorQrOpen}
+              onClose={() => setEducatorQrOpen(false)}
+              role="educator"
+              fullName={user.fullName}
+              primarySubtitle={getRoleLabel(user.role)}
+              organization="PPDK Universiti Sains Malaysia"
+              avatarUrl={user.avatarUrl}
+              avatarColor="#1E3A8A"
+              qrValue={educatorVCardPayload}
+              qrCaption="Scan staff contact"
+              metaLeft={[
+                { label: 'Centre', value: ORGANIZATION_WORKSPACE.centreName },
+                { label: 'Room', value: user.roomNumber || 'Main Centre' },
+              ]}
+              metaRight={[
+                { label: 'Email', value: user.email },
+                ...(user.officePhone || user.personalPhone
+                  ? [
+                      {
+                        label: 'Phone',
+                        value: formatPhoneForDisplay(user.officePhone || user.personalPhone),
+                      },
+                    ]
+                  : user.qualifications
+                    ? [{ label: 'Qualifications', value: user.qualifications }]
+                    : []),
+              ]}
+              footerLeft="PPDK Universiti Sains Malaysia"
+              footerRight="MindSpark Staff"
+            />
           </section>
 
           <section

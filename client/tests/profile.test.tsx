@@ -575,7 +575,7 @@ describe('Admin access revocation for teachers and students', () => {
     render(<AdminManagementPanel />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Revoke access for Cikgu Amina' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Actions for Cikgu Amina' })).toBeTruthy();
     });
 
     // Pending educator is excluded from the Educator assignment select
@@ -584,41 +584,43 @@ describe('Admin access revocation for teachers and students', () => {
       false,
     );
 
-    // Revoke educator access with confirmation dialog
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access for Cikgu Amina' }));
+    // Revoke educator access via 3-dot overflow menu + confirmation dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Cikgu Amina' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Revoke access for Cikgu Amina' }));
     const eduDialog = screen.getByRole('dialog', { name: 'Revoke access for Cikgu Amina' });
     expect(eduDialog).toBeTruthy();
     fireEvent.click(eduDialog.querySelector('button.ms-ws-btn--danger') as HTMLButtonElement);
 
     await waitFor(() => {
       expect(calledEndpoints.some((c) => c.endsWith('/admin/educators/edu-1/revoke'))).toBe(true);
-      expect(screen.getByRole('button', { name: 'Restore access for Cikgu Amina' })).toBeTruthy();
     });
 
-    // Restore educator access
-    fireEvent.click(screen.getByRole('button', { name: 'Restore access for Cikgu Amina' }));
+    // Restore educator access via 3-dot overflow menu
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Cikgu Amina' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore access for Cikgu Amina' }));
     await waitFor(() => {
       expect(calledEndpoints.some((c) => c.endsWith('/admin/educators/edu-1/restore'))).toBe(true);
-      expect(screen.getByRole('button', { name: 'Revoke access for Cikgu Amina' })).toBeTruthy();
     });
 
-    // Revoke student access for Aiman with confirmation, then restore
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke learner access for Aiman' }));
+    // Revoke student access for Aiman via 3-dot overflow menu + confirmation, then restore
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aiman' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Revoke learner access for Aiman' }));
     const stuDialog = screen.getByRole('dialog', { name: 'Revoke learner access for Aiman' });
     fireEvent.click(stuDialog.querySelector('button.ms-ws-btn--danger') as HTMLButtonElement);
 
     await waitFor(() => {
       expect(calledEndpoints.some((c) => c.endsWith('/admin/students/stu-1/revoke'))).toBe(true);
-      expect(screen.getByRole('button', { name: 'Restore learner access for Aiman' })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Restore learner access for Aiman' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Aiman' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Restore learner access for Aiman' }));
     await waitFor(() => {
       expect(calledEndpoints.some((c) => c.endsWith('/admin/students/stu-1/restore'))).toBe(true);
     });
 
-    // Revoke all educators for Mei Ling
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke all educators for Mei Ling' }));
+    // Revoke all educators for Mei Ling via 3-dot overflow menu
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Mei Ling' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Revoke all educators for Mei Ling' }));
     const revokeAllDialog = screen.getByRole('dialog', {
       name: 'Revoke all educators for Mei Ling',
     });

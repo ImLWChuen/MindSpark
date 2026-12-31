@@ -2,18 +2,24 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowUpDown,
   Calendar,
+  CheckCircle2,
+  ChevronDown,
   Clock,
   Lock,
   Mail,
   Plus,
+  RotateCcw,
   Search,
   ShieldCheck,
+  ShieldOff,
   Trash2,
   User as UserIcon,
+  UserMinus,
   UserPlus,
   Users,
   Volume2,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   DEVELOPMENTAL_TIERS,
@@ -45,6 +51,7 @@ import {
   LearnerAvatar,
   type AvatarPresetCategory,
 } from '@ui/educator_dashboard/LearnerAvatar.js';
+import { RowOverflowMenu, type RowOverflowAction } from './RowOverflowMenu.js';
 import './ManagementPanels.css';
 
 interface AdminManagementPanelProps {
@@ -151,8 +158,18 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   const [auditError, setAuditError] = useState<string | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<PendingRevokeTarget | null>(null);
   const [revokingAction, setRevokingAction] = useState(false);
+  const [expandedLearnerIds, setExpandedLearnerIds] = useState<Set<string>>(() => new Set());
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushUndoToast, pushToast } = useToast();
+
+  function toggleLearnerAssignments(studentId: string) {
+    setExpandedLearnerIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(studentId)) next.delete(studentId);
+      else next.add(studentId);
+      return next;
+    });
+  }
 
   async function loadAuditLogs(queryOverride?: string) {
     setAuditLoading(true);
@@ -538,6 +555,41 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
       compareBySortOrder(a.displayName, a.createdAt, b.displayName, b.createdAt, studentSort),
     );
 
+  const pendingEducators = visibleEducators.filter(
+    (e) => (e.approvalStatus ?? 'APPROVED') === 'PENDING',
+  );
+  const activeEducators = visibleEducators.filter((e) => {
+    const st = e.approvalStatus ?? 'APPROVED';
+    return e.isActive && st !== 'PENDING' && st !== 'REJECTED';
+  });
+  const revokedEducators = visibleEducators.filter((e) => {
+    const st = e.approvalStatus ?? 'APPROVED';
+    return st === 'REJECTED' || (!e.isActive && st !== 'PENDING');
+  });
+
+  const educatorGroups: Array<{
+    key: 'pending' | 'active' | 'revoked';
+    title: string;
+    items: User[];
+  }> = [
+    { key: 'pending' as const, title: 'Pending', items: pendingEducators },
+    { key: 'active' as const, title: 'Active / Accessed', items: activeEducators },
+    { key: 'revoked' as const, title: 'Revoked / No Access', items: revokedEducators },
+  ].filter((g) => g.items.length > 0);
+
+  const activeStudents = visibleStudents.filter((s) => s.isActive);
+  const revokedStudents = visibleStudents.filter((s) => !s.isActive);
+
+  const studentGroups: Array<{
+    key: 'pending' | 'active' | 'revoked';
+    title: string;
+    items: Student[];
+  }> = [
+    { key: 'pending' as const, title: 'Pending', items: [] as Student[] },
+    { key: 'active' as const, title: 'Active / Accessed', items: activeStudents },
+    { key: 'revoked' as const, title: 'Revoked / No Access', items: revokedStudents },
+  ].filter((g) => g.items.length > 0);
+
   return (
     <PullToRefresh onRefresh={loadAll}>
       <div className="ms-mgmt-stack">
@@ -816,7 +868,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
             {isLoading && educators.length === 0 ? (
               <SkeletonRowList rows={4} label="Loading educator accounts" />
             ) : (
-              <div className="ms-mgmt-list ms-handoff-reveal">
+              <div className="ms-mgmt-grouped-list ms-handoff-reveal">
                 {visibleEducators.length === 0 ? (
                   <div className="ms-mgmt-empty-filter">
                     <p className="ms-mgmt-subtitle" style={{ margin: 0 }}>
@@ -839,116 +891,153 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                     )}
                   </div>
                 ) : (
-                  visibleEducators.map((edu) => {
-                    const status = edu.approvalStatus ?? 'APPROVED';
-                    return (
-                      <div
-                        key={edu.id}
-                        className={`ms-mgmt-row ${status === 'PENDING' ? 'ms-mgmt-row--pending' : ''}`}
-                      >
-                        <div className="ms-mgmt-person">
-                          <span className="ms-mgmt-avatar" aria-hidden="true">
-                            {edu.avatarUrl ? (
-                              <img src={edu.avatarUrl} alt="" />
-                            ) : (
-                              getInitials(edu.fullName)
-                            )}
-                          </span>
-                          <div style={{ minWidth: 0 }}>
-                            <div className="ms-mgmt-person-name">
-                              <span>{edu.fullName}</span>
-                              {edu.googleConnected && (
-                                <img
-                                  src="/assets/google-logo.webp"
-                                  alt="Google linked"
-                                  title="Google linked"
-                                  className="ms-mgmt-mini-logo"
-                                />
-                              )}
-                              {edu.appleConnected && (
-                                <img
-                                  src="/assets/apple-logo.png"
-                                  alt="Apple linked"
-                                  title="Apple linked"
-                                  className="ms-mgmt-mini-logo"
-                                />
-                              )}
-                            </div>
-                            <div className="ms-mgmt-person-meta">
-                              <span>{edu.email}</span>
-                              <span
-                                className={`ms-mgmt-pill ${
-                                  status === 'PENDING'
-                                    ? 'ms-mgmt-pill--pending'
-                                    : status === 'REJECTED' || !edu.isActive
-                                      ? 'ms-mgmt-pill--rejected'
-                                      : 'ms-mgmt-pill--approved'
-                                }`}
-                              >
-                                {status === 'PENDING'
-                                  ? 'PENDING'
-                                  : !edu.isActive
-                                    ? status === 'REJECTED'
-                                      ? 'REJECTED'
-                                      : 'REVOKED'
-                                    : 'ACTIVE'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {status === 'PENDING' ? (
-                          <div className="ms-mgmt-btn-row">
-                            <button
-                              type="button"
-                              className="ms-mgmt-btn ms-mgmt-btn--primary"
-                              onClick={() => void handleApprove(edu)}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              className="ms-mgmt-btn ms-mgmt-btn--danger-soft"
-                              onClick={() => void handleReject(edu)}
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        ) : edu.isActive ? (
-                          <button
-                            type="button"
-                            className="ms-mgmt-btn ms-mgmt-btn--danger-soft"
-                            aria-label={`Revoke access for ${edu.fullName}`}
-                            onClick={() => setPendingRevoke({ kind: 'educator', educator: edu })}
-                          >
-                            Revoke access
-                          </button>
-                        ) : (
-                          <div className="ms-mgmt-btn-row">
-                            <button
-                              type="button"
-                              className="ms-mgmt-btn ms-mgmt-btn--secondary"
-                              aria-label={`Restore access for ${edu.fullName}`}
-                              onClick={() => void handleRestoreEducator(edu)}
-                            >
-                              Restore access
-                            </button>
-                            <button
-                              type="button"
-                              className="ms-mgmt-btn ms-mgmt-btn--danger-soft ms-icon-inline"
-                              aria-label={`Delete ${edu.fullName} permanently`}
-                              onClick={() =>
-                                setPendingRevoke({ kind: 'delete_educator', educator: edu })
-                              }
-                            >
-                              <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                              <span>Delete</span>
-                            </button>
-                          </div>
-                        )}
+                  educatorGroups.map((group) => (
+                    <div key={group.key} className="ms-access-group" data-access-group={group.key}>
+                      <div className="ms-access-group-head">
+                        <span
+                          className={`ms-status-dot ms-status-dot--${group.key}`}
+                          aria-hidden="true"
+                        />
+                        <h4 className="ms-access-group-title">{group.title}</h4>
+                        <span className="ms-access-group-count ms-tabular">
+                          {group.items.length}
+                        </span>
                       </div>
-                    );
-                  })
+
+                      <div className="ms-mgmt-list">
+                        {group.items.map((edu) => {
+                          const status = edu.approvalStatus ?? 'APPROVED';
+                          const statusKind: 'pending' | 'active' | 'revoked' =
+                            status === 'PENDING'
+                              ? 'pending'
+                              : status === 'REJECTED' || !edu.isActive
+                                ? 'revoked'
+                                : 'active';
+                          const statusLabel =
+                            statusKind === 'pending'
+                              ? 'Pending approval'
+                              : statusKind === 'active'
+                                ? 'Active'
+                                : status === 'REJECTED'
+                                  ? 'Rejected'
+                                  : 'Revoked';
+
+                          const rowActions: RowOverflowAction[] =
+                            statusKind === 'pending'
+                              ? [
+                                  {
+                                    id: 'approve',
+                                    label: 'Approve',
+                                    ariaLabel: `Approve ${edu.fullName}`,
+                                    icon: <CheckCircle2 size={16} strokeWidth={2} />,
+                                    tone: 'primary',
+                                    onSelect: () => void handleApprove(edu),
+                                  },
+                                  {
+                                    id: 'reject',
+                                    label: 'Reject',
+                                    ariaLabel: `Reject ${edu.fullName}`,
+                                    icon: <XCircle size={16} strokeWidth={2} />,
+                                    tone: 'danger',
+                                    onSelect: () => void handleReject(edu),
+                                  },
+                                ]
+                              : statusKind === 'active'
+                                ? [
+                                    {
+                                      id: 'revoke',
+                                      label: 'Revoke access',
+                                      ariaLabel: `Revoke access for ${edu.fullName}`,
+                                      icon: <ShieldOff size={16} strokeWidth={2} />,
+                                      tone: 'danger',
+                                      onSelect: () =>
+                                        setPendingRevoke({ kind: 'educator', educator: edu }),
+                                    },
+                                  ]
+                                : [
+                                    {
+                                      id: 'restore',
+                                      label: 'Restore access',
+                                      ariaLabel: `Restore access for ${edu.fullName}`,
+                                      icon: <RotateCcw size={16} strokeWidth={2} />,
+                                      tone: 'primary',
+                                      onSelect: () => void handleRestoreEducator(edu),
+                                    },
+                                    {
+                                      id: 'delete',
+                                      label: 'Delete permanently',
+                                      ariaLabel: `Delete ${edu.fullName} permanently`,
+                                      icon: <Trash2 size={16} strokeWidth={2} />,
+                                      tone: 'danger',
+                                      onSelect: () =>
+                                        setPendingRevoke({
+                                          kind: 'delete_educator',
+                                          educator: edu,
+                                        }),
+                                    },
+                                  ];
+
+                          return (
+                            <div
+                              key={edu.id}
+                              className={`ms-mgmt-row ms-access-compact-row ${
+                                statusKind === 'pending'
+                                  ? 'ms-mgmt-row--pending'
+                                  : statusKind === 'revoked'
+                                    ? 'ms-access-row--revoked'
+                                    : ''
+                              }`}
+                            >
+                              <div className="ms-mgmt-person">
+                                <span className="ms-mgmt-avatar" aria-hidden="true">
+                                  {edu.avatarUrl ? (
+                                    <img src={edu.avatarUrl} alt="" />
+                                  ) : (
+                                    getInitials(edu.fullName)
+                                  )}
+                                </span>
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="ms-mgmt-person-name">
+                                    <span
+                                      className={`ms-status-dot ms-status-dot--${statusKind}`}
+                                      role="img"
+                                      aria-label={`Status: ${statusLabel}`}
+                                      title={statusLabel}
+                                    />
+                                    <span className="ms-mgmt-name-text">{edu.fullName}</span>
+                                    {edu.googleConnected && (
+                                      <img
+                                        src="/assets/google-logo.webp"
+                                        alt="Google linked"
+                                        title="Google linked"
+                                        className="ms-mgmt-mini-logo"
+                                      />
+                                    )}
+                                    {edu.appleConnected && (
+                                      <img
+                                        src="/assets/apple-logo.png"
+                                        alt="Apple linked"
+                                        title="Apple linked"
+                                        className="ms-mgmt-mini-logo"
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="ms-mgmt-person-meta">
+                                    <span className="ms-mgmt-email-text">{edu.email}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <RowOverflowMenu
+                                triggerLabel={`Actions for ${edu.fullName}`}
+                                actions={rowActions}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))
                 )}
               </div>
             )}
@@ -1123,7 +1212,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
             {isLoading && students.length === 0 ? (
               <SkeletonRowList rows={3} label="Loading learner permissions" />
             ) : (
-              <div className="ms-mgmt-list ms-handoff-reveal">
+              <div className="ms-mgmt-grouped-list ms-handoff-reveal">
                 {visibleStudents.length === 0 ? (
                   <div className="ms-mgmt-empty-filter">
                     <p className="ms-mgmt-subtitle" style={{ margin: 0 }}>
@@ -1146,140 +1235,232 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                     )}
                   </div>
                 ) : (
-                  visibleStudents.map((stu) => {
-                    const addedLabel = formatShortDate(stu.createdAt);
-                    return (
-                      <div
-                        key={stu.id}
-                        className={`ms-access-row ms-gg-access-card ${
-                          !stu.isActive ? 'ms-access-row--revoked' : ''
-                        }`}
-                      >
-                        <div className="ms-access-row-head">
-                          <div className="ms-mgmt-person">
-                            <LearnerAvatar
-                              studentId={stu.id}
-                              displayName={stu.displayName}
-                              avatarColor={stu.avatarColor}
-                              avatarPreset={stu.avatarEmoji}
-                              size={42}
-                              shape="circle"
-                            />
-                            <div className="ms-gg-learner-meta">
-                              <div className="ms-gg-learner-title-row">
-                                <div className="ms-mgmt-person-name">{stu.displayName}</div>
-                                <span
-                                  className={`ms-gg-status-pill ${
-                                    stu.isActive
-                                      ? 'ms-gg-status-pill--active'
-                                      : 'ms-gg-status-pill--revoked'
-                                  }`}
-                                >
-                                  <span className="ms-gg-status-dot" aria-hidden="true" />
-                                  <span>{stu.isActive ? 'Active' : 'Access revoked'}</span>
-                                </span>
+                  studentGroups.map((group) => (
+                    <div key={group.key} className="ms-access-group" data-access-group={group.key}>
+                      <div className="ms-access-group-head">
+                        <span
+                          className={`ms-status-dot ms-status-dot--${group.key}`}
+                          aria-hidden="true"
+                        />
+                        <h4 className="ms-access-group-title">{group.title}</h4>
+                        <span className="ms-access-group-count ms-tabular">
+                          {group.items.length}
+                        </span>
+                      </div>
+
+                      <div className="ms-mgmt-list">
+                        {group.items.map((stu) => {
+                          const addedLabel = formatShortDate(stu.createdAt);
+                          const isExpanded = expandedLearnerIds.has(stu.id);
+                          const statusKind: 'active' | 'revoked' = stu.isActive
+                            ? 'active'
+                            : 'revoked';
+                          const statusLabel = stu.isActive ? 'Active' : 'Revoked';
+
+                          const learnerActions: RowOverflowAction[] = [
+                            ...(stu.assignedEducators.length > 0
+                              ? [
+                                  {
+                                    id: 'revoke-all',
+                                    label: 'Revoke all educators',
+                                    ariaLabel: `Revoke all educators for ${stu.displayName}`,
+                                    icon: <UserMinus size={16} strokeWidth={2} />,
+                                    tone: 'default' as const,
+                                    onSelect: () =>
+                                      setPendingRevoke({
+                                        kind: 'student_all_educators',
+                                        student: stu,
+                                      }),
+                                  },
+                                ]
+                              : []),
+                            ...(stu.isActive
+                              ? [
+                                  {
+                                    id: 'revoke',
+                                    label: 'Revoke access',
+                                    ariaLabel: `Revoke learner access for ${stu.displayName}`,
+                                    icon: <ShieldOff size={16} strokeWidth={2} />,
+                                    tone: 'danger' as const,
+                                    onSelect: () =>
+                                      setPendingRevoke({ kind: 'student', student: stu }),
+                                  },
+                                ]
+                              : [
+                                  {
+                                    id: 'restore',
+                                    label: 'Restore access',
+                                    ariaLabel: `Restore learner access for ${stu.displayName}`,
+                                    icon: <RotateCcw size={16} strokeWidth={2} />,
+                                    tone: 'primary' as const,
+                                    onSelect: () => void handleRestoreStudent(stu),
+                                  },
+                                  {
+                                    id: 'delete',
+                                    label: 'Delete permanently',
+                                    ariaLabel: `Delete ${stu.displayName} permanently`,
+                                    icon: <Trash2 size={16} strokeWidth={2} />,
+                                    tone: 'danger' as const,
+                                    onSelect: () =>
+                                      setPendingRevoke({ kind: 'delete_student', student: stu }),
+                                  },
+                                ]),
+                          ];
+
+                          const previewEducators = stu.assignedEducators
+                            .slice(0, 3)
+                            .map((id) => educators.find((e) => e.id === id))
+                            .filter((e): e is User => Boolean(e));
+                          const panelId = `learner-assigned-${stu.id}`;
+
+                          return (
+                            <div
+                              key={stu.id}
+                              className={`ms-access-row ms-gg-access-card ${
+                                !stu.isActive ? 'ms-access-row--revoked' : ''
+                              }`}
+                            >
+                              <div className="ms-access-row-head">
+                                <div className="ms-mgmt-person">
+                                  <LearnerAvatar
+                                    studentId={stu.id}
+                                    displayName={stu.displayName}
+                                    avatarColor={stu.avatarColor}
+                                    avatarPreset={stu.avatarEmoji}
+                                    size={42}
+                                    shape="circle"
+                                  />
+                                  <div className="ms-gg-learner-meta">
+                                    <div className="ms-gg-learner-title-row">
+                                      <span
+                                        className={`ms-status-dot ms-status-dot--${statusKind}`}
+                                        role="img"
+                                        aria-label={`Status: ${statusLabel}`}
+                                        title={statusLabel}
+                                      />
+                                      <div className="ms-mgmt-person-name">{stu.displayName}</div>
+                                    </div>
+                                    <div className="ms-gg-learner-sub">
+                                      {stu.ageGroup ? <span>Age {stu.ageGroup}</span> : null}
+                                      {stu.ageGroup && addedLabel ? (
+                                        <span aria-hidden="true">·</span>
+                                      ) : null}
+                                      {addedLabel ? <span>Added {addedLabel}</span> : null}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <RowOverflowMenu
+                                  triggerLabel={`Actions for ${stu.displayName}`}
+                                  actions={learnerActions}
+                                />
                               </div>
-                              <div className="ms-gg-learner-sub">
-                                {stu.ageGroup ? <span>Age {stu.ageGroup}</span> : null}
-                                {stu.ageGroup && addedLabel ? (
-                                  <span aria-hidden="true">·</span>
-                                ) : null}
-                                {addedLabel ? <span>Added {addedLabel}</span> : null}
+
+                              <div className="ms-gg-assigned-accordion">
+                                <button
+                                  type="button"
+                                  className={`ms-gg-assigned-toggle ${
+                                    isExpanded ? 'ms-gg-assigned-toggle--open' : ''
+                                  }`}
+                                  aria-expanded={isExpanded}
+                                  aria-controls={panelId}
+                                  aria-label={`Assigned educators for ${stu.displayName} (${stu.assignedEducators.length})`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleLearnerAssignments(stu.id);
+                                  }}
+                                >
+                                  <span className="ms-gg-assigned-toggle-left">
+                                    <Users size={14} strokeWidth={2.2} aria-hidden="true" />
+                                    <span>
+                                      {stu.assignedEducators.length === 0
+                                        ? 'No educators assigned'
+                                        : `Assigned educators (${stu.assignedEducators.length})`}
+                                    </span>
+                                  </span>
+
+                                  <span className="ms-gg-assigned-toggle-right">
+                                    {previewEducators.length > 0 && !isExpanded && (
+                                      <span className="ms-gg-avatar-stack" aria-hidden="true">
+                                        {previewEducators.map((eduObj) => (
+                                          <span key={eduObj.id} className="ms-gg-avatar-stack-dot">
+                                            {eduObj.avatarUrl ? (
+                                              <img src={eduObj.avatarUrl} alt="" />
+                                            ) : (
+                                              getInitials(eduObj.fullName)
+                                            )}
+                                          </span>
+                                        ))}
+                                      </span>
+                                    )}
+                                    <ChevronDown
+                                      size={16}
+                                      strokeWidth={2.2}
+                                      aria-hidden="true"
+                                      className={`ms-gg-assigned-chevron ${
+                                        isExpanded ? 'ms-gg-assigned-chevron--open' : ''
+                                      }`}
+                                    />
+                                  </span>
+                                </button>
+
+                                {isExpanded && (
+                                  <div
+                                    id={panelId}
+                                    className="ms-gg-assigned-panel"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {stu.assignedEducators.length === 0 ? (
+                                      <span className="ms-gg-unassigned-pill">
+                                        Unassigned. Use Assign Access above to add an educator.
+                                      </span>
+                                    ) : (
+                                      <div className="ms-access-chips">
+                                        {stu.assignedEducators.map((id) => {
+                                          const eduObj = educators.find((e) => e.id === id);
+                                          const eduName = eduObj?.fullName ?? id;
+                                          return (
+                                            <span
+                                              key={id}
+                                              className="ms-access-chip ms-gg-person-token"
+                                            >
+                                              <span
+                                                className="ms-gg-token-avatar"
+                                                aria-hidden="true"
+                                              >
+                                                {eduObj?.avatarUrl ? (
+                                                  <img src={eduObj.avatarUrl} alt="" />
+                                                ) : (
+                                                  getInitials(eduName)
+                                                )}
+                                              </span>
+                                              <span className="ms-gg-token-name">{eduName}</span>
+                                              <button
+                                                type="button"
+                                                className="ms-access-chip-remove ms-gg-token-remove"
+                                                aria-label={`Remove ${eduName} from ${stu.displayName}`}
+                                                title={`Remove ${eduName}`}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleUnassign(id, stu.id);
+                                                }}
+                                              >
+                                                <X size={13} strokeWidth={2.5} aria-hidden="true" />
+                                              </button>
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </div>
-                          </div>
-
-                          <div className="ms-mgmt-btn-row">
-                            {stu.assignedEducators.length > 0 && (
-                              <button
-                                type="button"
-                                className="ms-ios-btn ms-ios-btn--subtle ms-access-btn-sm"
-                                aria-label={`Revoke all educators for ${stu.displayName}`}
-                                onClick={() =>
-                                  setPendingRevoke({ kind: 'student_all_educators', student: stu })
-                                }
-                              >
-                                Revoke all
-                              </button>
-                            )}
-                            {stu.isActive ? (
-                              <button
-                                type="button"
-                                className="ms-ios-btn ms-ios-btn--danger-soft ms-access-btn-sm"
-                                aria-label={`Revoke learner access for ${stu.displayName}`}
-                                onClick={() => setPendingRevoke({ kind: 'student', student: stu })}
-                              >
-                                Revoke access
-                              </button>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="ms-ios-btn ms-ios-btn--subtle ms-access-btn-sm"
-                                  aria-label={`Restore learner access for ${stu.displayName}`}
-                                  onClick={() => void handleRestoreStudent(stu)}
-                                >
-                                  Restore access
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ms-ios-btn ms-ios-btn--danger-soft ms-access-btn-sm ms-icon-inline"
-                                  aria-label={`Delete ${stu.displayName} permanently`}
-                                  onClick={() =>
-                                    setPendingRevoke({ kind: 'delete_student', student: stu })
-                                  }
-                                >
-                                  <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
-                                  <span>Delete</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="ms-gg-assigned-strip">
-                          <div className="ms-gg-assigned-label">
-                            <Users size={12} strokeWidth={2.3} aria-hidden="true" />
-                            <span>
-                              Assigned to{' '}
-                              <strong className="ms-tabular">{stu.assignedEducators.length}</strong>
-                            </span>
-                          </div>
-                          <div className="ms-access-chips">
-                            {stu.assignedEducators.length === 0 ? (
-                              <span className="ms-gg-unassigned-pill">Unassigned</span>
-                            ) : (
-                              stu.assignedEducators.map((id) => {
-                                const eduObj = educators.find((e) => e.id === id);
-                                const eduName = eduObj?.fullName ?? id;
-                                return (
-                                  <span key={id} className="ms-access-chip ms-gg-person-token">
-                                    <span className="ms-gg-token-avatar" aria-hidden="true">
-                                      {eduObj?.avatarUrl ? (
-                                        <img src={eduObj.avatarUrl} alt="" />
-                                      ) : (
-                                        getInitials(eduName)
-                                      )}
-                                    </span>
-                                    <span className="ms-gg-token-name">{eduName}</span>
-                                    <button
-                                      type="button"
-                                      className="ms-access-chip-remove ms-gg-token-remove"
-                                      aria-label={`Remove ${eduName} from ${stu.displayName}`}
-                                      title={`Remove ${eduName}`}
-                                      onClick={() => handleUnassign(id, stu.id)}
-                                    >
-                                      <X size={11} strokeWidth={2.6} aria-hidden="true" />
-                                    </button>
-                                  </span>
-                                );
-                              })
-                            )}
-                          </div>
-                        </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })
+                    </div>
+                  ))
                 )}
               </div>
             )}
