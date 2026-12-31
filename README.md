@@ -62,6 +62,9 @@ npm run dev
 
 Running `npm run db:seed` (and starting the dev server with `npm run dev`) automatically ensures these accounts exist:
 
+- **Learners:**
+  - `Aiman` / `1234`
+
 - **Educators:**
   - `amina@ppdk.usm.my` / `educator123`
   
