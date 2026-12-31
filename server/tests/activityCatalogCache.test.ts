@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../src/data/database_adapter/index.js';
 import * as seeder from '../src/data/database_adapter/ensurePredefinedActivities.js';
 import { PrismaActivityRepository } from '../src/data/repositories/prisma.repositories.js';
@@ -38,7 +38,12 @@ function buildActivityRow(id: string, code: string, title: string) {
 }
 
 describe('PrismaActivityRepository TTL cache & invalidation', () => {
+  beforeEach(() => {
+    new PrismaActivityRepository({ cacheTtlMs: 60_000 }).invalidateCache();
+  });
+
   afterEach(() => {
+    new PrismaActivityRepository({ cacheTtlMs: 60_000 }).invalidateCache();
     vi.restoreAllMocks();
   });
 
@@ -116,5 +121,41 @@ describe('PrismaActivityRepository TTL cache & invalidation', () => {
     expect(hydrated?.isSummary).toBeUndefined();
     expect(hydrated?.questionsByDifficulty.EASY).toHaveLength(1);
     expect(findManySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates shared cache across repository instances and ignores stale in-flight loads', async () => {
+    vi.spyOn(seeder, 'ensurePredefinedActivitiesSeeded').mockResolvedValue();
+    const row1 = buildActivityRow('act-1', 'LIT-01', 'Alphabet Match');
+    const row2 = buildActivityRow('act-1', 'LIT-01', 'Alphabet Match Updated');
+
+    let resolveStaleLoad!: (rows: unknown[]) => void;
+    const staleLoadPromise = new Promise<unknown[]>((resolve) => {
+      resolveStaleLoad = resolve;
+    });
+
+    const findManySpy = vi
+      .spyOn(prisma.activity, 'findMany')
+      .mockReturnValueOnce(staleLoadPromise as never)
+      .mockResolvedValueOnce([row2] as never);
+    vi.spyOn(prisma.activity, 'update').mockResolvedValue(row2 as never);
+
+    const dashboardRepo = new PrismaActivityRepository({ cacheTtlMs: 60_000 });
+    const activitiesRepo = new PrismaActivityRepository({ cacheTtlMs: 60_000 });
+
+    // Start a read on dashboardRepo before activitiesRepo writes
+    const pendingRead = dashboardRepo.list();
+    await Promise.resolve();
+
+    // Update via separate repository instance invalidates the shared cache generation
+    await activitiesRepo.update('act-1', { title: 'Alphabet Match Updated' });
+
+    // Now the older DB read resolves — it must NOT repopulate the shared cache
+    resolveStaleLoad([row1]);
+    await pendingRead;
+
+    // Next read on dashboardRepo must fetch fresh data instead of reusing the stale snapshot
+    const fresh = await dashboardRepo.list();
+    expect(fresh[0]?.title).toBe('Alphabet Match Updated');
+    expect(findManySpy).toHaveBeenCalledTimes(2);
   });
 });
