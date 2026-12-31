@@ -39,6 +39,7 @@ export function DecoratedLearnerAvatar({
   const showTopCrown =
     frameId === 'gold' ||
     frameId === 'crimson' ||
+    frameId === 'iridescent' ||
     frameId === 'ascendant' ||
     frameId === 'radiant' ||
     frameId === 'top25';

@@ -78,7 +78,15 @@
     0 8px 22px rgba(185, 28, 28, 0.36);
 }
 
-/* Iridescent: Ascendant */
+/* Iridescent */
+.ms-frame-ring--iridescent {
+  background: conic-gradient(from 45deg, #c084fc, #38bdf8, #f472b6, #a78bfa, #34d399, #c084fc);
+  box-shadow:
+    0 0 0 2.5px rgba(168, 85, 247, 0.34),
+    0 8px 22px rgba(168, 85, 247, 0.34);
+}
+
+/* Ascendant */
 .ms-frame-ring--ascendant {
   background: conic-gradient(from 0deg, #10b981, #38bdf8, #6366f1, #ec4899, #10b981);
   box-shadow:
@@ -123,6 +131,11 @@
 .ms-frame-crown--crimson {
   border-color: #dc2626;
   color: #dc2626;
+}
+
+.ms-frame-crown--iridescent {
+  border-color: #a855f7;
+  color: #9333ea;
 }
 
 .ms-frame-crown--ascendant {
@@ -213,6 +226,14 @@
   box-shadow:
     0 0 0 2px rgba(250, 204, 21, 0.5),
     0 6px 16px rgba(185, 28, 28, 0.36);
+}
+
+.ms-decked-buddy--iridescent {
+  border-color: #a855f7;
+  background: linear-gradient(135deg, #f3e8ff 0%, #e0f2fe 50%, #fce7f3 100%);
+  box-shadow:
+    0 0 0 2px rgba(168, 85, 247, 0.42),
+    0 6px 18px rgba(168, 85, 247, 0.34);
 }
 
 .ms-decked-buddy--ascendant {

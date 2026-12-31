@@ -1,5 +1,13 @@
 export type StickerTierId =
-  'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'crimson' | 'ascendant' | 'radiant';
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'platinum'
+  | 'diamond'
+  | 'crimson'
+  | 'iridescent'
+  | 'ascendant'
+  | 'radiant';
 
 /** Backwards-compatible alias for StickerTierId. */
 export type StickerSeriesId = StickerTierId;
@@ -10,7 +18,6 @@ export interface StickerTierMeta {
   id: StickerTierId;
   label: string;
   shortLabel: string;
-  group?: 'Iridescent';
   subtitle: string;
   minStars: number;
   maxStars: number;
@@ -87,35 +94,44 @@ export const STICKER_TIERS: StickerTierMeta[] = [
     unlockHint: 'Finish Diamond to unlock royal Crimson!',
   },
   {
-    id: 'ascendant',
-    label: 'Iridescent: Ascendant',
-    shortLabel: 'Ascendant',
-    group: 'Iridescent',
+    id: 'iridescent',
+    label: 'Iridescent',
+    shortLabel: 'Iridescent',
     subtitle: '111–126 ⭐',
     minStars: 111,
     maxStars: 126,
-    accentColor: '#10B981',
-    secondaryColor: '#8B5CF6',
-    unlockHint: 'Finish Crimson to ascend into Iridescent: Ascendant!',
+    accentColor: '#A855F7',
+    secondaryColor: '#38BDF8',
+    unlockHint: 'Finish Crimson to shimmer in Iridescent!',
   },
   {
-    id: 'radiant',
-    label: 'Iridescent: Radiant',
-    shortLabel: 'Radiant',
-    group: 'Iridescent',
+    id: 'ascendant',
+    label: 'Ascendant',
+    shortLabel: 'Ascendant',
     subtitle: '129–144 ⭐',
     minStars: 129,
     maxStars: 144,
+    accentColor: '#10B981',
+    secondaryColor: '#8B5CF6',
+    unlockHint: 'Finish Iridescent to rise into Ascendant!',
+  },
+  {
+    id: 'radiant',
+    label: 'Radiant',
+    shortLabel: 'Radiant',
+    subtitle: '147–162 ⭐',
+    minStars: 147,
+    maxStars: 162,
     accentColor: '#EC4899',
     secondaryColor: '#F59E0B',
-    unlockHint: 'Finish Ascendant to shine in Iridescent: Radiant & unlock Top 25!',
+    unlockHint: 'Finish Ascendant to shine in Radiant & unlock Top 25!',
   },
 ];
 
 /** Backwards-compatible alias for STICKER_TIERS. */
 export const STICKER_SERIES = STICKER_TIERS;
 
-export const RADIANT_COMPLETION_STARS = 144;
+export const RADIANT_COMPLETION_STARS = 162;
 
 export interface ProfileFrameDefinition {
   id: ProfileFrameId;
@@ -169,16 +185,22 @@ export const PROFILE_FRAMES: ProfileFrameDefinition[] = [
     requiredStars: 93,
   },
   {
+    id: 'iridescent',
+    label: 'Iridescent Prism',
+    description: 'Shimmering pearl-violet holographic ring',
+    requiredStars: 111,
+  },
+  {
     id: 'ascendant',
     label: 'Ascendant Wings',
-    description: 'Iridescent emerald-violet prism ring',
-    requiredStars: 111,
+    description: 'Emerald-violet winged prestige ring',
+    requiredStars: 129,
   },
   {
     id: 'radiant',
     label: 'Radiant Halo',
     description: 'Prismatic opal-gold sunburst frame',
-    requiredStars: 129,
+    requiredStars: 147,
   },
   {
     id: 'top25',
@@ -284,6 +306,7 @@ const TIER_CODE_PREFIX: Record<StickerTierId, string> = {
   platinum: 'PLATINUM_',
   diamond: 'DIAMOND_',
   crimson: 'CRIMSON_',
+  iridescent: 'IRIDESCENT_',
   ascendant: 'ASCENDANT_',
   radiant: 'RADIANT_',
 };
@@ -295,6 +318,7 @@ const TIER_NAME_PREFIX: Record<StickerTierId, string> = {
   platinum: 'Platinum ',
   diamond: 'Diamond ',
   crimson: 'Crimson ',
+  iridescent: 'Iridescent ',
   ascendant: 'Ascendant ',
   radiant: 'Radiant ',
 };
@@ -302,8 +326,8 @@ const TIER_NAME_PREFIX: Record<StickerTierId, string> = {
 export const STARS_PER_STICKER = 3;
 
 /**
- * Data-driven 8-tier Sticker Catalog Configuration Table:
- * Bronze -> Silver -> Gold -> Platinum -> Diamond -> Crimson -> Iridescent (Ascendant -> Radiant).
+ * Data-driven 9-tier Sticker Catalog Configuration Table:
+ * Bronze -> Silver -> Gold -> Platinum -> Diamond -> Crimson -> Iridescent -> Ascendant -> Radiant.
  */
 export const STICKER_CATALOG: StickerDefinition[] = STICKER_TIERS.flatMap((tierMeta, tierIdx) =>
   BASE_STICKER_SEEDS.map((seed, seedIdx) => {

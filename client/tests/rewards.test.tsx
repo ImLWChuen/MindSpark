@@ -264,18 +264,18 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
     expect(onProfileFrameChange).toHaveBeenCalledWith('gold');
   });
 
-  it('unlocks Top 25 points leaderboard only after finishing Radiant (144+ stars) and renders Top 25 medal & decked buddy', async () => {
+  it('unlocks Top 25 points leaderboard only after finishing Radiant (162+ stars) and renders Top 25 medal & decked buddy', async () => {
     vi.spyOn(feedbackService, 'fetchStudentSummary').mockResolvedValue({
       studentId: baseStudent.id,
-      totalStars: 148,
+      totalStars: 165,
       totalPoints: 1850,
       badges: ['DINO_BUDDY', 'RADIANT_DOLPHIN'],
       hasProvisionalRewards: false,
     });
     vi.spyOn(feedbackService, 'fetchRadiantLeaderboard').mockResolvedValue({
       unlocked: true,
-      radiantRequiredStars: 144,
-      currentLearnerStars: 148,
+      radiantRequiredStars: 162,
+      currentLearnerStars: 165,
       currentLearnerPoints: 1850,
       currentLearnerRank: 2,
       entries: [
@@ -284,7 +284,7 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
           studentId: 'stu-top-1',
           displayName: 'Zara',
           avatarColor: '#F59E0B',
-          totalStars: 162,
+          totalStars: 174,
           totalPoints: 2140,
           isCurrentLearner: false,
         },
@@ -293,7 +293,7 @@ describe('Module 4 — Rewards & Feedback Service + UI Components', () => {
           studentId: baseStudent.id,
           displayName: 'Aina',
           avatarColor: baseStudent.avatarColor,
-          totalStars: 148,
+          totalStars: 165,
           totalPoints: 1850,
           isCurrentLearner: true,
         },

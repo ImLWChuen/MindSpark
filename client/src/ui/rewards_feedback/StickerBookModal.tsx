@@ -347,9 +347,6 @@ export function StickerBookModal({
     return map;
   }, [badgeSet, unlockedByStars]);
 
-  const standardTiers = useMemo(() => STICKER_TIERS.filter((t) => !t.group), []);
-  const iridescentTiers = useMemo(() => STICKER_TIERS.filter((t) => t.group === 'Iridescent'), []);
-
   const activeTierMeta = getStickerTierMeta(activeTier);
   const visibleStickers = useMemo(
     () => STICKER_CATALOG.filter((s) => s.tier === activeTier),
@@ -678,9 +675,9 @@ export function StickerBookModal({
               </div>
             )}
 
-            {/* Duolingo-Inspired 8-Tier League Ribbon */}
+            {/* Duolingo-Inspired 9-Tier League Ribbon */}
             <div className="sb-tier-ribbon" role="tablist" aria-label="Sticker tiers">
-              {standardTiers.map((tier) => {
+              {STICKER_TIERS.map((tier) => {
                 const selected = activeTier === tier.id;
                 const progress = tierProgressMap.get(tier.id) ?? { unlocked: 0, total: 6 };
                 const tierLocked = summary.totalStars < tier.minStars && progress.unlocked === 0;
@@ -705,38 +702,6 @@ export function StickerBookModal({
                   </button>
                 );
               })}
-
-              <div className="sb-iridescent-group" aria-label="Iridescent tiers">
-                <span className="sb-iridescent-group-label">Iridescent</span>
-                <div className="sb-iridescent-group-btns">
-                  {iridescentTiers.map((tier) => {
-                    const selected = activeTier === tier.id;
-                    const progress = tierProgressMap.get(tier.id) ?? { unlocked: 0, total: 6 };
-                    const tierLocked =
-                      summary.totalStars < tier.minStars && progress.unlocked === 0;
-                    return (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => setActiveTier(tier.id)}
-                        className={`sb-tier-pill sb-tier-pill--${tier.id} ${selected ? 'sb-tier-pill--active' : ''} ${tierLocked ? 'sb-tier-pill--locked' : ''}`}
-                      >
-                        <TierCrestIcon tier={tier.id} size={18} />
-                        <span>{tier.shortLabel}</span>
-                        {tierLocked ? (
-                          <Lock size={11} strokeWidth={2.2} aria-hidden="true" />
-                        ) : (
-                          <span className="sb-tier-pill-count">
-                            {progress.unlocked}/{progress.total}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
 
             {/* Active Tier Banner */}
@@ -790,6 +755,7 @@ export function StickerBookModal({
                     <div className="ms-icon-inline sb-sticker-name">
                       {(sticker.tier === 'gold' ||
                         sticker.tier === 'crimson' ||
+                        sticker.tier === 'iridescent' ||
                         sticker.tier === 'ascendant' ||
                         sticker.tier === 'radiant') &&
                         unlocked && <Crown size={13} strokeWidth={2.2} aria-hidden="true" />}
@@ -979,8 +945,8 @@ export function StickerBookModal({
                 <div>
                   <div className="sb-leaderboard-title">Radiant Top 25 Hall of Stars</div>
                   <div className="sb-leaderboard-sub">
-                    For learners who finished Iridescent: Radiant ({RADIANT_COMPLETION_STARS}+ ⭐)
-                    and keep collecting points.
+                    For learners who finished Radiant ({RADIANT_COMPLETION_STARS}+ ⭐) and keep
+                    collecting points.
                   </div>
                 </div>
               </div>

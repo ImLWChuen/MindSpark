@@ -60,6 +60,13 @@ const TIER_VISUAL_PALETTES: Record<StickerTierId, TierVisualPalette> = {
     accent: '#EF4444',
     highlight: '#FDE68A',
   },
+  iridescent: {
+    backdrop: '#FAF5FF',
+    outerStroke: '#9333EA',
+    innerStroke: '#38BDF8',
+    accent: '#C084FC',
+    highlight: '#FBCFE8',
+  },
   ascendant: {
     backdrop: '#ECFDF5',
     outerStroke: '#059669',
@@ -258,6 +265,42 @@ function renderTierMedallionOverlay(tier: StickerTierId, gradId: string) {
           stroke="#FDE047"
           strokeWidth="1"
         />
+      </>
+    );
+  }
+
+  if (tier === 'iridescent') {
+    return (
+      <>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#C084FC" />
+            <stop offset="38%" stopColor="#38BDF8" />
+            <stop offset="72%" stopColor="#F472B6" />
+            <stop offset="100%" stopColor="#A78BFA" />
+          </linearGradient>
+        </defs>
+        <circle cx="32" cy="32" r="29.5" fill="none" stroke={`url(#${gradId})`} strokeWidth="3.6" />
+        <circle
+          cx="32"
+          cy="32"
+          r="25.8"
+          fill="none"
+          stroke="#E9D5FF"
+          strokeWidth="1.4"
+          strokeDasharray="3.5 2"
+        />
+        <polygon
+          points="32,4 36.5,9.5 32,14.5 27.5,9.5"
+          fill="#E879F9"
+          stroke="#7E22CE"
+          strokeWidth="1.1"
+        />
+        <path
+          d="M52 9.5L53.5 13L57 14.5L53.5 16L52 19.5L50.5 16L47 14.5L50.5 13L52 9.5Z"
+          fill="#38BDF8"
+        />
+        <circle cx="12" cy="14" r="2.2" fill="#F472B6" />
       </>
     );
   }
@@ -592,6 +635,7 @@ export function TierCrestIcon({ tier, size = 20 }: TierCrestIconProps) {
     platinum: ['#E0F2FE', '#38BDF8', '#0369A1'],
     diamond: ['#67E8F9', '#2563EB', '#4338CA'],
     crimson: ['#FDA4AF', '#DC2626', '#7F1D1D'],
+    iridescent: ['#F5D0FE', '#A855F7', '#0284C7'],
     ascendant: ['#34D399', '#06B6D4', '#7C3AED'],
     radiant: ['#FDE047', '#EC4899', '#6366F1'],
   };

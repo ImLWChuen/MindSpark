@@ -833,6 +833,11 @@
   color: #991b1b;
 }
 
+.sb-meta-pill--tier-iridescent {
+  background: linear-gradient(135deg, #f3e8ff, #e0f2fe, #fce7f3);
+  color: #7e22ce;
+}
+
 .sb-meta-pill--tier-ascendant {
   background: linear-gradient(135deg, #d1fae5, #ede9fe);
   color: #065f46;
@@ -979,6 +984,12 @@
   color: #991b1b;
 }
 
+.sb-tier-pill--iridescent.sb-tier-pill--active {
+  background: linear-gradient(135deg, #faf5ff, #e0f2fe, #fdf2f8);
+  border-color: #9333ea;
+  color: #7e22ce;
+}
+
 .sb-tier-pill--ascendant.sb-tier-pill--active {
   background: linear-gradient(135deg, #ecfdf5, #ede9fe);
   border-color: #059669;
@@ -1053,6 +1064,10 @@
   background-color: #fef2f2;
   border-color: #fca5a5;
 }
+.sb-tier-banner--iridescent {
+  background: linear-gradient(135deg, #faf5ff, #e0f2fe, #fdf2f8);
+  border-color: #d8b4fe;
+}
 .sb-tier-banner--ascendant {
   background: linear-gradient(135deg, #ecfdf5, #f5f3ff);
   border-color: #6ee7b7;
@@ -1099,6 +1114,12 @@
   box-shadow: 0 8px 20px rgba(220, 38, 38, 0.16);
 }
 
+.sb-sticker-card--tier-iridescent {
+  background: linear-gradient(150deg, #faf5ff, #e0f2fe 50%, #fce7f3);
+  border-color: #9333ea;
+  box-shadow: 0 8px 22px rgba(147, 51, 234, 0.18);
+}
+
 .sb-sticker-card--tier-ascendant {
   background: linear-gradient(155deg, #ecfdf5, #e0f2fe 52%, #ede9fe);
   border-color: #059669;
@@ -1133,6 +1154,10 @@
 }
 .sb-sticker-status--tier-crimson {
   background-color: #dc2626;
+  color: #ffffff;
+}
+.sb-sticker-status--tier-iridescent {
+  background: linear-gradient(135deg, #9333ea, #0284c7, #ec4899);
   color: #ffffff;
 }
 .sb-sticker-status--tier-ascendant {
@@ -1209,6 +1234,9 @@
 }
 .sb-tier-progress-fill--crimson {
   background: linear-gradient(90deg, #dc2626, #f59e0b);
+}
+.sb-tier-progress-fill--iridescent {
+  background: linear-gradient(90deg, #a855f7, #38bdf8, #ec4899);
 }
 .sb-tier-progress-fill--ascendant {
   background: linear-gradient(90deg, #10b981, #8b5cf6);
@@ -1550,6 +1578,7 @@
 /* Calm Mode restraint for vibrant tier/frame accents */
 [data-calm-mode='true'] .sb-sticker-card--tier-radiant,
 [data-calm-mode='true'] .sb-sticker-card--tier-ascendant,
+[data-calm-mode='true'] .sb-sticker-card--tier-iridescent,
 [data-calm-mode='true'] .sb-leaderboard-hero,
 [data-calm-mode='true'] .sb-iridescent-group {
   background: var(--lp-surface, #ffffff);

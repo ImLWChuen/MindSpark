@@ -914,6 +914,7 @@ export const feedbackService = {
       stored === 'platinum' ||
       stored === 'diamond' ||
       stored === 'crimson' ||
+      stored === 'iridescent' ||
       stored === 'ascendant' ||
       stored === 'radiant' ||
       stored === 'top25'
