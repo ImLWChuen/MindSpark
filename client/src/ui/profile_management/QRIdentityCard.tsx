@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { Check, Copy, Download, Printer, X } from 'lucide-react';
-import { LearnerAvatar, isUploadedAvatarImage } from '@ui/educator_dashboard/LearnerAvatar.js';
+import {
+  LearnerAvatar,
+  isUploadedAvatarImage,
+  resolveAvatarPreset,
+} from '@ui/educator_dashboard/LearnerAvatar.js';
 import './QRIdentityCard.css';
 
 export interface QRIdentityCardMetaItem {
@@ -12,6 +16,8 @@ export interface QRIdentityCardMetaItem {
 
 export interface QRIdentityCardProps {
   role: 'educator' | 'student';
+  /** Optional student ID used to deterministically match the learner's animal/insect avatar preset. */
+  studentId?: string;
   fullName: string;
   primarySubtitle: string;
   organization?: string;
@@ -33,6 +39,11 @@ export interface QRIdentityCardModalProps extends QRIdentityCardProps {
   open: boolean;
   onClose: () => void;
   modalTitle?: string;
+}
+
+export interface QRIdentityCardPrintPortalProps extends QRIdentityCardProps {
+  active: boolean;
+  onDone: () => void;
 }
 
 function getInitials(name: string): string {
@@ -103,14 +114,65 @@ function drawTruncatedText(
   ctx.fillText(`${trimmed}...`, x, y);
 }
 
+function drawLogoWithWhiteOutline(
+  ctx: CanvasRenderingContext2D,
+  logoImg: HTMLImageElement,
+  x: number,
+  y: number,
+  size: number,
+) {
+  // Build a crisp white silhouette offscreen so the dark-blue MindSpark icon stands out on dark card backgrounds
+  const pad = 6;
+  const off = document.createElement('canvas');
+  off.width = size + pad * 2;
+  off.height = size + pad * 2;
+  const octx = off.getContext('2d');
+  if (octx) {
+    octx.drawImage(logoImg, pad, pad, size, size);
+    octx.globalCompositeOperation = 'source-in';
+    octx.fillStyle = '#FFFFFF';
+    octx.fillRect(0, 0, off.width, off.height);
+
+    const offsets = [
+      [-2.5, 0],
+      [2.5, 0],
+      [0, -2.5],
+      [0, 2.5],
+      [-1.8, -1.8],
+      [1.8, -1.8],
+      [-1.8, 1.8],
+      [1.8, 1.8],
+    ];
+    for (const [ox, oy] of offsets) {
+      ctx.drawImage(off, x - pad + ox, y - pad + oy);
+    }
+  }
+  ctx.drawImage(logoImg, x, y, size, size);
+}
+
+function serializeSvgElementToDataUrl(svgEl: SVGSVGElement | null): string | null {
+  if (!svgEl || typeof XMLSerializer === 'undefined') return null;
+  try {
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    if (!clone.getAttribute('xmlns')) {
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    }
+    const raw = new XMLSerializer().serializeToString(clone);
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw)}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Rasterizes the complete QR Identity Card (header geometry, real avatar or initials fallback,
- * name, role, metadata, and crisp scannable QR code) to a 2x HiDPI PNG Blob without any external
- * DOM-capture dependencies.
+ * Rasterizes the complete QR Identity Card (header geometry, MindSpark logo with crisp white outline,
+ * real photo or student coloured animal/insect avatar, name, role, metadata, and scannable QR code)
+ * to a 2x HiDPI PNG Blob without any external DOM-capture dependencies.
  */
 export async function rasterizeIdentityCardToBlob(
   props: QRIdentityCardProps,
   resolvedQrDataUrl: string | null,
+  avatarSvgDataUrl?: string | null,
 ): Promise<Blob> {
   const W = 760;
   const H = 1140;
@@ -138,7 +200,7 @@ export async function rasterizeIdentityCardToBlob(
   drawRoundedRect(ctx, 0, 0, W, H, 40);
   ctx.clip();
 
-  // Top geometric accent blocks (inspired by bold modern badge passes)
+  // Top geometric accent blocks
   ctx.fillStyle = accentColor;
   ctx.fillRect(0, 0, 128, 128);
   ctx.fillRect(0, 290, 92, 180);
@@ -157,14 +219,22 @@ export async function rasterizeIdentityCardToBlob(
     }
   }
 
-  // Top-right MindSpark brand badge
+  // Top-right MindSpark brand badge with white-outlined logo
   ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-  drawRoundedRect(ctx, 496, 44, 216, 62, 31);
+  drawRoundedRect(ctx, 474, 44, 238, 62, 31);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const logoImg = await loadImageSafe('/assets/mindspark-logo-icon.svg');
+  if (logoImg) {
+    drawLogoWithWhiteOutline(ctx, logoImg, 494, 54, 42);
+  }
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText('MindSpark', 540, 76);
+  ctx.fillText('MindSpark', logoImg ? 548 : 522, 76);
 
   // Role tag pill
   ctx.fillStyle = accentColor;
@@ -197,6 +267,35 @@ export async function rasterizeIdentityCardToBlob(
     const dx = avatarX + (avatarSize - drawW) / 2;
     const dy = avatarY + (avatarSize - drawH) / 2;
     ctx.drawImage(avatarImg, dx, dy, drawW, drawH);
+  } else if (props.role === 'student') {
+    const preset = resolveAvatarPreset(
+      props.studentId || props.fullName || 'learner',
+      props.avatarColor,
+      props.avatarPreset,
+    );
+    const grad = ctx.createLinearGradient(
+      avatarX,
+      avatarY,
+      avatarX + avatarSize,
+      avatarY + avatarSize,
+    );
+    grad.addColorStop(0, preset.bgLight);
+    grad.addColorStop(0.54, preset.bgLight);
+    grad.addColorStop(1, preset.bgAccent);
+    ctx.fillStyle = grad;
+    ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
+
+    const presetSvgImg = avatarSvgDataUrl ? await loadImageSafe(avatarSvgDataUrl) : null;
+    if (presetSvgImg) {
+      ctx.drawImage(presetSvgImg, avatarX, avatarY, avatarSize, avatarSize);
+    } else {
+      ctx.fillStyle = preset.iconPrimary;
+      ctx.font = '800 128px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(getInitials(props.fullName), avatarX + avatarSize / 2, avatarY + avatarSize / 2);
+      ctx.textAlign = 'left';
+    }
   } else {
     ctx.fillStyle = props.avatarColor || '#3B82F6';
     ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
@@ -280,11 +379,7 @@ export async function rasterizeIdentityCardToBlob(
   ctx.fillStyle = '#475569';
   ctx.font = '600 17px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(
-    props.qrCaption || (isEducator ? 'Scan staff ID' : 'Scan to sign in'),
-    qrX + qrSize / 2,
-    qrY + qrSize + 44,
-  );
+  ctx.fillText(props.qrCaption || 'Scan to sign in', qrX + qrSize / 2, qrY + qrSize + 44);
   ctx.textAlign = 'left';
 
   // Footer strip
@@ -310,6 +405,7 @@ export async function rasterizeIdentityCardToBlob(
  */
 export function QRIdentityCard({
   role,
+  studentId,
   fullName,
   primarySubtitle,
   organization = 'PPDK Universiti Sains Malaysia',
@@ -355,7 +451,7 @@ export function QRIdentityCard({
   }, [qrValue, externalQrDataUrl]);
 
   const effectiveTag = badgeTag || (role === 'educator' ? 'EDUCATOR PASS' : 'LEARNER PASS');
-  const effectiveCaption = qrCaption || (role === 'educator' ? 'Scan staff ID' : 'Scan to sign in');
+  const effectiveCaption = qrCaption || 'Scan to sign in';
   const firstName = getFirstName(fullName);
   const allMeta = [...metaLeft, ...metaRight].slice(0, 4);
   const hasRealPhoto = Boolean(avatarUrl && avatarUrl.trim().length > 0);
@@ -378,15 +474,16 @@ export function QRIdentityCard({
               alt={`${fullName} profile photo`}
               className="ms-qrid-portrait-img"
             />
-          ) : role === 'student' && avatarPreset ? (
-            <div className="ms-qrid-portrait-preset">
+          ) : role === 'student' ? (
+            <div className="ms-qrid-portrait-preset" data-testid="qr-student-avatar">
               <LearnerAvatar
-                studentId={`qr-${slugify(fullName)}`}
+                studentId={studentId || fullName}
                 displayName={fullName}
                 avatarColor={avatarColor}
                 avatarPreset={avatarPreset}
                 size={140}
                 shape="rounded"
+                style={{ width: '100%', height: '100%', borderRadius: 0 }}
               />
             </div>
           ) : (
@@ -467,6 +564,76 @@ export function QRIdentityCard({
 }
 
 /**
+ * Print-only portal that immediately opens the browser Print dialog with ONLY the
+ * complete QR Identity Card — no preview modal needed when clicking "Print Card".
+ */
+export function QRIdentityCardPrintPortal({
+  active,
+  onDone,
+  ...cardProps
+}: QRIdentityCardPrintPortalProps) {
+  const [resolvedQr, setResolvedQr] = useState<string | null>(cardProps.qrDataUrl ?? null);
+
+  useEffect(() => {
+    if (!active) return;
+    if (cardProps.qrDataUrl) {
+      setResolvedQr(cardProps.qrDataUrl);
+      return;
+    }
+    let cancelled = false;
+    void QRCode.toDataURL(cardProps.qrValue, {
+      width: 320,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setResolvedQr(url);
+      })
+      .catch(() => {
+        if (!cancelled) onDone();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, cardProps.qrValue, cardProps.qrDataUrl, onDone]);
+
+  useEffect(() => {
+    if (!active || !resolvedQr) return;
+    document.body.classList.add('ms-printing-qr-card');
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.body.classList.remove('ms-printing-qr-card');
+      onDone();
+    };
+    window.addEventListener('afterprint', cleanup);
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        window.print();
+      });
+    });
+    const fallbackTimer = window.setTimeout(cleanup, 1500);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(fallbackTimer);
+      window.removeEventListener('afterprint', cleanup);
+      document.body.classList.remove('ms-printing-qr-card');
+    };
+  }, [active, resolvedQr, onDone]);
+
+  if (!active || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="ms-qrid-print-only" aria-hidden="true">
+      <QRIdentityCard {...cardProps} qrDataUrl={resolvedQr} />
+    </div>,
+    document.body,
+  );
+}
+
+/**
  * Full-screen/sheet modal displaying the rendered `<QRIdentityCard />` with:
  * - Copy Image (iPadOS Safari-safe ClipboardItem Promise + graceful PNG download fallback)
  * - Print Card (isolated @media print portal preserving exact card colors)
@@ -482,6 +649,7 @@ export function QRIdentityCardModal({
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -523,26 +691,6 @@ export function QRIdentityCardModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onClose]);
 
-  useEffect(() => {
-    if (!printing) return;
-    document.body.classList.add('ms-printing-qr-card');
-    const cleanup = () => {
-      document.body.classList.remove('ms-printing-qr-card');
-      setPrinting(false);
-    };
-    window.addEventListener('afterprint', cleanup);
-    const frame = window.requestAnimationFrame(() => {
-      window.print();
-    });
-    const fallbackTimer = window.setTimeout(cleanup, 1200);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(fallbackTimer);
-      window.removeEventListener('afterprint', cleanup);
-      document.body.classList.remove('ms-printing-qr-card');
-    };
-  }, [printing]);
-
   function triggerPngDownload(blob: Blob) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -557,7 +705,11 @@ export function QRIdentityCardModal({
     setCopyState('copying');
     setFeedbackMsg(null);
 
-    const blobPromise = rasterizeIdentityCardToBlob(cardProps, qrDataUrl);
+    const presetSvg = stageRef.current?.querySelector(
+      '.ms-qrid-portrait-preset svg',
+    ) as SVGSVGElement | null;
+    const avatarSvgDataUrl = serializeSvgElementToDataUrl(presetSvg);
+    const blobPromise = rasterizeIdentityCardToBlob(cardProps, qrDataUrl, avatarSvgDataUrl);
 
     try {
       if (
@@ -598,94 +750,100 @@ export function QRIdentityCardModal({
 
   if (!open || typeof document === 'undefined') return null;
 
-  return createPortal(
+  return (
     <>
-      <div
-        className="ms-qrid-backdrop"
-        role="presentation"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-      >
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-label={modalTitle || `${cardProps.fullName} QR Identity Card`}
-          className="ms-qrid-sheet"
+      {createPortal(
+        <div
+          className="ms-qrid-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
         >
-          <div className="ms-qrid-sheet-head">
-            <div>
-              <h3 className="ms-qrid-sheet-title">
-                {modalTitle ||
-                  (cardProps.role === 'educator'
-                    ? 'Educator QR Identity Card'
-                    : 'Student QR Identity Card')}
-              </h3>
-              <p className="ms-qrid-sheet-sub">Copy as an image or print a clean physical pass.</p>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={modalTitle || `${cardProps.fullName} QR Identity Card`}
+            className="ms-qrid-sheet"
+          >
+            <div className="ms-qrid-sheet-head">
+              <div>
+                <h3 className="ms-qrid-sheet-title">
+                  {modalTitle ||
+                    (cardProps.role === 'educator'
+                      ? 'Educator QR Identity Card'
+                      : 'Student QR Identity Card')}
+                </h3>
+                <p className="ms-qrid-sheet-sub">
+                  Copy as an image or print a clean physical pass.
+                </p>
+              </div>
+              <button
+                ref={closeBtnRef}
+                type="button"
+                className="ms-qrid-close-btn"
+                aria-label="Close QR card preview"
+                onClick={onClose}
+              >
+                <X size={20} strokeWidth={2.2} aria-hidden="true" />
+              </button>
             </div>
-            <button
-              ref={closeBtnRef}
-              type="button"
-              className="ms-qrid-close-btn"
-              aria-label="Close QR card preview"
-              onClick={onClose}
-            >
-              <X size={20} strokeWidth={2.2} aria-hidden="true" />
-            </button>
-          </div>
 
-          <div className="ms-qrid-sheet-stage">
-            <QRIdentityCard {...cardProps} qrDataUrl={qrDataUrl} />
-          </div>
-
-          {feedbackMsg && (
-            <div role="status" className="ms-qrid-feedback">
-              {feedbackMsg}
+            <div className="ms-qrid-sheet-stage" ref={stageRef}>
+              <QRIdentityCard {...cardProps} qrDataUrl={qrDataUrl} />
             </div>
-          )}
 
-          <div className="ms-qrid-sheet-actions">
-            <button
-              type="button"
-              className="ms-qrid-action-btn ms-qrid-action-btn--primary"
-              disabled={copyState === 'copying'}
-              onClick={() => void handleCopyImage()}
-            >
-              {copyState === 'copied' ? (
-                <Check size={18} strokeWidth={2.4} aria-hidden="true" />
-              ) : copyState === 'downloaded' ? (
-                <Download size={18} strokeWidth={2.2} aria-hidden="true" />
-              ) : (
-                <Copy size={18} strokeWidth={2.2} aria-hidden="true" />
-              )}
-              <span>
-                {copyState === 'copying'
-                  ? 'Copying…'
-                  : copyState === 'copied'
-                    ? 'Copied Image'
-                    : copyState === 'downloaded'
-                      ? 'Downloaded PNG'
-                      : 'Copy Image'}
-              </span>
-            </button>
+            {feedbackMsg && (
+              <div role="status" className="ms-qrid-feedback">
+                {feedbackMsg}
+              </div>
+            )}
 
-            <button
-              type="button"
-              className="ms-qrid-action-btn ms-qrid-action-btn--secondary"
-              onClick={handlePrintCard}
-            >
-              <Printer size={18} strokeWidth={2.2} aria-hidden="true" />
-              <span>Print Card</span>
-            </button>
-          </div>
-        </section>
-      </div>
+            <div className="ms-qrid-sheet-actions">
+              <button
+                type="button"
+                className="ms-qrid-action-btn ms-qrid-action-btn--primary"
+                disabled={copyState === 'copying'}
+                onClick={() => void handleCopyImage()}
+              >
+                {copyState === 'copied' ? (
+                  <Check size={18} strokeWidth={2.4} aria-hidden="true" />
+                ) : copyState === 'downloaded' ? (
+                  <Download size={18} strokeWidth={2.2} aria-hidden="true" />
+                ) : (
+                  <Copy size={18} strokeWidth={2.2} aria-hidden="true" />
+                )}
+                <span>
+                  {copyState === 'copying'
+                    ? 'Copying…'
+                    : copyState === 'copied'
+                      ? 'Copied Image'
+                      : copyState === 'downloaded'
+                        ? 'Downloaded PNG'
+                        : 'Copy Image'}
+                </span>
+              </button>
 
-      {/* Dedicated print-only portal target */}
-      <div className="ms-qrid-print-only" aria-hidden="true">
-        <QRIdentityCard {...cardProps} qrDataUrl={qrDataUrl} />
-      </div>
-    </>,
-    document.body,
+              <button
+                type="button"
+                className="ms-qrid-action-btn ms-qrid-action-btn--secondary"
+                onClick={handlePrintCard}
+              >
+                <Printer size={18} strokeWidth={2.2} aria-hidden="true" />
+                <span>Print Card</span>
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
+
+      <QRIdentityCardPrintPortal
+        {...cardProps}
+        qrDataUrl={qrDataUrl}
+        active={printing}
+        onDone={() => setPrinting(false)}
+      />
+    </>
   );
 }

@@ -110,22 +110,53 @@ function getInitialPublicRoute(): {
   resetToken: string;
   oauthCode: string;
   learnerQrToken: string;
+  staffQrToken: string;
 } {
   if (typeof window === 'undefined') {
-    return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'login',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   const hash = window.location.hash;
   if (hash === '#/register') {
-    return { route: 'register', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'register',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash === '#/forgot-password') {
-    return { route: 'forgot-password', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'forgot-password',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash === '#/terms') {
-    return { route: 'terms', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'terms',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash === '#/privacy') {
-    return { route: 'privacy', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'privacy',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash.startsWith('#/learner-login')) {
     const query = hash.split('?')[1] ?? '';
@@ -135,6 +166,18 @@ function getInitialPublicRoute(): {
       resetToken: '',
       oauthCode: '',
       learnerQrToken: params.get('qr') ?? '',
+      staffQrToken: '',
+    };
+  }
+  if (hash.startsWith('#/staff-login') || hash.includes('staffQr=')) {
+    const query = hash.split('?')[1] ?? '';
+    const params = new URLSearchParams(query);
+    return {
+      route: 'login',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: params.get('staffQr') ?? params.get('qr') ?? '',
     };
   }
   if (hash.startsWith('#/reset-password')) {
@@ -145,6 +188,7 @@ function getInitialPublicRoute(): {
       resetToken: params.get('token') ?? '',
       oauthCode: '',
       learnerQrToken: '',
+      staffQrToken: '',
     };
   }
   if (hash.startsWith('#/oauth-callback')) {
@@ -155,9 +199,10 @@ function getInitialPublicRoute(): {
       resetToken: '',
       oauthCode: params.get('code') ?? '',
       learnerQrToken: '',
+      staffQrToken: '',
     };
   }
-  return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '' };
+  return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '', staffQrToken: '' };
 }
 
 function clearSharedDeviceSessionDrafts(preserveAccountId?: string): void {
@@ -211,6 +256,7 @@ function AppShell() {
   const [resetToken, setResetToken] = useState<string>(initialPublic.resetToken);
   const [oauthCode, setOAuthCode] = useState<string>(initialPublic.oauthCode);
   const [learnerQrToken, setLearnerQrToken] = useState<string>(initialPublic.learnerQrToken);
+  const [staffQrToken, setStaffQrToken] = useState<string>(initialPublic.staffQrToken);
   const [activeTab, setActiveTab] = useState<WorkspaceTab | 'create-educator'>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && current?.role === 'ADMIN') {
@@ -258,6 +304,7 @@ function AppShell() {
       setResetToken(next.resetToken);
       setOAuthCode(next.oauthCode);
       setLearnerQrToken(next.learnerQrToken);
+      setStaffQrToken(next.staffQrToken);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -445,6 +492,7 @@ function AppShell() {
             initialQrToken={learnerQrToken || undefined}
             permissionNotice={permissionNotice}
             onLoginSuccess={handleLearnerAuthSuccess}
+            onStaffLoginSuccess={handleAuthSuccess}
             onBackToEducatorLogin={() => navigatePublic('login')}
           />
         </Suspense>
@@ -481,10 +529,20 @@ function AppShell() {
         <LoginScreen
           permissionNotice={permissionNotice}
           initialOAuthCode={publicRoute === 'oauth-callback' ? oauthCode : undefined}
+          initialStaffQrToken={staffQrToken || undefined}
           onOAuthCodeConsumed={() => {
             setOAuthCode('');
             setPublicRoute('login');
             if (window.location.hash.startsWith('#/oauth-callback')) {
+              window.location.hash = '';
+            }
+          }}
+          onStaffQrTokenConsumed={() => {
+            setStaffQrToken('');
+            if (
+              window.location.hash.includes('staffQr=') ||
+              window.location.hash.startsWith('#/staff-login')
+            ) {
               window.location.hash = '';
             }
           }}

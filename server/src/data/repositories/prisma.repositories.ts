@@ -574,6 +574,47 @@ export class PrismaUserRepository implements IUserRepository {
     });
   }
 
+  async issueStaffQrToken(
+    userId: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: {
+          userId,
+          familyId: 'staff_qr_pass',
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+      await tx.refreshToken.create({
+        data: {
+          userId,
+          tokenHash,
+          familyId: 'staff_qr_pass',
+          expiresAt,
+        },
+      });
+    });
+  }
+
+  async findUserByStaffQrTokenHash(tokenHash: string): Promise<User | null> {
+    const now = new Date();
+    const record = await prisma.refreshToken.findFirst({
+      where: {
+        tokenHash,
+        familyId: 'staff_qr_pass',
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      select: { userId: true },
+    });
+    if (!record) return null;
+    return this.findById(record.userId);
+  }
+
   async consumePasswordResetTokenAndUpdatePassword(
     tokenHash: string,
     passwordHash: string,

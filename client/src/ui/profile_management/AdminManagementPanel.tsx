@@ -640,31 +640,28 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
         <div className="ms-mgmt-grid">
           {/* Educator Accounts */}
           <section aria-label="Educator Accounts" className="ms-mgmt-card">
-            <div className="ms-mgmt-card-head">
-              <div>
+            <div className="ms-mgmt-card-head ms-admin-card-head">
+              <div className="ms-admin-head-title-wrap">
                 <h3 className="ms-mgmt-title">
                   Educator Accounts
                   <span className="ms-mgmt-count-pill">{educators.length}</span>
                 </h3>
-                <p className="ms-mgmt-subtitle">
-                  Approve new educator requests and manage account access.
-                </p>
               </div>
-              <div className="ms-mgmt-btn-row">
+              <div className="ms-admin-head-actions">
                 <button
                   type="button"
-                  className="ms-mgmt-btn ms-mgmt-btn--secondary ms-icon-inline"
+                  className="ms-admin-action-btn ms-admin-action-btn--ghost ms-icon-inline"
                   aria-expanded={showQuickCreate}
                   onClick={() => setShowQuickCreate((prev) => !prev)}
                 >
                   {showQuickCreate ? (
                     <>
-                      <X size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>Close form</span>
+                      <X size={15} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Close</span>
                     </>
                   ) : (
                     <>
-                      <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                      <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
                       <span>Quick add</span>
                     </>
                   )}
@@ -672,10 +669,10 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                 {onOpenCreateEducator && (
                   <button
                     type="button"
-                    className="ms-mgmt-btn ms-mgmt-btn--primary"
+                    className="ms-admin-action-btn ms-admin-action-btn--primary"
                     onClick={onOpenCreateEducator}
                   >
-                    Create educator account
+                    Create educator
                   </button>
                 )}
               </div>
@@ -786,32 +783,59 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
             )}
 
             {educators.length > 0 && (
-              <div className="ms-mgmt-filter-stack">
-                <div className="ms-apple-search-row">
-                  <div className="ms-mgmt-input-wrap ms-apple-search-grow">
-                    <Search
-                      className="ms-mgmt-input-icon"
-                      size={16}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="search"
-                      aria-label="Filter educators"
-                      placeholder="Filter educators by name or email…"
-                      value={educatorFilter}
-                      onChange={(e) => setEducatorFilter(e.target.value)}
-                      className="ms-mgmt-input ms-mgmt-input--with-icon ms-apple-search-input"
-                    />
+              <div className="ms-admin-toolbar">
+                <div className="ms-mgmt-input-wrap ms-admin-search-full">
+                  <Search
+                    className="ms-mgmt-input-icon"
+                    size={16}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Filter educators"
+                    placeholder="Search educators by name or email…"
+                    value={educatorFilter}
+                    onChange={(e) => setEducatorFilter(e.target.value)}
+                    className="ms-mgmt-input ms-mgmt-input--with-icon ms-admin-search-input"
+                  />
+                </div>
+                <div className="ms-admin-controls-row">
+                  <div
+                    className="ms-admin-segmented"
+                    role="group"
+                    aria-label="Filter educators by access status"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: educators.length },
+                        { id: 'has_access', label: 'Has access', count: activeEducatorCount },
+                        { id: 'pending', label: 'Pending', count: pendingCount },
+                        { id: 'no_access', label: 'No access', count: noAccessEducatorCount },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`ms-admin-seg-btn ${
+                          educatorAccessFilter === opt.id ? 'ms-admin-seg-btn--active' : ''
+                        }`}
+                        aria-pressed={educatorAccessFilter === opt.id}
+                        onClick={() => setEducatorAccessFilter(opt.id)}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="ms-admin-seg-count ms-tabular">{opt.count}</span>
+                      </button>
+                    ))}
                   </div>
-                  <div className="ms-apple-select-pills">
-                    <label className="ms-apple-pill-select-wrap">
-                      <Calendar size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <div className="ms-admin-selects">
+                    <label className="ms-admin-select-pill">
+                      <Calendar size={13} strokeWidth={2.2} aria-hidden="true" />
                       <select
                         aria-label="Filter educators by date"
                         value={educatorDateFilter}
                         onChange={(e) => setEducatorDateFilter(e.target.value as DateRangeFilter)}
-                        className="ms-apple-pill-select"
+                        className="ms-admin-native-select"
                       >
                         <option value="all">All dates</option>
                         <option value="today">Today</option>
@@ -819,48 +843,21 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                         <option value="30d">Last 30 days</option>
                       </select>
                     </label>
-                    <label className="ms-apple-pill-select-wrap">
-                      <ArrowUpDown size={14} strokeWidth={2.2} aria-hidden="true" />
+                    <label className="ms-admin-select-pill">
+                      <ArrowUpDown size={13} strokeWidth={2.2} aria-hidden="true" />
                       <select
                         aria-label="Sort educators"
                         value={educatorSort}
                         onChange={(e) => setEducatorSort(e.target.value as DirectorySortOrder)}
-                        className="ms-apple-pill-select"
+                        className="ms-admin-native-select"
                       >
                         <option value="name_asc">Name A-Z</option>
                         <option value="name_desc">Name Z-A</option>
-                        <option value="newest">Newest first</option>
-                        <option value="oldest">Oldest first</option>
+                        <option value="newest">Newest</option>
+                        <option value="oldest">Oldest</option>
                       </select>
                     </label>
                   </div>
-                </div>
-                <div
-                  className="ms-mgmt-filter-bar"
-                  role="group"
-                  aria-label="Filter educators by access status"
-                >
-                  {(
-                    [
-                      { id: 'all', label: 'All', count: educators.length },
-                      { id: 'has_access', label: 'Has access', count: activeEducatorCount },
-                      { id: 'pending', label: 'Pending', count: pendingCount },
-                      { id: 'no_access', label: 'No access', count: noAccessEducatorCount },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`ms-mgmt-filter-chip ${
-                        educatorAccessFilter === opt.id ? 'ms-mgmt-filter-chip--active' : ''
-                      }`}
-                      aria-pressed={educatorAccessFilter === opt.id}
-                      onClick={() => setEducatorAccessFilter(opt.id)}
-                    >
-                      <span>{opt.label}</span>
-                      <span className="ms-mgmt-filter-count ms-tabular">{opt.count}</span>
-                    </button>
-                  ))}
                 </div>
               </div>
             )}
@@ -1045,20 +1042,17 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
 
           {/* Learner Access Permissions */}
           <section aria-label="Access Permissions" className="ms-mgmt-card ms-gg-panel">
-            <div className="ms-mgmt-card-head">
-              <div>
+            <div className="ms-mgmt-card-head ms-admin-card-head">
+              <div className="ms-admin-head-title-wrap">
                 <h3 className="ms-mgmt-title">
                   Learner Access Permissions
                   <span className="ms-mgmt-count-pill">{students.length}</span>
                 </h3>
-                <p className="ms-mgmt-subtitle">
-                  Add learners, assign educators, or manage learner access.
-                </p>
               </div>
-              <div className="ms-mgmt-btn-row">
+              <div className="ms-admin-head-actions">
                 <button
                   type="button"
-                  className="ms-ios-btn ms-ios-btn--primary ms-icon-inline"
+                  className="ms-admin-action-btn ms-admin-action-btn--primary ms-icon-inline"
                   onClick={openAddStudentModal}
                 >
                   <UserPlus size={15} strokeWidth={2.2} aria-hidden="true" />
@@ -1067,46 +1061,46 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
               </div>
             </div>
 
-            <div className="ms-gg-assign-card">
-              <div className="ms-gg-assign-group">
-                <label className="ms-gg-assign-row">
-                  <span className="ms-gg-assign-label">Educator</span>
+            <div className="ms-admin-assign-strip">
+              <div className="ms-admin-assign-fields">
+                <label className="ms-admin-assign-field">
+                  <span className="ms-admin-assign-label">Educator</span>
                   <select
                     value={selectedEducatorId}
                     onChange={(e) => setSelectedEducatorId(e.target.value)}
-                    className="ms-gg-assign-select"
+                    className="ms-admin-assign-select"
                     disabled={eligibleEducators.length === 0}
                   >
                     {eligibleEducators.length === 0 ? (
-                      <option value="">No active educators available</option>
+                      <option value="">No active educators</option>
                     ) : (
                       eligibleEducators.map((edu) => (
                         <option key={edu.id} value={edu.id}>
-                          {edu.fullName} ({edu.email})
+                          {edu.fullName}
                         </option>
                       ))
                     )}
                   </select>
                 </label>
 
-                <label className="ms-gg-assign-row">
-                  <span className="ms-gg-assign-label">Learner</span>
+                <label className="ms-admin-assign-field">
+                  <span className="ms-admin-assign-label">Learner</span>
                   <select
                     value={selectedStudentId}
                     onChange={(e) => setSelectedStudentId(e.target.value)}
-                    className="ms-gg-assign-select"
+                    className="ms-admin-assign-select"
                   >
                     {students.map((stu) => (
                       <option key={stu.id} value={stu.id}>
                         {stu.displayName}
-                        {!stu.isActive ? ' (Access revoked)' : ''}
+                        {!stu.isActive ? ' (Revoked)' : ''}
                       </option>
                     ))}
                   </select>
                 </label>
               </div>
 
-              <div className="ms-gg-assign-actions">
+              <div className="ms-admin-assign-btns">
                 <MorphButton
                   type="button"
                   state={assignState}
@@ -1115,13 +1109,13 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                   successLabel="Assigned"
                   onClick={() => void handleAssign()}
                   disabled={!selectedEducatorId || !selectedStudentId}
-                  className="ms-ios-btn ms-ios-btn--primary ms-mgmt-btn--full"
+                  className="ms-admin-action-btn ms-admin-action-btn--primary ms-admin-action-btn--grow"
                 />
                 <button
                   type="button"
                   onClick={() => handleUnassign()}
                   disabled={!selectedEducatorId || !selectedStudentId}
-                  className="ms-ios-btn ms-ios-btn--danger-soft ms-mgmt-btn--full"
+                  className="ms-admin-action-btn ms-admin-action-btn--danger-soft ms-admin-action-btn--grow"
                 >
                   Remove Access
                 </button>
@@ -1129,32 +1123,60 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
             </div>
 
             {students.length > 0 && (
-              <div className="ms-mgmt-filter-stack">
-                <div className="ms-apple-search-row">
-                  <div className="ms-mgmt-input-wrap ms-apple-search-grow">
-                    <Search
-                      className="ms-mgmt-input-icon"
-                      size={16}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="search"
-                      aria-label="Filter learners"
-                      placeholder="Filter learners by name or assigned educator…"
-                      value={studentFilter}
-                      onChange={(e) => setStudentFilter(e.target.value)}
-                      className="ms-mgmt-input ms-mgmt-input--with-icon ms-apple-search-input"
-                    />
+              <div className="ms-admin-toolbar">
+                <div className="ms-mgmt-input-wrap ms-admin-search-full">
+                  <Search
+                    className="ms-mgmt-input-icon"
+                    size={16}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Filter learners"
+                    placeholder="Search learners or assigned educator…"
+                    value={studentFilter}
+                    onChange={(e) => setStudentFilter(e.target.value)}
+                    className="ms-mgmt-input ms-mgmt-input--with-icon ms-admin-search-input"
+                  />
+                </div>
+                <div className="ms-admin-controls-row">
+                  <div
+                    className="ms-admin-segmented"
+                    role="group"
+                    aria-label="Filter learners by access status"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: students.length },
+                        { id: 'has_access', label: 'Has access', count: activeStudentCount },
+                        { id: 'revoked', label: 'Revoked', count: revokedStudentCount },
+                        { id: 'assigned', label: 'Assigned', count: assignedStudentCount },
+                        { id: 'unassigned', label: 'Unassigned', count: unassignedStudentCount },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`ms-admin-seg-btn ${
+                          studentAccessFilter === opt.id ? 'ms-admin-seg-btn--active' : ''
+                        }`}
+                        aria-pressed={studentAccessFilter === opt.id}
+                        onClick={() => setStudentAccessFilter(opt.id)}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="ms-admin-seg-count ms-tabular">{opt.count}</span>
+                      </button>
+                    ))}
                   </div>
-                  <div className="ms-apple-select-pills">
-                    <label className="ms-apple-pill-select-wrap">
-                      <Calendar size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <div className="ms-admin-selects">
+                    <label className="ms-admin-select-pill">
+                      <Calendar size={13} strokeWidth={2.2} aria-hidden="true" />
                       <select
                         aria-label="Filter learners by date"
                         value={studentDateFilter}
                         onChange={(e) => setStudentDateFilter(e.target.value as DateRangeFilter)}
-                        className="ms-apple-pill-select"
+                        className="ms-admin-native-select"
                       >
                         <option value="all">All dates</option>
                         <option value="today">Today</option>
@@ -1162,49 +1184,21 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                         <option value="30d">Last 30 days</option>
                       </select>
                     </label>
-                    <label className="ms-apple-pill-select-wrap">
-                      <ArrowUpDown size={14} strokeWidth={2.2} aria-hidden="true" />
+                    <label className="ms-admin-select-pill">
+                      <ArrowUpDown size={13} strokeWidth={2.2} aria-hidden="true" />
                       <select
                         aria-label="Sort learners"
                         value={studentSort}
                         onChange={(e) => setStudentSort(e.target.value as DirectorySortOrder)}
-                        className="ms-apple-pill-select"
+                        className="ms-admin-native-select"
                       >
                         <option value="name_asc">Name A-Z</option>
                         <option value="name_desc">Name Z-A</option>
-                        <option value="newest">Newest first</option>
-                        <option value="oldest">Oldest first</option>
+                        <option value="newest">Newest</option>
+                        <option value="oldest">Oldest</option>
                       </select>
                     </label>
                   </div>
-                </div>
-                <div
-                  className="ms-mgmt-filter-bar"
-                  role="group"
-                  aria-label="Filter learners by access status"
-                >
-                  {(
-                    [
-                      { id: 'all', label: 'All', count: students.length },
-                      { id: 'has_access', label: 'Has access', count: activeStudentCount },
-                      { id: 'revoked', label: 'Revoked', count: revokedStudentCount },
-                      { id: 'assigned', label: 'Assigned', count: assignedStudentCount },
-                      { id: 'unassigned', label: 'Unassigned', count: unassignedStudentCount },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`ms-mgmt-filter-chip ${
-                        studentAccessFilter === opt.id ? 'ms-mgmt-filter-chip--active' : ''
-                      }`}
-                      aria-pressed={studentAccessFilter === opt.id}
-                      onClick={() => setStudentAccessFilter(opt.id)}
-                    >
-                      <span>{opt.label}</span>
-                      <span className="ms-mgmt-filter-count ms-tabular">{opt.count}</span>
-                    </button>
-                  ))}
                 </div>
               </div>
             )}

@@ -261,19 +261,27 @@
 .ms-qrid-brand-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
+  gap: 8px;
+  padding: 6px 12px 6px 9px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   font-size: 0.875rem;
   font-weight: 700;
   color: #ffffff;
 }
 
 .ms-qrid-brand-icon {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   display: block;
+  filter:
+    drop-shadow(1.2px 0 0 #ffffff)
+    drop-shadow(-1.2px 0 0 #ffffff)
+    drop-shadow(0 1.2px 0 #ffffff)
+    drop-shadow(0 -1.2px 0 #ffffff)
+    drop-shadow(0.9px 0.9px 0 #ffffff)
+    drop-shadow(-0.9px -0.9px 0 #ffffff);
 }
 
 .ms-qrid-role-tag {

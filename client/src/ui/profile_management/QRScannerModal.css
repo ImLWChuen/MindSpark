@@ -1,0 +1,236 @@
+/* Instant Camera + Gallery QR Sign-In Modal (Mobile & iPadOS Safari optimized) */
+
+.ms-qrscan-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ms-qrscan-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 24px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+}
+
+.ms-qrscan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ms-qrscan-head-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ms-qrscan-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ms-qrscan-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.015em;
+}
+
+.ms-qrscan-sub {
+  margin: 3px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #475569;
+}
+
+.ms-qrscan-close {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ms-qrscan-close:active {
+  background: #e2e8f0;
+}
+
+.ms-qrscan-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ms-qrscan-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ms-qrscan-reticle {
+  position: absolute;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 20px;
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.36);
+  pointer-events: none;
+}
+
+.ms-qrscan-placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  color: #cbd5e1;
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.ms-qrscan-retry-cam {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font: 600 0.875rem/1 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ms-qrscan-error {
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ms-qrscan-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-qrscan-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  font: 600 0.9375rem/1 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease;
+}
+
+.ms-qrscan-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ms-qrscan-btn--gallery {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.ms-qrscan-btn--gallery:active {
+  background: #e2e8f0;
+}
+
+.ms-qrscan-btn--primary {
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.ms-qrscan-manual-link {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font: 600 0.875rem/1.2 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ms-qrscan-manual-form {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-qrscan-manual-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 16px;
+  box-sizing: border-box;
+}

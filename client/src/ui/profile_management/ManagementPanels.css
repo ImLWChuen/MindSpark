@@ -3599,3 +3599,258 @@
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
+
+/* ============================================================================
+   Tidy Apple-Inspired Admin Permissions Header, Assignment Strip & Toolbars
+   ============================================================================ */
+.ms-admin-card-head {
+  align-items: center;
+  margin-bottom: 14px;
+  gap: 10px;
+}
+
+.ms-admin-head-title-wrap {
+  min-width: 0;
+}
+
+.ms-admin-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ms-admin-action-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font: 600 0.875rem/1 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 100ms ease;
+}
+
+.ms-admin-action-btn:active {
+  transform: scale(0.98);
+}
+
+.ms-admin-action-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.ms-admin-action-btn--primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.ms-admin-action-btn--ghost {
+  background: #f2f2f7;
+  color: #1d1d1f;
+  border-color: rgba(60, 60, 67, 0.08);
+}
+
+.ms-admin-action-btn--danger-soft {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.ms-admin-action-btn--grow {
+  flex: 1 1 0;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .ms-admin-action-btn {
+    min-height: 44px;
+  }
+}
+
+/* Compact inline Educator <-> Learner assignment strip */
+.ms-admin-assign-strip {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.ms-admin-assign-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ms-admin-assign-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ms-admin-assign-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  padding-left: 2px;
+}
+
+.ms-admin-assign-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: var(--font-ui, system-ui, -apple-system, sans-serif);
+  font-size: max(16px, 0.875rem);
+  font-weight: 500;
+}
+
+.ms-admin-assign-btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* Unified clean 2-row filter toolbar */
+.ms-admin-toolbar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ms-admin-search-full {
+  width: 100%;
+}
+
+.ms-admin-search-input {
+  background: #f2f2f7;
+  border-color: transparent;
+  border-radius: 12px;
+  min-height: 42px;
+}
+
+.ms-admin-search-input:focus {
+  background: #ffffff;
+  border-color: #2563eb;
+}
+
+.ms-admin-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ms-admin-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #f2f2f7;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.ms-admin-segmented::-webkit-scrollbar {
+  display: none;
+}
+
+.ms-admin-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font: 600 0.8125rem/1 var(--font-ui, system-ui, -apple-system, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.ms-admin-seg-btn--active {
+  background: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.ms-admin-seg-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.ms-admin-seg-btn--active .ms-admin-seg-count {
+  color: #2563eb;
+}
+
+.ms-admin-selects {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ms-admin-select-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #f2f2f7;
+  color: #334155;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ms-admin-native-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: max(16px, 0.8125rem);
+  cursor: pointer;
+  outline: none;
+}
+
+@media (max-width: 560px) {
+  .ms-admin-assign-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .ms-admin-seg-btn,
+  .ms-admin-select-pill {
+    min-height: 44px;
+  }
+}

@@ -5,7 +5,7 @@ import { TIER_EXPERIENCE_CONFIG, type DevelopmentalTier } from '@shared/models/i
 import { profileService } from '@service/profile_service/index.js';
 import { apiFetch } from '@infra/authentication/index.js';
 import { isUploadedAvatarImage } from '@ui/educator_dashboard/LearnerAvatar.js';
-import { QRIdentityCardModal } from './QRIdentityCard.js';
+import { QRIdentityCardModal, QRIdentityCardPrintPortal } from './QRIdentityCard.js';
 
 export interface LearnerHomeAccessCardProps {
   studentId: string;
@@ -52,6 +52,7 @@ export function LearnerHomeAccessCard({
   const [generatedQrToken, setGeneratedQrToken] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [instantPrintOpen, setInstantPrintOpen] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<'link' | 'code' | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -341,12 +342,12 @@ export function LearnerHomeAccessCard({
                     onClick={() => setQrModalOpen(true)}
                   >
                     <Eye size={14} aria-hidden="true" />
-                    <span>Preview &amp; Copy Card</span>
+                    <span>Preview</span>
                   </button>
                   <button
                     type="button"
                     className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
-                    onClick={() => setQrModalOpen(true)}
+                    onClick={() => setInstantPrintOpen(true)}
                   >
                     <Printer size={14} aria-hidden="true" />
                     <span>Print Card</span>
@@ -370,39 +371,76 @@ export function LearnerHomeAccessCard({
         </div>
 
         {generatedQrToken && loginUrl && (
-          <QRIdentityCardModal
-            open={qrModalOpen}
-            onClose={() => setQrModalOpen(false)}
-            role="student"
-            fullName={studentName}
-            primarySubtitle={[
-              developmentalTier ? TIER_EXPERIENCE_CONFIG[developmentalTier].label : 'Learner',
-              schoolLevel,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-            avatarUrl={isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
-            avatarPreset={!isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
-            avatarColor={avatarColor || '#2563EB'}
-            qrValue={loginUrl}
-            qrDataUrl={qrDataUrl}
-            qrCaption="Scan to sign in"
-            metaLeft={[
-              {
-                label: 'Stage',
-                value: developmentalTier
-                  ? TIER_EXPERIENCE_CONFIG[developmentalTier].label
-                  : 'Primary',
-              },
-              ...(ageGroup ? [{ label: 'Age', value: ageGroup }] : []),
-            ]}
-            metaRight={[
-              { label: 'Classroom', value: classroomGroup || 'PPDK USM' },
-              ...(schoolLevel ? [{ label: 'Level', value: schoolLevel }] : []),
-            ]}
-            footerLeft="PPDK Universiti Sains Malaysia"
-            footerRight="MindSpark Learner"
-          />
+          <>
+            <QRIdentityCardModal
+              open={qrModalOpen}
+              onClose={() => setQrModalOpen(false)}
+              role="student"
+              studentId={studentId}
+              fullName={studentName}
+              primarySubtitle={[
+                developmentalTier ? TIER_EXPERIENCE_CONFIG[developmentalTier].label : 'Learner',
+                schoolLevel,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              avatarUrl={isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarPreset={!isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarColor={avatarColor || '#2563EB'}
+              qrValue={loginUrl}
+              qrDataUrl={qrDataUrl}
+              qrCaption="Scan to sign in"
+              metaLeft={[
+                {
+                  label: 'Stage',
+                  value: developmentalTier
+                    ? TIER_EXPERIENCE_CONFIG[developmentalTier].label
+                    : 'Primary',
+                },
+                ...(ageGroup ? [{ label: 'Age', value: ageGroup }] : []),
+              ]}
+              metaRight={[
+                { label: 'Classroom', value: classroomGroup || 'PPDK USM' },
+                ...(schoolLevel ? [{ label: 'Level', value: schoolLevel }] : []),
+              ]}
+              footerLeft="PPDK Universiti Sains Malaysia"
+              footerRight="MindSpark Learner"
+            />
+            <QRIdentityCardPrintPortal
+              active={instantPrintOpen}
+              onDone={() => setInstantPrintOpen(false)}
+              role="student"
+              studentId={studentId}
+              fullName={studentName}
+              primarySubtitle={[
+                developmentalTier ? TIER_EXPERIENCE_CONFIG[developmentalTier].label : 'Learner',
+                schoolLevel,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              avatarUrl={isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarPreset={!isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarColor={avatarColor || '#2563EB'}
+              qrValue={loginUrl}
+              qrDataUrl={qrDataUrl}
+              qrCaption="Scan to sign in"
+              metaLeft={[
+                {
+                  label: 'Stage',
+                  value: developmentalTier
+                    ? TIER_EXPERIENCE_CONFIG[developmentalTier].label
+                    : 'Primary',
+                },
+                ...(ageGroup ? [{ label: 'Age', value: ageGroup }] : []),
+              ]}
+              metaRight={[
+                { label: 'Classroom', value: classroomGroup || 'PPDK USM' },
+                ...(schoolLevel ? [{ label: 'Level', value: schoolLevel }] : []),
+              ]}
+              footerLeft="PPDK Universiti Sains Malaysia"
+              footerRight="MindSpark Learner"
+            />
+          </>
         )}
 
         {(statusMessage || errorMessage) && (

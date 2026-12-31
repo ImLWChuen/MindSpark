@@ -14,23 +14,10 @@ import { InlineFieldError, MorphButton, useDenialShake } from '@ui/motion/index.
 import { AuthPanelLayout } from './AuthPanelLayout.js';
 import { LegalConsentModal } from './LegalConsentModal.js';
 import { startGoogleProviderFlow } from './oauthClient.js';
+import { QRScannerModal } from './QRScannerModal.js';
 
 export type PublicAuthRoute =
   'login' | 'register' | 'forgot-password' | 'terms' | 'privacy' | 'learner-login';
-
-function extractQrToken(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  const match = /[?&#]qr=([^&#]+)/i.exec(trimmed);
-  if (match?.[1]) {
-    try {
-      return decodeURIComponent(match[1]).trim();
-    } catch {
-      return match[1].trim();
-    }
-  }
-  return trimmed;
-}
 
 interface LoginScreenProps {
   onLoginSuccess: (user: User) => void;
@@ -38,7 +25,9 @@ interface LoginScreenProps {
   onNavigate: (route: PublicAuthRoute) => void;
   permissionNotice?: string | null;
   initialOAuthCode?: string;
+  initialStaffQrToken?: string;
   onOAuthCodeConsumed?: () => void;
+  onStaffQrTokenConsumed?: () => void;
   photoSrc?: string;
 }
 
@@ -48,15 +37,16 @@ export function LoginScreen({
   onNavigate,
   permissionNotice,
   initialOAuthCode,
+  initialStaffQrToken,
   onOAuthCodeConsumed,
+  onStaffQrTokenConsumed,
   photoSrc,
 }: LoginScreenProps) {
   const [accountChannel, setAccountChannel] = useState<'staff' | 'learner'>('staff');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showQrPanel, setShowQrPanel] = useState(false);
-  const [qrInput, setQrInput] = useState('');
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [pendingNotice, setPendingNotice] = useState<string | null>(null);
@@ -76,7 +66,41 @@ export function LoginScreen({
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const redeemedCodeRef = useRef<string | null>(null);
+  const redeemedStaffQrRef = useRef<string | null>(null);
   const { shakeClassName, triggerShake } = useDenialShake();
+
+  useEffect(() => {
+    if (!initialStaffQrToken || redeemedStaffQrRef.current === initialStaffQrToken) return;
+    redeemedStaffQrRef.current = initialStaffQrToken;
+    let active = true;
+    setError(null);
+    setPendingNotice(null);
+    setIsSubmitting(true);
+
+    profileService
+      .loginWithQrToken(initialStaffQrToken)
+      .then((user) => {
+        if (!active) return;
+        onStaffQrTokenConsumed?.();
+        onLoginSuccess(user);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'This QR sign-in code is invalid or no longer active.',
+        );
+        onStaffQrTokenConsumed?.();
+      })
+      .finally(() => {
+        if (active) setIsSubmitting(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [initialStaffQrToken]);
 
   useEffect(() => {
     if (!initialOAuthCode || redeemedCodeRef.current === initialOAuthCode) return;
@@ -148,7 +172,7 @@ export function LoginScreen({
   }
 
   const isLearnerMode = accountChannel === 'learner';
-  const isStaffUiVisible = !isLearnerMode && !showQrPanel;
+  const isStaffUiVisible = !isLearnerMode;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -205,32 +229,6 @@ export function LoginScreen({
       } else {
         setError('Hmm, that Student ID or PIN did not match. Please try again or ask a helper.');
       }
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  async function handleQrSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (isSubmitting) return;
-    const token = extractQrToken(qrInput);
-    if (!token) {
-      setError('Paste your QR sign-in code or link from your teacher.');
-      return;
-    }
-    setError(null);
-    setPendingNotice(null);
-    setIsSubmitting(true);
-    try {
-      const student = await learnerAuthService.loginWithQrToken(token);
-      if (onLearnerLoginSuccess) {
-        onLearnerLoginSuccess(student);
-      } else {
-        onNavigate('learner-login');
-      }
-    } catch {
-      triggerShake();
-      setError('That QR sign-in code did not work. Please ask your teacher for a new one.');
     } finally {
       setIsSubmitting(false);
     }
@@ -655,7 +653,7 @@ export function LoginScreen({
               <InlineFieldError id="login-password-error" message={fieldErrors.password} />
             </div>
 
-            {error && !showQrPanel && (
+            {error && (
               <div role="alert" className={`ms-alert-error ${shakeClassName}`.trim()}>
                 {error}
               </div>
@@ -663,7 +661,7 @@ export function LoginScreen({
 
             <MorphButton
               type="submit"
-              state={isSubmitting && !showQrPanel ? 'loading' : 'idle'}
+              state={isSubmitting ? 'loading' : 'idle'}
               idleLabel={isLearnerMode ? 'Start learning' : 'Sign in'}
               loadingLabel="Signing in…"
               className="ms-login-submit"
@@ -678,69 +676,27 @@ export function LoginScreen({
             type="button"
             className="ms-oauth-btn"
             style={{ width: '100%', justifyContent: 'center', marginBottom: 12 }}
-            aria-expanded={showQrPanel}
             onClick={() => {
-              setShowQrPanel((prev) => !prev);
               setError(null);
+              setQrScannerOpen(true);
             }}
           >
             <QrCode size={20} strokeWidth={2} aria-hidden="true" />
             <span>Sign in with QR Code</span>
           </button>
 
-          {showQrPanel && (
-            <form
-              onSubmit={handleQrSubmit}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                padding: 14,
-                borderRadius: 14,
-                border: '1.5px solid #e2e8f0',
-                background: '#f8fafc',
-                marginBottom: 12,
-              }}
-            >
-              <label htmlFor="login-qr-input" className="ms-login-label" style={{ margin: 0 }}>
-                Teacher QR code or link
-              </label>
-              <input
-                id="login-qr-input"
-                type="text"
-                autoCapitalize="none"
-                autoCorrect="off"
-                placeholder="Paste QR link or code"
-                value={qrInput}
-                onChange={(e) => setQrInput(e.target.value)}
-                disabled={isSubmitting}
-                className="ms-login-input"
-                style={{ paddingLeft: 14 }}
-              />
-              {error && (
-                <div role="alert" className={`ms-alert-error ${shakeClassName}`.trim()}>
-                  {error}
-                </div>
-              )}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="submit"
-                  className="ms-login-submit"
-                  disabled={isSubmitting}
-                  style={{ flex: 1, marginTop: 0 }}
-                >
-                  {isSubmitting ? 'Signing in…' : 'Open Student Practice'}
-                </button>
-                <button
-                  type="button"
-                  className="ms-oauth-btn"
-                  onClick={() => onNavigate('learner-login')}
-                >
-                  Camera
-                </button>
-              </div>
-            </form>
-          )}
+          <QRScannerModal
+            open={qrScannerOpen}
+            onClose={() => setQrScannerOpen(false)}
+            onStaffLoginSuccess={onLoginSuccess}
+            onLearnerLoginSuccess={(student) => {
+              if (onLearnerLoginSuccess) {
+                onLearnerLoginSuccess(student);
+              } else {
+                onNavigate('learner-login');
+              }
+            }}
+          />
 
           {isStaffUiVisible && (
             <>

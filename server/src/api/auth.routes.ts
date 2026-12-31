@@ -1116,3 +1116,70 @@ authRouter.post('/me/link-google', requireAuth, async (req, res, next) => {
     next(err);
   }
 });
+
+const STAFF_QR_TTL_DAYS = 90;
+
+const staffQrLoginSchema = z
+  .object({
+    qrToken: z.string().trim().min(16).max(160),
+  })
+  .strict();
+
+authRouter.post('/me/qr-token', requireAuth, async (req, res, next) => {
+  try {
+    const existing = await userRepo.findById(req.user!.sub);
+    if (!existing) {
+      throw new UnauthorizedError('User not found');
+    }
+    assertStaffEligible(existing);
+
+    const rawToken = `msq_${crypto.randomBytes(24).toString('hex')}`;
+    const tokenHash = sha256Token(rawToken);
+    const expiresAt = new Date(Date.now() + STAFF_QR_TTL_DAYS * 86_400_000);
+
+    await userRepo.issueStaffQrToken(existing.id, tokenHash, expiresAt);
+
+    await recordAudit({
+      userId: existing.id,
+      action: 'STAFF_QR_TOKEN_ISSUED',
+      resource: `USER:${existing.id}`,
+      details: `Issued new revocable staff QR sign-in pass for ${existing.username}`,
+    });
+
+    res.status(201).json({
+      qrToken: rawToken,
+      expiresAt: expiresAt.toISOString(),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/qr-login', loginRateLimiter(), async (req, res, next) => {
+  try {
+    const { qrToken } = staffQrLoginSchema.parse(req.body);
+    const tokenHash = sha256Token(qrToken);
+    const user = await userRepo.findUserByStaffQrTokenHash(tokenHash);
+    if (!user) {
+      await recordAudit({
+        action: 'LOGIN_QR_FAILED',
+        resource: 'AUTH',
+        details: 'Invalid, expired, or revoked staff QR sign-in pass',
+      });
+      throw new UnauthorizedError('This QR sign-in code is invalid or no longer active.');
+    }
+
+    assertStaffEligible(user);
+
+    await recordAudit({
+      userId: user.id,
+      action: 'LOGIN_QR_SUCCESS',
+      resource: `AUTH`,
+      details: `Staff user ${user.username} (${user.role}) signed in via QR pass`,
+    });
+
+    res.json(issueSession(user));
+  } catch (err) {
+    next(err);
+  }
+});

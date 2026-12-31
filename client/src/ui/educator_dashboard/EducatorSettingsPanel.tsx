@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { Check, QrCode } from 'lucide-react';
+import { Check, Eye, Printer, QrCode, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_EMAIL_NOTIFICATION_PREFERENCES,
   type EmailNotificationPreferences,
@@ -17,7 +17,10 @@ import type { OAuthProvidersConfig } from '@shared/types/auth.types.js';
 import { notificationService } from '@service/notification_service/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { LegalConsentModal } from '@ui/profile_management/LegalConsentModal.js';
-import { QRIdentityCardModal } from '@ui/profile_management/QRIdentityCard.js';
+import {
+  QRIdentityCardModal,
+  QRIdentityCardPrintPortal,
+} from '@ui/profile_management/QRIdentityCard.js';
 import { requestGoogleIdToken } from '@ui/profile_management/oauthClient.js';
 import { ProfilePhotoCropModal } from './ProfilePhotoCropModal.js';
 import { SearchableSelect } from './SearchableSelect.js';
@@ -153,22 +156,40 @@ export function EducatorSettingsPanel({
 
   const [legalModalDoc, setLegalModalDoc] = useState<'terms' | 'privacy' | null>(null);
   const [educatorQrOpen, setEducatorQrOpen] = useState(false);
+  const [educatorQrInstantPrint, setEducatorQrInstantPrint] = useState(false);
+  const [staffQrToken, setStaffQrToken] = useState<string | null>(null);
+  const [issuingStaffQr, setIssuingStaffQr] = useState(false);
+  const [staffQrError, setStaffQrError] = useState<string | null>(null);
 
-  const educatorVCardPayload = useMemo(() => {
-    const lines = [
-      'BEGIN:VCARD',
-      'VERSION:3.0',
-      `FN:${user.fullName}`,
-      `ORG:${ORGANIZATION_WORKSPACE.centreName};MindSpark`,
-      `TITLE:${getRoleLabel(user.role)}`,
-      `EMAIL:${user.email}`,
-    ];
-    if (user.officePhone) lines.push(`TEL;TYPE=WORK:${user.officePhone}`);
-    if (user.personalPhone) lines.push(`TEL;TYPE=CELL:${user.personalPhone}`);
-    if (user.roomNumber) lines.push(`NOTE:Room ${user.roomNumber}`);
-    lines.push('END:VCARD');
-    return lines.join('\n');
-  }, [user]);
+  const staffQrLoginUrl = useMemo(() => {
+    if (!staffQrToken || typeof window === 'undefined') return null;
+    return `${window.location.origin}/#/?staffQr=${encodeURIComponent(staffQrToken)}`;
+  }, [staffQrToken]);
+
+  async function handleGenerateStaffQr(mode: 'preview' | 'print' = 'preview', forceReset = false) {
+    if (issuingStaffQr) return;
+    setStaffQrError(null);
+
+    if (staffQrToken && !forceReset) {
+      if (mode === 'print') setEducatorQrInstantPrint(true);
+      else setEducatorQrOpen(true);
+      return;
+    }
+
+    setIssuingStaffQr(true);
+    try {
+      const issued = await profileService.issueStaffQrToken();
+      setStaffQrToken(issued.qrToken);
+      if (mode === 'print') setEducatorQrInstantPrint(true);
+      else setEducatorQrOpen(true);
+    } catch (err) {
+      setStaffQrError(
+        err instanceof Error ? err.message : 'Unable to generate your staff QR sign-in pass.',
+      );
+    } finally {
+      setIssuingStaffQr(false);
+    }
+  }
 
   const phoneCountryOptions = useMemo(
     () =>
@@ -1420,58 +1441,154 @@ export function EducatorSettingsPanel({
                   Educator QR Identity Card
                 </h3>
                 <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--ink-muted)' }}>
-                  Preview, copy, or print your MindSpark staff ID pass with your profile photo and
-                  contact QR code.
+                  Generate a scannable MindSpark staff pass to sign in with your camera or gallery.
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{
-                  minHeight: '44px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  touchAction: 'manipulation',
-                }}
-                onClick={() => setEducatorQrOpen(true)}
-              >
-                <QrCode size={17} strokeWidth={2.2} aria-hidden="true" />
-                <span>Generate QR</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {staffQrLoginUrl ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{
+                        minHeight: '44px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        touchAction: 'manipulation',
+                      }}
+                      disabled={issuingStaffQr}
+                      onClick={() => void handleGenerateStaffQr('preview')}
+                    >
+                      <Eye size={16} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Preview</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-cancel"
+                      style={{
+                        minHeight: '44px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        touchAction: 'manipulation',
+                      }}
+                      disabled={issuingStaffQr}
+                      onClick={() => void handleGenerateStaffQr('print')}
+                    >
+                      <Printer size={16} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Print Card</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-cancel"
+                      style={{
+                        minHeight: '44px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        touchAction: 'manipulation',
+                      }}
+                      disabled={issuingStaffQr}
+                      onClick={() => void handleGenerateStaffQr('preview', true)}
+                    >
+                      <RotateCcw size={15} strokeWidth={2.2} aria-hidden="true" />
+                      <span>{issuingStaffQr ? 'Resetting…' : 'Reset'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{
+                      minHeight: '44px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      touchAction: 'manipulation',
+                    }}
+                    disabled={issuingStaffQr}
+                    onClick={() => void handleGenerateStaffQr('preview')}
+                  >
+                    <QrCode size={17} strokeWidth={2.2} aria-hidden="true" />
+                    <span>{issuingStaffQr ? 'Generating…' : 'Generate QR'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            <QRIdentityCardModal
-              open={educatorQrOpen}
-              onClose={() => setEducatorQrOpen(false)}
-              role="educator"
-              fullName={user.fullName}
-              primarySubtitle={getRoleLabel(user.role)}
-              organization="PPDK Universiti Sains Malaysia"
-              avatarUrl={user.avatarUrl}
-              avatarColor="#1E3A8A"
-              qrValue={educatorVCardPayload}
-              qrCaption="Scan staff contact"
-              metaLeft={[
-                { label: 'Centre', value: ORGANIZATION_WORKSPACE.centreName },
-                { label: 'Room', value: user.roomNumber || 'Main Centre' },
-              ]}
-              metaRight={[
-                { label: 'Email', value: user.email },
-                ...(user.officePhone || user.personalPhone
-                  ? [
-                      {
-                        label: 'Phone',
-                        value: formatPhoneForDisplay(user.officePhone || user.personalPhone),
-                      },
-                    ]
-                  : user.qualifications
-                    ? [{ label: 'Qualifications', value: user.qualifications }]
-                    : []),
-              ]}
-              footerLeft="PPDK Universiti Sains Malaysia"
-              footerRight="MindSpark Staff"
-            />
+            {staffQrError && (
+              <div role="alert" className="ms-alert-error" style={{ marginTop: '12px' }}>
+                {staffQrError}
+              </div>
+            )}
+
+            {staffQrLoginUrl && (
+              <>
+                <QRIdentityCardModal
+                  open={educatorQrOpen}
+                  onClose={() => setEducatorQrOpen(false)}
+                  role="educator"
+                  fullName={user.fullName}
+                  primarySubtitle={getRoleLabel(user.role)}
+                  organization="PPDK Universiti Sains Malaysia"
+                  avatarUrl={user.avatarUrl}
+                  avatarColor="#1E3A8A"
+                  qrValue={staffQrLoginUrl}
+                  qrCaption="Scan to sign in"
+                  metaLeft={[
+                    { label: 'Centre', value: ORGANIZATION_WORKSPACE.centreName },
+                    { label: 'Room', value: user.roomNumber || 'Main Centre' },
+                  ]}
+                  metaRight={[
+                    { label: 'Email', value: user.email },
+                    ...(user.officePhone || user.personalPhone
+                      ? [
+                          {
+                            label: 'Phone',
+                            value: formatPhoneForDisplay(user.officePhone || user.personalPhone),
+                          },
+                        ]
+                      : user.qualifications
+                        ? [{ label: 'Qualifications', value: user.qualifications }]
+                        : []),
+                  ]}
+                  footerLeft="PPDK Universiti Sains Malaysia"
+                  footerRight="MindSpark Staff"
+                />
+                <QRIdentityCardPrintPortal
+                  active={educatorQrInstantPrint}
+                  onDone={() => setEducatorQrInstantPrint(false)}
+                  role="educator"
+                  fullName={user.fullName}
+                  primarySubtitle={getRoleLabel(user.role)}
+                  organization="PPDK Universiti Sains Malaysia"
+                  avatarUrl={user.avatarUrl}
+                  avatarColor="#1E3A8A"
+                  qrValue={staffQrLoginUrl}
+                  qrCaption="Scan to sign in"
+                  metaLeft={[
+                    { label: 'Centre', value: ORGANIZATION_WORKSPACE.centreName },
+                    { label: 'Room', value: user.roomNumber || 'Main Centre' },
+                  ]}
+                  metaRight={[
+                    { label: 'Email', value: user.email },
+                    ...(user.officePhone || user.personalPhone
+                      ? [
+                          {
+                            label: 'Phone',
+                            value: formatPhoneForDisplay(user.officePhone || user.personalPhone),
+                          },
+                        ]
+                      : user.qualifications
+                        ? [{ label: 'Qualifications', value: user.qualifications }]
+                        : []),
+                  ]}
+                  footerLeft="PPDK Universiti Sains Malaysia"
+                  footerRight="MindSpark Staff"
+                />
+              </>
+            )}
           </section>
 
           <section

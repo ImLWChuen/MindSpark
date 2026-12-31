@@ -163,6 +163,26 @@ export const profileService = {
     return res.user;
   },
 
+  async issueStaffQrToken(): Promise<{ qrToken: string; expiresAt: string }> {
+    return apiFetch<{ qrToken: string; expiresAt: string }>('/auth/me/qr-token', {
+      method: 'POST',
+    });
+  },
+
+  async loginWithQrToken(qrToken: string): Promise<User> {
+    const res = await apiFetch<LoginResponse>('/auth/qr-login', {
+      method: 'POST',
+      body: JSON.stringify({ qrToken: qrToken.trim() }),
+    });
+    tokenStorage.setSession(res.token, res.refreshToken, res.user);
+    void offlineSyncManager.handleAccountSwitch(res.user.id).catch(() => {});
+    clientLogger.info('Educator/Admin logged in via QR', {
+      username: res.user.username,
+      role: res.user.role,
+    });
+    return res.user;
+  },
+
   async registerEducator(input: RegisterEducatorRequest): Promise<RegisterEducatorResponse> {
     const validated = educatorFormSchema.parse(input);
     return apiFetch<RegisterEducatorResponse>('/auth/register', {
