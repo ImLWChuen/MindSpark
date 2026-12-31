@@ -106,9 +106,11 @@ npm test --workspace=server
 
 Running `npm run db:seed` creates fixed local/demo accounts defined in `server/src/data/database_adapter/seedDemoUsers.ts`:
 
-- **Admin (demo seed):** `admin` or `admin@ppdk.usm.my` / `admin123` (for production deployments, use `npm run db:bootstrap:prod`, which reads `ADMIN_ACCOUNT` and `BOOTSTRAP_ADMIN_PASSWORD` instead)
-- **Educators:** `amina@ppdk.usm.my` / `educator123`, plus seeded team educator accounts
-- **Learners:** accessible via Educator Dashboard launch or Learner QR/PIN entry (`#/learner-login`)
+- **Learners:** `Aiman` / PIN `1234` (accessible via `#/learner-login` or Educator Dashboard launch)
+- **Educators:** `amina@ppdk.usm.my` / `educator123`
+- **Admin:**
+  - Local demo seed (`npm run db:seed` via `seedDemoUsers.ts`): `admin` or `admin@ppdk.usm.my` / `admin123`
+  - Production bootstrap (`npm run db:bootstrap:prod` via `ADMIN_ACCOUNT` / `BOOTSTRAP_ADMIN_PASSWORD`): `admin@mindspark.my` / `adminMS12345`
 
 ## Additional Documentation
 
