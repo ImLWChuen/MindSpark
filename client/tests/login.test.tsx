@@ -25,6 +25,11 @@ describe('LoginScreen (UC-01 + Dual Channel)', () => {
 
     const mediaCol = container.querySelector('.ms-login-media-col');
     expect(mediaCol?.getAttribute('aria-hidden')).toBe('true');
+
+    // MindSpark hero badge renders real HTML Montserrat text (not SVG text <img>) for iPadOS Safari
+    const brandText = container.querySelector('.ms-login-brand-text');
+    expect(brandText?.textContent).toBe('MindSpark');
+    expect(container.querySelector('img[src*="mindspark-logo-wordmark.svg"]')).toBeNull();
   });
 
   it('toggles password visibility with accessible eyeball button', () => {
@@ -81,9 +86,7 @@ describe('LoginScreen (UC-01 + Dual Channel)', () => {
     await waitFor(() => {
       expect(onSuccess).toHaveBeenCalledWith(mockUser);
     });
-    expect(
-      fetchSpy.mock.calls.some((call) => String(call[0]).includes('/auth/login')),
-    ).toBe(true);
+    expect(fetchSpy.mock.calls.some((call) => String(call[0]).includes('/auth/login'))).toBe(true);
   });
 
   it('routes non-email staff username to educator channel in Educator / Admin mode', async () => {
@@ -133,9 +136,7 @@ describe('LoginScreen (UC-01 + Dual Channel)', () => {
     await waitFor(() => {
       expect(onSuccess).toHaveBeenCalledWith(mockUser);
     });
-    expect(
-      fetchSpy.mock.calls.some((call) => String(call[0]).includes('/auth/login')),
-    ).toBe(true);
+    expect(fetchSpy.mock.calls.some((call) => String(call[0]).includes('/auth/login'))).toBe(true);
   });
 
   it('routes Student tab credentials (with or without @) to learner channel and shows gentle error on mismatch', async () => {
@@ -158,11 +159,7 @@ describe('LoginScreen (UC-01 + Dual Channel)', () => {
     });
 
     render(
-      <LoginScreen
-        onLoginSuccess={vi.fn()}
-        onLearnerLoginSuccess={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
+      <LoginScreen onLoginSuccess={vi.fn()} onLearnerLoginSuccess={vi.fn()} onNavigate={vi.fn()} />,
     );
 
     fireEvent.click(screen.getByRole('tab', { name: 'Student' }));
