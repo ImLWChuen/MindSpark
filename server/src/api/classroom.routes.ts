@@ -57,10 +57,19 @@ classroomRouter.get(
   requireAssignedStudent('studentId'),
   async (req, res, next) => {
     try {
+      const activityId =
+        typeof req.query.activityId === 'string' && req.query.activityId.trim()
+          ? req.query.activityId.trim().slice(0, 120)
+          : undefined;
+      const cardId =
+        typeof req.query.cardId === 'string' && req.query.cardId.trim()
+          ? req.query.cardId.trim().slice(0, 120)
+          : undefined;
       const commands = await classroomService.getActiveCommandsForStudent(
         req.user!.sub,
         req.user!.role,
         String(req.params.studentId),
+        { activityId, cardId },
       );
       res.json({ commands });
     } catch (err) {

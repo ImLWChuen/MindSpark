@@ -324,10 +324,31 @@ export class ClassroomService {
     return { command, broadcastDispatched };
   }
 
+  async touchActiveSessionHeartbeat(
+    studentId: string,
+    liveContext?: { activityId?: string; cardId?: string },
+  ): Promise<void> {
+    const openSession = await prisma.session.findFirst({
+      where: { studentId, endedAt: null },
+      orderBy: { startedAt: 'desc' },
+      select: { id: true },
+    });
+    if (!openSession) return;
+    await prisma.session.update({
+      where: { id: openSession.id },
+      data: {
+        lastHeartbeatAt: new Date(),
+        ...(liveContext?.activityId ? { currentActivityId: liveContext.activityId } : {}),
+        ...(liveContext?.cardId ? { currentCardId: liveContext.cardId } : {}),
+      },
+    });
+  }
+
   async getActiveCommandsForStudent(
     actorId: string,
     actorRole: UserRole,
     studentId: string,
+    liveContext?: { activityId?: string; cardId?: string },
   ): Promise<ClassroomCommandRecord[]> {
     const student = await this.studentRepo.findById(studentId);
     if (!student) {
@@ -339,11 +360,63 @@ export class ClassroomService {
         throw new ForbiddenError('You are not assigned to this learner.');
       }
     }
+    if (liveContext) {
+      await this.touchActiveSessionHeartbeat(student.id, liveContext).catch(() => {});
+    }
     return this.commandRepo.listActiveCommandsForStudent(
       student.id,
       student.classroomGroup,
       student.assignedEducators,
     );
+  }
+
+  async getActiveCommandsForLearner(
+    studentId: string,
+    liveContext?: { activityId?: string; cardId?: string },
+  ): Promise<ClassroomCommandRecord[]> {
+    const student = await this.studentRepo.findById(studentId);
+    if (!student || !student.isActive) {
+      throw new NotFoundError('Learner not found.');
+    }
+    await this.touchActiveSessionHeartbeat(student.id, liveContext).catch(() => {});
+    return this.commandRepo.listActiveCommandsForStudent(
+      student.id,
+      student.classroomGroup,
+      student.assignedEducators,
+    );
+  }
+
+  async acknowledgeCommandAsLearner(
+    studentId: string,
+    input: { commandId: string; deviceId: string; latencyMs?: number },
+  ): Promise<ClassroomCommandAckRecord> {
+    const student = await this.studentRepo.findById(studentId);
+    if (!student || !student.isActive) {
+      throw new NotFoundError('Learner not found.');
+    }
+    const command = await this.commandRepo.findCommandById(input.commandId);
+    if (!command) {
+      throw new NotFoundError('Classroom command not found.');
+    }
+    const issuerAuthorizedForStudent =
+      command.issuerRole === 'ADMIN' || student.assignedEducators.includes(command.issuerId);
+    const studentInScope =
+      (command.targetScope === 'STUDENT' && command.targetStudentId === student.id) ||
+      (command.targetScope === 'CLASSROOM' &&
+        Boolean(command.classroomGroup) &&
+        student.classroomGroup === command.classroomGroup) ||
+      command.targetScope === 'ALL_ASSIGNED';
+
+    if (!issuerAuthorizedForStudent || !studentInScope) {
+      throw new ForbiddenError('This classroom command does not apply to the specified learner.');
+    }
+
+    return this.commandRepo.acknowledgeCommand({
+      commandId: input.commandId,
+      studentId: student.id,
+      deviceId: input.deviceId,
+      latencyMs: input.latencyMs,
+    });
   }
 
   async acknowledgeCommand(

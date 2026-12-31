@@ -21,7 +21,7 @@ import type {
   VisualScheduleRecord,
 } from '@shared/models/index.js';
 import type { LearningGoalStatus } from '@shared/types/report.types.js';
-import { apiFetch } from '@infra/authentication/index.js';
+import { apiFetch, isLearnerSessionActive, learnerApiFetch } from '@infra/authentication/index.js';
 
 export interface LiveMonitorResponse {
   generatedAt: string;
@@ -49,9 +49,22 @@ export const classroomService = {
     });
   },
 
-  async getActiveCommandsForStudent(studentId: string): Promise<ClassroomCommandRecord[]> {
+  async getActiveCommandsForStudent(
+    studentId: string,
+    liveContext?: { activityId?: string; cardId?: string },
+  ): Promise<ClassroomCommandRecord[]> {
+    const params = new URLSearchParams();
+    if (liveContext?.activityId) params.set('activityId', liveContext.activityId);
+    if (liveContext?.cardId) params.set('cardId', liveContext.cardId);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    if (isLearnerSessionActive()) {
+      const res = await learnerApiFetch<{ commands: ClassroomCommandRecord[] }>(
+        `/learner-auth/me/commands${qs}`,
+      );
+      return res.commands;
+    }
     const res = await apiFetch<{ commands: ClassroomCommandRecord[] }>(
-      `/classroom/students/${encodeURIComponent(studentId)}/commands`,
+      `/classroom/students/${encodeURIComponent(studentId)}/commands${qs}`,
     );
     return res.commands;
   },
@@ -60,6 +73,19 @@ export const classroomService = {
     commandId: string,
     input: { studentId: string; deviceId?: string; latencyMs?: number },
   ): Promise<ClassroomCommandAckRecord> {
+    if (isLearnerSessionActive()) {
+      const res = await learnerApiFetch<{ ack: ClassroomCommandAckRecord }>(
+        `/learner-auth/me/commands/${encodeURIComponent(commandId)}/ack`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            deviceId: input.deviceId ?? 'learner-device',
+            ...(input.latencyMs !== undefined ? { latencyMs: input.latencyMs } : {}),
+          }),
+        },
+      );
+      return res.ack;
+    }
     const res = await apiFetch<{ ack: ClassroomCommandAckRecord }>(
       `/classroom/commands/${encodeURIComponent(commandId)}/ack`,
       {

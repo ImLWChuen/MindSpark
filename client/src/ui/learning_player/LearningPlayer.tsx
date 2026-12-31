@@ -66,6 +66,7 @@ import {
 } from '@service/learning_engine/index.js';
 import { offlineSyncManager } from '@service/sync_manager/index.js';
 import { classroomService } from '@service/classroom_service/index.js';
+import { learnerAuthService } from '@service/learner_auth/index.js';
 import { evaluateAdaptiveReward, feedbackService } from '@service/feedback_service/index.js';
 import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import { StickerArtwork } from './artwork/index.js';
@@ -87,6 +88,7 @@ import {
   LEARNER_BACKGROUND_OPTIONS,
   readStoredLearnerBackground,
 } from '@ui/learner_home/learnerBackgrounds.js';
+import { LivePingBadge, useLivePingPreference } from '@ui/learner_home/LivePingBadge.js';
 import { sensorySound } from '@ui/rewards_feedback/soundSynthesizer.js';
 import './LearningPlayer.css';
 
@@ -269,6 +271,7 @@ export function LearningPlayer({
 
   const { t, locale } = useI18n();
   const { isCalmMode, toggleCalmMode } = useCalmMode();
+  const [showLivePing] = useLivePingPreference(student.id);
   const resolvedTheme = useMemo(
     () => resolveLearnerTheme(student, { calmMode: isCalmMode }),
     [student, isCalmMode],
@@ -872,9 +875,12 @@ export function LearningPlayer({
 
     async function checkCommands() {
       try {
-        const commands = await classroomService.getActiveCommandsForStudent(student.id);
-        if (!active || !Array.isArray(commands)) return;
         const activeCard = currentQuestionRef.current;
+        const commands = await classroomService.getActiveCommandsForStudent(student.id, {
+          activityId: effectiveActivity.id,
+          cardId: activeCard?.id,
+        });
+        if (!active || !Array.isArray(commands)) return;
         const pauseCmd = commands.find((c) => c.commandType === 'GLOBAL_PAUSE');
         const resumeCmd = commands.find((c) => c.commandType === 'RESUME');
         if (pauseCmd && (!resumeCmd || pauseCmd.issuedAt > resumeCmd.issuedAt)) {
@@ -940,7 +946,13 @@ export function LearningPlayer({
       active = false;
       window.clearInterval(timer);
     };
-  }, [student.id, sessionState.status, pendingCheckpoint, checkingSavedProgress]);
+  }, [
+    student.id,
+    effectiveActivity.id,
+    sessionState.status,
+    pendingCheckpoint,
+    checkingSavedProgress,
+  ]);
 
   const summary = computeAttemptSummary(sessionState);
   const completionRewardPreview = useMemo(() => {
@@ -1072,6 +1084,7 @@ export function LearningPlayer({
                   <span>Audio Required</span>
                 </span>
               )}
+              <LivePingBadge enabled={showLivePing} compact />
             </div>
             <div className="lp-activity-title">
               <span>{activity.title}</span>
@@ -1902,7 +1915,9 @@ export function LearningPlayer({
       {activePauseCommand && (
         <GlobalPauseOverlay
           command={activePauseCommand}
-          onEducatorResume={() => void handleEducatorResumePause()}
+          onEducatorResume={
+            learnerAuthService.isActive() ? undefined : () => void handleEducatorResumePause()
+          }
         />
       )}
 

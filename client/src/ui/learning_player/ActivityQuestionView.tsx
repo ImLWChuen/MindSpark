@@ -135,7 +135,9 @@ export function ActivityQuestionView({
       : question.promptText;
   const spokenPrompt = question.promptAudioText ?? displayPromptText;
   const tierConfig = TIER_EXPERIENCE_CONFIG[developmentalTier];
-  const wordSpans = useMemo(() => buildWordSpans(displayPromptText), [displayPromptText]);
+  // Follow-along highlight bar tracks the exact spoken transcript so highlighted words never
+  // diverge in vocabulary or punctuation/emoji count from the recorded audio clip.
+  const wordSpans = useMemo(() => buildWordSpans(spokenPrompt), [spokenPrompt]);
   const [highlightedWordIdx, setHighlightedWordIdx] = useState<number>(-1);
   const [playbackNotice, setPlaybackNotice] = useState<string | null>(null);
   const [dragHoverDrop, setDragHoverDrop] = useState<boolean>(false);
@@ -161,7 +163,7 @@ export function ActivityQuestionView({
       volume: narrationVolume,
       onWordBoundary: (charIndex) => {
         if (!tierConfig.wordHighlightingDefault) return;
-        const idx = resolveWordSpanIndex(wordSpans, charIndex, spokenPrompt, displayPromptText);
+        const idx = resolveWordSpanIndex(wordSpans, charIndex, spokenPrompt, spokenPrompt);
         if (idx >= 0) {
           setHighlightedWordIdx(idx);
         }

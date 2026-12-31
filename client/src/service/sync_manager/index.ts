@@ -7,7 +7,13 @@
  */
 import type { LearningEventInput } from '@shared/models/index.js';
 import type { TelemetryBatchIngestResponse } from '@shared/types/index.js';
-import { apiFetch, tokenStorage } from '@infra/authentication/index.js';
+import {
+  apiFetch,
+  isLearnerSessionActive,
+  learnerApiFetch,
+  learnerTokenStorage,
+  tokenStorage,
+} from '@infra/authentication/index.js';
 import { ApiClientError } from '@infra/error_handling/index.js';
 import { clientLogger } from '@infra/logging_audit/index.js';
 import {
@@ -59,6 +65,15 @@ export type TelemetryBatchSender = (
 ) => Promise<TelemetryBatchIngestResponse>;
 
 function defaultBatchSender(events: LearningEventInput[]): Promise<TelemetryBatchIngestResponse> {
+  if (isLearnerSessionActive()) {
+    return learnerApiFetch<TelemetryBatchIngestResponse>(
+      '/learner-auth/me/telemetry/events/batch',
+      {
+        method: 'POST',
+        body: JSON.stringify({ events }),
+      },
+    );
+  }
   return apiFetch<TelemetryBatchIngestResponse>('/telemetry/events/batch', {
     method: 'POST',
     body: JSON.stringify({ events }),
@@ -66,7 +81,7 @@ function defaultBatchSender(events: LearningEventInput[]): Promise<TelemetryBatc
 }
 
 function getActiveAccountId(): string {
-  return tokenStorage.getUser()?.id ?? 'anonymous-device';
+  return tokenStorage.getUser()?.id ?? learnerTokenStorage.getLearner()?.id ?? 'anonymous-device';
 }
 
 function isBrowserOnline(): boolean {

@@ -11,34 +11,43 @@ import {
   PrismaAttemptRepository,
   PrismaSessionRepository,
 } from '@data/repositories/learning.repositories.js';
+import { PrismaTelemetryRepository } from '@data/repositories/telemetry.repositories.js';
 import {
   loginRateLimiter,
   requireLearnerAuth,
   sha256Token,
   signLearnerAccessToken,
   signLearnerRefreshToken,
+  telemetryRateLimiter,
   verifyLearnerRefreshToken,
   verifyPassword,
 } from '@infra/authentication/index.js';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '@infra/error_handling/index.js';
 import { setServerTiming } from '@infra/monitoring/serverTiming.js';
 import { recordAudit } from '@infra/logging_audit/index.js';
+import { ClassroomService } from '@service/classroom_service/index.js';
 import { feedbackService } from '@service/feedback_service/index.js';
 import { LearningEngineService } from '@service/learning_engine/index.js';
 import { ProfileService } from '@service/profile_service/index.js';
+import { MAX_TELEMETRY_BATCH_SIZE, TelemetryService } from '@service/telemetry_service/index.js';
 import {
   LEARNER_BACKGROUNDS,
+  LEARNING_EVENT_TYPES,
   SENSORY_FONT_FAMILIES,
   SENSORY_INPUT_MODES,
   SENSORY_TONE_PROFILES,
   SENSORY_VISUAL_THEMES,
+  type LearningEventInput,
   type Student,
 } from '@shared/models/index.js';
+import type { TelemetryBatchIngestResponse } from '@shared/types/index.js';
 
 const studentRepo = new PrismaStudentRepository();
 const activityRepo = new PrismaActivityRepository();
 const assignmentRepo = new PrismaAssignmentRepository();
 const profileService = new ProfileService(new PrismaUserRepository(), studentRepo);
+const classroomService = new ClassroomService(studentRepo);
+const telemetryService = new TelemetryService(new PrismaTelemetryRepository(), studentRepo);
 const learningEngineService = new LearningEngineService(
   new PrismaSessionRepository(),
   new PrismaAttemptRepository(),
@@ -674,6 +683,154 @@ learnerAuthRouter.post('/me/caregiver-notes', async (req, res, next) => {
     next(err);
   }
 });
+
+const learnerAckCommandSchema = z
+  .object({
+    deviceId: z.string().min(1).max(120).default('learner-device'),
+    latencyMs: z.number().int().min(0).max(60_000).optional(),
+  })
+  .strict();
+
+const learnerTelemetryEventSchema = z
+  .object({
+    eventId: z.string().uuid(),
+    studentId: z.string().min(1).max(120),
+    sessionId: z.string().min(1).max(120).optional(),
+    lessonId: z.string().min(1).max(120),
+    cardId: z.string().min(1).max(120),
+    timestampUtc: z.string().datetime({ offset: true }),
+    eventType: z.enum(LEARNING_EVENT_TYPES as unknown as [string, ...string[]]),
+    latencyMs: z.number().int().min(0).max(86_400_000).optional(),
+    attemptNumber: z.number().int().min(0).max(100).optional(),
+    activeSensorySnapshot: learnerSensoryConfigSchema,
+    schemaVersion: z.number().int().min(1).max(10).optional().default(1),
+    clientSeq: z.number().int().min(0).optional(),
+    deviceId: z.string().max(120).optional(),
+    idempotencyKey: z.string().max(160).optional(),
+    payload: z.record(z.unknown()).optional(),
+  })
+  .strict();
+
+const learnerTelemetryBatchSchema = z
+  .object({
+    events: z.array(z.unknown()).min(1).max(MAX_TELEMETRY_BATCH_SIZE),
+  })
+  .strict();
+
+// Active unexpired classroom live commands ("Eyes on Teacher", Send Hint, Unlock Next) for this learner
+learnerAuthRouter.get('/me/commands', async (req, res, next) => {
+  try {
+    const studentId = req.learnerId!;
+    const activityId =
+      typeof req.query.activityId === 'string' && req.query.activityId.trim()
+        ? req.query.activityId.trim().slice(0, 120)
+        : undefined;
+    const cardId =
+      typeof req.query.cardId === 'string' && req.query.cardId.trim()
+        ? req.query.cardId.trim().slice(0, 120)
+        : undefined;
+    const commands = await classroomService.getActiveCommandsForLearner(studentId, {
+      activityId,
+      cardId,
+    });
+    res.json({ commands });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Learner acknowledgement of a live classroom command
+learnerAuthRouter.post('/me/commands/:commandId/ack', async (req, res, next) => {
+  try {
+    const studentId = req.learnerId!;
+    const body = learnerAckCommandSchema.parse(req.body ?? {});
+    const ack = await classroomService.acknowledgeCommandAsLearner(studentId, {
+      commandId: String(req.params.commandId),
+      deviceId: body.deviceId,
+      latencyMs: body.latencyMs,
+    });
+    res.json({ ack });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Learner-scoped telemetry batch ingestion so Live Classroom Monitor tracks card progress, retries, and Calm Corner live
+learnerAuthRouter.post(
+  '/me/telemetry/events/batch',
+  telemetryRateLimiter(),
+  async (req, res, next) => {
+    try {
+      const learnerId = req.learnerId!;
+      const { events: rawEvents } = learnerTelemetryBatchSchema.parse(req.body);
+      const parsedValid: Array<{ originalIndex: number; event: LearningEventInput }> = [];
+      const schemaRejected: TelemetryBatchIngestResponse['rejected'] = [];
+
+      rawEvents.forEach((raw, index) => {
+        const result = learnerTelemetryEventSchema.safeParse(raw);
+        if (result.success) {
+          if (result.data.studentId !== learnerId) {
+            schemaRejected.push({
+              eventId: result.data.eventId,
+              index,
+              reason: 'Event studentId does not match authenticated learner.',
+            });
+            return;
+          }
+          parsedValid.push({
+            originalIndex: index,
+            event: result.data as unknown as LearningEventInput,
+          });
+        } else {
+          const eventId =
+            raw &&
+            typeof raw === 'object' &&
+            typeof (raw as { eventId?: unknown }).eventId === 'string'
+              ? (raw as { eventId: string }).eventId
+              : undefined;
+          schemaRejected.push({
+            eventId,
+            index,
+            reason: result.error.issues[0]?.message ?? 'Invalid learning event payload',
+          });
+        }
+      });
+
+      let serviceResult: TelemetryBatchIngestResponse = {
+        accepted: 0,
+        duplicates: 0,
+        rejected: [],
+      };
+      if (parsedValid.length > 0) {
+        const { actorId, actorRole } = await resolveOwningStaffActor(learnerId);
+        const batchResult = await telemetryService.ingestBatch(
+          actorId,
+          actorRole,
+          parsedValid.map((p) => p.event),
+        );
+        serviceResult = {
+          accepted: batchResult.accepted,
+          duplicates: batchResult.duplicates,
+          rejected: batchResult.rejected.map((r) => ({
+            ...r,
+            index: parsedValid[r.index]?.originalIndex ?? r.index,
+          })),
+        };
+      }
+
+      const rejected = [...schemaRejected, ...serviceResult.rejected].sort(
+        (a, b) => a.index - b.index,
+      );
+      res.status(200).json({
+        accepted: serviceResult.accepted,
+        duplicates: serviceResult.duplicates,
+        rejected,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 // Explicit guard so attempts to query another studentId under this router always return 403
 learnerAuthRouter.get('/me/students/:studentId/*', async (req, res, next) => {

@@ -14,6 +14,7 @@ import {
   resolveTimelineCharIndex,
   selectPreferredVoice,
 } from '@ui/learning_player/audioPrompt.js';
+import { classifyPingQuality } from '@ui/learner_home/LivePingBadge.js';
 import { createShuffleBag, PRAISE_LINES } from '@ui/learning_player/voice/praiseLines.js';
 import { voiceKey } from '@ui/learning_player/voice/voiceKey.js';
 import { listVoiceLines } from '@ui/learning_player/voice/voiceLines.js';
@@ -113,6 +114,16 @@ describe('Recorded voice', () => {
     expect(nearStart?.charIndex).toBe(0);
     const nearEnd = resolveTimelineCharIndex(timeline, 4.85, 5.0);
     expect(nearEnd?.charIndex).toBe(line.lastIndexOf('wait?'));
+  });
+
+  it('classifies live ping latency into green (good), yellow (fair), and red (laggy)', () => {
+    expect(classifyPingQuality(45, false)).toBe('good');
+    expect(classifyPingQuality(150, false)).toBe('good');
+    expect(classifyPingQuality(240, false)).toBe('fair');
+    expect(classifyPingQuality(350, false)).toBe('fair');
+    expect(classifyPingQuality(480, false)).toBe('laggy');
+    expect(classifyPingQuality(null, true)).toBe('laggy');
+    expect(classifyPingQuality(null, false)).toBe('measuring');
   });
 });
 

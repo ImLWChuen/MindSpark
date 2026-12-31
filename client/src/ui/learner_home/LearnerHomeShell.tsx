@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Activity as ActivityIcon,
   CheckCircle2,
   Clock,
   CloudOff,
@@ -49,6 +50,7 @@ import {
   readStoredLearnerBackground,
   writeStoredLearnerBackground,
 } from './learnerBackgrounds.js';
+import { LivePingBadge, useLivePingPreference } from './LivePingBadge.js';
 
 const WhiteboardView = lazy(() =>
   import('@ui/whiteboard/WhiteboardView.js').then((m) => ({
@@ -223,6 +225,7 @@ export function LearnerHomeShell({
   const [parentNoteSending, setParentNoteSending] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
   const [calendarDayKey, setCalendarDayKey] = useState<string>(() => getLocalCalendarDayKey());
+  const [showLivePing, setShowLivePing] = useLivePingPreference(student.id);
   const { locale, setLocale, t } = useI18n();
   const { isCalmMode, toggleCalmMode } = useCalmMode();
 
@@ -276,9 +279,12 @@ export function LearnerHomeShell({
   }, [student.id]);
 
   const refreshData = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoading(true);
-      setLoadError(null);
+    async (signal?: AbortSignal, options?: { silent?: boolean }) => {
+      const silent = Boolean(options?.silent);
+      if (!silent) {
+        setLoading(true);
+        setLoadError(null);
+      }
       setTokenBoard(feedbackService.getTokenBoard(student.id));
       setLatestPraise(feedbackService.getEducatorPraise(student.id));
       setSelectedMood(feedbackService.getLatestMood(student.id)?.mood ?? null);
@@ -297,15 +303,18 @@ export function LearnerHomeShell({
         setTokenBoard(remoteBoard);
         if (remotePraise) setLatestPraise(remotePraise);
         setSchedules(remoteSchedules);
+        if (silent) setLoadError(null);
       } catch (err) {
         if (signal?.aborted) return;
-        setLoadError(
-          err instanceof Error
-            ? err.message
-            : 'Could not load your activities right now. Please try again.',
-        );
+        if (!silent) {
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : 'Could not load your activities right now. Please try again.',
+          );
+        }
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (!signal?.aborted && !silent) setLoading(false);
       }
     },
     [student.id, refreshSyncBadge],
@@ -324,13 +333,35 @@ export function LearnerHomeShell({
       entry.abortTimer = null;
     }
     const currentEntry = entry;
-    const onOnline = () => refreshSyncBadge();
+    let pollController: AbortController | null = null;
+
+    const triggerSilentRefresh = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      pollController?.abort();
+      pollController = new AbortController();
+      void refreshData(pollController.signal, { silent: true });
+    };
+
+    const autoRefreshTimer = window.setInterval(triggerSilentRefresh, 20_000);
+    const onOnline = () => {
+      refreshSyncBadge();
+      triggerSilentRefresh();
+    };
     const onOffline = () => refreshSyncBadge();
     const onQueueChanged = () => refreshSyncBadge();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerSilentRefresh();
+      }
+    };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     window.addEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      window.clearInterval(autoRefreshTimer);
+      pollController?.abort();
       currentEntry.abortTimer = window.setTimeout(() => {
         if (initialLoadRef.current === currentEntry) {
           currentEntry.controller.abort();
@@ -340,6 +371,7 @@ export function LearnerHomeShell({
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener(OFFLINE_QUEUE_CHANGED_EVENT, onQueueChanged);
+      document.removeEventListener('visibilitychange', onVisibility);
       stopSpeech();
     };
   }, [refreshData, refreshSyncBadge, student.id]);
@@ -595,6 +627,7 @@ export function LearnerHomeShell({
                     {t('home.displayLocked')}
                   </span>
                 )}
+                <LivePingBadge enabled={showLivePing} />
               </div>
             </div>
           </div>
@@ -705,6 +738,19 @@ export function LearnerHomeShell({
                 )}
                 <button
                   type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={showLivePing}
+                  className="ms-learner-menu-item"
+                  onClick={() => {
+                    setShowLivePing(!showLivePing);
+                    setSettingsMenuOpen(false);
+                  }}
+                >
+                  <ActivityIcon size={16} aria-hidden="true" />
+                  <span>{showLivePing ? 'Live Ping: On' : 'Live Ping: Off'}</span>
+                </button>
+                <button
+                  type="button"
                   role="menuitem"
                   className="ms-learner-menu-item"
                   onClick={() => {
@@ -785,6 +831,27 @@ export function LearnerHomeShell({
                     {code === 'en' ? 'EN' : 'BM'}
                   </button>
                 ))}
+              </div>
+            </div>
+            <div className="ms-learner-sensory-group">
+              <span className="ms-learner-sensory-label">Live Ping</span>
+              <div className="ms-seg-track" role="group" aria-label="Live Ping">
+                <button
+                  type="button"
+                  className="ms-seg-btn"
+                  aria-pressed={!showLivePing}
+                  onClick={() => setShowLivePing(false)}
+                >
+                  Off
+                </button>
+                <button
+                  type="button"
+                  className="ms-seg-btn"
+                  aria-pressed={showLivePing}
+                  onClick={() => setShowLivePing(true)}
+                >
+                  On
+                </button>
               </div>
             </div>
             <button

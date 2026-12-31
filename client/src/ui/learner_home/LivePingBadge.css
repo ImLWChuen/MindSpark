@@ -1,0 +1,68 @@
+.ms-live-ping {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.ms-live-ping--compact {
+  padding: 2px 8px;
+  font-size: 0.74rem;
+}
+
+.ms-live-ping-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ms-live-ping--good {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #15803d;
+}
+
+.ms-live-ping--good .ms-live-ping-dot {
+  background: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22);
+}
+
+.ms-live-ping--fair {
+  background: #fefce8;
+  border-color: #fde68a;
+  color: #a16207;
+}
+
+.ms-live-ping--fair .ms-live-ping-dot {
+  background: #eab308;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.24);
+}
+
+.ms-live-ping--laggy {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.ms-live-ping--laggy .ms-live-ping-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22);
+}
+
+.ms-live-ping--measuring {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+.ms-live-ping--measuring .ms-live-ping-dot {
+  background: #94a3b8;
+}

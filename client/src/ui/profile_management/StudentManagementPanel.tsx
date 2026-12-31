@@ -66,6 +66,7 @@ import { ProfilePhotoCropModal } from '@ui/educator_dashboard/ProfilePhotoCropMo
 import { LearnerHomeAccessCard } from './LearnerHomeAccessCard.js';
 import { EducatorCbrPanel } from './EducatorCbrPanel.js';
 import { BatchQrPrintButton } from './BatchQrPrintButton.js';
+import { LivePingBadge, useLivePingPreference } from '@ui/learner_home/LivePingBadge.js';
 import './ManagementPanels.css';
 
 const AVATAR_COLORS = [...GOOGLE_PROFILE_COLORS];
@@ -237,6 +238,7 @@ export function StudentManagementPanel({
   const { shakeClassName, triggerShake } = useDenialShake();
   const { pushToast } = useToast();
   const { isCalmMode, toggleCalmMode } = useCalmMode();
+  const [selectedLivePing, setSelectedLivePing] = useLivePingPreference(selectedStudent?.id ?? '');
 
   const prefSeqByStudentRef = useRef<Record<string, number>>({});
 
@@ -1296,6 +1298,47 @@ export function StudentManagementPanel({
                           >
                             <Wind size={15} strokeWidth={2} aria-hidden="true" />
                             <span>{isCalmMode ? 'Calm Mode: On' : 'Turn On Calm Mode'}</span>
+                          </button>
+                        </div>
+
+                        <div
+                          className="ms-ws-setting-row"
+                          style={{
+                            paddingTop: '12px',
+                            marginTop: '12px',
+                            minHeight: 'auto',
+                            borderTop: '1px solid var(--apple-separator, #e5e5ea)',
+                          }}
+                        >
+                          <div className="ms-ws-setting-copy">
+                            <span
+                              className="ms-ws-setting-name"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                            >
+                              <span>Show Live Ping / Latency</span>
+                              <LivePingBadge enabled={selectedLivePing} compact />
+                            </span>
+                            <span className="ms-ws-setting-desc">
+                              Displays a live connection badge on this device (Green: good, Yellow:
+                              slow, Red: laggy).
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={selectedLivePing}
+                            aria-label="Show Live Ping / Latency"
+                            className="ms-ws-switch-btn"
+                            onClick={() => setSelectedLivePing(!selectedLivePing)}
+                          >
+                            <span
+                              className={`ms-switch-track ${
+                                selectedLivePing ? 'ms-switch-track--on' : ''
+                              }`}
+                              aria-hidden="true"
+                            >
+                              <span className="ms-switch-thumb" />
+                            </span>
                           </button>
                         </div>
                       </div>
