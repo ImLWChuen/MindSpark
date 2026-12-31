@@ -108,7 +108,18 @@ export type LearnerBackgroundId =
   | 'scene_happy_farm'
   | 'scene_sunny_school'
   | 'scene_cozy_home'
-  | 'scene_green_park';
+  | 'scene_green_park'
+  | 'scene_river'
+  | 'scene_desert'
+  | 'scene_sea'
+  | 'scene_underwater'
+  | 'scene_mountains'
+  | 'scene_snow'
+  | 'scene_northern_lights'
+  | 'scene_autumn'
+  | 'scene_winter'
+  | 'scene_night_city'
+  | 'scene_space';
 
 export const LEARNER_BACKGROUNDS: readonly LearnerBackgroundId[] = [
   'default',
@@ -120,6 +131,17 @@ export const LEARNER_BACKGROUNDS: readonly LearnerBackgroundId[] = [
   'scene_sunny_school',
   'scene_cozy_home',
   'scene_green_park',
+  'scene_river',
+  'scene_desert',
+  'scene_sea',
+  'scene_underwater',
+  'scene_mountains',
+  'scene_snow',
+  'scene_northern_lights',
+  'scene_autumn',
+  'scene_winter',
+  'scene_night_city',
+  'scene_space',
 ] as const;
 
 export const SENSORY_TONE_PROFILES: readonly SensoryToneProfile[] = [

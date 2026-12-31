@@ -3,12 +3,10 @@ import {
   Car,
   Check,
   Heart,
-  Hexagon,
   MousePointerClick,
   PawPrint,
   RotateCcw,
   Sparkles,
-  Square,
   Utensils,
   Wind,
 } from 'lucide-react';
@@ -26,7 +24,6 @@ export interface CalmCornerModalProps {
 }
 
 type CalmActivityTab = 'breathing' | 'bubbles' | 'clicker';
-type BreathShape = 'square' | 'polygon';
 type ClickerCategory = 'animal' | 'vehicle' | 'food';
 
 interface ClickerItem {
@@ -189,17 +186,6 @@ const SQUARE_VERTICES: readonly [number, number][] = [
   [24, 36],
 ];
 
-// 6 vertices for Polygon (Hexagon) Breathing inside 220x220 viewBox (top point up)
-const HEXAGON_VERTICES: readonly [number, number][] = Array.from({ length: 6 }, (_, i) => {
-  const angleRad = ((-90 + i * 60) * Math.PI) / 180;
-  return [
-    Number((110 + 88 * Math.cos(angleRad)).toFixed(2)),
-    Number((110 + 88 * Math.sin(angleRad)).toFixed(2)),
-  ] as [number, number];
-});
-
-const HEXAGON_PATH = `${HEXAGON_VERTICES.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ')} Z`;
-
 function interpolatePolygonPoint(
   vertices: readonly [number, number][],
   normalizedProgress: number,
@@ -288,7 +274,6 @@ const BUBBLE_ROW_THEMES = ['sky', 'green', 'gold', 'purple'] as const;
 export function CalmCornerModal({ studentName, onResume }: CalmCornerModalProps) {
   const { isCalmMode } = useCalmMode();
   const [activityTab, setActivityTab] = useState<CalmActivityTab>('breathing');
-  const [breathShape, setBreathShape] = useState<BreathShape>('square');
   const [countdownMinutes, setCountdownMinutes] = useState<1 | 2 | 3>(1);
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
@@ -378,7 +363,7 @@ export function CalmCornerModal({ studentName, onResume }: CalmCornerModalProps)
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [activityTab, breathShape]);
+  }, [activityTab]);
 
   function toggleBubble(idx: number) {
     setPoppedBubbles((prev) => {
@@ -417,11 +402,10 @@ export function CalmCornerModal({ studentName, onResume }: CalmCornerModalProps)
   const activePhase = BOX_BREATH_PHASES[breathIndex];
 
   const cycleProgress = cycleElapsed / FULL_CYCLE_MS;
-  const outlinePathD = breathShape === 'square' ? ROUNDED_SQUARE_PATH : HEXAGON_PATH;
-  const fallbackVertices = breathShape === 'square' ? SQUARE_VERTICES : HEXAGON_VERTICES;
+  const outlinePathD = ROUNDED_SQUARE_PATH;
 
   // Compute exact playhead position along the SVG path (with clean math fallback in jsdom)
-  let tracerPoint = interpolatePolygonPoint(fallbackVertices, cycleProgress);
+  let tracerPoint = interpolatePolygonPoint(SQUARE_VERTICES, cycleProgress);
   const pathEl = breathTrackPathRef.current;
   if (
     pathEl &&
@@ -545,43 +529,12 @@ export function CalmCornerModal({ studentName, onResume }: CalmCornerModalProps)
 
         {activityTab === 'breathing' ? (
           <div className="ms-box-breath-stage" data-testid="box-breathing-stage">
-            <div className="ms-breath-shape-toggle" role="group" aria-label="Breathing shape">
-              <button
-                type="button"
-                className={`ms-breath-shape-btn ${
-                  breathShape === 'square' ? 'ms-breath-shape-btn--active' : ''
-                }`}
-                aria-pressed={breathShape === 'square'}
-                onClick={() => {
-                  setBreathShape('square');
-                  setBreathElapsedMs(0);
-                }}
-              >
-                <Square size={15} strokeWidth={2.4} aria-hidden="true" />
-                <span>Square</span>
-              </button>
-              <button
-                type="button"
-                className={`ms-breath-shape-btn ${
-                  breathShape === 'polygon' ? 'ms-breath-shape-btn--active' : ''
-                }`}
-                aria-pressed={breathShape === 'polygon'}
-                onClick={() => {
-                  setBreathShape('polygon');
-                  setBreathElapsedMs(0);
-                }}
-              >
-                <Hexagon size={15} strokeWidth={2.4} aria-hidden="true" />
-                <span>Polygon</span>
-              </button>
-            </div>
-
             <div className="ms-box-breath-visual">
               <svg
                 className="ms-box-breath-svg"
                 viewBox="0 0 220 220"
                 role="img"
-                aria-label={`${breathShape === 'square' ? 'Box breathing square' : 'Polygon breathing hexagon'}: ${activePhase.label}, ${phaseSecondsLeft} seconds`}
+                aria-label={`Box breathing square: ${activePhase.label}, ${phaseSecondsLeft} seconds`}
               >
                 <defs>
                   <linearGradient

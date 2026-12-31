@@ -79,7 +79,7 @@ export default defineConfig({
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'scene-backgrounds',
-              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
           {

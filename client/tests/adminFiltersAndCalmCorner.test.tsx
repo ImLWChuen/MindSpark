@@ -171,12 +171,10 @@ describe('CalmCornerModal Box Breathing & Duolingo-styled fidget games', () => {
       </CalmModeProvider>,
     );
 
-    // Box Breathing Square default + Polygon toggle
+    // Box Breathing Square only (Polygon switcher removed)
     expect(screen.getByTestId('box-breathing-stage')).toBeTruthy();
     expect(screen.getByRole('img', { name: /Box breathing square/i })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /Polygon/i }));
-    expect(screen.getByRole('img', { name: /Polygon breathing hexagon/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Polygon/i })).toBeNull();
 
     // Tactile Bubbles progress bar & popping
     fireEvent.click(screen.getByRole('tab', { name: /Tactile Bubbles/i }));
