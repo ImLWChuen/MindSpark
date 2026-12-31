@@ -532,8 +532,13 @@ export class OfflineSyncManager {
       } else if (document.visibilityState === 'visible') {
         const accountId = resolveAccountId();
         if (accountId) {
+          const sessionVersion = this.accountSessionVersion;
           void this.refreshCounts(accountId).then(() => {
-            if (isBrowserOnline()) {
+            if (
+              sessionVersion === this.accountSessionVersion &&
+              this.lifecycleCleanup === dispose &&
+              isBrowserOnline()
+            ) {
               void this.flushPendingEvents(accountId);
             }
           });

@@ -76,16 +76,18 @@ ui.* -> service.* -> data.*
 
 ## Quick Start
 
-1. Configure `server/.env` with your PostgreSQL `DATABASE_URL` and `DIRECT_URL` (e.g., Supabase PostgreSQL), `JWT_SECRET`, and optional SMTP settings for password reset emails. Never commit `server/.env`.
-2. Install dependencies, generate the Prisma client, push schema, seed demo records, and start both dev servers:
+1. Configure `server/.env` with `DATABASE_URL` and `DIRECT_URL` (used by Prisma CLI commands), and export `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, and optional SMTP settings in your shell before starting `npm run dev` (the Express dev server reads `process.env` directly). Never commit `server/.env`.
+2. Install dependencies, generate the Prisma client, deploy PostgreSQL migrations (including all Supabase Row-Level Security migrations), seed demo records, and start both dev servers:
 
 ```bash
 npm install
 npm run db:generate
-npm run db:push
+npm run db:migrate:deploy
 npm run db:seed
 npm run dev
 ```
+
+> **Note for existing local databases:** `npm run db:migrate:deploy` applies all SQL migrations including RLS hardening. If an existing local database was previously created with `npm run db:push` (without migration history), recreate or baseline it before running `npm run db:migrate:deploy`.
 
 - **Client PWA**: `http://localhost:5173`
 - **Server API**: `http://localhost:4000`
@@ -102,11 +104,11 @@ npm test --workspace=server
 
 ### Demo Accounts
 
-Running `npm run db:seed` ensures seeded accounts exist for local development and demo verification:
+Running `npm run db:seed` creates fixed local/demo accounts defined in `server/src/data/database_adapter/seedDemoUsers.ts`:
 
-- **Educators**: `amina@ppdk.usm.my` / `educator123`, plus seeded team educator accounts
-- **Admin**: configured via `ADMIN_ACCOUNT` / `BOOTSTRAP_ADMIN_PASSWORD` (default dev seed: `admin@ppdk.usm.my` / `admin123`)
-- **Learners**: accessible via Educator Dashboard launch or Learner QR/PIN entry (`#/learner-login`)
+- **Admin (demo seed):** `admin` or `admin@ppdk.usm.my` / `admin123` (for production deployments, use `npm run db:bootstrap:prod`, which reads `ADMIN_ACCOUNT` and `BOOTSTRAP_ADMIN_PASSWORD` instead)
+- **Educators:** `amina@ppdk.usm.my` / `educator123`, plus seeded team educator accounts
+- **Learners:** accessible via Educator Dashboard launch or Learner QR/PIN entry (`#/learner-login`)
 
 ## Additional Documentation
 

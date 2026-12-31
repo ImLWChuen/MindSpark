@@ -1,4 +1,5 @@
 .ms-login-canvas {
+  --login-pad: clamp(16px, 2.5vw, 32px);
   min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
@@ -15,10 +16,10 @@
       #e8f9ff 285deg,
       #c4d9ff 360deg
     );
-  padding: calc(clamp(16px, 2.5vw, 32px) + env(safe-area-inset-top, 0px))
-    calc(clamp(16px, 2.5vw, 32px) + env(safe-area-inset-right, 0px))
-    calc(clamp(16px, 2.5vw, 32px) + env(safe-area-inset-bottom, 0px))
-    calc(clamp(16px, 2.5vw, 32px) + env(safe-area-inset-left, 0px));
+  padding: calc(var(--login-pad) + env(safe-area-inset-top, 0px))
+    calc(var(--login-pad) + env(safe-area-inset-right, 0px))
+    calc(var(--login-pad) + env(safe-area-inset-bottom, 0px))
+    calc(var(--login-pad) + env(safe-area-inset-left, 0px));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -566,7 +567,7 @@
 @media (max-width: 767px) {
   .ms-login-canvas {
     align-items: flex-start;
-    padding: 16px;
+    --login-pad: 16px;
   }
 
   .ms-login-panel {

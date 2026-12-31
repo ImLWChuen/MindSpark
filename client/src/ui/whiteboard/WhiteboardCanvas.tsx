@@ -224,37 +224,28 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
       ),
     );
 
-    const updateEraserCursorDom = useCallback(
-      (pos: { x: number; y: number } | null) => {
-        const el = eraserCursorElRef.current;
-        if (!el) return;
-        if (!pos) {
-          el.style.display = 'none';
-          return;
-        }
-        el.style.display = 'block';
-        el.style.transform = `translate3d(${pos.x - eraserDiameter / 2}px, ${
-          pos.y - eraserDiameter / 2
-        }px, 0)`;
-      },
-      [eraserDiameter],
-    );
+    const updateEraserCursorDom = useCallback((pos: { x: number; y: number } | null) => {
+      const el = eraserCursorElRef.current;
+      if (!el) return;
+      if (!pos) {
+        el.style.display = 'none';
+        return;
+      }
+      el.style.display = 'block';
+      // Percentage centering keeps the cursor centered if zoom changes diameter without a pointermove
+      el.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%)`;
+    }, []);
 
-    const updateStylusHoverDom = useCallback(
-      (pos: { x: number; y: number } | null) => {
-        const el = stylusHoverElRef.current;
-        if (!el) return;
-        if (!pos) {
-          el.style.display = 'none';
-          return;
-        }
-        el.style.display = 'block';
-        el.style.transform = `translate3d(${pos.x - hoverDiameter / 2}px, ${
-          pos.y - hoverDiameter / 2
-        }px, 0)`;
-      },
-      [hoverDiameter],
-    );
+    const updateStylusHoverDom = useCallback((pos: { x: number; y: number } | null) => {
+      const el = stylusHoverElRef.current;
+      if (!el) return;
+      if (!pos) {
+        el.style.display = 'none';
+        return;
+      }
+      el.style.display = 'block';
+      el.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%)`;
+    }, []);
 
     useEffect(() => {
       if (tool !== 'eraser') {
@@ -884,9 +875,11 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
             ? 'highlighter'
             : 'pen';
 
-      if (strokeTool === 'eraser') {
+      if (strokeTool === 'eraser' && tool === 'eraser') {
         const rect = e.currentTarget.getBoundingClientRect();
         updateEraserCursorDom({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      } else {
+        updateEraserCursorDom(null);
       }
 
       const pressure = normalizePointerPressure(e.pressure, e.pointerType);
@@ -949,11 +942,11 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
       if (tool === 'eraser' && e.pointerType !== 'touch') {
         const rect = e.currentTarget.getBoundingClientRect();
         updateEraserCursorDom({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-      }
-
-      // Apple Pencil / stylus hover nib preview when hovering near the display (zero React re-render)
-      if (e.pointerType === 'pen' && !interactionRef.current) {
-        if (tool === 'pen' || tool === 'highlighter' || tool === 'eraser' || tool === 'laser') {
+        updateStylusHoverDom(null);
+      } else if (e.pointerType === 'pen' && !interactionRef.current) {
+        // Apple Pencil / stylus hover nib preview for non-eraser ink/laser tools (zero React re-render)
+        updateEraserCursorDom(null);
+        if (tool === 'pen' || tool === 'highlighter' || tool === 'laser') {
           const rect = e.currentTarget.getBoundingClientRect();
           updateStylusHoverDom({ x: e.clientX - rect.left, y: e.clientY - rect.top });
         } else {
@@ -1099,6 +1092,9 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
       if (primaryPointerIdRef.current !== e.pointerId) return;
       primaryPointerIdRef.current = null;
       safeReleasePointerCapture(e.currentTarget, e.pointerId);
+      if (tool !== 'eraser') {
+        updateEraserCursorDom(null);
+      }
 
       const interaction = interactionRef.current;
       interactionRef.current = null;

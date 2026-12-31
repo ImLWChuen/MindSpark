@@ -76,7 +76,7 @@ export default defineConfig({
           },
           {
             urlPattern: /\/assets\/backgrounds\/.*\.(jpg|jpeg|png|webp|avif)$/i,
-            handler: 'CacheFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'scene-backgrounds',
               expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 30 },

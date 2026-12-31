@@ -19,8 +19,12 @@ import {
 import {
   clearOutboxMemoryFallback,
   enqueueLearningEvent,
+  getDeadLetterCount,
   getDuePendingEvents,
+  getEarliestPendingEventAttemptAt,
   getPendingEventCount,
+  markEventsRetryableFailure,
+  quarantineDeadLetterEvents,
   removeSyncedEvents,
 } from '@data/sync_queue/eventOutbox.js';
 import * as dbAdapter from '@data/database_adapter/index.js';
@@ -191,6 +195,142 @@ describe('Safari tab-lifecycle sync hooks & IndexedDB error degradation', () => 
     expect(await getPendingEventCount('acc-safari')).toBe(0);
   });
 
+  it('reconciles memory-backed writes when subsequent IndexedDB reads succeed', async () => {
+    const idbRows = new Map<string, dbAdapter.PendingEventRecord>();
+    const partialDb = {
+      pendingEvents: {
+        put: vi.fn().mockRejectedValue(new DOMException('Transient write error', 'AbortError')),
+        bulkPut: vi.fn().mockRejectedValue(new DOMException('Transient write error', 'AbortError')),
+        where: vi.fn().mockImplementation(() => ({
+          equals: (accId: string) => ({
+            toArray: async () => Array.from(idbRows.values()).filter((r) => r.accountId === accId),
+          }),
+        })),
+        toArray: async () => Array.from(idbRows.values()),
+        bulkDelete: vi.fn().mockResolvedValue(undefined),
+      },
+    } as unknown as ReturnType<typeof dbAdapter.getOfflineDb>;
+
+    vi.spyOn(dbAdapter, 'getOfflineDb').mockReturnValue(partialDb);
+
+    await enqueueLearningEvent('acc-reconcile', makeEvent('evt-mem-visible-1'));
+    expect(await getPendingEventCount('acc-reconcile')).toBe(1);
+    const due = await getDuePendingEvents('acc-reconcile');
+    expect(due.map((r) => r.eventId)).toEqual(['evt-mem-visible-1']);
+  });
+
+  it('suppresses failed durable deletes/quarantines and preserves 429 retry deadlines on IDB-only rows', async () => {
+    const idbRow: dbAdapter.PendingEventRecord = {
+      eventId: 'evt-idb-only-1',
+      accountId: 'acc-tombstone',
+      studentId: 'student-safari-1',
+      timestampUtc: '2026-12-31T00:00:00.000Z',
+      event: makeEvent('evt-idb-only-1'),
+      retryCount: 0,
+      nextAttemptAt: 0,
+      enqueuedAt: '2026-12-31T00:00:00.000Z',
+    };
+    const idbRow2: dbAdapter.PendingEventRecord = {
+      ...idbRow,
+      eventId: 'evt-idb-only-2',
+      event: makeEvent('evt-idb-only-2'),
+    };
+    const idbMap = new Map<string, dbAdapter.PendingEventRecord>([
+      [idbRow.eventId, idbRow],
+      [idbRow2.eventId, idbRow2],
+    ]);
+    let failMutations = true;
+
+    const flakyDb = {
+      pendingEvents: {
+        where: vi.fn().mockImplementation(() => ({
+          equals: (accId: string) => ({
+            toArray: async () => Array.from(idbMap.values()).filter((r) => r.accountId === accId),
+          }),
+        })),
+        toArray: async () => Array.from(idbMap.values()),
+        bulkDelete: vi.fn().mockImplementation(async (ids: string[]) => {
+          if (failMutations) throw new DOMException('Write locked', 'InvalidStateError');
+          for (const id of ids) idbMap.delete(id);
+        }),
+        bulkGet: vi
+          .fn()
+          .mockImplementation(async (ids: string[]) => ids.map((id) => idbMap.get(id))),
+        bulkPut: vi.fn().mockImplementation(async (rows: dbAdapter.PendingEventRecord[]) => {
+          if (failMutations) throw new DOMException('Write locked', 'InvalidStateError');
+          for (const r of rows) idbMap.set(r.eventId, r);
+        }),
+      },
+      deadLetterQueue: {
+        where: vi.fn().mockImplementation(() => ({
+          equals: () => ({ toArray: async () => [] }),
+        })),
+        toArray: async () => [],
+        bulkPut: vi.fn().mockImplementation(async () => {
+          if (failMutations) throw new DOMException('Write locked', 'InvalidStateError');
+        }),
+      },
+      transaction: vi.fn().mockImplementation(async (...args: unknown[]) => {
+        if (failMutations) throw new DOMException('Tx failed', 'InvalidStateError');
+        const cb = args[args.length - 1] as () => Promise<void>;
+        await cb();
+      }),
+    } as unknown as ReturnType<typeof dbAdapter.getOfflineDb>;
+
+    vi.spyOn(dbAdapter, 'getOfflineDb').mockReturnValue(flakyDb);
+
+    // 1. Failed retry-metadata write with Retry-After: 60s must honor 60s deadline on IDB-only row
+    const nowMs = 1_700_000_000_000;
+    await markEventsRetryableFailure(['evt-idb-only-1'], 'HTTP 429', {
+      retryAfterSeconds: 60,
+      nowMs,
+    });
+    expect(await getDuePendingEvents('acc-tombstone', 100, nowMs + 1000)).toEqual([idbRow2]);
+    expect(await getEarliestPendingEventAttemptAt('acc-tombstone')).toBe(0);
+
+    // 2. Failed durable deletion suppresses row immediately and retries durable delete on recovery
+    await removeSyncedEvents(['evt-idb-only-2']);
+    expect(await getPendingEventCount('acc-tombstone')).toBe(1);
+    expect(await getEarliestPendingEventAttemptAt('acc-tombstone')).toBe(nowMs + 60_000);
+
+    // 3. Failed durable quarantine suppresses pending row & exposes DLQ count
+    await quarantineDeadLetterEvents([{ record: idbRow, reason: 'Bad payload', httpStatus: 400 }]);
+    expect(await getPendingEventCount('acc-tombstone')).toBe(0);
+    expect(await getDeadLetterCount('acc-tombstone')).toBe(1);
+
+    // 4. Once IndexedDB recovers, reconciliation commits durable removals
+    failMutations = false;
+    expect(await getPendingEventCount('acc-tombstone')).toBe(0);
+    expect(idbMap.size).toBe(0);
+  });
+
+  it('does not flush previous account events if account switches while visibility refreshCounts is in flight', async () => {
+    const sender = vi.fn().mockResolvedValue({ accepted: 1, duplicates: 0, rejected: [] });
+    const manager = new OfflineSyncManager(sender);
+    let resolveCounts!: () => void;
+    const countsGate = new Promise<void>((resolve) => {
+      resolveCounts = resolve;
+    });
+    vi.spyOn(manager, 'refreshCounts').mockImplementationOnce(async () => {
+      await countsGate;
+      return manager.getSnapshot();
+    });
+
+    await enqueueLearningEvent('acc-old', makeEvent('evt-old-account'));
+    const unbind = manager.bindBrowserLifecycle(() => 'acc-old');
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    // Switch account BEFORE refreshCounts resolves
+    await manager.handleAccountSwitch('acc-new');
+    unbind();
+    resolveCounts();
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(sender).not.toHaveBeenCalled();
+  });
+
   it('flushes queued events on visibilitychange (hidden), pagehide, and online transitions', async () => {
     const sender = vi.fn().mockResolvedValue({
       accepted: 1,
@@ -313,5 +453,47 @@ describe('WhiteboardCanvas stylus pointer interruption and ref-driven hover', ()
     expect(onCommitStroke).toHaveBeenCalledTimes(1);
     expect(onCommitStroke.mock.calls[0][0].isPenInput).toBe(true);
     expect(onCommitStroke.mock.calls[0][0].points.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows only the eraser cursor (never both overlays) when pen hovers in eraser mode and uses zoom-independent centering', () => {
+    const { container } = render(
+      <WhiteboardCanvas
+        strokes={[]}
+        objects={[]}
+        tool="eraser"
+        selectSubMode="pointer"
+        shapeKind="rectangle"
+        stickyColor="butter"
+        color="#1d4ed8"
+        laserColor="#ef4444"
+        opacity={1}
+        sizePreset="medium"
+        template="blank"
+        theme="soft_cream"
+        penOnly={false}
+        viewport={{ zoom: 1, panX: 0, panY: 0 }}
+        selection={[]}
+        onViewportChange={vi.fn()}
+        onSelectionChange={vi.fn()}
+        onCommitStroke={vi.fn()}
+        onCommitObject={vi.fn()}
+        onCommitSceneTransform={vi.fn()}
+      />,
+    );
+
+    const canvas = screen.getByLabelText('Interactive classroom whiteboard canvas');
+    dispatchPointer(canvas, 'pointermove', {
+      pointerId: 12,
+      pointerType: 'pen',
+      clientX: 100,
+      clientY: 120,
+    });
+
+    const eraserRing = container.querySelector('.ms-wb-eraser-ring') as HTMLElement;
+    const stylusDot = container.querySelector('.ms-wb-stylus-hover-dot') as HTMLElement;
+
+    expect(eraserRing.style.display).toBe('block');
+    expect(eraserRing.style.transform).toContain('translate(-50%, -50%)');
+    expect(stylusDot.style.display).toBe('none');
   });
 });

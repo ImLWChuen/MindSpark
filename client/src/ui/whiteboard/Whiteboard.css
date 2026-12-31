@@ -580,6 +580,13 @@
     padding: 10px;
   }
 
+  .ms-wb-shell.ms-wb-shell--fullscreen {
+    padding: calc(10px + env(safe-area-inset-top, 0px))
+      calc(10px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px))
+      calc(10px + env(safe-area-inset-left, 0px));
+  }
+
   .ms-wb-divider {
     display: none;
   }
