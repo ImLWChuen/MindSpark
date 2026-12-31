@@ -12,17 +12,19 @@ import '@ui/styles/sensory-themes.css';
 import '@ui/styles/liquid-glass.css';
 import '@ui/styles/microinteractions.css';
 import { GlobalErrorBoundary } from '@infra/error_handling/index.js';
+import { createSwReloadGuard } from '@shared/utils/swUpdateGuard.js';
 import { App } from './App.js';
 
-// Automatically check for and apply updated PWA deployments without waiting for a manual hard refresh
+// Automatically check for and apply updated PWA deployments while protecting active learning
+// sessions on iOS/iPadOS Safari from mid-lesson reloads.
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  let hasReloadedForSw = false;
-  const hadController = Boolean(navigator.serviceWorker.controller);
+  const swReloadGuard = createSwReloadGuard({
+    hadController: Boolean(navigator.serviceWorker.controller),
+    onReload: () => window.location.reload(),
+  });
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || hasReloadedForSw) return;
-    hasReloadedForSw = true;
-    window.location.reload();
+    swReloadGuard.handleControllerChange();
   });
 
   const checkForAppUpdate = () => {

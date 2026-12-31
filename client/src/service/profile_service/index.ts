@@ -62,9 +62,22 @@ const avatarValueSchema = z
     'Profile picture must be a preset graphic or a valid JPEG, PNG, or WebP image under 1.5 MB.',
   );
 
+const POSITIVE_AGE_RE = /^[1-9]\d*$/;
+
+const studentAgeSchema = z
+  .string()
+  .trim()
+  .refine((v) => {
+    if (v === '') return true;
+    if (!POSITIVE_AGE_RE.test(v)) return false;
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= 120;
+  }, 'Age must be a positive whole number greater than 0.')
+  .optional();
+
 export const studentFormSchema = z.object({
   displayName: z.string().trim().min(1, 'Student name is required').max(80),
-  ageGroup: z.string().trim().max(20).optional(),
+  ageGroup: studentAgeSchema,
   developmentalTier: z.enum(['KINDERGARTEN', 'PRIMARY', 'TEEN']).optional(),
   schoolLevel: z.string().trim().max(40).optional(),
   audioCuesRequired: z.boolean().optional(),
@@ -487,6 +500,12 @@ export const profileService = {
     return res.educator;
   },
 
+  async deleteEducatorPermanently(educatorId: string): Promise<void> {
+    await apiFetch<{ deleted: boolean }>(`/admin/educators/${educatorId}`, {
+      method: 'DELETE',
+    });
+  },
+
   // UC-06: Admin Access Permissions
   async listAllStudentsAdmin(): Promise<Student[]> {
     const res = await apiFetch<{ students: Student[] }>('/admin/students');
@@ -505,6 +524,12 @@ export const profileService = {
       method: 'POST',
     });
     return res.student;
+  },
+
+  async deleteStudentPermanently(studentId: string): Promise<void> {
+    await apiFetch<{ deleted: boolean }>(`/admin/students/${studentId}`, {
+      method: 'DELETE',
+    });
   },
 
   async revokeAllStudentEducators(studentId: string): Promise<Student> {

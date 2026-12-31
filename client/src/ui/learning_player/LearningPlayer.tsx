@@ -61,6 +61,7 @@ import { STICKER_CATALOG } from '@shared/models/stickerCatalog.js';
 import { StickerArtwork } from './artwork/index.js';
 import { SectionErrorBoundary } from '@infra/error_handling/index.js';
 import { useI18n } from '@shared/i18n/index.js';
+import { setLearningSessionActive } from '@shared/utils/swUpdateGuard.js';
 import { useCalmMode, useDialogFocus } from '@ui/motion/index.js';
 import { ActivityQuestionView } from './ActivityQuestionView.js';
 import { CalmCornerModal } from './CalmCornerModal.js';
@@ -248,6 +249,7 @@ export function LearningPlayer({
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>('idle');
   const [persistError, setPersistError] = useState<string | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const persistInFlightRef = useRef<boolean>(false);
 
   const { t, locale } = useI18n();
   const { isCalmMode, toggleCalmMode } = useCalmMode();
@@ -257,6 +259,24 @@ export function LearningPlayer({
   );
   const developmentalTier = resolvedTheme.tier;
   const activeSensoryConfig = resolvedTheme.sensoryConfig;
+
+  // Protect active and unfinalized learning sessions (including pending/failed saves and
+  // Save & Exit) from mid-lesson Service Worker reloads on iPadOS/Safari. Release only once
+  // the attempt is safely saved or queued offline (or on unmount when no save is in flight).
+  const isAttemptSafelyPersisted =
+    persistenceStatus === 'saved' || persistenceStatus === 'offline_queued';
+
+  useEffect(() => {
+    setLearningSessionActive(!isAttemptSafelyPersisted);
+  }, [isAttemptSafelyPersisted]);
+
+  useEffect(() => {
+    return () => {
+      if (!persistInFlightRef.current) {
+        setLearningSessionActive(false);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -468,6 +488,7 @@ export function LearningPlayer({
   async function persistOutcome(finalState: LearningSessionState) {
     if (hasPersistedRef.current) return;
     hasPersistedRef.current = true;
+    persistInFlightRef.current = true;
     gameplayEndedRef.current = true;
     setPersistenceStatus('saving');
     setPersistError(null);
@@ -498,7 +519,9 @@ export function LearningPlayer({
         });
       }
       if (res.queuedOffline) {
+        persistInFlightRef.current = false;
         setPersistenceStatus('offline_queued');
+        setLearningSessionActive(false);
         onComplete?.({
           attemptInput,
           summary,
@@ -512,7 +535,9 @@ export function LearningPlayer({
           // Non-fatal if closing session fails after attempt was already saved
         });
       }
+      persistInFlightRef.current = false;
       setPersistenceStatus('saved');
+      setLearningSessionActive(false);
       onComplete?.({
         attemptInput,
         summary,
@@ -520,6 +545,7 @@ export function LearningPlayer({
         queuedOffline: false,
       });
     } catch (err) {
+      persistInFlightRef.current = false;
       hasPersistedRef.current = false;
       setPersistenceStatus('failed');
       setPersistError(

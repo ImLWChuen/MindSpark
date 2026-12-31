@@ -17,6 +17,7 @@ import {
   getDuePendingEvents,
   getEarliestPendingEventAttemptAt,
   getPendingEventCount,
+  isOutboxDegradedToMemory,
   markEventsRetryableFailure,
   quarantineDeadLetterEvents,
   removeSyncedEvents,
@@ -73,7 +74,7 @@ function isBrowserOnline(): boolean {
 }
 
 function detectStorageMode(): OfflineStorageMode {
-  return isIndexedDbAvailable() ? 'indexeddb' : 'memory_fallback';
+  return isIndexedDbAvailable() && !isOutboxDegradedToMemory() ? 'indexeddb' : 'memory_fallback';
 }
 
 export class OfflineSyncManager {
@@ -85,6 +86,7 @@ export class OfflineSyncManager {
   private activeFlushAccountId: string | null = null;
   private activeFlushVersion = -1;
   private accountSessionVersion = 0;
+  private lifecycleCleanup: (() => void) | null = null;
   private sender: TelemetryBatchSender;
   private state: SyncStatusSnapshot = {
     status: isBrowserOnline() ? 'idle' : 'offline',
@@ -488,6 +490,83 @@ export class OfflineSyncManager {
     if (nextAccountId) {
       await this.refreshCounts(nextAccountId);
     }
+  }
+
+  /**
+   * Attaches browser lifecycle listeners tailored for mobile Safari / iPadOS PWA suspension:
+   * - `online`: immediately drains queued events and clears offline state.
+   * - `offline`: pauses timers and reflects offline status visibly.
+   * - `visibilitychange`: flushes before background suspension (`hidden`) and resumes on `visible`.
+   * - `pagehide`: attempts a best-effort flush before Safari freezes/terminates the tab.
+   */
+  bindBrowserLifecycle(
+    resolveAccountId: () => string | null = () => getActiveAccountId(),
+  ): () => void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return () => undefined;
+    }
+    this.lifecycleCleanup?.();
+
+    const triggerFlush = () => {
+      const accountId = resolveAccountId();
+      if (!accountId || !isBrowserOnline()) return;
+      void this.flushPendingEvents(accountId);
+    };
+
+    const handleOnline = () => {
+      this.emit({
+        isOnline: true,
+        status: this.state.status === 'offline' ? 'idle' : this.state.status,
+      });
+      triggerFlush();
+    };
+
+    const handleOffline = () => {
+      this.clearAllTimers();
+      this.emit({ isOnline: false, status: 'offline' });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        triggerFlush();
+      } else if (document.visibilityState === 'visible') {
+        const accountId = resolveAccountId();
+        if (accountId) {
+          const sessionVersion = this.accountSessionVersion;
+          void this.refreshCounts(accountId).then(() => {
+            if (
+              sessionVersion === this.accountSessionVersion &&
+              this.lifecycleCleanup === dispose &&
+              isBrowserOnline()
+            ) {
+              void this.flushPendingEvents(accountId);
+            }
+          });
+        }
+      }
+    };
+
+    const handlePageHide = () => {
+      triggerFlush();
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const dispose = () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (this.lifecycleCleanup === dispose) {
+        this.lifecycleCleanup = null;
+      }
+    };
+
+    this.lifecycleCleanup = dispose;
+    return dispose;
   }
 }
 

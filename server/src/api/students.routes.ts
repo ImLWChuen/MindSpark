@@ -82,10 +82,26 @@ const avatarValueSchema = z
     'Invalid profile picture format or size.',
   );
 
+const POSITIVE_AGE_OR_RANGE_RE = /^([1-9]\d{0,2})(?:\s*[-–]\s*([1-9]\d{0,2}))?$/;
+
+const studentAgeSchema = z
+  .string()
+  .trim()
+  .max(20)
+  .refine((v) => {
+    if (v === '') return true;
+    const match = POSITIVE_AGE_OR_RANGE_RE.exec(v);
+    if (!match) return false;
+    const first = Number(match[1]);
+    const second = match[2] ? Number(match[2]) : first;
+    return first >= 1 && second >= first && second <= 120;
+  }, 'Age must be a positive whole number greater than 0.')
+  .optional();
+
 const createStudentSchema = z
   .object({
     displayName: z.string().min(1).max(80),
-    ageGroup: z.string().max(20).optional(),
+    ageGroup: studentAgeSchema,
     developmentalTier: z.enum(DEVELOPMENTAL_TIERS as unknown as [string, ...string[]]).optional(),
     schoolLevel: z.string().max(40).optional(),
     audioCuesRequired: z.boolean().optional(),
@@ -104,7 +120,7 @@ const createStudentSchema = z
 const updateStudentSchema = z
   .object({
     displayName: z.string().min(1).max(80).optional(),
-    ageGroup: z.string().max(20).optional(),
+    ageGroup: studentAgeSchema,
     developmentalTier: z.enum(DEVELOPMENTAL_TIERS as unknown as [string, ...string[]]).optional(),
     tierOverrideReason: z.string().max(300).optional(),
     schoolLevel: z.string().max(40).nullable().optional(),

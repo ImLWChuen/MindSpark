@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Car,
   Check,
-  Circle,
   Heart,
   MousePointerClick,
   PawPrint,
@@ -109,7 +108,100 @@ const CLICKER_ITEMS: readonly ClickerItem[] = [
   },
 ];
 
-const BREATH_PHASES = ['Breathe In...', 'Hold Gently...', 'Breathe Out...'] as const;
+interface BoxBreathPhase {
+  id: 'inhale' | 'hold' | 'exhale' | 'rest';
+  label: string;
+  shortLabel: string;
+  accent: string;
+  accentDark: string;
+  gradStart: string;
+  gradMid: string;
+  gradEnd: string;
+  softBg: string;
+}
+
+const BOX_BREATH_PHASES: readonly BoxBreathPhase[] = [
+  {
+    id: 'inhale',
+    label: 'Breathe In',
+    shortLabel: 'Inhale',
+    accent: '#1CB0F6',
+    accentDark: '#0284C7',
+    gradStart: '#38BDF8',
+    gradMid: '#3B82F6',
+    gradEnd: '#8B5CF6',
+    softBg: '#F0F9FF',
+  },
+  {
+    id: 'hold',
+    label: 'Hold',
+    shortLabel: 'Hold',
+    accent: '#A855F7',
+    accentDark: '#7C3AED',
+    gradStart: '#6366F1',
+    gradMid: '#A855F7',
+    gradEnd: '#EC4899',
+    softBg: '#F5F3FF',
+  },
+  {
+    id: 'exhale',
+    label: 'Breathe Out',
+    shortLabel: 'Exhale',
+    accent: '#22C55E',
+    accentDark: '#16A34A',
+    gradStart: '#06B6D4',
+    gradMid: '#10B981',
+    gradEnd: '#58CC02',
+    softBg: '#F0FDF4',
+  },
+  {
+    id: 'rest',
+    label: 'Rest',
+    shortLabel: 'Rest',
+    accent: '#F59E0B',
+    accentDark: '#D97706',
+    gradStart: '#EC4899',
+    gradMid: '#F97316',
+    gradEnd: '#FBBF24',
+    softBg: '#FFFBEB',
+  },
+];
+
+const PHASE_DURATION_MS = 4000;
+const FULL_CYCLE_MS = PHASE_DURATION_MS * BOX_BREATH_PHASES.length;
+
+// Single clean rounded square path (clockwise from top-left, r=24) inside 220x220 viewBox
+const ROUNDED_SQUARE_PATH =
+  'M 48 24 H 172 A 24 24 0 0 1 196 48 V 172 A 24 24 0 0 1 172 196 H 48 A 24 24 0 0 1 24 172 V 48 A 24 24 0 0 1 48 24 Z';
+
+// Fallback vertices for jsdom (where SVGPathElement.getTotalLength is unavailable)
+const SQUARE_VERTICES: readonly [number, number][] = [
+  [36, 24],
+  [184, 24],
+  [196, 36],
+  [196, 184],
+  [184, 196],
+  [36, 196],
+  [24, 184],
+  [24, 36],
+];
+
+function interpolatePolygonPoint(
+  vertices: readonly [number, number][],
+  normalizedProgress: number,
+): { x: number; y: number } {
+  const n = vertices.length;
+  const wrapped = ((normalizedProgress % 1) + 1) % 1;
+  const scaled = wrapped * n;
+  const edgeIdx = Math.floor(scaled) % n;
+  const t = scaled - Math.floor(scaled);
+  const [x1, y1] = vertices[edgeIdx];
+  const [x2, y2] = vertices[(edgeIdx + 1) % n];
+  return {
+    x: x1 + (x2 - x1) * t,
+    y: y1 + (y2 - y1) * t,
+  };
+}
 
 function ClickerIllustration({ item, size }: { item: ClickerItem; size: number }) {
   if (item.kind === 'sticker' && item.stickerCode) {
@@ -169,21 +261,23 @@ const BURST_PARTICLES: ReadonlyArray<{
   shape: 'star' | 'heart' | 'dot';
   delay: string;
 }> = [
-  { dx: '-56px', dy: '-44px', color: '#60A5FA', shape: 'star', delay: '0ms' },
-  { dx: '56px', dy: '-46px', color: '#A78BFA', shape: 'heart', delay: '20ms' },
-  { dx: '-68px', dy: '6px', color: '#34D399', shape: 'dot', delay: '10ms' },
-  { dx: '68px', dy: '8px', color: '#FBBF24', shape: 'star', delay: '30ms' },
-  { dx: '-42px', dy: '52px', color: '#F472B6', shape: 'heart', delay: '25ms' },
-  { dx: '46px', dy: '50px', color: '#38BDF8', shape: 'dot', delay: '15ms' },
+  { dx: '-58px', dy: '-46px', color: '#1CB0F6', shape: 'star', delay: '0ms' },
+  { dx: '58px', dy: '-48px', color: '#CE82FF', shape: 'heart', delay: '20ms' },
+  { dx: '-72px', dy: '6px', color: '#58CC02', shape: 'dot', delay: '10ms' },
+  { dx: '72px', dy: '8px', color: '#FFC800', shape: 'star', delay: '30ms' },
+  { dx: '-44px', dy: '54px', color: '#FF4B4B', shape: 'heart', delay: '25ms' },
+  { dx: '48px', dy: '52px', color: '#FF9600', shape: 'dot', delay: '15ms' },
 ];
 
-export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCornerModalProps) {
+const BUBBLE_ROW_THEMES = ['sky', 'green', 'gold', 'purple'] as const;
+
+export function CalmCornerModal({ studentName, onResume }: CalmCornerModalProps) {
   const { isCalmMode } = useCalmMode();
   const [activityTab, setActivityTab] = useState<CalmActivityTab>('breathing');
   const [countdownMinutes, setCountdownMinutes] = useState<1 | 2 | 3>(1);
   const [secondsLeft, setSecondsLeft] = useState<number>(60);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
-  const [breathIndex, setBreathIndex] = useState<number>(0);
+  const [breathElapsedMs, setBreathElapsedMs] = useState<number>(0);
   const [poppedBubbles, setPoppedBubbles] = useState<Set<number>>(() => new Set());
 
   // Gentle Animal / Vehicle / Food Clicker state
@@ -194,8 +288,8 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
   const burstIdRef = useRef<number>(0);
   const cleanupTimersRef = useRef<number[]>([]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const breathTrackPathRef = useRef<SVGPathElement | null>(null);
 
-  const reduceMotion = sensoryConfig.visual.reduceMotion;
   const suppressClickerEffects = isCalmMode;
 
   const categoryItems = CLICKER_ITEMS.filter((item) => item.category === clickerCategory);
@@ -256,12 +350,20 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
     return () => window.clearInterval(interval);
   }, []);
 
+  // Smooth 60fps YouTube-playbar-style breathing outline sweep (always animates gently as a
+  // linear 16s guide so learners watch the box outline grow and shift colors smoothly)
   useEffect(() => {
-    const breathTimer = window.setInterval(() => {
-      setBreathIndex((prev) => (prev + 1) % BREATH_PHASES.length);
-    }, 4000);
-    return () => window.clearInterval(breathTimer);
-  }, []);
+    if (activityTab !== 'breathing') return;
+    const startedAt = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      setBreathElapsedMs(Math.max(0, now - startedAt));
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activityTab]);
 
   function toggleBubble(idx: number) {
     setPoppedBubbles((prev) => {
@@ -292,7 +394,53 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const ss = String(secondsLeft % 60).padStart(2, '0');
-  const breathLabel = BREATH_PHASES[breathIndex];
+
+  // Box / Polygon breathing calculations (16s smooth YouTube-playbar-style gradient sweep)
+  const cycleElapsed = breathElapsedMs % FULL_CYCLE_MS;
+  const breathIndex = Math.floor(cycleElapsed / PHASE_DURATION_MS) % BOX_BREATH_PHASES.length;
+  const phaseSecondsLeft = Math.max(1, 4 - Math.floor((cycleElapsed % PHASE_DURATION_MS) / 1000));
+  const activePhase = BOX_BREATH_PHASES[breathIndex];
+
+  const cycleProgress = cycleElapsed / FULL_CYCLE_MS;
+  const outlinePathD = ROUNDED_SQUARE_PATH;
+
+  // Compute exact playhead position along the SVG path (with clean math fallback in jsdom)
+  let tracerPoint = interpolatePolygonPoint(SQUARE_VERTICES, cycleProgress);
+  const pathEl = breathTrackPathRef.current;
+  if (
+    pathEl &&
+    typeof pathEl.getTotalLength === 'function' &&
+    typeof pathEl.getPointAtLength === 'function'
+  ) {
+    try {
+      const totalLen = pathEl.getTotalLength();
+      if (totalLen > 0) {
+        const pt = pathEl.getPointAtLength(totalLen * cycleProgress);
+        tracerPoint = { x: pt.x, y: pt.y };
+      }
+    } catch {
+      // Fall back to vertex interpolation
+    }
+  }
+
+  // Continuously rotate gradient angle as the outline sweeps so colors visibly flow
+  const gradAngle = cycleProgress * Math.PI * 2;
+  const gradX1 = `${Math.round(50 - 50 * Math.cos(gradAngle))}%`;
+  const gradY1 = `${Math.round(50 - 50 * Math.sin(gradAngle))}%`;
+  const gradX2 = `${Math.round(50 + 50 * Math.cos(gradAngle))}%`;
+  const gradY2 = `${Math.round(50 + 50 * Math.sin(gradAngle))}%`;
+  const activeDashOffset = 100 * (1 - cycleProgress);
+
+  const poppedCount = poppedBubbles.size;
+  const poppedPct = Math.round((poppedCount / 16) * 100);
+  const clickerMilestone =
+    tapCount >= 20
+      ? 'Super calm rhythm!'
+      : tapCount >= 10
+        ? '10+ gentle taps!'
+        : tapCount >= 5
+          ? 'Nice steady pace!'
+          : null;
 
   return (
     <div
@@ -302,95 +450,74 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
       aria-labelledby="calm-corner-title"
       data-testid="calm-corner-modal"
     >
-      <div className="ms-calm-dialog" ref={dialogRef} tabIndex={-1}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div>
-            <span className="lp-type-pill">
-              <Heart size={14} aria-hidden="true" /> Calm Corner
+      <div className="ms-calm-dialog ms-calm-dialog--duo" ref={dialogRef} tabIndex={-1}>
+        <div className="ms-calm-head">
+          <div className="ms-calm-head-copy">
+            <span className="ms-calm-badge">
+              <Heart size={14} strokeWidth={2.4} aria-hidden="true" />
+              <span>Calm Corner</span>
             </span>
-            <h2 id="calm-corner-title" style={{ margin: '6px 0 4px' }}>
+            <h2 id="calm-corner-title" className="ms-calm-title">
               Take a peaceful breather, {studentName}
             </h2>
-            <p style={{ margin: 0, color: 'var(--lp-muted, #485569)', fontSize: '0.9rem' }}>
+            <p className="ms-calm-sub">
               Your lesson timer is paused and your progress is safely saved. Return whenever you
               feel ready.
             </p>
           </div>
-          <div
-            aria-label="Calm timer"
-            style={{
-              fontWeight: 700,
-              fontSize: '1.25rem',
-              padding: '8px 14px',
-              borderRadius: '12px',
-              background: 'var(--lp-accent-soft, #E8F9FF)',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
+          <div className="ms-calm-timer-pill" aria-label="Calm timer">
             {mm}:{ss}
           </div>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            gap: '8px',
-            flexWrap: 'wrap',
-            marginTop: '14px',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div
-            role="tablist"
-            aria-label="Calm Corner activities"
-            style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
-          >
+        <div className="ms-calm-controls-row">
+          <div role="tablist" aria-label="Calm Corner activities" className="ms-calm-tabs">
             <button
               type="button"
               role="tab"
               aria-selected={activityTab === 'breathing'}
-              className={`btn ${activityTab === 'breathing' ? 'btn-primary' : ''}`}
+              className={`ms-calm-tab ms-calm-tab--blue ${
+                activityTab === 'breathing' ? 'ms-calm-tab--active' : ''
+              }`}
               onClick={() => setActivityTab('breathing')}
             >
-              <Wind size={16} aria-hidden="true" />
+              <Wind size={16} strokeWidth={2.4} aria-hidden="true" />
               <span>Guided Breathing</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activityTab === 'bubbles'}
-              className={`btn ${activityTab === 'bubbles' ? 'btn-primary' : ''}`}
+              className={`ms-calm-tab ms-calm-tab--green ${
+                activityTab === 'bubbles' ? 'ms-calm-tab--active' : ''
+              }`}
               onClick={() => setActivityTab('bubbles')}
             >
-              <Sparkles size={16} aria-hidden="true" />
+              <Sparkles size={16} strokeWidth={2.4} aria-hidden="true" />
               <span>Tactile Bubbles</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activityTab === 'clicker'}
-              className={`btn ${activityTab === 'clicker' ? 'btn-primary' : ''}`}
+              className={`ms-calm-tab ms-calm-tab--purple ${
+                activityTab === 'clicker' ? 'ms-calm-tab--active' : ''
+              }`}
               onClick={() => setActivityTab('clicker')}
             >
-              <MousePointerClick size={16} aria-hidden="true" />
+              <MousePointerClick size={16} strokeWidth={2.4} aria-hidden="true" />
               <span>Gentle Clicker</span>
             </button>
           </div>
 
-          <div role="group" aria-label="Countdown length" style={{ display: 'flex', gap: '6px' }}>
+          <div role="group" aria-label="Countdown length" className="ms-calm-duration-group">
             {([1, 2, 3] as const).map((min) => (
               <button
                 key={min}
                 type="button"
-                className={`btn ${countdownMinutes === min ? 'btn-primary' : ''}`}
+                className={`ms-calm-dur-btn ${
+                  countdownMinutes === min ? 'ms-calm-dur-btn--active' : ''
+                }`}
                 aria-pressed={countdownMinutes === min}
                 onClick={() => setCountdownMinutes(min)}
               >
@@ -401,86 +528,212 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
         </div>
 
         {activityTab === 'breathing' ? (
-          <div style={{ textAlign: 'center', padding: '12px 0' }}>
-            <div
-              className={`ms-breathing-circle ${
-                !reduceMotion && breathIndex === 0
-                  ? 'ms-breathing-circle--inhale'
-                  : !reduceMotion && breathIndex === 2
-                    ? 'ms-breathing-circle--exhale'
-                    : ''
-              }`}
-              aria-live="polite"
-            >
-              {breathLabel}
-            </div>
-            <p style={{ margin: '8px 0 0', color: 'var(--lp-muted, #485569)', fontSize: '0.9rem' }}>
-              {reduceMotion
-                ? 'Reduced motion is active. Follow the calm text rhythm at your own pace.'
-                : 'Follow the gentle circle: breathe in for 4, hold for 4, breathe out for 4.'}
-            </p>
-          </div>
-        ) : activityTab === 'bubbles' ? (
-          <div style={{ textAlign: 'center', padding: '8px 0' }}>
-            <div className="ms-bubble-grid" role="group" aria-label="Silent tactile bubble grid">
-              {Array.from({ length: 16 }, (_, idx) => {
-                const popped = poppedBubbles.has(idx);
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`ms-bubble-btn ${popped ? 'ms-bubble-btn--popped' : ''}`}
-                    aria-pressed={popped}
-                    aria-label={`Bubble ${idx + 1}${popped ? ', popped' : ''}`}
-                    onClick={() => toggleBubble(idx)}
+          <div className="ms-box-breath-stage" data-testid="box-breathing-stage">
+            <div className="ms-box-breath-visual">
+              <svg
+                className="ms-box-breath-svg"
+                viewBox="0 0 220 220"
+                role="img"
+                aria-label={`Box breathing square: ${activePhase.label}, ${phaseSecondsLeft} seconds`}
+              >
+                <defs>
+                  <linearGradient
+                    id="ms-breath-playbar-grad"
+                    x1={gradX1}
+                    y1={gradY1}
+                    x2={gradX2}
+                    y2={gradY2}
                   >
-                    {popped ? (
-                      <Check size={20} strokeWidth={2.8} aria-hidden="true" />
-                    ) : (
-                      <Circle size={20} strokeWidth={2} aria-hidden="true" />
-                    )}
-                  </button>
+                    <stop offset="0%" stopColor={activePhase.gradStart} />
+                    <stop offset="52%" stopColor={activePhase.gradMid} />
+                    <stop offset="100%" stopColor={activePhase.gradEnd} />
+                  </linearGradient>
+                </defs>
+
+                {/* Single clean rounded box / polygon track */}
+                <path
+                  ref={breathTrackPathRef}
+                  d={outlinePathD}
+                  fill={activePhase.softBg}
+                  stroke="var(--lp-border, #DCE4F5)"
+                  strokeWidth="10"
+                  strokeLinejoin="round"
+                  className="ms-box-breath-surface"
+                />
+
+                {/* Soft ambient gradient glow behind the active playbar outline */}
+                {!isCalmMode && (
+                  <path
+                    d={outlinePathD}
+                    pathLength={100}
+                    fill="none"
+                    stroke="url(#ms-breath-playbar-grad)"
+                    strokeWidth="16"
+                    strokeOpacity="0.24"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={100}
+                    strokeDashoffset={activeDashOffset}
+                  />
+                )}
+
+                {/* Animated YouTube-playbar-style gradient outline */}
+                <path
+                  d={outlinePathD}
+                  pathLength={100}
+                  fill="none"
+                  stroke="url(#ms-breath-playbar-grad)"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray={100}
+                  strokeDashoffset={activeDashOffset}
+                />
+
+                {/* Sleek glowing playhead dot gliding along the outline */}
+                <g
+                  transform={`translate(${tracerPoint.x.toFixed(1)}, ${tracerPoint.y.toFixed(1)})`}
+                >
+                  {!isCalmMode && <circle r="14" fill={activePhase.gradEnd} fillOpacity="0.28" />}
+                  <circle r="8.5" fill={activePhase.gradEnd} stroke="#FFFFFF" strokeWidth="3" />
+                </g>
+              </svg>
+
+              <div className="ms-box-breath-center" aria-live="polite">
+                <span className="ms-box-breath-phase" style={{ color: activePhase.accentDark }}>
+                  {activePhase.label}
+                </span>
+                <span
+                  className="ms-box-breath-count ms-tabular"
+                  style={{ color: activePhase.accentDark }}
+                >
+                  {phaseSecondsLeft}
+                </span>
+              </div>
+            </div>
+
+            <div className="ms-box-breath-steps" aria-label="Box breathing phases">
+              {BOX_BREATH_PHASES.map((phase, idx) => {
+                const isCurrent = idx === breathIndex;
+                return (
+                  <div
+                    key={phase.id}
+                    className={`ms-box-breath-step ${
+                      isCurrent ? 'ms-box-breath-step--active' : ''
+                    }`}
+                    style={
+                      isCurrent
+                        ? ({
+                            background: phase.softBg,
+                            borderColor: phase.accent,
+                            borderBottomColor: phase.accentDark,
+                            color: phase.accentDark,
+                          } as CSSProperties)
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="ms-box-breath-step-dot"
+                      style={{ background: phase.accent }}
+                      aria-hidden="true"
+                    />
+                    <span>{phase.shortLabel}</span>
+                  </div>
                 );
               })}
             </div>
+          </div>
+        ) : activityTab === 'bubbles' ? (
+          <div className="ms-bubbles-stage">
+            <div className="ms-bubbles-progress-head">
+              <span className="ms-bubbles-progress-label ms-tabular">
+                {poppedCount === 16
+                  ? 'All 16 popped! Nice work!'
+                  : `${poppedCount} / 16 bubbles popped`}
+              </span>
+              <div
+                className="ms-bubbles-progress-track"
+                role="progressbar"
+                aria-valuenow={poppedCount}
+                aria-valuemin={0}
+                aria-valuemax={16}
+                aria-label="Bubbles popped"
+              >
+                <div className="ms-bubbles-progress-fill" style={{ width: `${poppedPct}%` }} />
+              </div>
+            </div>
+
+            <div className="ms-bubble-tray">
+              <div className="ms-bubble-grid" role="group" aria-label="Silent tactile bubble grid">
+                {Array.from({ length: 16 }, (_, idx) => {
+                  const popped = poppedBubbles.has(idx);
+                  const rowTheme = BUBBLE_ROW_THEMES[Math.floor(idx / 4)] ?? 'sky';
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`ms-bubble-btn ms-bubble-btn--${rowTheme} ${
+                        popped ? 'ms-bubble-btn--popped' : ''
+                      }`}
+                      aria-pressed={popped}
+                      aria-label={`Bubble ${idx + 1}${popped ? ', popped' : ''}`}
+                      onClick={() => toggleBubble(idx)}
+                    >
+                      {popped ? (
+                        <Check size={22} strokeWidth={3} aria-hidden="true" />
+                      ) : (
+                        <span className="ms-bubble-shine" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <button
               type="button"
-              className="btn"
+              className="ms-duo-calm-action"
               onClick={() => setPoppedBubbles(new Set())}
-              style={{ marginTop: '6px' }}
+              disabled={poppedCount === 0}
             >
-              <RotateCcw size={15} aria-hidden="true" />
+              <RotateCcw size={15} strokeWidth={2.4} aria-hidden="true" />
               <span>Reset Bubbles</span>
             </button>
           </div>
         ) : (
-          <div className="ms-clicker-stage">
+          <div className={`ms-clicker-stage ms-clicker-stage--${clickerCategory}`}>
             <div className="ms-clicker-categories" role="group" aria-label="Clicker categories">
               <button
                 type="button"
-                className={`ms-clicker-cat-btn ${clickerCategory === 'animal' ? 'ms-clicker-cat-btn--active' : ''}`}
+                className={`ms-clicker-cat-btn ms-clicker-cat-btn--animal ${
+                  clickerCategory === 'animal' ? 'ms-clicker-cat-btn--active' : ''
+                }`}
                 aria-pressed={clickerCategory === 'animal'}
                 onClick={() => handleSelectCategory('animal')}
               >
-                <PawPrint size={15} aria-hidden="true" />
+                <PawPrint size={15} strokeWidth={2.4} aria-hidden="true" />
                 <span>Animals</span>
               </button>
               <button
                 type="button"
-                className={`ms-clicker-cat-btn ${clickerCategory === 'vehicle' ? 'ms-clicker-cat-btn--active' : ''}`}
+                className={`ms-clicker-cat-btn ms-clicker-cat-btn--vehicle ${
+                  clickerCategory === 'vehicle' ? 'ms-clicker-cat-btn--active' : ''
+                }`}
                 aria-pressed={clickerCategory === 'vehicle'}
                 onClick={() => handleSelectCategory('vehicle')}
               >
-                <Car size={15} aria-hidden="true" />
+                <Car size={15} strokeWidth={2.4} aria-hidden="true" />
                 <span>Vehicles</span>
               </button>
               <button
                 type="button"
-                className={`ms-clicker-cat-btn ${clickerCategory === 'food' ? 'ms-clicker-cat-btn--active' : ''}`}
+                className={`ms-clicker-cat-btn ms-clicker-cat-btn--food ${
+                  clickerCategory === 'food' ? 'ms-clicker-cat-btn--active' : ''
+                }`}
                 aria-pressed={clickerCategory === 'food'}
                 onClick={() => handleSelectCategory('food')}
               >
-                <Utensils size={15} aria-hidden="true" />
+                <Utensils size={15} strokeWidth={2.4} aria-hidden="true" />
                 <span>Food</span>
               </button>
             </div>
@@ -490,7 +743,9 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
                 <button
                   key={item.id}
                   type="button"
-                  className={`ms-clicker-choice ${selectedItem.id === item.id ? 'ms-clicker-choice--active' : ''}`}
+                  className={`ms-clicker-choice ${
+                    selectedItem.id === item.id ? 'ms-clicker-choice--active' : ''
+                  }`}
                   aria-pressed={selectedItem.id === item.id}
                   onClick={() => setSelectedItemId(item.id)}
                 >
@@ -501,14 +756,21 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
             </div>
 
             <div className="ms-clicker-center">
-              <div
-                key={`counter-${tapCount}`}
-                className={`ms-clicker-counter ${tapCount > 0 && !suppressClickerEffects ? 'ms-clicker-counter--pop' : ''}`}
-                aria-live="polite"
-                data-testid="clicker-counter"
-              >
-                <strong className="ms-tabular">{tapCount}</strong>
-                <span>{tapCount === 1 ? 'tap' : 'taps'}</span>
+              <div className="ms-clicker-stats-row">
+                <div
+                  key={`counter-${tapCount}`}
+                  className={`ms-clicker-counter ${
+                    tapCount > 0 && !suppressClickerEffects ? 'ms-clicker-counter--pop' : ''
+                  }`}
+                  aria-live="polite"
+                  data-testid="clicker-counter"
+                >
+                  <strong className="ms-tabular">{tapCount}</strong>
+                  <span>{tapCount === 1 ? 'tap' : 'taps'}</span>
+                </div>
+                {clickerMilestone && (
+                  <span className="ms-clicker-milestone">{clickerMilestone}</span>
+                )}
               </div>
 
               <div className="ms-clicker-pad-wrap">
@@ -550,13 +812,15 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
 
                 <button
                   type="button"
-                  className="ms-clicker-pad"
+                  className={`ms-clicker-pad ms-clicker-pad--${clickerCategory}`}
                   aria-label={`Tap ${selectedItem.label}. Current count ${tapCount}`}
                   onClick={handleClickerTap}
                 >
                   <span
                     key={`bob-${tapCount}`}
-                    className={`ms-clicker-avatar-bob ${tapCount > 0 && !suppressClickerEffects ? 'ms-clicker-avatar-bob--active' : ''}`}
+                    className={`ms-clicker-avatar-bob ${
+                      tapCount > 0 && !suppressClickerEffects ? 'ms-clicker-avatar-bob--active' : ''
+                    }`}
                   >
                     <ClickerIllustration item={selectedItem} size={98} />
                   </span>
@@ -565,38 +829,29 @@ export function CalmCornerModal({ studentName, sensoryConfig, onResume }: CalmCo
 
               <button
                 type="button"
-                className="btn"
+                className="ms-duo-calm-action"
                 onClick={() => {
                   setTapCount(0);
                   setBursts([]);
                 }}
                 disabled={tapCount === 0}
               >
-                <RotateCcw size={15} aria-hidden="true" />
+                <RotateCcw size={15} strokeWidth={2.4} aria-hidden="true" />
                 <span>Reset Counter</span>
               </button>
             </div>
           </div>
         )}
 
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginTop: '18px',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span style={{ fontSize: '0.85rem', color: 'var(--lp-muted, #485569)' }}>
+        <div className="ms-calm-footer">
+          <span className="ms-calm-elapsed">
             {secondsLeft === 0
               ? 'Countdown complete. Resume whenever you feel ready.'
               : `Break time: ${elapsedSeconds}s`}
           </span>
           <button
             type="button"
-            className="btn btn-primary"
+            className="ms-calm-resume-btn"
             onClick={() => onResume(Math.max(1, elapsedSeconds))}
           >
             Resume Learning

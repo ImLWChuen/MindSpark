@@ -186,6 +186,26 @@ export class ProfileService {
     return updated;
   }
 
+  async deleteEducatorPermanently(actorUserId: string, educatorId: string): Promise<void> {
+    const existing = await this.userRepo.findById(educatorId);
+    if (!existing || existing.role !== 'EDUCATOR') {
+      throw new NotFoundError('Educator not found');
+    }
+    if (existing.isActive || existing.approvalStatus === 'PENDING') {
+      throw new ValidationError(
+        'Revoke or reject educator access before permanently deleting this account.',
+      );
+    }
+    await this.userRepo.deletePermanently(educatorId);
+    invalidateUserAccessCache(educatorId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'DELETE_EDUCATOR_PERMANENT',
+      resource: `USER:${educatorId}`,
+      details: `Permanently deleted educator account and history for ${existing.fullName} (${existing.email})`,
+    });
+  }
+
   // --- Admin: Access Permissions (UC-06) ---
   async listAllStudents(): Promise<Student[]> {
     return this.studentRepo.listAll();
@@ -229,6 +249,26 @@ export class ProfileService {
       details: `Restored learner access for ${updated.displayName}`,
     });
     return updated;
+  }
+
+  async deleteStudentPermanently(actorUserId: string, studentId: string): Promise<void> {
+    const existing = await this.studentRepo.findById(studentId);
+    if (!existing) {
+      throw new NotFoundError('Student not found');
+    }
+    if (existing.isActive) {
+      throw new ValidationError(
+        'Revoke learner access before permanently deleting this account and history.',
+      );
+    }
+    await this.studentRepo.deletePermanently(studentId);
+    invalidateLearnerAccessCache(studentId);
+    await recordAudit({
+      userId: actorUserId,
+      action: 'DELETE_STUDENT_PERMANENT',
+      resource: `STUDENT:${studentId}`,
+      details: `Permanently deleted learner profile and learning history for ${existing.displayName}`,
+    });
   }
 
   async revokeAllEducatorsFromStudent(actorUserId: string, studentId: string): Promise<Student> {

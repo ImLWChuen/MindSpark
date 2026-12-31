@@ -75,6 +75,14 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /\/assets\/backgrounds\/.*\.(jpg|jpeg|png|webp|avif)$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'scene-backgrounds',
+              expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+          {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/activities'),
             handler: 'StaleWhileRevalidate',
             options: {
@@ -88,7 +96,11 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: { 'react-vendor': ['react', 'react-dom'], 'icons-vendor': ['lucide-react'] },
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'icons-vendor': ['lucide-react'],
+          'data-vendor': ['dexie', 'zod'],
+        },
       },
     },
   },

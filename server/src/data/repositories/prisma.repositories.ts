@@ -608,6 +608,26 @@ export class PrismaUserRepository implements IUserRepository {
       return tokenRow.userId;
     });
   }
+
+  async deletePermanently(id: string): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      await tx.studentTierAudit.deleteMany({ where: { changedById: id } });
+      await tx.sensoryProfileAudit.deleteMany({ where: { actorId: id } });
+      await tx.educatorNote.deleteMany({ where: { educatorId: id } });
+      await tx.classroomCommand.deleteMany({ where: { issuerId: id } });
+      await tx.visualSchedule.deleteMany({ where: { createdById: id } });
+      await tx.lessonAsset.deleteMany({ where: { uploadedById: id } });
+      await tx.iepGoal.deleteMany({ where: { createdById: id } });
+      await tx.session.deleteMany({ where: { educatorId: id } });
+      await tx.assignment.deleteMany({ where: { assignedByEducatorId: id } });
+      await tx.auditLog.deleteMany({ where: { userId: id } });
+      await tx.preference.updateMany({
+        where: { sensoryLockedById: id },
+        data: { sensoryLockedById: null },
+      });
+      await tx.user.delete({ where: { id } });
+    });
+  }
 }
 
 export class PrismaStudentRepository implements IStudentRepository {
@@ -978,6 +998,13 @@ export class PrismaStudentRepository implements IStudentRepository {
       where: { educatorId, studentId },
     });
     return count > 0;
+  }
+
+  async deletePermanently(id: string): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      await tx.auditLog.deleteMany({ where: { resource: `STUDENT:${id}` } });
+      await tx.student.delete({ where: { id } });
+    });
   }
 }
 

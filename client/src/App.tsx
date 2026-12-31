@@ -285,8 +285,19 @@ function AppShell() {
         await offlineSyncManager.flushPendingEvents(user.id);
       };
       void syncOfflineData();
+      const unbindLifecycle = offlineSyncManager.bindBrowserLifecycle(() => user.id);
+      const handleVisibilityOrPageHide = () => {
+        if (document.visibilityState === 'visible') {
+          void syncOfflineData();
+        }
+      };
       window.addEventListener('online', syncOfflineData);
-      return () => window.removeEventListener('online', syncOfflineData);
+      document.addEventListener('visibilitychange', handleVisibilityOrPageHide);
+      return () => {
+        unbindLifecycle();
+        window.removeEventListener('online', syncOfflineData);
+        document.removeEventListener('visibilitychange', handleVisibilityOrPageHide);
+      };
     }
     if (learnerSession) {
       clearSharedDeviceSessionDrafts(learnerSession.id);
@@ -295,8 +306,19 @@ function AppShell() {
         await feedbackService.flushOfflineRewards();
       };
       void syncLearnerOffline();
+      const unbindLifecycle = offlineSyncManager.bindBrowserLifecycle(() => learnerSession.id);
+      const handleLearnerVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          void syncLearnerOffline();
+        }
+      };
       window.addEventListener('online', syncLearnerOffline);
-      return () => window.removeEventListener('online', syncLearnerOffline);
+      document.addEventListener('visibilitychange', handleLearnerVisibility);
+      return () => {
+        unbindLifecycle();
+        window.removeEventListener('online', syncLearnerOffline);
+        document.removeEventListener('visibilitychange', handleLearnerVisibility);
+      };
     }
     clearSharedDeviceSessionDrafts();
     return undefined;

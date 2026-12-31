@@ -72,6 +72,7 @@ export interface IUserRepository {
     tokenHash: string,
     passwordHash: string,
   ): Promise<string | null>;
+  deletePermanently(id: string): Promise<void>;
 }
 
 export interface IStudentRepository {
@@ -100,6 +101,7 @@ export interface IStudentRepository {
   assignEducator(studentId: string, educatorId: string): Promise<void>;
   unassignEducator(studentId: string, educatorId: string): Promise<void>;
   isEducatorAssigned(educatorId: string, studentId: string): Promise<boolean>;
+  deletePermanently(id: string): Promise<void>;
 }
 
 export interface CreateActivityInput {
