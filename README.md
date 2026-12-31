@@ -68,4 +68,4 @@ Running `npm run db:seed` (and starting the dev server with `npm run dev`) autom
 - **Educators:**
   - `amina@ppdk.usm.my` / `educator123`
   
-- **Admin:** `admin@mindspark.my`) / `adminMS12345`
+- **Admin:** `admin@mindspark.my` / `adminMS12345`
