@@ -40,10 +40,8 @@
   border-radius: 0;
   border: none;
   background: var(--lp-bg, #f4f7ff);
-  padding: calc(14px + env(safe-area-inset-top, 0px))
-    calc(18px + env(safe-area-inset-right, 0px))
-    calc(14px + env(safe-area-inset-bottom, 0px))
-    calc(18px + env(safe-area-inset-left, 0px));
+  padding: calc(14px + env(safe-area-inset-top, 0px)) calc(18px + env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px)) calc(18px + env(safe-area-inset-left, 0px));
 }
 
 .ms-wb-shell--drawer {
@@ -65,10 +63,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(16px + env(safe-area-inset-top, 0px))
-    calc(16px + env(safe-area-inset-right, 0px))
-    calc(16px + env(safe-area-inset-bottom, 0px))
-    calc(16px + env(safe-area-inset-left, 0px));
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+    calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
   overscroll-behavior: contain;
 }
 
@@ -124,8 +120,13 @@
   flex-wrap: wrap;
   padding: 8px 10px;
   border-radius: 18px;
-  background: var(--lp-surface-2, #f4f7ff);
-  border: 1.5px solid var(--lp-border, #dce4f5);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: var(--glass-blur-md, blur(20px) saturate(175%));
+  -webkit-backdrop-filter: var(--glass-blur-md, blur(20px) saturate(175%));
+  border: 1px solid var(--lp-border, var(--apple-separator, #e5e5ea));
+  box-shadow:
+    0 4px 16px rgba(29, 29, 31, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -137,10 +138,25 @@
   flex-wrap: wrap;
   padding: 8px 12px;
   border-radius: 16px;
-  background: var(--lp-surface, #ffffff);
-  border: 1.5px solid var(--lp-border, #dce4f5);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: var(--glass-blur-sm, blur(14px) saturate(160%));
+  -webkit-backdrop-filter: var(--glass-blur-sm, blur(14px) saturate(160%));
+  border: 1px solid var(--lp-border, var(--apple-separator, #e5e5ea));
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Preserve full sensory theme fidelity on dark/high-contrast & Calm Mode */
+.ms-wb-shell[data-sensory-theme='dark_slate'] .ms-wb-toolbar,
+.ms-wb-shell[data-sensory-theme='dark_slate'] .ms-wb-context-bar,
+.ms-wb-shell[data-sensory-theme='high_contrast'] .ms-wb-toolbar,
+.ms-wb-shell[data-sensory-theme='high_contrast'] .ms-wb-context-bar,
+[data-classroom-calm='true'] .ms-wb-toolbar,
+[data-classroom-calm='true'] .ms-wb-context-bar {
+  background: var(--lp-surface-2, #f4f7ff);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
 }
 
 .ms-wb-group {
@@ -581,10 +597,8 @@
   }
 
   .ms-wb-shell.ms-wb-shell--fullscreen {
-    padding: calc(10px + env(safe-area-inset-top, 0px))
-      calc(10px + env(safe-area-inset-right, 0px))
-      calc(10px + env(safe-area-inset-bottom, 0px))
-      calc(10px + env(safe-area-inset-left, 0px));
+    padding: calc(10px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
   }
 
   .ms-wb-divider {

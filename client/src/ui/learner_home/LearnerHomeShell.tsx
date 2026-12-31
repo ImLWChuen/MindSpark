@@ -324,6 +324,15 @@ export function LearnerHomeShell({
     [assignments],
   );
   const totalAssignedCount = assignments.length;
+  const pathProgressPct =
+    totalAssignedCount > 0
+      ? Math.min(100, Math.round((completedCount / totalAssignedCount) * 100))
+      : 0;
+  const learningPathItems = useMemo(() => {
+    const completed = assignments.filter((a) => a.status === 'COMPLETED');
+    const pending = assignments.filter((a) => a.status !== 'COMPLETED');
+    return [...completed, ...pending].slice(0, 6);
+  }, [assignments]);
 
   const effectiveBackgroundId: LearnerBackgroundId =
     isCalmMode || resolvedTheme.theme === 'high_contrast' ? 'default' : selectedBackground;
@@ -775,18 +784,107 @@ export function LearnerHomeShell({
             <h2 id="my-activities-heading" className="ms-learner-section-title">
               {t('home.myActivities')}
             </h2>
-            {totalAssignedCount > 0 && (
-              <span
-                className="ms-duo-progress-pill"
-                aria-label={`${completedCount} of ${totalAssignedCount} completed`}
+            <div className="ms-learner-quick-strip">
+              <button
+                type="button"
+                className="ms-duo-quick-pill ms-duo-quick-pill--stickers"
+                onClick={() => setStickerBookOpen(true)}
               >
-                <CheckCircle2 size={15} strokeWidth={2.3} aria-hidden="true" />
-                <span>
-                  {completedCount}/{totalAssignedCount} Done
+                <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>{t('home.openStickers')}</span>
+              </button>
+              <button
+                type="button"
+                className="ms-duo-quick-pill ms-duo-quick-pill--calm"
+                onClick={() => setCalmCornerOpen(true)}
+              >
+                <Heart size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>{t('home.calmCorner')}</span>
+              </button>
+              {totalAssignedCount > 0 && (
+                <span
+                  className="ms-duo-progress-pill"
+                  aria-label={`${completedCount} of ${totalAssignedCount} completed`}
+                >
+                  <CheckCircle2 size={15} strokeWidth={2.3} aria-hidden="true" />
+                  <span>
+                    {completedCount}/{totalAssignedCount} Done
+                  </span>
                 </span>
-              </span>
-            )}
+              )}
+            </div>
           </div>
+
+          {!loading && !loadError && learningPathItems.length > 0 && (
+            <section
+              className="ms-duo-path-card ms-duo-surface"
+              aria-label="Learning path"
+              data-testid="learner-learning-path"
+            >
+              <div className="ms-duo-path-head">
+                <div>
+                  <span className="ms-duo-path-kicker">Your Learning Path</span>
+                  <span className="ms-duo-path-summary">
+                    {completedCount} of {totalAssignedCount} activities completed
+                  </span>
+                </div>
+                <span className="ms-duo-path-pct ms-tabular">{pathProgressPct}%</span>
+              </div>
+              <div
+                className="ms-duo-path-progress-track"
+                role="progressbar"
+                aria-label="Learning path progress"
+                aria-valuenow={pathProgressPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="ms-duo-path-progress-fill"
+                  style={{ width: `${pathProgressPct}%` }}
+                />
+              </div>
+              <ol className="ms-duo-path-rail">
+                {learningPathItems.map((item, idx) => {
+                  const isDone = item.status === 'COMPLETED';
+                  const isCurrent = nowItem?.id === item.id;
+                  const stateLabel = isDone ? 'Completed' : isCurrent ? 'Current' : 'Up next';
+                  return (
+                    <li
+                      key={item.id}
+                      className={`ms-duo-path-step ${idx % 2 === 1 ? 'ms-duo-path-step--offset' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className={`ms-duo-path-node ${
+                          isDone
+                            ? 'ms-duo-path-node--done'
+                            : isCurrent
+                              ? 'ms-duo-path-node--current'
+                              : 'ms-duo-path-node--upcoming'
+                        }`}
+                        title={item.activity.title}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        aria-label={`${item.activity.title}: ${stateLabel}`}
+                        onClick={() => launchAssignment(item)}
+                      >
+                        <span className="ms-duo-path-circle" aria-hidden="true">
+                          {isDone ? (
+                            <CheckCircle2 size={24} strokeWidth={2.6} />
+                          ) : isCurrent ? (
+                            <Play size={22} fill="currentColor" />
+                          ) : (
+                            <span>{idx + 1}</span>
+                          )}
+                        </span>
+                        <span className="ms-duo-path-label">Step {idx + 1}</span>
+                        <span className="ms-duo-path-state">{stateLabel}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
 
           {loading ? (
             <div className="ms-learner-empty" role="status" aria-busy="true">

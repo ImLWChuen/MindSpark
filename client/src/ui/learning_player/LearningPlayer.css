@@ -300,11 +300,11 @@
 
 .lp-progress-track {
   width: 100%;
-  height: 22px;
+  height: 18px;
   border-radius: 999px;
-  background: var(--lp-progress-track, #e8e0cf);
+  background: var(--lp-progress-track, var(--duo-track, #e5e5e5));
   overflow: hidden;
-  padding: 2px;
+  padding: 0;
 }
 
 .lp-progress-fill {
@@ -312,19 +312,19 @@
   height: 100%;
   min-width: 0;
   border-radius: 999px;
-  background: var(--lp-progress-fill, #22c55e);
+  background: var(--lp-progress-fill, var(--duo-green, #58cc02));
   transition: width 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lp-progress-fill::after {
   content: '';
   position: absolute;
-  top: 2px;
-  left: 6px;
-  right: 6px;
+  top: 4px;
+  left: 8px;
+  right: 8px;
   height: 4px;
   border-radius: 999px;
-  background: var(--lp-progress-shine, rgba(255, 255, 255, 0.35));
+  background: var(--lp-progress-shine, rgba(255, 255, 255, 0.32));
 }
 
 /* Main Stage */
@@ -609,10 +609,23 @@
 }
 
 .lp-option-selected {
-  background: var(--lp-accent-soft, #eaf2ff);
-  border-color: var(--lp-border-strong, #cfc4ae);
-  border-bottom-color: var(--lp-border-strong, #cfc4ae);
+  background: var(--lp-accent-soft, #ddf4ff);
+  border-color: var(--lp-accent, #1cb0f6);
+  border-bottom-color: var(--lp-accent-lip, #1899d6);
   color: var(--lp-accent-soft-ink, #1e40af);
+  box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.14);
+}
+
+/* Calm Mode strictly flattens 3D Duolingo bevels inside LearningPlayer */
+.lp-shell[data-calm-mode='true'] .lp-topbar,
+.lp-shell[data-calm-mode='true'] .lp-question-stage,
+.lp-shell[data-calm-mode='true'] .lp-option-card,
+.lp-shell[data-calm-mode='true'] .lp-feedback-banner,
+.lp-shell[data-calm-mode='true'] .lp-next-btn,
+.lp-shell[data-calm-mode='true'] .lp-audio-btn {
+  border-bottom-width: 1.5px !important;
+  box-shadow: none !important;
+  transform: none !important;
 }
 
 .lp-option-correct {

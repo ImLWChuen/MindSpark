@@ -141,6 +141,45 @@ function getInitials(name: string): string {
   return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
+const TAB_TITLES: Record<WorkspaceTab, string> = {
+  dashboard: 'Dashboard',
+  students: 'Learners',
+  activities: 'Activities',
+  schedule: 'Schedule',
+  whiteboard: 'Whiteboard',
+  reports: 'Reports',
+  monitor: 'Live Monitor',
+  analytics: 'Analytics',
+  operations: 'Classroom Ops',
+  settings: 'Settings',
+  admin: 'Admin',
+};
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia(query).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mql = window.matchMedia(query);
+    const update = (e?: MediaQueryListEvent) => setMatches(e ? e.matches : mql.matches);
+    update();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', update);
+      return () => mql.removeEventListener('change', update);
+    }
+    return undefined;
+  }, [query]);
+
+  return matches;
+}
+
 export function EducatorShell({
   user,
   activeTab,
@@ -184,6 +223,8 @@ export function EducatorShell({
     return new Set();
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const isCompactMobile = useMediaQuery('(max-width: 767px)');
+  const isCompactTablet = useMediaQuery('(max-width: 1120px)');
   const { pushUndoToast } = useToast();
 
   useEffect(() => {
@@ -543,6 +584,11 @@ export function EducatorShell({
           </div>
 
           <nav aria-label="Educator workspace">
+            {!sidebarCollapsed && (
+              <div className="ms-nav-section-label" aria-hidden="true">
+                Workspace
+              </div>
+            )}
             <ul className="ms-nav-list">
               <li>
                 <button
@@ -604,6 +650,12 @@ export function EducatorShell({
                   {!sidebarCollapsed && <span>Schedule</span>}
                 </button>
               </li>
+
+              {!sidebarCollapsed && (
+                <li className="ms-nav-section-divider" role="presentation" aria-hidden="true">
+                  <span className="ms-nav-section-label">Tools &amp; Insights</span>
+                </li>
+              )}
 
               <li>
                 <button
@@ -701,19 +753,31 @@ export function EducatorShell({
               </li>
 
               {user.role === 'ADMIN' && (
-                <li>
-                  <button
-                    type="button"
-                    title="Admin & Permissions"
-                    aria-label="Admin & Permissions"
-                    className={`ms-nav-btn ${activeTab === 'admin' ? 'ms-nav-btn--active' : ''}`}
-                    aria-current={activeTab === 'admin' ? 'page' : undefined}
-                    onClick={() => handleNavClick('admin')}
-                  >
-                    <Shield className="ms-nav-icon" size={20} strokeWidth={2} aria-hidden="true" />
-                    {!sidebarCollapsed && <span>Admin &amp; Permissions</span>}
-                  </button>
-                </li>
+                <>
+                  {!sidebarCollapsed && (
+                    <li className="ms-nav-section-divider" role="presentation" aria-hidden="true">
+                      <span className="ms-nav-section-label">Administration</span>
+                    </li>
+                  )}
+                  <li>
+                    <button
+                      type="button"
+                      title="Admin & Permissions"
+                      aria-label="Admin & Permissions"
+                      className={`ms-nav-btn ${activeTab === 'admin' ? 'ms-nav-btn--active' : ''}`}
+                      aria-current={activeTab === 'admin' ? 'page' : undefined}
+                      onClick={() => handleNavClick('admin')}
+                    >
+                      <Shield
+                        className="ms-nav-icon"
+                        size={20}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                      {!sidebarCollapsed && <span>Admin &amp; Permissions</span>}
+                    </button>
+                  </li>
+                </>
               )}
             </ul>
           </nav>
@@ -807,6 +871,9 @@ export function EducatorShell({
             >
               <Menu size={22} strokeWidth={2} aria-hidden="true" />
             </button>
+            {isCompactTablet && !isCompactMobile && (
+              <span className="ms-topbar-context-title">{TAB_TITLES[activeTab]}</span>
+            )}
             {activeTab === 'settings' ? (
               <GlobalSearchBar
                 placeholder="Search settings…"
@@ -1036,6 +1103,74 @@ export function EducatorShell({
         onToggleCalm={handleToggleCalmMode}
         onBoardView={() => setShellBoardViewOpen(true)}
       />
+
+      {/* Native iOS 27 Floating Liquid Glass Bottom Tab Bar on mobile viewports (<=767px) */}
+      {isCompactMobile && (
+        <nav
+          className="ms-ios-tabbar pr-no-print"
+          aria-label="Mobile quick navigation"
+          data-testid="ios-mobile-tabbar"
+        >
+          {user.role === 'ADMIN' ? (
+            <button
+              type="button"
+              className={`ms-ios-tabbar-btn ${activeTab === 'admin' ? 'ms-ios-tabbar-btn--active' : ''}`}
+              aria-current={activeTab === 'admin' ? 'page' : undefined}
+              onClick={() => handleNavClick('admin')}
+            >
+              <Shield size={20} strokeWidth={2} aria-hidden="true" />
+              <span>Admin</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`ms-ios-tabbar-btn ${activeTab === 'dashboard' ? 'ms-ios-tabbar-btn--active' : ''}`}
+              aria-current={activeTab === 'dashboard' ? 'page' : undefined}
+              onClick={() => handleNavClick('dashboard')}
+            >
+              <LayoutGrid size={20} strokeWidth={2} aria-hidden="true" />
+              <span>Home</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={`ms-ios-tabbar-btn ${activeTab === 'students' ? 'ms-ios-tabbar-btn--active' : ''}`}
+            aria-current={activeTab === 'students' ? 'page' : undefined}
+            onClick={() => handleNavClick('students')}
+          >
+            <Users size={20} strokeWidth={2} aria-hidden="true" />
+            <span>Learners</span>
+          </button>
+          <button
+            type="button"
+            className={`ms-ios-tabbar-btn ${activeTab === 'activities' ? 'ms-ios-tabbar-btn--active' : ''}`}
+            aria-current={activeTab === 'activities' ? 'page' : undefined}
+            onClick={() => handleNavClick('activities')}
+          >
+            <BookOpen size={20} strokeWidth={2} aria-hidden="true" />
+            <span>Activities</span>
+          </button>
+          <button
+            type="button"
+            className={`ms-ios-tabbar-btn ${activeTab === 'reports' ? 'ms-ios-tabbar-btn--active' : ''}`}
+            aria-current={activeTab === 'reports' ? 'page' : undefined}
+            onClick={() => handleNavClick('reports')}
+          >
+            <FileText size={20} strokeWidth={2} aria-hidden="true" />
+            <span>Reports</span>
+          </button>
+          <button
+            type="button"
+            className={`ms-ios-tabbar-btn ${mobileMenuOpen ? 'ms-ios-tabbar-btn--active' : ''}`}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="ms-educator-sidebar"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+          >
+            <Menu size={20} strokeWidth={2} aria-hidden="true" />
+            <span>More</span>
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

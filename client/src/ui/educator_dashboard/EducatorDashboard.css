@@ -1645,7 +1645,7 @@
   }
 }
 
-/* Educator Settings Page */
+/* Educator Settings Page — iOS 27 & macOS 26 Inset-Grouped System Preferences */
 .ms-settings-page {
   display: grid;
   gap: 24px;
@@ -1658,44 +1658,52 @@
 
 .ms-settings-title {
   margin: 0;
-  font-size: clamp(1.625rem, 2.2vw, 1.75rem);
+  font-size: clamp(1.625rem, 2.2vw, 1.85rem);
   font-weight: 700;
+  letter-spacing: -0.025em;
   line-height: 1.25;
-  color: var(--ink);
+  color: var(--apple-ink, var(--ink));
 }
 
 .ms-settings-tabs {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 3px;
+  padding: 4px;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 13px;
+  background: rgba(118, 118, 128, 0.12);
+  border: 1px solid rgba(29, 29, 31, 0.06);
 }
 
 .ms-settings-tab {
   min-height: 36px;
-  padding: 6px 14px;
-  border: 1px solid #dbe4f0;
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink-muted);
-  font: 600 0.84375rem/1.3 var(--font-ui);
+  padding: 6px 16px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--apple-ink-secondary, var(--ink-muted));
+  font: 600 0.85rem/1.3 var(--font-ui);
   cursor: pointer;
   transition:
     background-color 140ms ease,
     color 140ms ease,
-    border-color 140ms ease;
+    box-shadow 140ms ease;
 }
 
 @media (hover: hover) {
   .ms-settings-tab:hover {
-    background: var(--surface-info);
-    color: var(--ink);
+    color: var(--apple-ink, var(--ink));
   }
 }
 
 .ms-settings-tab--active {
-  background: var(--surface-selected);
-  border-color: #cbd5e1;
-  color: var(--ink);
+  background: #ffffff;
+  color: var(--apple-ink, var(--ink));
+  box-shadow:
+    0 1px 3px rgba(29, 29, 31, 0.1),
+    0 1px 1px rgba(29, 29, 31, 0.04);
 }
 
 .ms-settings-tab:focus-visible {
@@ -3337,30 +3345,30 @@
   opacity: 0.58;
 }
 
-/* Calm iOS-style toggle switch */
+/* Native Apple iOS 27 green toggle switch */
 .ms-switch {
   position: relative;
-  width: 48px;
-  height: 28px;
-  min-width: 48px;
+  width: 50px;
+  height: 30px;
+  min-width: 50px;
   padding: 2px;
   border: none;
   border-radius: 999px;
-  background: #cbd5e1;
+  background: #d1d1d6;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  transition: background-color 160ms ease;
+  transition: background-color 180ms var(--ease-out);
   flex-shrink: 0;
 }
 
 .ms-switch--on {
-  background: #2563eb;
+  background: var(--apple-green, #34c759);
 }
 
 .ms-switch:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 0.55;
 }
 
 .ms-switch:focus-visible {
@@ -3369,13 +3377,15 @@
 }
 
 .ms-switch-thumb {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.16),
+    0 1px 1px rgba(0, 0, 0, 0.08);
   transform: translateX(0);
-  transition: transform 160ms ease;
+  transition: transform 180ms var(--ease-out);
 }
 
 .ms-switch--on .ms-switch-thumb {
@@ -5348,13 +5358,13 @@
 }
 
 .ms-ref-card {
-  background: #ffffff;
-  border: 1px solid rgba(226, 232, 240, 0.85);
-  border-radius: 22px;
+  background: var(--apple-surface, #ffffff);
+  border: 1px solid var(--apple-separator, #e5e5ea);
+  border-radius: 18px;
   padding: 20px 22px;
   box-shadow:
-    0 10px 30px rgba(23, 32, 51, 0.05),
-    0 2px 6px rgba(23, 32, 51, 0.025);
+    0 1px 2px rgba(29, 29, 31, 0.03),
+    0 6px 20px rgba(29, 29, 31, 0.04);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -6664,7 +6674,188 @@
   .ms-ref-icon-chevron,
   .ms-ref-kebab-btn,
   .ms-ref-upcoming-go {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ==========================================================================
+   macOS 26 Grouped Sidebar Sections & Contextual Topbar Title
+   ========================================================================== */
+.ms-nav-section-label {
+  padding: 6px 12px 4px;
+  font: 600 0.7rem/1.2 var(--font-apple, var(--font-ui));
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  color: var(--apple-ink-tertiary, #8e8e93);
+  user-select: none;
+}
+
+.ms-nav-section-divider {
+  list-style: none;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(229, 229, 234, 0.85);
+}
+
+.ms-topbar-context-title {
+  display: none;
+  font: 700 0.98rem/1.2 var(--font-apple, var(--font-ui));
+  letter-spacing: -0.02em;
+  color: var(--apple-ink, #1d1d1f);
+  white-space: nowrap;
+}
+
+@media (max-width: 1120px) {
+  .ms-topbar-context-title {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* ==========================================================================
+   iOS 27 Native Floating Liquid Glass Bottom Tab Bar (Mobile <= 767px)
+   ========================================================================== */
+.ms-ios-tabbar {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 12px 32px rgba(29, 29, 31, 0.14),
+    0 2px 8px rgba(29, 29, 31, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.ms-ios-tabbar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--apple-ink-secondary, #6e6e73);
+  font: 600 0.68rem/1 var(--font-apple, var(--font-ui));
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 100ms ease;
+}
+
+.ms-ios-tabbar-btn:active {
+  transform: scale(0.95);
+}
+
+.ms-ios-tabbar-btn--active {
+  background: rgba(0, 122, 255, 0.13);
+  color: var(--apple-blue, #007aff);
+}
+
+.ms-ios-tabbar-btn:focus-visible {
+  outline: 2.5px solid var(--apple-blue, #007aff);
+  outline-offset: 1px;
+}
+
+@media (max-width: 767px) {
+  .ms-workspace {
+    padding: 12px 12px calc(136px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ms-smartboard-dock-wrap {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .ms-topbar {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .ms-topbar-context-title {
+    display: none;
+  }
+}
+
+/* Mobile Responsive Card Rows for Assigned Activities Table (<= 640px) */
+@media (max-width: 640px) {
+  .ms-ref-table-scroll {
+    height: auto;
+    min-height: 0;
+    max-height: 420px;
+    overflow-x: hidden;
+  }
+
+  .ms-ref-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .ms-ref-table,
+  .ms-ref-table tbody,
+  .ms-ref-table tr,
+  .ms-ref-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .ms-ref-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--apple-separator, #e5e5ea);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+    align-items: center;
+  }
+
+  .ms-ref-table tr:last-child {
+    border-bottom: none;
+  }
+
+  .ms-ref-table td {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .ms-ref-table td:nth-child(1) {
+    grid-column: 1 / -1;
+  }
+
+  .ms-ref-table td:nth-child(2) {
+    font-size: 0.78rem;
+    color: var(--apple-ink-secondary, #6e6e73);
+  }
+
+  .ms-ref-table td:nth-child(5) {
+    justify-self: end;
+  }
+
+  .ms-ref-table-activity {
+    min-width: 0;
+  }
+}
+
+@media print {
+  .ms-ios-tabbar {
+    display: none !important;
   }
 }
