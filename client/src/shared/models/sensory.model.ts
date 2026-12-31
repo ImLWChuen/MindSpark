@@ -215,6 +215,10 @@ export interface SensoryVisualConfig {
   reduceMotion: boolean;
   focusMode: boolean;
   homeBackground?: LearnerBackgroundId;
+  /** Learner's chosen Sticker Buddy code, persisted across sessions and devices */
+  favoriteBuddy?: string;
+  /** Learner's equipped profile frame id */
+  profileFrame?: string;
 }
 
 export interface SensoryMotorConfig {
@@ -335,6 +339,15 @@ export function normalizeSensoryConfig(
     ? (visual.homeBackground as LearnerBackgroundId)
     : undefined;
 
+  const favoriteBuddy =
+    typeof visual.favoriteBuddy === 'string' && /^[A-Z0-9_]{1,40}$/.test(visual.favoriteBuddy)
+      ? visual.favoriteBuddy
+      : undefined;
+  const profileFrame =
+    typeof visual.profileFrame === 'string' && /^[a-z0-9]{1,20}$/.test(visual.profileFrame)
+      ? visual.profileFrame
+      : undefined;
+
   return {
     schemaVersion: 1,
     audio: {
@@ -351,6 +364,8 @@ export function normalizeSensoryConfig(
         typeof visual.reduceMotion === 'boolean' ? visual.reduceMotion : base.visual.reduceMotion,
       focusMode: typeof visual.focusMode === 'boolean' ? visual.focusMode : base.visual.focusMode,
       ...(homeBackground ? { homeBackground } : {}),
+      ...(favoriteBuddy ? { favoriteBuddy } : {}),
+      ...(profileFrame ? { profileFrame } : {}),
     },
     motor: {
       inputMode,

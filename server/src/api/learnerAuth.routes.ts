@@ -162,6 +162,14 @@ const learnerSensoryConfigSchema = z.object({
     reduceMotion: z.boolean(),
     focusMode: z.boolean(),
     homeBackground: z.enum(LEARNER_BACKGROUNDS as unknown as [string, ...string[]]).optional(),
+    favoriteBuddy: z
+      .string()
+      .regex(/^[A-Z0-9_]{1,40}$/)
+      .optional(),
+    profileFrame: z
+      .string()
+      .regex(/^[a-z0-9]{1,20}$/)
+      .optional(),
   }),
   motor: z.object({
     inputMode: z.enum(SENSORY_INPUT_MODES as unknown as [string, ...string[]]),

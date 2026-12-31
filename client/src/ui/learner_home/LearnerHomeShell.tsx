@@ -561,6 +561,54 @@ export function LearnerHomeShell({
     }
   }
 
+  const serverBuddy = student.preferences.sensoryConfig?.visual.favoriteBuddy;
+  const serverFrame = student.preferences.sensoryConfig?.visual.profileFrame;
+
+  // Hydrate buddy + frame from the saved learner profile so they persist across sessions/devices.
+  // If only local storage has a choice (legacy), push it up to the profile once.
+  useEffect(() => {
+    if (serverBuddy) {
+      if (feedbackService.getFavoriteBuddy(student.id) !== serverBuddy) {
+        feedbackService.setFavoriteBuddy(student.id, serverBuddy);
+      }
+      setFavoriteBuddyCode(serverBuddy);
+    }
+    if (serverFrame) {
+      const stored = feedbackService.getProfileFrame(student.id);
+      if (stored !== serverFrame) {
+        feedbackService.setProfileFrame(student.id, serverFrame as ProfileFrameId);
+      }
+      setProfileFrame(serverFrame as ProfileFrameId);
+    }
+  }, [student.id, serverBuddy, serverFrame]);
+
+  async function persistLearnerVisual(partial: { favoriteBuddy?: string; profileFrame?: string }) {
+    try {
+      const nextSensory = {
+        ...resolvedTheme.sensoryConfig,
+        visual: { ...resolvedTheme.sensoryConfig.visual, ...partial },
+      };
+      const updatedPrefs = await learnerAuthService.updateMyPreferences({
+        sensoryConfig: nextSensory,
+      });
+      onStudentUpdated({ ...student, preferences: updatedPrefs });
+    } catch {
+      // Keep the local choice if offline or display settings are locked by the teacher
+    }
+  }
+
+  useEffect(() => {
+    const localBuddy = feedbackService.getFavoriteBuddy(student.id);
+    const localFrame = feedbackService.getProfileFrame(student.id);
+    const legacy: { favoriteBuddy?: string; profileFrame?: string } = {};
+    if (!serverBuddy && localBuddy) legacy.favoriteBuddy = localBuddy;
+    if (!serverFrame && localFrame !== 'classic') legacy.profileFrame = localFrame;
+    if (legacy.favoriteBuddy || legacy.profileFrame) {
+      void persistLearnerVisual(legacy);
+    }
+    // Run once per learner to migrate legacy local-only choices to the saved profile
+  }, [student.id]);
+
   function handleMoodSelect(mood: LearnerMood) {
     if (selectedMood === mood) return;
     setSelectedMood(mood);
@@ -1364,8 +1412,14 @@ export function LearnerHomeShell({
           student={student}
           initialSummary={rewardSummary ?? undefined}
           canEditPraise={false}
-          onFavoriteBuddyChange={setFavoriteBuddyCode}
-          onProfileFrameChange={setProfileFrame}
+          onFavoriteBuddyChange={(code) => {
+            setFavoriteBuddyCode(code);
+            void persistLearnerVisual({ favoriteBuddy: code });
+          }}
+          onProfileFrameChange={(frameId) => {
+            setProfileFrame(frameId);
+            void persistLearnerVisual({ profileFrame: frameId });
+          }}
           onClose={() => setStickerBookOpen(false)}
         />
       )}
