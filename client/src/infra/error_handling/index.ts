@@ -98,7 +98,8 @@ export function lazyWithRecovery<T extends ComponentType<any>>(
     try {
       return await importer();
     } catch (err) {
-      if (isChunkLoadError(err) && typeof window !== 'undefined') {
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (isChunkLoadError(err) && typeof window !== 'undefined' && !isOffline) {
         const triggered = await forceRefreshForNewBuild(false);
         if (triggered) {
           return new Promise<{ default: T }>(() => {

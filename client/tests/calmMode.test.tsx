@@ -278,19 +278,20 @@ describe('Global Calm Mode & Personalised Sensory Adaptations', () => {
 
     expect(await screen.findByText('Letter & Picture Match')).toBeTruthy();
 
-    // Open Background picker and select Happy Farm scene
+    // Open Background picker and select Race Track scene (Happy Farm removed)
     fireEvent.click(screen.getByRole('button', { name: /Background/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Happy Farm/i }));
+    expect(screen.queryByRole('button', { name: /Happy Farm/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Race Track/i }));
 
     const homeRoot = container.querySelector('.ms-learner-home');
-    expect(homeRoot?.getAttribute('data-home-bg')).toBe('scene_happy_farm');
+    expect(homeRoot?.getAttribute('data-home-bg')).toBe('scene_race_track');
     expect(container.querySelector('.ms-learner-scene-backdrop')).toBeTruthy();
     await waitFor(() => {
       expect(updatePrefsSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           sensoryConfig: expect.objectContaining({
             visual: expect.objectContaining({
-              homeBackground: 'scene_happy_farm',
+              homeBackground: 'scene_race_track',
             }),
           }),
         }),
@@ -303,9 +304,9 @@ describe('Global Calm Mode & Personalised Sensory Adaptations', () => {
     expect(homeRoot?.getAttribute('data-home-bg')).toBe('default');
     expect(container.querySelector('.ms-learner-scene-backdrop')).toBeNull();
 
-    // Turn Calm Mode back off -> student's saved Happy Farm scene is restored
+    // Turn Calm Mode back off -> student's saved Race Track scene is restored
     fireEvent.click(screen.getByRole('button', { name: /^Calm Mode: On$/i }));
-    expect(homeRoot?.getAttribute('data-home-bg')).toBe('scene_happy_farm');
+    expect(homeRoot?.getAttribute('data-home-bg')).toBe('scene_race_track');
     expect(container.querySelector('.ms-learner-scene-backdrop')).toBeTruthy();
 
     // Launching activity preserves showTutorial: true

@@ -7,6 +7,7 @@ import {
   deriveSuggestedTier,
   normalizeLearnerAccommodations,
   normalizeSensoryConfig,
+  toActivitySummary,
   type Activity,
   type ActivityQuestion,
   type ActivityType,
@@ -571,6 +572,43 @@ export class PrismaUserRepository implements IUserRepository {
         expiresAt,
       },
     });
+  }
+
+  async issueStaffQrToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: {
+          userId,
+          familyId: 'staff_qr_pass',
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+      await tx.refreshToken.create({
+        data: {
+          userId,
+          tokenHash,
+          familyId: 'staff_qr_pass',
+          expiresAt,
+        },
+      });
+    });
+  }
+
+  async findUserByStaffQrTokenHash(tokenHash: string): Promise<User | null> {
+    const now = new Date();
+    const record = await prisma.refreshToken.findFirst({
+      where: {
+        tokenHash,
+        familyId: 'staff_qr_pass',
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      select: { userId: true },
+    });
+    if (!record) return null;
+    return this.findById(record.userId);
   }
 
   async consumePasswordResetTokenAndUpdatePassword(
@@ -1190,7 +1228,82 @@ function mapAssignment(row: {
   };
 }
 
+const DEFAULT_ACTIVITY_CATALOG_CACHE_TTL_MS = 60_000;
+
+let sharedActiveActivitiesCache: {
+  expiresAt: number;
+  generation: number;
+  activities: Activity[];
+} | null = null;
+let sharedInflightActiveLoad: { generation: number; promise: Promise<Activity[]> } | null = null;
+let sharedActivityCacheGeneration = 0;
+
 export class PrismaActivityRepository implements IActivityRepository {
+  private readonly cacheTtlMs: number;
+
+  constructor(options?: { cacheTtlMs?: number }) {
+    this.cacheTtlMs =
+      options?.cacheTtlMs ??
+      (process.env.NODE_ENV === 'test' ? 0 : DEFAULT_ACTIVITY_CATALOG_CACHE_TTL_MS);
+  }
+
+  invalidateCache(): void {
+    sharedActivityCacheGeneration += 1;
+    sharedActiveActivitiesCache = null;
+    sharedInflightActiveLoad = null;
+  }
+
+  private async loadAllActiveActivities(): Promise<Activity[]> {
+    const now = Date.now();
+    const loadGeneration = sharedActivityCacheGeneration;
+    if (
+      this.cacheTtlMs > 0 &&
+      sharedActiveActivitiesCache &&
+      sharedActiveActivitiesCache.generation === loadGeneration &&
+      sharedActiveActivitiesCache.expiresAt > now
+    ) {
+      return sharedActiveActivitiesCache.activities;
+    }
+    if (
+      this.cacheTtlMs > 0 &&
+      sharedInflightActiveLoad &&
+      sharedInflightActiveLoad.generation === loadGeneration
+    ) {
+      return sharedInflightActiveLoad.promise;
+    }
+
+    const loadPromise = (async () => {
+      await ensurePredefinedActivitiesSeeded();
+      const rows = await prisma.activity.findMany({
+        where: { isActive: true },
+        orderBy: { code: 'asc' },
+      });
+      const mapped = rows.map(mapActivity);
+      if (this.cacheTtlMs > 0 && sharedActivityCacheGeneration === loadGeneration) {
+        sharedActiveActivitiesCache = {
+          expiresAt: Date.now() + this.cacheTtlMs,
+          generation: loadGeneration,
+          activities: mapped,
+        };
+      }
+      return mapped;
+    })();
+
+    if (this.cacheTtlMs > 0) {
+      const inflightEntry = { generation: loadGeneration, promise: loadPromise };
+      sharedInflightActiveLoad = inflightEntry;
+      try {
+        return await loadPromise;
+      } finally {
+        if (sharedInflightActiveLoad === inflightEntry) {
+          sharedInflightActiveLoad = null;
+        }
+      }
+    }
+
+    return loadPromise;
+  }
+
   async list(filter?: {
     type?: ActivityType;
     difficulty?: DifficultyLevel;
@@ -1198,17 +1311,15 @@ export class PrismaActivityRepository implements IActivityRepository {
     subject?: string;
     skillCategory?: string;
     progressionLevel?: ProgressionLevel;
+    summary?: boolean;
   }): Promise<Activity[]> {
-    await ensurePredefinedActivitiesSeeded();
-    const rows = await prisma.activity.findMany({
-      where: {
-        isActive: true,
-        ...(filter?.type ? { type: filter.type } : {}),
-        ...(filter?.learningStage ? { learningStage: filter.learningStage } : {}),
-      },
-      orderBy: { code: 'asc' },
-    });
-    let activities = rows.map(mapActivity);
+    let activities = await this.loadAllActiveActivities();
+    if (filter?.type) {
+      activities = activities.filter((activity) => activity.type === filter.type);
+    }
+    if (filter?.learningStage) {
+      activities = activities.filter((activity) => activity.learningStage === filter.learningStage);
+    }
     if (filter?.difficulty) {
       activities = activities.filter((activity) =>
         activity.supportedDifficulties.includes(filter.difficulty!),
@@ -1235,10 +1346,22 @@ export class PrismaActivityRepository implements IActivityRepository {
         return true;
       });
     }
-    return activities;
+    if (filter?.summary) {
+      return activities.map(toActivitySummary);
+    }
+    return activities.slice();
   }
 
   async findById(id: string): Promise<Activity | null> {
+    if (
+      this.cacheTtlMs > 0 &&
+      sharedActiveActivitiesCache &&
+      sharedActiveActivitiesCache.generation === sharedActivityCacheGeneration &&
+      sharedActiveActivitiesCache.expiresAt > Date.now()
+    ) {
+      const cached = sharedActiveActivitiesCache.activities.find((a) => a.id === id);
+      if (cached) return cached;
+    }
     const row = await prisma.activity.findUnique({ where: { id } });
     return row ? mapActivity(row) : null;
   }
@@ -1274,6 +1397,7 @@ export class PrismaActivityRepository implements IActivityRepository {
           isActive: true,
         },
       });
+      this.invalidateCache();
       return mapActivity(row);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -1318,11 +1442,12 @@ export class PrismaActivityRepository implements IActivityRepository {
         isActive: input.isActive,
       },
     });
+    this.invalidateCache();
     return mapActivity(row);
   }
 
   async updateAtomic(id: string, input: UpdateActivityInput): Promise<Activity> {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // Lock the activity row so concurrent PATCH requests validate and persist atomically.
       await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
 
@@ -1411,6 +1536,8 @@ export class PrismaActivityRepository implements IActivityRepository {
       });
       return mapActivity(updated);
     });
+    this.invalidateCache();
+    return result;
   }
 
   async archive(id: string): Promise<void> {
@@ -1418,6 +1545,7 @@ export class PrismaActivityRepository implements IActivityRepository {
       where: { id },
       data: { isActive: false },
     });
+    this.invalidateCache();
   }
 }
 

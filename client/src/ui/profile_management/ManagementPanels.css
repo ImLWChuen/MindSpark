@@ -2546,29 +2546,25 @@
   padding: 0 15px;
 }
 
-
 /* ==========================================================================
-   Apple iOS 28 Liquid Glass Sheet & macOS Golden Gate Permissions Surfaces
+   Edit / Add Learner Modal — Unified with Learning & Sensory Preferences UI
    ========================================================================== */
 
 .ms-ios-sheet {
   width: 100%;
-  max-width: 600px;
+  max-width: 640px;
   max-height: min(90vh, 90dvh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 28px;
-  background: rgba(242, 242, 247, 0.94);
-  backdrop-filter: blur(32px) saturate(185%);
-  -webkit-backdrop-filter: blur(32px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 22px;
+  background: #ffffff;
+  border: 1px solid #e5ebf3;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 28px 64px rgba(15, 23, 42, 0.24),
-    0 8px 24px rgba(15, 23, 42, 0.08);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-  color: #1d1d1f;
+    0 24px 56px rgba(15, 23, 42, 0.16),
+    0 4px 16px rgba(15, 23, 42, 0.06);
+  font-family: var(--font-ui);
+  color: var(--ink, #172033);
 }
 
 .ms-ios-sheet-header {
@@ -2576,11 +2572,9 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 22px 14px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid rgba(60, 60, 67, 0.12);
+  padding: 20px 24px 16px;
+  background: #ffffff;
+  border-bottom: 1px solid #eef2f7;
   flex-shrink: 0;
 }
 
@@ -2593,39 +2587,44 @@
   font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #1d1d1f;
+  color: var(--ink, #172033);
 }
 
 .ms-ios-sheet-subtitle {
-  margin: 3px 0 0;
-  font-size: 0.84rem;
-  color: #6e6e73;
-  line-height: 1.4;
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted, #64748b);
+  line-height: 1.45;
 }
 
 .ms-ios-close-btn {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
-  border-radius: 999px;
-  border: 1px solid rgba(60, 60, 67, 0.1);
-  background: rgba(118, 118, 128, 0.12);
-  color: #3c3c43;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, transform 120ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 120ms ease;
 }
 
 .ms-ios-close-btn:hover {
-  background: rgba(118, 118, 128, 0.2);
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
 }
 
 .ms-ios-close-btn:active {
-  transform: scale(0.94);
+  transform: scale(0.95);
 }
 
 .ms-ios-sheet-form {
@@ -2637,46 +2636,45 @@
 
 .ms-ios-sheet-body {
   overflow-y: auto;
-  padding: 18px 20px 20px;
+  padding: 20px 24px 24px;
   display: grid;
-  gap: 20px;
+  gap: 22px;
   min-height: 0;
   flex: 1 1 auto;
+  background: #ffffff;
 }
 
 .ms-ios-section {
   display: grid;
-  gap: 7px;
+  gap: 10px;
 }
 
 .ms-ios-section-label {
-  padding-left: 14px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #6e6e73;
+  padding-left: 2px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-transform: none;
+  color: var(--ink, #172033);
 }
 
 .ms-ios-group {
-  background: rgba(255, 255, 255, 0.94);
-  border-radius: 18px;
-  border: 1px solid rgba(60, 60, 67, 0.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1px 3px rgba(15, 23, 42, 0.04);
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #e5ebf3;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   overflow: hidden;
 }
 
 .ms-ios-group--padded {
-  padding: 14px 16px;
+  padding: 16px 18px;
   display: grid;
   gap: 14px;
 }
 
 .ms-ios-row-wrap {
   display: grid;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.1);
+  border-bottom: 1px solid #eef2f7;
 }
 
 .ms-ios-row-wrap:last-child {
@@ -2684,17 +2682,17 @@
 }
 
 .ms-ios-row-wrap > .ms-field-error {
-  padding: 0 16px 10px;
+  padding: 0 18px 12px;
 }
 
 .ms-ios-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  min-height: 48px;
-  padding: 8px 16px;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.1);
+  gap: 16px;
+  min-height: 58px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #eef2f7;
 }
 
 .ms-ios-row-wrap > .ms-ios-row {
@@ -2706,35 +2704,44 @@
 }
 
 .ms-ios-row--switch {
-  padding: 12px 16px;
+  padding: 14px 18px;
 }
 
 .ms-ios-switch-copy {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
 }
 
 .ms-ios-row-label {
   font-size: 0.92rem;
-  font-weight: 500;
-  color: #1d1d1f;
+  font-weight: 600;
+  color: var(--ink, #172033);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
+.ms-ios-switch-copy .ms-ios-row-label.ms-icon-inline {
+  justify-content: flex-start;
+}
+
 .ms-ios-row-desc {
-  font-size: 0.78rem;
-  color: #6e6e73;
-  line-height: 1.35;
+  font-size: 0.82rem;
+  color: var(--ink-muted, #64748b);
+  line-height: 1.4;
 }
 
 .ms-ios-icon-badge {
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  background: #007aff;
-  color: #ffffff;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: var(--action, #0066cc);
+  border: 1px solid #dbeafe;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2743,41 +2750,48 @@
 
 .ms-ios-row-input,
 .ms-ios-row-select {
-  flex: 1 1 auto;
+  flex: 0 1 260px;
+  width: 100%;
+  max-width: 260px;
   min-width: 0;
-  min-height: 36px;
-  padding: 6px 8px;
-  border: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: transparent;
-  color: #1d1d1f;
+  background: #f8fafc;
+  color: var(--ink, #172033);
   font-family: inherit;
-  font-size: 0.93rem;
-  text-align: right;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
   outline: none;
-  transition: background-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .ms-ios-row-input:focus,
 .ms-ios-row-select:focus {
-  background: rgba(0, 122, 255, 0.08);
+  background: #ffffff;
+  border-color: var(--action, #0066cc);
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.14);
 }
 
 .ms-ios-row-select {
-  color: #007aff;
-  font-weight: 500;
+  color: var(--ink, #172033);
   cursor: pointer;
 }
 
 .ms-ios-switch-track.ms-switch-track--on {
-  background: #34c759;
-  border-color: #34c759;
+  background: var(--action, #0066cc);
+  border-color: var(--action, #0066cc);
 }
 
 .ms-ios-accom-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid rgba(60, 60, 67, 0.1);
+  border-bottom: 1px solid #eef2f7;
 }
 
 .ms-ios-accom-row {
@@ -2785,14 +2799,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 46px;
-  padding: 9px 16px;
-  font-size: 0.87rem;
+  min-height: 52px;
+  padding: 10px 18px;
+  font-size: 0.88rem;
   font-weight: 500;
-  color: #1d1d1f;
+  color: var(--ink, #172033);
   cursor: pointer;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.08);
-  border-right: 1px solid rgba(60, 60, 67, 0.08);
+  border-bottom: 1px solid #eef2f7;
+  border-right: 1px solid #eef2f7;
+  transition: background-color 140ms ease;
+}
+
+.ms-ios-accom-row:hover:not(.ms-ios-accom-row--disabled) {
+  background: #f8fafc;
 }
 
 .ms-ios-accom-row:nth-child(even) {
@@ -2809,22 +2828,22 @@
 }
 
 .ms-ios-checkbox {
-  width: 20px;
-  height: 20px;
-  accent-color: #007aff;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action, #0066cc);
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .ms-ios-status-note {
-  font-size: 0.78rem;
-  color: #6e6e73;
-  line-height: 1.35;
+  font-size: 0.82rem;
+  color: var(--ink-muted, #64748b);
+  line-height: 1.4;
 }
 
 .ms-ios-segmented {
-  background: rgba(118, 118, 128, 0.12);
-  border: none;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
   padding: 3px;
   border-radius: 12px;
 }
@@ -2835,9 +2854,9 @@
   padding: 12px 16px;
   border: none;
   background: transparent;
-  color: #1d1d1f;
+  color: var(--ink, #172033);
   font-family: inherit;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   line-height: 1.45;
   resize: vertical;
   outline: none;
@@ -2849,37 +2868,62 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-top: 1px solid rgba(60, 60, 67, 0.12);
+  padding: 14px 24px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #ffffff;
+  border-top: 1px solid #eef2f7;
   flex-shrink: 0;
 }
 
-/* iOS 28 & macOS Golden Gate Capsule Buttons */
+@media (max-width: 560px) {
+  .ms-ios-row:not(.ms-ios-row--switch) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .ms-ios-row-input,
+  .ms-ios-row-select {
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+
+  .ms-ios-accom-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-ios-accom-row {
+    border-right: none;
+  }
+
+  .ms-ios-accom-row:nth-last-child(2) {
+    border-bottom: 1px solid #eef2f7;
+  }
+}
+
+/* Primary & Secondary Capsule Buttons */
 .ms-ios-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 42px;
   padding: 8px 18px;
-  border-radius: 999px;
+  border-radius: 12px;
   border: 1px solid transparent;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  font-family: var(--font-ui);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
   transition:
     background-color 140ms ease,
+    border-color 140ms ease,
     transform 120ms ease,
     box-shadow 140ms ease;
 }
 
 .ms-ios-btn:active:enabled {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .ms-ios-btn:disabled {
@@ -2888,22 +2932,24 @@
 }
 
 .ms-ios-btn--primary {
-  background: #007aff;
+  background: var(--action, #0066cc);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 122, 255, 0.28);
+  box-shadow: 0 2px 6px rgba(0, 102, 204, 0.22);
 }
 
 .ms-ios-btn--primary:hover:enabled {
-  background: #0066d6;
+  background: var(--action-hover, #005bb8);
 }
 
 .ms-ios-btn--secondary {
-  background: rgba(118, 118, 128, 0.12);
-  color: #1d1d1f;
+  background: #ffffff;
+  border-color: #dce3ed;
+  color: var(--ink, #172033);
 }
 
 .ms-ios-btn--secondary:hover:enabled {
-  background: rgba(118, 118, 128, 0.2);
+  background: #f8fafc;
+  border-color: #cbd5e1;
 }
 
 .ms-ios-btn--subtle {
@@ -3173,7 +3219,9 @@
   justify-content: center;
   border: none;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .ms-gg-token-remove:hover {
@@ -3207,8 +3255,10 @@
 
   .ms-ios-row-input,
   .ms-ios-row-select {
+    flex: 1 1 auto;
+    max-width: 100%;
     text-align: left;
-    padding-left: 0;
+    padding-left: 12px;
   }
 
   .ms-ios-accom-grid {
@@ -3227,6 +3277,582 @@
 @media (hover: none) and (pointer: coarse) {
   .ms-ios-btn,
   .ms-apple-pill-select-wrap {
+    min-height: 44px;
+  }
+}
+
+/* ============================================================================
+   Access Management Refactor: Ordered Sections, High-Contrast Status Dots,
+   Portal Overflow Action Menu (44x44px), Collapsible Learner Assignments,
+   & Mobile / iPadOS Safari Touch Optimization
+   ============================================================================ */
+
+.ms-mgmt-grouped-list {
+  display: grid;
+  gap: 20px;
+}
+
+.ms-access-group {
+  display: grid;
+  gap: 10px;
+}
+
+.ms-access-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.ms-access-group-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #475569;
+}
+
+.ms-access-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+/* High-contrast status dots (Green / Yellow / Red) */
+.ms-status-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  min-width: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.ms-status-dot--active {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+}
+
+.ms-status-dot--pending {
+  background: #eab308;
+  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.22);
+}
+
+.ms-status-dot--revoked {
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+}
+
+.ms-access-compact-row {
+  align-items: center;
+  gap: 12px;
+}
+
+.ms-mgmt-name-text,
+.ms-mgmt-email-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Portal 3-dot Overflow Action Menu (44x44px touch targets) */
+.ms-overflow-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ms-overflow-trigger {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.ms-overflow-trigger--open,
+.ms-overflow-trigger:active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+@media (hover: hover) {
+  .ms-overflow-trigger:hover {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #0f172a;
+  }
+}
+
+.ms-overflow-trigger:focus-visible {
+  outline: 3px solid var(--apple-blue, #007aff);
+  outline-offset: 2px;
+}
+
+.ms-overflow-menu {
+  position: fixed;
+  z-index: 1300;
+  min-width: 220px;
+  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  padding: 6px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow:
+    0 16px 40px rgba(15, 23, 42, 0.16),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+  display: grid;
+  gap: 4px;
+}
+
+.ms-overflow-item {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: #0f172a;
+  font: 600 0.9375rem/1.2 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms ease;
+}
+
+.ms-overflow-item:active {
+  background: #f1f5f9;
+}
+
+@media (hover: hover) {
+  .ms-overflow-item:hover {
+    background: #f1f5f9;
+  }
+}
+
+.ms-overflow-item--primary {
+  color: #1d4ed8;
+}
+
+.ms-overflow-item--primary:active {
+  background: #eff6ff;
+}
+
+.ms-overflow-item--danger {
+  color: #dc2626;
+}
+
+.ms-overflow-item--danger:active {
+  background: #fef2f2;
+}
+
+@media (hover: hover) {
+  .ms-overflow-item--danger:hover {
+    background: #fef2f2;
+  }
+}
+
+.ms-overflow-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Collapsible Learner Assignments Dropdown / Accordion */
+.ms-gg-assigned-accordion {
+  border-top: 1px solid #eef2f7;
+  padding-top: 6px;
+}
+
+.ms-gg-assigned-toggle {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: #f8fafc;
+  color: #334155;
+  font: 600 0.875rem/1.2 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ms-gg-assigned-toggle:active,
+.ms-gg-assigned-toggle--open {
+  background: #eff6ff;
+  border-color: #dbeafe;
+  color: #1e40af;
+}
+
+.ms-gg-assigned-toggle-left,
+.ms-gg-assigned-toggle-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ms-gg-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ms-gg-avatar-stack-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 0.65rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-left: -6px;
+}
+
+.ms-gg-avatar-stack-dot:first-child {
+  margin-left: 0;
+}
+
+.ms-gg-avatar-stack-dot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ms-gg-assigned-chevron {
+  transition: transform 180ms ease;
+  flex-shrink: 0;
+}
+
+.ms-gg-assigned-chevron--open {
+  transform: rotate(180deg);
+}
+
+.ms-gg-assigned-panel {
+  padding: 10px 4px 2px;
+}
+
+/* Mobile & iPadOS Safari touch/input/safe-area hardening */
+.ms-mgmt-card button,
+.ms-mgmt-card select,
+.ms-mgmt-card input {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ms-mgmt-input,
+.ms-gg-assign-select,
+.ms-apple-pill-select,
+.ms-ios-row-input,
+.ms-ios-row-select {
+  font-size: max(16px, 0.95rem);
+}
+
+.ms-gg-assign-row {
+  min-height: 48px;
+}
+
+.ms-gg-assign-select {
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.ms-mgmt-modal-backdrop {
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+/* ============================================================================
+   Tidy Apple-Inspired Admin Permissions Header, Assignment Strip & Toolbars
+   ============================================================================ */
+.ms-admin-card-head {
+  align-items: center;
+  margin-bottom: 14px;
+  gap: 10px;
+}
+
+.ms-admin-head-title-wrap {
+  min-width: 0;
+}
+
+.ms-admin-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ms-admin-action-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font: 600 0.875rem/1 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 100ms ease;
+}
+
+.ms-admin-action-btn:active {
+  transform: scale(0.98);
+}
+
+.ms-admin-action-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.ms-admin-action-btn--primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.ms-admin-action-btn--ghost {
+  background: #f2f2f7;
+  color: #1d1d1f;
+  border-color: rgba(60, 60, 67, 0.08);
+}
+
+.ms-admin-action-btn--danger-soft {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.ms-admin-action-btn--grow {
+  flex: 1 1 0;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .ms-admin-action-btn {
+    min-height: 44px;
+  }
+}
+
+/* Compact inline Educator <-> Learner assignment strip */
+.ms-admin-assign-strip {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.ms-admin-assign-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ms-admin-assign-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ms-admin-assign-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  padding-left: 2px;
+}
+
+.ms-admin-assign-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: var(--font-ui, system-ui, -apple-system, sans-serif);
+  font-size: max(16px, 0.875rem);
+  font-weight: 500;
+}
+
+.ms-admin-assign-btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* Unified clean 2-row filter toolbar */
+.ms-admin-toolbar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ms-admin-search-full {
+  width: 100%;
+}
+
+.ms-admin-search-input {
+  background: #f2f2f7;
+  border-color: transparent;
+  border-radius: 12px;
+  min-height: 42px;
+}
+
+.ms-admin-search-input:focus {
+  background: #ffffff;
+  border-color: #2563eb;
+}
+
+.ms-admin-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ms-admin-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #f2f2f7;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.ms-admin-segmented::-webkit-scrollbar {
+  display: none;
+}
+
+.ms-admin-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font: 600 0.8125rem/1 var(--font-ui, system-ui, -apple-system, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.ms-admin-seg-btn--active {
+  background: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.ms-admin-seg-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.ms-admin-seg-btn--active .ms-admin-seg-count {
+  color: #2563eb;
+}
+
+.ms-admin-selects {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ms-admin-select-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #f2f2f7;
+  color: #334155;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ms-admin-native-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: max(16px, 0.8125rem);
+  cursor: pointer;
+  outline: none;
+}
+
+@media (max-width: 560px) {
+  .ms-admin-assign-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .ms-admin-seg-btn,
+  .ms-admin-select-pill {
     min-height: 44px;
   }
 }

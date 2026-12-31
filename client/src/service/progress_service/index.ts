@@ -130,7 +130,10 @@ async function postNote(
 
 export const progressService = {
   async getDashboardSummary(signal?: AbortSignal): Promise<DashboardSummaryResponse> {
-    return apiFetch<DashboardSummaryResponse>('/dashboard', { signal });
+    return apiFetch<DashboardSummaryResponse>('/dashboard', {
+      signal,
+      headers: { 'X-MindSpark-Activities-Projection': 'summary' },
+    });
   },
 
   async getOverview(

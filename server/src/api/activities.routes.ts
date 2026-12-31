@@ -26,6 +26,7 @@ const filterQuerySchema = z.object({
   subject: z.string().max(60).optional(),
   skillCategory: z.string().max(80).optional(),
   progressionLevel: progressionEnum.optional(),
+  summary: z.enum(['true', 'false', '1', '0']).optional(),
 });
 
 const optionSchema = z.object({
@@ -119,8 +120,12 @@ activitiesRouter.use(requireAuth, requireRole('ADMIN', 'EDUCATOR'));
 
 activitiesRouter.get('/', async (req, res, next) => {
   try {
-    const filter = filterQuerySchema.parse(req.query);
-    const activities = await activityService.listActivities(filter);
+    const parsed = filterQuerySchema.parse(req.query);
+    const { summary, ...rest } = parsed;
+    const activities = await activityService.listActivities({
+      ...rest,
+      ...(summary === 'true' || summary === '1' ? { summary: true } : {}),
+    });
     res.json({ activities });
   } catch (err) {
     next(err);

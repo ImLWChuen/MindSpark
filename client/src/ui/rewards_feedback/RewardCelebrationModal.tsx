@@ -65,9 +65,9 @@ export function RewardCelebrationModal({
   const { rewardsEnabled, animationEnabled, celebrationSoundEnabled } = student.preferences;
   const { isCalmMode: globalCalmMode } = useCalmMode();
   const resolvedTheme = resolveLearnerTheme(student, { calmMode: globalCalmMode });
-  const isCalmMode = globalCalmMode || !animationEnabled;
-  const isReducedMotion = resolvedTheme.isReducedMotion;
-  // OS reduced motion disables animations only; learner celebration sound follows learner preferences and Calm Mode.
+  const isCalmMode = globalCalmMode;
+  const isReducedMotion = resolvedTheme.isReducedMotion || !animationEnabled;
+  // Reduced motion / Gentle Animations off disables animations only; celebration chime follows Celebration Sound and Calm Mode.
   const shouldSpeak = rewardsEnabled && celebrationSoundEnabled && !isCalmMode;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -145,8 +145,8 @@ export function RewardCelebrationModal({
     }
     if (celebration.newlyUnlockedStickers.length > 0) {
       sensorySound.playStickerUnlockChime(true);
-    } else if (celebration.starsEarned > 0) {
-      sensorySound.playStarChime(true);
+    } else {
+      sensorySound.playCelebrationChime(true);
     }
     speakPrompt(spokenFullText, true);
     return () => stopSpeech();
@@ -177,7 +177,8 @@ export function RewardCelebrationModal({
 
   function handleReplayPraise() {
     if (!shouldSpeak) return;
-    sensorySound.playStarChime(true);
+    sensorySound.unlock();
+    sensorySound.playCelebrationChime(true);
     speakPrompt(spokenFullText, true);
   }
 

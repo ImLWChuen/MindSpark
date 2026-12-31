@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { Check, Lightbulb, Play } from 'lucide-react';
 import {
+  getActivityQuestionCount,
+  isActivitySummaryOnly,
   LEARNING_STAGE_CONFIG,
   resolveActivityLearningStage,
   type Activity,
@@ -98,6 +100,9 @@ function PreviewQuestion({
 export interface ActivityPreviewDialogProps {
   activity: Activity;
   initialDifficulty: DifficultyLevel;
+  isHydrating?: boolean;
+  hydrationError?: string | null;
+  onRetryHydration?: () => void;
   onClose: () => void;
   onAssign: () => void;
 }
@@ -105,6 +110,9 @@ export interface ActivityPreviewDialogProps {
 export function ActivityPreviewDialog({
   activity,
   initialDifficulty,
+  isHydrating = false,
+  hydrationError = null,
+  onRetryHydration,
   onClose,
   onAssign,
 }: ActivityPreviewDialogProps) {
@@ -158,12 +166,42 @@ export function ActivityPreviewDialog({
                   disabled={!activity.supportedDifficulties.includes(level)}
                   onClick={() => setDifficulty(level)}
                 >
-                  {DIFFICULTY_LABELS[level]} ({activity.questionsByDifficulty[level]?.length ?? 0})
+                  {DIFFICULTY_LABELS[level]} ({getActivityQuestionCount(activity, level)})
                 </button>
               ))}
             </div>
 
-            {questions.length === 0 ? (
+            {isHydrating && questions.length === 0 ? (
+              <p className="ms-prev-desc" role="status" aria-busy="true">
+                Loading activity questions…
+              </p>
+            ) : (hydrationError || isActivitySummaryOnly(activity)) && questions.length === 0 ? (
+              <div
+                role="alert"
+                className="ms-alert-error"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  marginTop: '12px',
+                }}
+              >
+                <span>
+                  {hydrationError ??
+                    'Could not load activity questions. Check your connection and try again.'}
+                </span>
+                {onRetryHydration && (
+                  <button
+                    type="button"
+                    className="ms-cat-btn ms-cat-btn--secondary"
+                    onClick={onRetryHydration}
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            ) : questions.length === 0 ? (
               <p className="ms-prev-desc">
                 No questions defined for {DIFFICULTY_LABELS[difficulty]}.
               </p>

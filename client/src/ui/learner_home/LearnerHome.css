@@ -945,10 +945,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(24px + env(safe-area-inset-top, 0px))
-    calc(16px + env(safe-area-inset-right, 0px))
-    calc(24px + env(safe-area-inset-bottom, 0px))
-    calc(16px + env(safe-area-inset-left, 0px));
+  padding: calc(24px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+    calc(24px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .ms-learner-login-card {
@@ -1432,4 +1430,253 @@
   background: transparent;
   display: flex;
   flex-direction: column;
+}
+
+/* ==========================================================================
+   Duolingo-Inspired Visual Learning Path
+   ========================================================================== */
+.ms-duo-path-card {
+  padding: 18px 20px 20px;
+  border-radius: 24px;
+  background: var(--lp-surface, #ffffff);
+  border: 2px solid var(--lp-border, #dce4f5);
+  border-bottom-width: 5px;
+  box-shadow: var(--lp-card-shadow, 0 10px 28px rgba(37, 99, 235, 0.08));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ms-duo-path-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ms-duo-path-kicker {
+  display: block;
+  font-size: calc(1.05rem * var(--ms-font-scale, 1));
+  font-weight: 800;
+  color: var(--lp-ink, #172033);
+}
+
+.ms-duo-path-summary {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--lp-muted, #4b5873);
+  margin-top: 2px;
+}
+
+.ms-duo-path-pct {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--lp-success-bg, #ecfdf5);
+  border: 1.5px solid var(--lp-success-border, #a5ed6e);
+  color: var(--lp-success-ink, #065f46);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+/* Chunky Duolingo Progress Bar with Specular Highlight */
+.ms-duo-path-progress-track {
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--lp-progress-track, var(--duo-track, #e5e5e5));
+  overflow: hidden;
+  padding: 0;
+}
+
+.ms-duo-path-progress-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--duo-green, #58cc02);
+  transition: width 320ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.ms-duo-path-progress-fill::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  right: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.ms-learner-home[data-sensory-theme='high_contrast'] .ms-duo-path-progress-fill,
+.ms-learner-home[data-sensory-theme='protanopia'] .ms-duo-path-progress-fill,
+.ms-learner-home[data-sensory-theme='deuteranopia'] .ms-duo-path-progress-fill,
+.ms-learner-home[data-sensory-theme='tritanopia'] .ms-duo-path-progress-fill {
+  background: var(--lp-progress-fill, #2563eb);
+}
+
+.ms-duo-path-rail {
+  list-style: none;
+  margin: 0;
+  padding: 6px 2px 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  align-items: stretch;
+  gap: 12px;
+  position: relative;
+}
+
+.ms-duo-path-rail--scrollable {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  padding: 6px 2px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+}
+
+.ms-duo-path-step {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.ms-duo-path-rail--scrollable .ms-duo-path-step {
+  flex: 0 0 136px;
+  scroll-snap-align: start;
+}
+
+.ms-duo-path-node {
+  width: 100%;
+  height: 100%;
+  min-height: 112px;
+  padding: 12px 10px;
+  border-radius: 20px;
+  border: 2px solid var(--lp-border, #dce4f5);
+  border-bottom-width: 4px;
+  background: var(--lp-surface-2, #f8faff);
+  color: var(--lp-ink, #172033);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.ms-duo-path-node:active {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.ms-duo-path-node:focus-visible {
+  outline: 3px solid var(--lp-focus-ring, #2563eb);
+  outline-offset: 2px;
+}
+
+.ms-duo-path-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 1.05rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ms-duo-path-node--done {
+  background: var(--lp-success-bg, #ecfdf5);
+  border-color: var(--lp-success-border, #a5ed6e);
+  border-bottom-color: var(--lp-success-lip, #58a700);
+}
+
+.ms-duo-path-node--done .ms-duo-path-circle {
+  background: var(--duo-green, #58cc02);
+  color: #ffffff;
+  box-shadow: 0 3px 0 var(--duo-green-depth, #58a700);
+}
+
+.ms-duo-path-node--current {
+  background: var(--lp-accent-soft, #e8f0ff);
+  border-color: var(--lp-accent, #2563eb);
+  border-bottom-color: var(--lp-accent-lip, #1e40af);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.ms-duo-path-node--current .ms-duo-path-circle {
+  background: var(--lp-accent, #2563eb);
+  color: var(--lp-accent-ink, #ffffff);
+  box-shadow: 0 3px 0 var(--lp-accent-lip, #1e40af);
+}
+
+.ms-duo-path-node--upcoming .ms-duo-path-circle {
+  background: var(--lp-surface, #ffffff);
+  border: 2px solid var(--lp-border-strong, #c2cff0);
+  color: var(--lp-muted, #4b5873);
+}
+
+.ms-duo-path-label {
+  font-size: 0.84rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--lp-ink, #172033);
+  overflow-wrap: anywhere;
+}
+
+.ms-duo-path-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--lp-muted, #4b5873);
+}
+
+.ms-duo-path-node--done .ms-duo-path-state {
+  color: var(--lp-success-ink, #065f46);
+}
+
+.ms-duo-path-node--current .ms-duo-path-state {
+  color: var(--lp-accent-soft-ink, #1d4ed8);
+}
+
+/* Calm Mode strictly flattens bevels and shadows */
+.ms-learner-home[data-calm-mode='true'] .ms-duo-path-card,
+.ms-learner-home[data-calm-mode='true'] .ms-duo-path-node {
+  border-bottom-width: 1.5px !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.ms-learner-home[data-calm-mode='true'] .ms-duo-path-circle {
+  box-shadow: none !important;
+}
+
+.ms-learner-home--scene-bg .ms-duo-path-card {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.ms-learner-home[data-sensory-theme='dark_slate'].ms-learner-home--scene-bg .ms-duo-path-card {
+  background: rgba(30, 41, 59, 0.94);
+}
+
+@media (max-width: 640px) {
+  .ms-duo-path-rail:not(.ms-duo-path-rail--scrollable) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

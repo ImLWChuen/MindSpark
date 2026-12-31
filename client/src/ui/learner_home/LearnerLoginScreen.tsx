@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ArrowLeft, Camera, ImageUp, KeyRound, QrCode, Sparkles, X } from 'lucide-react';
 import type { Student } from '@shared/models/index.js';
+import type { User } from '@shared/models/user.model.js';
 import { learnerAuthService } from '@service/learner_auth/index.js';
+import { profileService } from '@service/profile_service/index.js';
+import { parseMindSparkQrPayload } from '@ui/profile_management/QRScannerModal.js';
 import './LearnerHome.css';
 
 export interface LearnerLoginScreenProps {
   initialQrToken?: string;
   permissionNotice?: string | null;
   onLoginSuccess: (student: Student) => void;
+  onStaffLoginSuccess?: (user: User) => void;
   onBackToEducatorLogin: () => void;
 }
 
@@ -33,6 +37,7 @@ export function LearnerLoginScreen({
   initialQrToken,
   permissionNotice,
   onLoginSuccess,
+  onStaffLoginSuccess,
   onBackToEducatorLogin,
 }: LearnerLoginScreenProps) {
   const [mode, setMode] = useState<'pin' | 'qr'>(initialQrToken ? 'qr' : 'pin');
@@ -77,8 +82,8 @@ export function LearnerLoginScreen({
 
   const submitQrToken = useCallback(
     async (raw: string) => {
-      const token = extractQrToken(raw);
-      if (!token) {
+      const parsed = parseMindSparkQrPayload(raw);
+      if (!parsed) {
         setError('Could not read a valid QR sign-in code. Please try again.');
         return;
       }
@@ -86,18 +91,27 @@ export function LearnerLoginScreen({
       setError(null);
       setIsSubmitting(true);
       try {
-        const student = await learnerAuthService.loginWithQrToken(token);
+        if (parsed.kind === 'staff') {
+          const staffUser = await profileService.loginWithQrToken(parsed.token);
+          if (onStaffLoginSuccess) {
+            onStaffLoginSuccess(staffUser);
+          } else {
+            onBackToEducatorLogin();
+          }
+          return;
+        }
+        const student = await learnerAuthService.loginWithQrToken(parsed.token);
         onLoginSuccess(student);
       } catch (err) {
         setError(
           err instanceof Error
             ? err.message
-            : 'This QR code did not work. Please ask your teacher for a new one.',
+            : 'This QR sign-in code is invalid or no longer active.',
         );
         setIsSubmitting(false);
       }
     },
-    [onLoginSuccess, stopCamera],
+    [onBackToEducatorLogin, onLoginSuccess, onStaffLoginSuccess, stopCamera],
   );
 
   // Auto-redeem QR token passed via deep link (#/learner-login?qr=...)
@@ -355,10 +369,11 @@ export function LearnerLoginScreen({
             onClick={() => {
               setMode('qr');
               setError(null);
+              void startCameraScan();
             }}
           >
             <QrCode size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-            Teacher QR Code
+            QR Code
           </button>
         </div>
 
@@ -463,7 +478,7 @@ export function LearnerLoginScreen({
               onClick={() => fileInputRef.current?.click()}
             >
               <ImageUp size={18} aria-hidden="true" />
-              Upload QR Image
+              Choose from Gallery
             </button>
 
             {error && (

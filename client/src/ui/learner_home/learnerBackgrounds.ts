@@ -48,11 +48,11 @@ export const LEARNER_BACKGROUND_OPTIONS: readonly LearnerBackgroundOption[] = [
     canvasBackground: 'linear-gradient(155deg, #ede9fe 0%, #fce7f3 48%, #fff1f2 78%, #ffffff 100%)',
   },
   {
-    id: 'scene_happy_farm',
-    label: 'Happy Farm',
+    id: 'scene_race_track',
+    label: 'Race Track',
     kind: 'scene',
     previewCss: '#dcfce7',
-    imageUrl: '/assets/backgrounds/bg-happy-farm.jpg',
+    imageUrl: '/assets/backgrounds/bg-race-track.jpg',
   },
   {
     id: 'scene_sunny_school',

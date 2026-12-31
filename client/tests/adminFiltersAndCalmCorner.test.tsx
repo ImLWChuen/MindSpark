@@ -183,18 +183,20 @@ describe('AdminManagementPanel educator and learner access filters', () => {
       ).toBeTruthy();
     });
 
-    // Active accounts do NOT expose permanent delete
-    expect(
-      within(eduSection).queryByRole('button', { name: 'Delete Cikgu Amina permanently' }),
-    ).toBeNull();
-    expect(
-      within(learnerSection).queryByRole('button', { name: 'Delete Aiman permanently' }),
-    ).toBeNull();
+    // Active accounts do NOT expose permanent delete inside their overflow menu
+    fireEvent.click(within(eduSection).getByRole('button', { name: 'Actions for Cikgu Amina' }));
+    expect(screen.queryByRole('menuitem', { name: 'Delete Cikgu Amina permanently' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
 
-    // Revoked educator exposes Delete -> Are You Sure modal -> calls deleteEducatorPermanently
+    fireEvent.click(within(learnerSection).getByRole('button', { name: 'Actions for Aiman' }));
+    expect(screen.queryByRole('menuitem', { name: 'Delete Aiman permanently' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Revoked educator exposes Delete in overflow menu -> Are You Sure modal -> calls deleteEducatorPermanently
     fireEvent.click(
-      within(eduSection).getByRole('button', { name: 'Delete Revoked Educator permanently' }),
+      within(eduSection).getByRole('button', { name: 'Actions for Revoked Educator' }),
     );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete Revoked Educator permanently' }));
     const eduDialog = screen.getByRole('dialog', { name: /Permanently delete Revoked Educator/i });
     expect(
       within(eduDialog).getByText(/Are you sure you want to permanently delete Revoked Educator/i),
@@ -204,10 +206,9 @@ describe('AdminManagementPanel educator and learner access filters', () => {
       expect(deleteEduSpy).toHaveBeenCalledWith('edu-revoked');
     });
 
-    // Revoked learner exposes Delete -> Are You Sure modal -> calls deleteStudentPermanently
-    fireEvent.click(
-      within(learnerSection).getByRole('button', { name: 'Delete Danial permanently' }),
-    );
+    // Revoked learner exposes Delete in overflow menu -> Are You Sure modal -> calls deleteStudentPermanently
+    fireEvent.click(within(learnerSection).getByRole('button', { name: 'Actions for Danial' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete Danial permanently' }));
     const stuDialog = screen.getByRole('dialog', { name: /Permanently delete Danial/i });
     expect(
       within(stuDialog).getByText(/Are you sure you want to permanently delete Danial/i),
@@ -242,14 +243,32 @@ describe('AdminManagementPanel educator and learner access filters', () => {
       ).toBeTruthy();
     });
 
-    // Sort learners Z-A and verify Danial appears before Aiman
+    // Sort learners Z-A: Active group (Bala, Aiman) stays ordered before Revoked group (Danial)
     fireEvent.change(within(learnerSection).getByLabelText('Sort learners'), {
       target: { value: 'name_desc' },
     });
     const sortedNames = Array.from(learnerSection.querySelectorAll('.ms-mgmt-person-name')).map(
       (el) => el.textContent,
     );
-    expect(sortedNames[0]).toBe('Danial');
+    expect(sortedNames).toEqual(['Bala', 'Aiman', 'Danial']);
+
+    // Verify ordered section headers: Pending -> Active / Accessed -> Revoked / No Access
+    const eduSection = screen.getByRole('region', { name: 'Educator Accounts' });
+    const eduGroupTitles = Array.from(eduSection.querySelectorAll('.ms-access-group-title')).map(
+      (el) => el.textContent,
+    );
+    expect(eduGroupTitles).toEqual(['Pending', 'Active / Accessed', 'Revoked / No Access']);
+
+    // Learner assignments start collapsed and expand on tap
+    expect(
+      within(learnerSection).queryByRole('button', { name: 'Remove Cikgu Amina from Aiman' }),
+    ).toBeNull();
+    fireEvent.click(
+      within(learnerSection).getByRole('button', { name: 'Assigned educators for Aiman (1)' }),
+    );
+    expect(
+      within(learnerSection).getByRole('button', { name: 'Remove Cikgu Amina from Aiman' }),
+    ).toBeTruthy();
 
     // Open Add Student sheet directly from Admin permissions page
     fireEvent.click(within(learnerSection).getByRole('button', { name: /Add student/i }));

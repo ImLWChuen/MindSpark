@@ -1,14 +1,21 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Download, KeyRound, Printer, QrCode, RotateCcw } from 'lucide-react';
-import type { DevelopmentalTier } from '@shared/models/index.js';
+import { Check, Copy, Eye, KeyRound, Printer, QrCode, RotateCcw } from 'lucide-react';
+import { TIER_EXPERIENCE_CONFIG, type DevelopmentalTier } from '@shared/models/index.js';
 import { profileService } from '@service/profile_service/index.js';
 import { apiFetch } from '@infra/authentication/index.js';
+import { isUploadedAvatarImage } from '@ui/educator_dashboard/LearnerAvatar.js';
+import { QRIdentityCardModal, QRIdentityCardPrintPortal } from './QRIdentityCard.js';
 
 export interface LearnerHomeAccessCardProps {
   studentId: string;
   studentName: string;
   developmentalTier?: DevelopmentalTier;
+  ageGroup?: string;
+  schoolLevel?: string;
+  classroomGroup?: string;
+  avatarColor?: string;
+  avatarEmoji?: string;
   consentVersion?: number;
   onQrIssued?: () => void;
   headerAction?: ReactNode;
@@ -26,6 +33,11 @@ export function LearnerHomeAccessCard({
   studentId,
   studentName,
   developmentalTier,
+  ageGroup,
+  schoolLevel,
+  classroomGroup,
+  avatarColor,
+  avatarEmoji,
   consentVersion = 0,
   onQrIssued,
   headerAction,
@@ -39,6 +51,8 @@ export function LearnerHomeAccessCard({
   const [issuingQr, setIssuingQr] = useState(false);
   const [generatedQrToken, setGeneratedQrToken] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [instantPrintOpen, setInstantPrintOpen] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<'link' | 'code' | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -86,59 +100,6 @@ export function LearnerHomeAccessCard({
       cancelled = true;
     };
   }, [loginUrl]);
-
-  function handleDownloadQr() {
-    if (!qrDataUrl) return;
-    const slug =
-      studentName
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'student';
-    const link = document.createElement('a');
-    link.href = qrDataUrl;
-    link.download = `mindspark-qr-${slug}.png`;
-    link.click();
-  }
-
-  function handlePrintQr() {
-    if (!qrDataUrl) return;
-    const popup = window.open('', '_blank', 'width=480,height=620');
-    if (!popup) {
-      setErrorMessage('Pop-up blocked. Please allow pop-ups or use Download QR instead.');
-      return;
-    }
-    const safeName = studentName.replace(/[<>&"]/g, (ch) => {
-      if (ch === '<') return '&lt;';
-      if (ch === '>') return '&gt;';
-      if (ch === '&') return '&amp;';
-      return '&quot;';
-    });
-    popup.document.write(`<!doctype html>
-<html>
-  <head>
-    <title>MindSpark Sign-In Card: ${safeName}</title>
-    <style>
-      body { font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 36px 24px; color: #0f172a; }
-      .card { max-width: 340px; margin: 0 auto; border: 2px solid #cbd5e1; border-radius: 20px; padding: 28px 24px; }
-      h1 { font-size: 1.4rem; margin: 0 0 6px; }
-      p { font-size: 0.95rem; color: #475569; margin: 0 0 18px; }
-      img { width: 220px; height: 220px; display: block; margin: 0 auto 16px; }
-      .note { font-size: 0.82rem; color: #64748b; margin-top: 12px; }
-    </style>
-  </head>
-  <body>
-    <div class="card">
-      <h1>${safeName}</h1>
-      <p>Scan with your phone or tablet camera to start MindSpark practice at home.</p>
-      <img src="${qrDataUrl}" alt="QR sign-in code for ${safeName}" />
-      <p class="note">Keep this card private. Your teacher can reset it anytime.</p>
-    </div>
-    <script>window.onload = function() { window.print(); };</script>
-  </body>
-</html>`);
-    popup.document.close();
-  }
 
   async function handleSaveCredentials(e: FormEvent) {
     e.preventDefault();
@@ -197,6 +158,7 @@ export function LearnerHomeAccessCard({
       });
       if (result.qrToken) {
         setGeneratedQrToken(result.qrToken);
+        setQrModalOpen(true);
         onQrIssued?.();
       }
     } catch (err) {
@@ -325,7 +287,7 @@ export function LearnerHomeAccessCard({
                 onClick={() => void handleIssueQrToken()}
               >
                 <QrCode size={15} aria-hidden="true" />
-                <span>{issuingQr ? 'Generating…' : 'Generate QR Code'}</span>
+                <span>{issuingQr ? 'Generating…' : 'Generate QR'}</span>
               </button>
             )}
           </div>
@@ -377,17 +339,15 @@ export function LearnerHomeAccessCard({
                   <button
                     type="button"
                     className="ms-ws-btn ms-ws-btn--primary ms-ws-btn--compact"
-                    onClick={handleDownloadQr}
-                    disabled={!qrDataUrl}
+                    onClick={() => setQrModalOpen(true)}
                   >
-                    <Download size={14} aria-hidden="true" />
-                    <span>Save Image</span>
+                    <Eye size={14} aria-hidden="true" />
+                    <span>Preview</span>
                   </button>
                   <button
                     type="button"
                     className="ms-ws-btn ms-ws-btn--subtle ms-ws-btn--compact"
-                    onClick={handlePrintQr}
-                    disabled={!qrDataUrl}
+                    onClick={() => setInstantPrintOpen(true)}
                   >
                     <Printer size={14} aria-hidden="true" />
                     <span>Print Card</span>
@@ -409,6 +369,79 @@ export function LearnerHomeAccessCard({
             </div>
           )}
         </div>
+
+        {generatedQrToken && loginUrl && (
+          <>
+            <QRIdentityCardModal
+              open={qrModalOpen}
+              onClose={() => setQrModalOpen(false)}
+              role="student"
+              studentId={studentId}
+              fullName={studentName}
+              primarySubtitle={[
+                developmentalTier ? TIER_EXPERIENCE_CONFIG[developmentalTier].label : 'Learner',
+                schoolLevel,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              avatarUrl={isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarPreset={!isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarColor={avatarColor || '#2563EB'}
+              qrValue={loginUrl}
+              qrDataUrl={qrDataUrl}
+              qrCaption="Scan to sign in"
+              metaLeft={[
+                {
+                  label: 'Stage',
+                  value: developmentalTier
+                    ? TIER_EXPERIENCE_CONFIG[developmentalTier].label
+                    : 'Primary',
+                },
+                ...(ageGroup ? [{ label: 'Age', value: ageGroup }] : []),
+              ]}
+              metaRight={[
+                { label: 'Classroom', value: classroomGroup || 'PPDK USM' },
+                ...(schoolLevel ? [{ label: 'Level', value: schoolLevel }] : []),
+              ]}
+              footerLeft="PPDK Universiti Sains Malaysia"
+              footerRight="MindSpark Learner"
+            />
+            <QRIdentityCardPrintPortal
+              active={instantPrintOpen}
+              onDone={() => setInstantPrintOpen(false)}
+              role="student"
+              studentId={studentId}
+              fullName={studentName}
+              primarySubtitle={[
+                developmentalTier ? TIER_EXPERIENCE_CONFIG[developmentalTier].label : 'Learner',
+                schoolLevel,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              avatarUrl={isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarPreset={!isUploadedAvatarImage(avatarEmoji) ? avatarEmoji : null}
+              avatarColor={avatarColor || '#2563EB'}
+              qrValue={loginUrl}
+              qrDataUrl={qrDataUrl}
+              qrCaption="Scan to sign in"
+              metaLeft={[
+                {
+                  label: 'Stage',
+                  value: developmentalTier
+                    ? TIER_EXPERIENCE_CONFIG[developmentalTier].label
+                    : 'Primary',
+                },
+                ...(ageGroup ? [{ label: 'Age', value: ageGroup }] : []),
+              ]}
+              metaRight={[
+                { label: 'Classroom', value: classroomGroup || 'PPDK USM' },
+                ...(schoolLevel ? [{ label: 'Level', value: schoolLevel }] : []),
+              ]}
+              footerLeft="PPDK Universiti Sains Malaysia"
+              footerRight="MindSpark Learner"
+            />
+          </>
+        )}
 
         {(statusMessage || errorMessage) && (
           <div className="ms-ws-panel-row">

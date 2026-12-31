@@ -8,16 +8,7 @@ import { profileService } from '@service/profile_service/index.js';
 import { learningEngineService } from '@service/learning_engine/index.js';
 import { feedbackService, type InstantCelebrationData } from '@service/feedback_service/index.js';
 import { offlineSyncManager } from '@service/sync_manager/index.js';
-import {
-  AdminManagementPanel,
-  CreateEducatorScreen,
-  ForgotPasswordScreen,
-  LegalPageScreen,
-  LoginScreen,
-  RegisterEducatorScreen,
-  ResetPasswordScreen,
-  type PublicAuthRoute,
-} from '@ui/profile_management/index.js';
+import { LoginScreen, type PublicAuthRoute } from '@ui/profile_management/LoginScreen.js';
 import {
   EducatorShell,
   type LaunchLearningSessionPayload,
@@ -30,6 +21,38 @@ import {
   ToastProvider,
   useCalmMode,
 } from '@ui/motion/index.js';
+
+const AdminManagementPanel = lazyWithRecovery(() =>
+  import('@ui/profile_management/AdminManagementPanel.js').then((m) => ({
+    default: m.AdminManagementPanel,
+  })),
+);
+const CreateEducatorScreen = lazyWithRecovery(() =>
+  import('@ui/profile_management/CreateEducatorScreen.js').then((m) => ({
+    default: m.CreateEducatorScreen,
+  })),
+);
+const RegisterEducatorScreen = lazyWithRecovery(() =>
+  import('@ui/profile_management/RegisterEducatorScreen.js').then((m) => ({
+    default: m.RegisterEducatorScreen,
+  })),
+);
+const ForgotPasswordScreen = lazyWithRecovery(() =>
+  import('@ui/profile_management/ForgotPasswordScreen.js').then((m) => ({
+    default: m.ForgotPasswordScreen,
+  })),
+);
+const ResetPasswordScreen = lazyWithRecovery(() =>
+  import('@ui/profile_management/ResetPasswordScreen.js').then((m) => ({
+    default: m.ResetPasswordScreen,
+  })),
+);
+const createLegalPageScreen = () =>
+  lazyWithRecovery(() =>
+    import('@ui/profile_management/LegalPageScreen.js').then((m) => ({
+      default: m.LegalPageScreen,
+    })),
+  );
 
 const LearnerHomeShell = lazyWithRecovery(() =>
   import('@ui/learner_home/LearnerHomeShell.js').then((m) => ({
@@ -88,22 +111,53 @@ function getInitialPublicRoute(): {
   resetToken: string;
   oauthCode: string;
   learnerQrToken: string;
+  staffQrToken: string;
 } {
   if (typeof window === 'undefined') {
-    return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'login',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   const hash = window.location.hash;
   if (hash === '#/register') {
-    return { route: 'register', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'register',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash === '#/forgot-password') {
-    return { route: 'forgot-password', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'forgot-password',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash === '#/terms') {
-    return { route: 'terms', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'terms',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash === '#/privacy') {
-    return { route: 'privacy', resetToken: '', oauthCode: '', learnerQrToken: '' };
+    return {
+      route: 'privacy',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: '',
+    };
   }
   if (hash.startsWith('#/learner-login')) {
     const query = hash.split('?')[1] ?? '';
@@ -113,6 +167,18 @@ function getInitialPublicRoute(): {
       resetToken: '',
       oauthCode: '',
       learnerQrToken: params.get('qr') ?? '',
+      staffQrToken: '',
+    };
+  }
+  if (hash.startsWith('#/staff-login') || hash.includes('staffQr=')) {
+    const query = hash.split('?')[1] ?? '';
+    const params = new URLSearchParams(query);
+    return {
+      route: 'login',
+      resetToken: '',
+      oauthCode: '',
+      learnerQrToken: '',
+      staffQrToken: params.get('staffQr') ?? params.get('qr') ?? '',
     };
   }
   if (hash.startsWith('#/reset-password')) {
@@ -123,6 +189,7 @@ function getInitialPublicRoute(): {
       resetToken: params.get('token') ?? '',
       oauthCode: '',
       learnerQrToken: '',
+      staffQrToken: '',
     };
   }
   if (hash.startsWith('#/oauth-callback')) {
@@ -133,9 +200,10 @@ function getInitialPublicRoute(): {
       resetToken: '',
       oauthCode: params.get('code') ?? '',
       learnerQrToken: '',
+      staffQrToken: '',
     };
   }
-  return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '' };
+  return { route: 'login', resetToken: '', oauthCode: '', learnerQrToken: '', staffQrToken: '' };
 }
 
 function clearSharedDeviceSessionDrafts(preserveAccountId?: string): void {
@@ -186,9 +254,11 @@ function AppShell() {
   const [publicRoute, setPublicRoute] = useState<
     PublicAuthRoute | 'reset-password' | 'oauth-callback'
   >(initialPublic.route);
+  const [LegalPageComponent, setLegalPageComponent] = useState(() => createLegalPageScreen());
   const [resetToken, setResetToken] = useState<string>(initialPublic.resetToken);
   const [oauthCode, setOAuthCode] = useState<string>(initialPublic.oauthCode);
   const [learnerQrToken, setLearnerQrToken] = useState<string>(initialPublic.learnerQrToken);
+  const [staffQrToken, setStaffQrToken] = useState<string>(initialPublic.staffQrToken);
   const [activeTab, setActiveTab] = useState<WorkspaceTab | 'create-educator'>(() => {
     const current = profileService.getCurrentUser();
     if (isCreateEducatorRoute() && current?.role === 'ADMIN') {
@@ -236,6 +306,7 @@ function AppShell() {
       setResetToken(next.resetToken);
       setOAuthCode(next.oauthCode);
       setLearnerQrToken(next.learnerQrToken);
+      setStaffQrToken(next.staffQrToken);
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -423,36 +494,66 @@ function AppShell() {
             initialQrToken={learnerQrToken || undefined}
             permissionNotice={permissionNotice}
             onLoginSuccess={handleLearnerAuthSuccess}
+            onStaffLoginSuccess={handleAuthSuccess}
             onBackToEducatorLogin={() => navigatePublic('login')}
           />
         </Suspense>
       );
     } else if (publicRoute === 'register') {
       content = (
-        <RegisterEducatorScreen
-          onBackToSignIn={() => navigatePublic('login')}
-          onLoginSuccess={handleAuthSuccess}
-        />
+        <Suspense fallback={<LazyViewFallback label="registration" />}>
+          <RegisterEducatorScreen
+            onBackToSignIn={() => navigatePublic('login')}
+            onLoginSuccess={handleAuthSuccess}
+          />
+        </Suspense>
       );
     } else if (publicRoute === 'forgot-password') {
-      content = <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />;
+      content = (
+        <Suspense fallback={<LazyViewFallback label="password recovery" />}>
+          <ForgotPasswordScreen onBackToSignIn={() => navigatePublic('login')} />
+        </Suspense>
+      );
     } else if (publicRoute === 'reset-password') {
       content = (
-        <ResetPasswordScreen token={resetToken} onBackToSignIn={() => navigatePublic('login')} />
+        <Suspense fallback={<LazyViewFallback label="password reset" />}>
+          <ResetPasswordScreen token={resetToken} onBackToSignIn={() => navigatePublic('login')} />
+        </Suspense>
       );
     } else if (publicRoute === 'terms' || publicRoute === 'privacy') {
       content = (
-        <LegalPageScreen page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />
+        <SectionErrorBoundary
+          sectionName="Legal notice"
+          resetKey={publicRoute}
+          onReset={() => {
+            setLegalPageComponent(() => createLegalPageScreen());
+            navigatePublic('login');
+          }}
+        >
+          <Suspense fallback={<LazyViewFallback label="legal notice" />}>
+            <LegalPageComponent page={publicRoute} onBackToSignIn={() => navigatePublic('login')} />
+          </Suspense>
+        </SectionErrorBoundary>
       );
     } else {
       content = (
         <LoginScreen
           permissionNotice={permissionNotice}
           initialOAuthCode={publicRoute === 'oauth-callback' ? oauthCode : undefined}
+          initialStaffQrToken={staffQrToken || undefined}
           onOAuthCodeConsumed={() => {
             setOAuthCode('');
             setPublicRoute('login');
             if (window.location.hash.startsWith('#/oauth-callback')) {
+              window.location.hash = '';
+            }
+          }}
+          onStaffQrTokenConsumed={() => {
+            setStaffQrToken('');
+            if (
+              window.location.hash.includes('staffQr=') ||
+              window.location.hash.startsWith('#/staff-login')
+            ) {
               window.location.hash = '';
             }
           }}
@@ -469,7 +570,9 @@ function AppShell() {
         resetKey={activeTab}
         onReset={closeCreateEducator}
       >
-        <CreateEducatorScreen onDone={closeCreateEducator} />
+        <Suspense fallback={<LazyViewFallback label="educator creation" />}>
+          <CreateEducatorScreen onDone={closeCreateEducator} />
+        </Suspense>
       </SectionErrorBoundary>
     );
   } else if (activeLearningSession) {
@@ -623,7 +726,9 @@ function AppShell() {
         )}
         renderAdminView={() => (
           <SectionErrorBoundary sectionName="Admin & Permissions" resetKey={activeTab}>
-            <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />
+            <Suspense fallback={<LazyViewFallback label="administration" />}>
+              <AdminManagementPanel onOpenCreateEducator={openCreateEducator} />
+            </Suspense>
           </SectionErrorBoundary>
         )}
       />

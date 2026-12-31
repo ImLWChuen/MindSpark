@@ -150,6 +150,7 @@ export interface IActivityRepository {
     subject?: string;
     skillCategory?: string;
     progressionLevel?: ProgressionLevel;
+    summary?: boolean;
   }): Promise<Activity[]>;
   findById(id: string): Promise<Activity | null>;
   create(input: CreateActivityInput): Promise<Activity>;

@@ -11,7 +11,12 @@ import type {
   ProgressionLevel,
 } from '@shared/models/index.js';
 import { apiFetch } from '@infra/authentication/index.js';
-import { cacheActivities, getCachedActivities } from '@data/local_cache/index.js';
+import {
+  cacheActivities,
+  cacheSingleActivity,
+  getCachedActivities,
+  getCachedActivityById,
+} from '@data/local_cache/index.js';
 
 export const CLIENT_ACTIVITY_CATALOG_PACKAGE = 'service.activity_catalog';
 
@@ -41,6 +46,7 @@ export const activityCatalogService = {
     subject?: string;
     skillCategory?: string;
     progressionLevel?: ProgressionLevel;
+    summary?: boolean;
   }): Promise<Activity[]> {
     const params = new URLSearchParams();
     if (filter?.type) params.set('type', filter.type);
@@ -49,10 +55,13 @@ export const activityCatalogService = {
     if (filter?.subject) params.set('subject', filter.subject);
     if (filter?.skillCategory) params.set('skillCategory', filter.skillCategory);
     if (filter?.progressionLevel) params.set('progressionLevel', filter.progressionLevel);
+    if (filter?.summary) params.set('summary', 'true');
     const qs = params.toString();
     try {
-      const res = await apiFetch<{ activities: Activity[] }>(`/activities${qs ? `?${qs}` : ''}`);
-      if (!qs) {
+      const res = await apiFetch<{ activities: Activity[] }>(`/activities${qs ? `?${qs}` : ''}`, {
+        cacheTtlMs: 30_000,
+      });
+      if (!qs || qs === 'summary=true') {
         void cacheActivities(res.activities).catch(() => {});
       }
       return res.activities;
@@ -87,6 +96,23 @@ export const activityCatalogService = {
           }
           return true;
         });
+      }
+      throw err;
+    }
+  },
+
+  async getActivityById(activityId: string): Promise<Activity> {
+    try {
+      const res = await apiFetch<{ activity: Activity }>(
+        `/activities/${encodeURIComponent(activityId)}`,
+        { cacheTtlMs: 60_000 },
+      );
+      void cacheSingleActivity(res.activity).catch(() => {});
+      return res.activity;
+    } catch (err) {
+      const cached = await getCachedActivityById(activityId);
+      if (cached && !cached.isSummary) {
+        return cached;
       }
       throw err;
     }

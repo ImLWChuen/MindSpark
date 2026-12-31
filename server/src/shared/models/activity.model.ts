@@ -98,6 +98,8 @@ export interface Activity {
   supportedDifficulties: DifficultyLevel[];
   estimatedMinutes: number;
   questionsByDifficulty: Record<DifficultyLevel, ActivityQuestion[]>;
+  questionCountsByDifficulty?: Partial<Record<DifficultyLevel, number>>;
+  isSummary?: boolean;
   recommendedTier?: DevelopmentalTier;
   learningStage?: LearningStage;
   ageRange?: string;
@@ -108,6 +110,33 @@ export interface Activity {
   progressionLevels?: ProgressionLevel[];
   questionsByProgression?: Partial<Record<ProgressionLevel, ActivityQuestion[]>>;
   isActive: boolean;
+}
+
+export function getActivityQuestionCount(
+  activity: Pick<Activity, 'questionsByDifficulty' | 'questionCountsByDifficulty'>,
+  difficulty: DifficultyLevel,
+): number {
+  const loaded = activity.questionsByDifficulty?.[difficulty]?.length ?? 0;
+  if (loaded > 0) return loaded;
+  return activity.questionCountsByDifficulty?.[difficulty] ?? 0;
+}
+
+export function isActivitySummaryOnly(activity: Pick<Activity, 'isSummary'>): boolean {
+  return Boolean(activity.isSummary);
+}
+
+export function toActivitySummary(activity: Activity): Activity {
+  return {
+    ...activity,
+    questionCountsByDifficulty: {
+      EASY: getActivityQuestionCount(activity, 'EASY'),
+      MEDIUM: getActivityQuestionCount(activity, 'MEDIUM'),
+      HARD: getActivityQuestionCount(activity, 'HARD'),
+    },
+    questionsByDifficulty: { EASY: [], MEDIUM: [], HARD: [] },
+    questionsByProgression: undefined,
+    isSummary: true,
+  };
 }
 
 export function resolveActivityLearningStage(

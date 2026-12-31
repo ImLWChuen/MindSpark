@@ -89,6 +89,7 @@ export class ProgressService {
     actorRole: UserRole,
     now: Date = new Date(),
     recordTiming?: (phase: string, durationMs: number) => void,
+    options?: { activitiesSummary?: boolean },
   ): Promise<DashboardSummaryResponse> {
     const measure = async <T>(phase: string, task: () => Promise<T>): Promise<T> => {
       const started = performance.now();
@@ -106,7 +107,9 @@ export class ProgressService {
           ? this.studentRepo.listAll()
           : this.studentRepo.listByEducator(actorId),
       ),
-      measure('catalog', () => this.activityRepo.list()),
+      measure('catalog', () =>
+        this.activityRepo.list(options?.activitiesSummary ? { summary: true } : undefined),
+      ),
     ]);
     const activeStudents = students.filter((s) => s.isActive);
     const studentIds = activeStudents.map((s) => s.id);

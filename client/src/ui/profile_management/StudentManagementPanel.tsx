@@ -1779,6 +1779,11 @@ export function StudentManagementPanel({
                       studentId={selectedStudent.id}
                       studentName={selectedStudent.displayName}
                       developmentalTier={selectedStudent.developmentalTier}
+                      ageGroup={selectedStudent.ageGroup}
+                      schoolLevel={selectedStudent.schoolLevel}
+                      classroomGroup={selectedStudent.classroomGroup}
+                      avatarColor={selectedStudent.avatarColor}
+                      avatarEmoji={selectedStudent.avatarEmoji}
                       consentVersion={consentVersion}
                       onQrIssued={() => void loadStudents()}
                       headerAction={

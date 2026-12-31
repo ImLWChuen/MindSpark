@@ -355,6 +355,7 @@ model Attempt {
 
   @@index([studentId, startedAt])
   @@index([studentId, activityId, difficulty])
+  @@index([activityId])
   @@index([assignmentId])
   @@index([sessionId])
 }
@@ -455,6 +456,7 @@ model IepGoal {
 
   @@index([studentId, status])
   @@index([standardId])
+  @@index([createdById])
 }
 
 model ActivityCurriculumMap {
@@ -515,6 +517,7 @@ model VisualSchedule {
 
   @@index([studentId, isActive, scheduledDate])
   @@index([classroomGroup, isActive, scheduledDate])
+  @@index([createdById])
 }
 
 model VisualScheduleItem {
@@ -530,6 +533,7 @@ model VisualScheduleItem {
   activity Activity       @relation(fields: [activityId], references: [id], onDelete: Cascade)
 
   @@index([scheduleId, sortOrder])
+  @@index([activityId])
 }
 
 model ClassroomCommand {
@@ -595,6 +599,7 @@ model StudentRewardGoal {
   catalogItem RewardCatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
 
   @@index([studentId, isActive])
+  @@index([catalogItemId])
 }
 
 model HomePracticeActivity {

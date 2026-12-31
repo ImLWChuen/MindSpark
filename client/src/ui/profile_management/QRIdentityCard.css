@@ -1,0 +1,477 @@
+/* Shared QR Identity Card, Preview Sheet & Print Styles (Mobile + iPadOS Safari optimized) */
+
+.ms-qrid-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ms-qrid-sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+}
+
+.ms-qrid-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ms-qrid-sheet-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.015em;
+}
+
+.ms-qrid-sheet-sub {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: #475569;
+}
+
+.ms-qrid-close-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease;
+}
+
+.ms-qrid-close-btn:active {
+  background: #e2e8f0;
+}
+
+.ms-qrid-sheet-stage {
+  display: flex;
+  justify-content: center;
+}
+
+.ms-qrid-feedback {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.ms-qrid-sheet-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ms-qrid-action-btn {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  font: 600 0.9375rem/1 var(--font-ui, system-ui, -apple-system, sans-serif);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms ease,
+    transform 100ms ease;
+}
+
+.ms-qrid-action-btn:active {
+  transform: scale(0.98);
+}
+
+.ms-qrid-action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ms-qrid-action-btn--primary {
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.ms-qrid-action-btn--secondary {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+@media (max-width: 400px) {
+  .ms-qrid-sheet-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+   The Identity Pass Card itself (shared by Student & Educator)
+   ============================================================================ */
+.ms-qrid-card {
+  position: relative;
+  width: 100%;
+  max-width: 372px;
+  border-radius: 22px;
+  overflow: hidden;
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  color: #ffffff;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.ms-qrid-card--student {
+  background: #2563eb;
+  --qrid-accent: #facc15;
+  --qrid-accent-ink: #0f172a;
+  --qrid-sub: #eff6ff;
+}
+
+.ms-qrid-card--educator {
+  background: #1e3a8a;
+  --qrid-accent: #38bdf8;
+  --qrid-accent-ink: #0f172a;
+  --qrid-sub: #dbeafe;
+}
+
+.ms-qrid-geo-tl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 68px;
+  height: 68px;
+  background: var(--qrid-accent);
+  pointer-events: none;
+}
+
+.ms-qrid-geo-ml {
+  position: absolute;
+  top: 150px;
+  left: 0;
+  width: 44px;
+  height: 86px;
+  background: var(--qrid-accent);
+  pointer-events: none;
+}
+
+.ms-qrid-geo-tr {
+  position: absolute;
+  top: 0;
+  left: 178px;
+  width: 56px;
+  height: 56px;
+  background: var(--qrid-accent);
+  pointer-events: none;
+}
+
+.ms-qrid-top {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding-top: 10px;
+}
+
+.ms-qrid-portrait {
+  width: 148px;
+  height: 148px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 4px solid #ffffff;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ms-qrid-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ms-qrid-portrait-preset {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ms-qrid-portrait-initials {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
+.ms-qrid-brand-col {
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+
+.ms-qrid-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.ms-qrid-brand-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  filter:
+    drop-shadow(1.2px 0 0 #ffffff)
+    drop-shadow(-1.2px 0 0 #ffffff)
+    drop-shadow(0 1.2px 0 #ffffff)
+    drop-shadow(0 -1.2px 0 #ffffff)
+    drop-shadow(0.9px 0.9px 0 #ffffff)
+    drop-shadow(-0.9px -0.9px 0 #ffffff);
+}
+
+.ms-qrid-role-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--qrid-accent);
+  color: var(--qrid-accent-ink);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.ms-qrid-pixel-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 14px);
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.ms-qrid-pixel {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.ms-qrid-pixel--on {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.ms-qrid-identity {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.ms-qrid-first-name {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-qrid-full-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--qrid-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-qrid-subtitle {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--qrid-accent);
+  margin-top: 2px;
+}
+
+.ms-qrid-body {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 16px;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px;
+  gap: 12px;
+  align-items: center;
+}
+
+.ms-qrid-meta-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ms-qrid-meta-item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ms-qrid-meta-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.ms-qrid-meta-val {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-qrid-qr-panel {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.ms-qrid-qr-frame {
+  width: 132px;
+  height: 132px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ms-qrid-qr-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ms-qrid-qr-placeholder {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.ms-qrid-qr-caption {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  text-align: center;
+}
+
+.ms-qrid-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--qrid-sub);
+}
+
+.ms-qrid-print-only {
+  display: none;
+}
+
+/* ============================================================================
+   Dedicated @media print isolation — prints ONLY the complete QR Identity Card
+   ============================================================================ */
+@media print {
+  body.ms-printing-qr-card > *:not(.ms-qrid-print-only) {
+    display: none !important;
+  }
+
+  body.ms-printing-qr-card {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body.ms-printing-qr-card > .ms-qrid-print-only {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+    background: #ffffff !important;
+  }
+
+  body.ms-printing-qr-card .ms-qrid-card {
+    box-shadow: none !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+    break-inside: avoid;
+  }
+}

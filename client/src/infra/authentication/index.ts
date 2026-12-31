@@ -54,6 +54,48 @@ function removeStorage(key: string): void {
   memoryFallback.delete(key);
 }
 
+const MAX_SCOPED_READ_CACHE_ENTRIES = 60;
+const scopedReadCache = new Map<string, { gen: number; expiresAt: number; value: unknown }>();
+let scopedReadCacheEpoch = 0;
+
+export function clearScopedReadCache(): void {
+  scopedReadCacheEpoch += 1;
+  scopedReadCache.clear();
+}
+
+function getCachedRead<T>(key: string, expectedGen: number): T | undefined {
+  const entry = scopedReadCache.get(key);
+  if (!entry) return undefined;
+  if (entry.gen !== expectedGen || entry.expiresAt <= Date.now()) {
+    scopedReadCache.delete(key);
+    return undefined;
+  }
+  return entry.value as T;
+}
+
+function setCachedRead<T>(
+  key: string,
+  gen: number,
+  expectedEpoch: number,
+  ttlMs: number,
+  value: T,
+): void {
+  if (ttlMs <= 0 || gen !== getSessionGeneration() || expectedEpoch !== scopedReadCacheEpoch) {
+    return;
+  }
+  if (scopedReadCache.size >= MAX_SCOPED_READ_CACHE_ENTRIES) {
+    const oldestKey = scopedReadCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      scopedReadCache.delete(oldestKey);
+    }
+  }
+  scopedReadCache.set(key, {
+    gen,
+    expiresAt: Date.now() + ttlMs,
+    value,
+  });
+}
+
 export const tokenStorage = {
   getAccessToken(): string | null {
     return readStorage(ACCESS_TOKEN_KEY);
@@ -74,12 +116,14 @@ export const tokenStorage = {
     // Mutual exclusion: never allow an educator session and a learner session to coexist
     learnerTokenStorage.clear();
     bumpSessionGeneration();
+    clearScopedReadCache();
     writeStorage(ACCESS_TOKEN_KEY, token);
     writeStorage(REFRESH_TOKEN_KEY, refreshToken);
     writeStorage(USER_KEY, JSON.stringify(user));
   },
   clear(): void {
     bumpSessionGeneration();
+    clearScopedReadCache();
     removeStorage(ACCESS_TOKEN_KEY);
     removeStorage(REFRESH_TOKEN_KEY);
     removeStorage(USER_KEY);
@@ -87,7 +131,7 @@ export const tokenStorage = {
 };
 
 export const AUTH_EXPIRED_EVENT = 'ppdk:auth-expired';
-const RETRYABLE_GET_STATUSES = new Set([502, 503, 504]);
+const RETRYABLE_GET_STATUSES = new Set([429, 502, 503, 504]);
 
 function isIdempotentRead(method?: string): boolean {
   const normalized = (method ?? 'GET').toUpperCase();
@@ -180,6 +224,18 @@ async function fetchResilient(
     try {
       const response = await fetchWithTimeout(url, init, timeoutMs);
       if (canRetry && RETRYABLE_GET_STATUSES.has(response.status) && attempt < maxAttempts) {
+        if (response.status === 429) {
+          const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get('Retry-After'));
+          if (retryAfterSeconds !== undefined) {
+            const retryAfterMs = retryAfterSeconds * 1000;
+            // Honor bounded Retry-After headers; fail fast on long rate-limit windows so UI can show wait time.
+            if (retryAfterMs > clientConfig.getRetryMaxDelayMs) {
+              return response;
+            }
+            await waitMs(Math.max(50, retryAfterMs), init.signal);
+            continue;
+          }
+        }
         const delay = Math.min(
           clientConfig.getRetryMaxDelayMs,
           clientConfig.getRetryBaseDelayMs * 2 ** (attempt - 1),
@@ -357,14 +413,35 @@ async function apiFetchOnce<T>(
 
 export function apiFetch<T>(
   path: string,
-  init: RequestInit & { timeoutMs?: number } = {},
+  init: RequestInit & { timeoutMs?: number; cacheTtlMs?: number } = {},
 ): Promise<T> {
-  const method = (init.method ?? 'GET').toUpperCase();
-  if (method !== 'GET' && method !== 'HEAD') return apiFetchOnce<T>(path, init);
+  const { cacheTtlMs = 0, ...requestInit } = init;
+  const method = (requestInit.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    // Invalidate short-lived client read caches whenever a mutation is dispatched
+    clearScopedReadCache();
+    return apiFetchOnce<T>(path, requestInit).finally(() => {
+      clearScopedReadCache();
+    });
+  }
+  const gen = getSessionGeneration();
   const user = tokenStorage.getUser();
   const scope = user ? `${user.id}:${user.role}` : 'anonymous';
-  const key = `${scope}:${method}:${clientConfig.apiBaseUrl}${path}`;
-  return dedupeRead(key, init.signal, (signal) => apiFetchOnce<T>(path, { ...init, signal }));
+  const key = `${gen}:${scope}:${method}:${clientConfig.apiBaseUrl}${path}`;
+  if (cacheTtlMs > 0) {
+    const cached = getCachedRead<T>(key, gen);
+    if (cached !== undefined) {
+      return Promise.resolve(cached);
+    }
+  }
+  const cacheEpoch = scopedReadCacheEpoch;
+  return dedupeRead(key, requestInit.signal, async (signal) => {
+    const data = await apiFetchOnce<T>(path, { ...requestInit, signal });
+    if (cacheTtlMs > 0) {
+      setCachedRead(key, gen, cacheEpoch, cacheTtlMs, data);
+    }
+    return data;
+  });
 }
 
 /**

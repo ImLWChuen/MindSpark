@@ -1,13 +1,47 @@
 :root {
   --font-ui: 'Montserrat', system-ui, sans-serif;
-  --canvas: #fbfbfb;
-  --surface: #ffffff;
-  --surface-info: #e8f9ff;
-  --surface-selected: #c4d9ff;
-  --surface-reward: #c5baff;
-  --ink: #172033;
-  --ink-muted: #485569;
+  --font-apple:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', system-ui,
+    sans-serif;
+
+  /* Shared Apple iOS 27 & macOS 26 Foundations */
+  --apple-canvas: #f5f5f7;
+  --apple-surface: #ffffff;
+  --apple-surface-secondary: #f2f2f7;
+  --apple-surface-grouped: #f5f5f7;
+  --apple-ink: #1d1d1f;
+  --apple-ink-secondary: #6e6e73;
+  --apple-ink-tertiary: #8e8e93;
+  --apple-separator: #e5e5ea;
+  --apple-separator-subtle: #ebebf0;
   --apple-blue: #007aff;
+  --apple-green: #34c759;
+  --apple-green-text: #248a3d;
+  --apple-red: #ff3b30;
+  --apple-amber: #ff9500;
+
+  /* Duolingo-Inspired Learner Interaction Tokens (adapted for sensory accessibility) */
+  --duo-green: #58cc02;
+  --duo-green-depth: #58a700;
+  --duo-green-soft: #d7ffb8;
+  --duo-green-border: #a5ed6e;
+  --duo-sky: #1cb0f6;
+  --duo-sky-depth: #1899d6;
+  --duo-sky-soft: #ddf4ff;
+  --duo-sky-border: #84d8ff;
+  --duo-gold: #ffc800;
+  --duo-gold-depth: #e5a400;
+  --duo-track: #e5e5e5;
+  --duo-card-border: #e5e5e5;
+
+  /* Core semantic aliases */
+  --canvas: var(--apple-canvas);
+  --surface: var(--apple-surface);
+  --surface-info: #e8f9ff;
+  --surface-selected: #dbeafe;
+  --surface-reward: #c5baff;
+  --ink: #1d1d1f;
+  --ink-muted: #525c6c;
   --action: #0066cc;
   --action-hover: #005bb8;
   --action-pressed: #004c99;

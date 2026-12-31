@@ -287,7 +287,7 @@ describe('Educator Dashboard', () => {
 
     // Open Assign activity modal and submit
     fireEvent.click(screen.getAllByRole('button', { name: 'Assign activity' })[0]);
-    const dialog = screen.getByRole('dialog');
+    const dialog = await screen.findByRole('dialog');
     expect(dialog).toBeTruthy();
     fireEvent.submit(dialog.querySelector('form')!);
 
