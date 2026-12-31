@@ -35,10 +35,11 @@ import {
   getCachedStudentProfiles,
 } from '@data/local_cache/index.js';
 import { offlineSyncManager } from '@service/sync_manager/index.js';
-import type {
-  DevelopmentalTier,
-  SensoryProfileAuditEntry,
-  StudentTierAuditEntry,
+import {
+  getAgeTierValidationError,
+  type DevelopmentalTier,
+  type SensoryProfileAuditEntry,
+  type StudentTierAuditEntry,
 } from '@shared/models/index.js';
 
 export const accommodationsSchema = z.object({
@@ -75,21 +76,32 @@ const studentAgeSchema = z
   }, 'Age must be a positive whole number greater than 0.')
   .optional();
 
-export const studentFormSchema = z.object({
-  displayName: z.string().trim().min(1, 'Student name is required').max(80),
-  ageGroup: studentAgeSchema,
-  developmentalTier: z.enum(['KINDERGARTEN', 'PRIMARY', 'TEEN']).optional(),
-  schoolLevel: z.string().trim().max(40).optional(),
-  audioCuesRequired: z.boolean().optional(),
-  accommodations: accommodationsSchema.optional(),
-  classroomGroup: z.string().trim().max(80).optional(),
-  avatarEmoji: avatarValueSchema.optional(),
-  avatarColor: z
-    .string()
-    .regex(/^#[0-9A-Fa-f]{6}$/, 'Invalid color')
-    .optional(),
-  notes: z.string().trim().max(500).optional(),
-});
+export const studentFormSchema = z
+  .object({
+    displayName: z.string().trim().min(1, 'Student name is required').max(80),
+    ageGroup: studentAgeSchema,
+    developmentalTier: z.enum(['KINDERGARTEN', 'PRIMARY', 'TEEN']).optional(),
+    schoolLevel: z.string().trim().max(40).optional(),
+    audioCuesRequired: z.boolean().optional(),
+    accommodations: accommodationsSchema.optional(),
+    classroomGroup: z.string().trim().max(80).optional(),
+    avatarEmoji: avatarValueSchema.optional(),
+    avatarColor: z
+      .string()
+      .regex(/^#[0-9A-Fa-f]{6}$/, 'Invalid color')
+      .optional(),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const tierError = getAgeTierValidationError(data.ageGroup, data.developmentalTier);
+    if (tierError) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['developmentalTier'],
+        message: tierError,
+      });
+    }
+  });
 
 export const educatorFormSchema = z.object({
   email: z.string().trim().email('Enter a valid email address'),

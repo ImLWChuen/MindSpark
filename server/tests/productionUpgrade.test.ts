@@ -9,6 +9,7 @@ import {
   DEFAULT_SENSORY_CONFIG,
   deriveAssistanceClassification,
   deriveSuggestedTier,
+  getAgeTierValidationError,
   detectRapidTap,
   normalizeSensoryConfig,
   TIER_EXPERIENCE_CONFIG,
@@ -72,6 +73,12 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
     expect(deriveSuggestedTier('10-12')).toBe('PRIMARY');
     expect(deriveSuggestedTier('13-17')).toBe('TEEN');
     expect(deriveSuggestedTier('15')).toBe('TEEN');
+
+    expect(getAgeTierValidationError('8', 'TEEN')).toContain('Primary (Ages 7–12)');
+    expect(getAgeTierValidationError('8', 'KINDERGARTEN')).toContain('Primary (Ages 7–12)');
+    expect(getAgeTierValidationError('8', 'PRIMARY')).toBeNull();
+    expect(getAgeTierValidationError('5', 'KINDERGARTEN')).toBeNull();
+    expect(getAgeTierValidationError('14', 'TEEN')).toBeNull();
 
     expect(TIER_EXPERIENCE_CONFIG.KINDERGARTEN.minTouchTargetPx).toBe(64);
     expect(TIER_EXPERIENCE_CONFIG.PRIMARY.minTouchTargetPx).toBe(48);
@@ -438,7 +445,11 @@ describe('Production Upgrade — Domain Rules, Analytics, Security & PDF NFRs', 
 
   it('generates canonical A4 student report PDFs under 5s p95 with Unicode and skill progress', async () => {
     const baseReport: StudentProgressReport = {
-      student: makeSyntheticStudent('synth-stu-001', 'Synthetic Learner Aiman (测试 / தமிழ்)', 'PRIMARY'),
+      student: makeSyntheticStudent(
+        'synth-stu-001',
+        'Synthetic Learner Aiman (测试 / தமிழ்)',
+        'PRIMARY',
+      ),
       assignedEducatorName: 'Cikgu Amina',
       range: '30d',
       timeZone: 'Asia/Kuala_Lumpur',

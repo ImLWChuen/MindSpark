@@ -19,7 +19,9 @@ import {
 import {
   buildDefaultSensoryConfigFromLegacy,
   DEFAULT_LEARNER_ACCOMMODATIONS,
+  deriveSuggestedTier,
   DEVELOPMENTAL_TIERS,
+  getAgeTierValidationError,
   normalizeLearnerAccommodations,
   SCHOOL_LEVELS,
   SENSORY_FONT_FAMILIES,
@@ -208,6 +210,7 @@ export function StudentManagementPanel({
   const [ageGroup, setAgeGroup] = useState('8');
   const [ageError, setAgeError] = useState<string | null>(null);
   const [developmentalTier, setDevelopmentalTier] = useState<DevelopmentalTier>('PRIMARY');
+  const [tierError, setTierError] = useState<string | null>(null);
   const [schoolLevel, setSchoolLevel] = useState<string>('');
   const [audioCuesRequired, setAudioCuesRequired] = useState<boolean>(false);
   const [accommodations, setAccommodations] = useState<LearnerAccommodations>({
@@ -304,6 +307,7 @@ export function StudentManagementPanel({
     setAgeGroup('8');
     setAgeError(null);
     setDevelopmentalTier('PRIMARY');
+    setTierError(null);
     setSchoolLevel('');
     setAudioCuesRequired(false);
     setAccommodations({ ...DEFAULT_LEARNER_ACCOMMODATIONS });
@@ -320,9 +324,12 @@ export function StudentManagementPanel({
   function startEdit(student: Student) {
     setEditingId(student.id);
     setDisplayName(student.displayName);
-    setAgeGroup(normalizeEditableAge(student.ageGroup));
+    const normalizedAge = normalizeEditableAge(student.ageGroup);
+    const initialTier = student.developmentalTier ?? 'PRIMARY';
+    setAgeGroup(normalizedAge);
     setAgeError(null);
-    setDevelopmentalTier(student.developmentalTier ?? 'PRIMARY');
+    setDevelopmentalTier(initialTier);
+    setTierError(getAgeTierValidationError(normalizedAge, initialTier));
     setSchoolLevel(student.schoolLevel ?? '');
     setAudioCuesRequired(Boolean(student.audioCuesRequired));
     setAccommodations(
@@ -383,6 +390,7 @@ export function StudentManagementPanel({
     setStatusMsg(null);
     setNameError(null);
     setAgeError(null);
+    setTierError(null);
 
     if (!editingId && !isAdmin) {
       setErrorMsg('Only administrators can add new learners.');
@@ -411,6 +419,8 @@ export function StudentManagementPanel({
       const msg = firstIssue?.message ?? 'Invalid learner details.';
       if (firstIssue?.path?.[0] === 'ageGroup') {
         setAgeError(msg);
+      } else if (firstIssue?.path?.[0] === 'developmentalTier') {
+        setTierError(msg);
       } else {
         setNameError(msg);
       }
@@ -1954,10 +1964,15 @@ export function StudentManagementPanel({
                               setAgeGroup(val);
                               if (val.trim() === '') {
                                 setAgeError(null);
+                                setTierError(null);
                               } else if (!/^[1-9]\d*$/.test(val.trim()) || Number(val) > 120) {
                                 setAgeError('Age must be a positive whole number greater than 0.');
+                                setTierError(null);
                               } else {
                                 setAgeError(null);
+                                const suggestedTier = deriveSuggestedTier(val);
+                                setDevelopmentalTier(suggestedTier);
+                                setTierError(null);
                               }
                             }}
                             placeholder="e.g. 8"
@@ -1967,24 +1982,31 @@ export function StudentManagementPanel({
                         <InlineFieldError id="stu-age-error" message={ageError} />
                       </div>
 
-                      <div className="ms-ios-row">
-                        <label htmlFor="stu-tier" className="ms-ios-row-label">
-                          Developmental Tier
-                        </label>
-                        <select
-                          id="stu-tier"
-                          value={developmentalTier}
-                          onChange={(e) =>
-                            setDevelopmentalTier(e.target.value as DevelopmentalTier)
-                          }
-                          className="ms-ios-row-select"
-                        >
-                          {DEVELOPMENTAL_TIERS.map((tier) => (
-                            <option key={tier} value={tier}>
-                              {TIER_EXPERIENCE_CONFIG[tier].label}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="ms-ios-row-wrap">
+                        <div className="ms-ios-row">
+                          <label htmlFor="stu-tier" className="ms-ios-row-label">
+                            Developmental Tier
+                          </label>
+                          <select
+                            id="stu-tier"
+                            value={developmentalTier}
+                            aria-invalid={tierError ? 'true' : undefined}
+                            aria-describedby={tierError ? 'stu-tier-error' : undefined}
+                            onChange={(e) => {
+                              const nextTier = e.target.value as DevelopmentalTier;
+                              setDevelopmentalTier(nextTier);
+                              setTierError(getAgeTierValidationError(ageGroup, nextTier));
+                            }}
+                            className="ms-ios-row-select"
+                          >
+                            {DEVELOPMENTAL_TIERS.map((tier) => (
+                              <option key={tier} value={tier}>
+                                {TIER_EXPERIENCE_CONFIG[tier].label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <InlineFieldError id="stu-tier-error" message={tierError} />
                       </div>
 
                       <div className="ms-ios-row">

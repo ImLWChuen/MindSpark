@@ -5,6 +5,8 @@
  */
 import crypto from 'node:crypto';
 import {
+  deriveSuggestedTier,
+  getAgeTierValidationError,
   validateStrictSensoryConfig,
   type CreateStudentInput,
   type CreateUserInput,
@@ -360,6 +362,10 @@ export class ProfileService {
     role: 'ADMIN' | 'EDUCATOR',
     input: CreateStudentInput,
   ): Promise<Student> {
+    const ageTierError = getAgeTierValidationError(input.ageGroup, input.developmentalTier);
+    if (ageTierError) {
+      throw new ValidationError(ageTierError);
+    }
     if (input.audioCuesRequired) {
       if (input.preferences?.audioEnabled === false) {
         throw new ValidationError(
@@ -392,7 +398,22 @@ export class ProfileService {
     if (!existing) {
       throw new NotFoundError('Student not found');
     }
-    const updated = await this.studentRepo.update(studentId, input, {
+    let normalizedInput = input;
+    const effectiveAge = input.ageGroup !== undefined ? input.ageGroup : existing.ageGroup;
+    const effectiveTier =
+      input.developmentalTier !== undefined ? input.developmentalTier : existing.developmentalTier;
+    const ageTierError = getAgeTierValidationError(effectiveAge, effectiveTier);
+    if (ageTierError) {
+      if (input.ageGroup !== undefined && input.developmentalTier === undefined) {
+        normalizedInput = {
+          ...input,
+          developmentalTier: deriveSuggestedTier(input.ageGroup),
+        };
+      } else {
+        throw new ValidationError(ageTierError);
+      }
+    }
+    const updated = await this.studentRepo.update(studentId, normalizedInput, {
       actorId: actorUserId,
       previousTier: existing.developmentalTier ?? null,
       reason: input.tierOverrideReason,

@@ -80,6 +80,12 @@ export const TIER_EXPERIENCE_CONFIG: Record<DevelopmentalTier, TierExperienceCon
   },
 };
 
+export const TIER_AGE_BOUNDS: Record<DevelopmentalTier, { min: number; max: number }> = {
+  KINDERGARTEN: { min: 1, max: 6 },
+  PRIMARY: { min: 7, max: 12 },
+  TEEN: { min: 13, max: 17 },
+};
+
 export function deriveSuggestedTier(ageGroup?: string | null): DevelopmentalTier {
   if (!ageGroup) return 'PRIMARY';
   const normalized = ageGroup.trim().toLowerCase();
@@ -92,6 +98,30 @@ export function deriveSuggestedTier(ageGroup?: string | null): DevelopmentalTier
   if (minAge <= 6) return 'KINDERGARTEN';
   if (minAge >= 13) return 'TEEN';
   return 'PRIMARY';
+}
+
+export function getAgeTierValidationError(
+  ageGroup?: string | null,
+  developmentalTier?: DevelopmentalTier | null,
+): string | null {
+  if (!ageGroup || !developmentalTier) return null;
+  const trimmed = ageGroup.trim();
+  if (!trimmed) return null;
+  const rangeMatch = /^([1-9]\d{0,2})(?:\s*[-–]\s*([1-9]\d{0,2}))?$/.exec(trimmed);
+  if (!rangeMatch) return null;
+  const minAge = Number(rangeMatch[1]);
+  const maxAge = rangeMatch[2] ? Number(rangeMatch[2]) : minAge;
+  const bounds = TIER_AGE_BOUNDS[developmentalTier];
+  const fitsSelectedTier =
+    developmentalTier === 'TEEN'
+      ? minAge >= bounds.min
+      : minAge >= bounds.min && maxAge <= bounds.max;
+  if (fitsSelectedTier) return null;
+
+  const suggested = deriveSuggestedTier(trimmed);
+  const selectedLabel = TIER_EXPERIENCE_CONFIG[developmentalTier].label;
+  const suggestedLabel = TIER_EXPERIENCE_CONFIG[suggested].label;
+  return `Age ${trimmed} does not match ${selectedLabel}. Choose ${suggestedLabel} or update the age.`;
 }
 
 export type SensoryToneProfile = 'gentle_chime' | 'mute';

@@ -11,11 +11,13 @@ import {
 import { ProfileService } from '@service/profile_service/index.js';
 import {
   DEVELOPMENTAL_TIERS,
+  getAgeTierValidationError,
   LEARNER_BACKGROUNDS,
   SENSORY_FONT_FAMILIES,
   SENSORY_INPUT_MODES,
   SENSORY_TONE_PROFILES,
   SENSORY_VISUAL_THEMES,
+  type DevelopmentalTier,
 } from '@shared/models/index.js';
 
 const profileService = new ProfileService(
@@ -115,7 +117,20 @@ const createStudentSchema = z
     notes: z.string().max(500).optional(),
     preferences: preferencesSchema.optional(),
   })
-  .strict(); // Rejects unexpected credential fields like email or password
+  .strict() // Rejects unexpected credential fields like email or password
+  .superRefine((data, ctx) => {
+    const tierError = getAgeTierValidationError(
+      data.ageGroup,
+      data.developmentalTier as DevelopmentalTier | undefined,
+    );
+    if (tierError) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['developmentalTier'],
+        message: tierError,
+      });
+    }
+  });
 
 const updateStudentSchema = z
   .object({
@@ -135,7 +150,20 @@ const updateStudentSchema = z
     notes: z.string().max(500).optional(),
     isActive: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    const tierError = getAgeTierValidationError(
+      data.ageGroup,
+      data.developmentalTier as DevelopmentalTier | undefined,
+    );
+    if (tierError) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['developmentalTier'],
+        message: tierError,
+      });
+    }
+  });
 
 const quickAccessConfigSchema = z
   .object({

@@ -342,6 +342,36 @@ describe('Learner Age validation and Insects/Beehive profile graphics', () => {
       true,
     );
     expect(studentFormSchema.safeParse({ displayName: 'Aiman', ageGroup: '' }).success).toBe(true);
+
+    // Rejects mismatched age and developmental tier (e.g. age 8 in Teens)
+    expect(
+      studentFormSchema.safeParse({
+        displayName: 'Oscar Piastri',
+        ageGroup: '8',
+        developmentalTier: 'TEEN',
+      }).success,
+    ).toBe(false);
+    expect(
+      studentFormSchema.safeParse({
+        displayName: 'Oscar Piastri',
+        ageGroup: '8',
+        developmentalTier: 'KINDERGARTEN',
+      }).success,
+    ).toBe(false);
+    expect(
+      studentFormSchema.safeParse({
+        displayName: 'Oscar Piastri',
+        ageGroup: '8',
+        developmentalTier: 'PRIMARY',
+      }).success,
+    ).toBe(true);
+    expect(
+      studentFormSchema.safeParse({
+        displayName: 'Jayne',
+        ageGroup: '17',
+        developmentalTier: 'TEEN',
+      }).success,
+    ).toBe(true);
   });
 
   it('includes Insects category with bee, dragonfly, butterfly, and beehive graphics', () => {

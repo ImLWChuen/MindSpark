@@ -22,7 +22,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  deriveSuggestedTier,
   DEVELOPMENTAL_TIERS,
+  getAgeTierValidationError,
   TIER_EXPERIENCE_CONFIG,
   type DevelopmentalTier,
 } from '@shared/models/sensory.model.js';
@@ -143,6 +145,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
   const [newStudentAvatarCat, setNewStudentAvatarCat] = useState<AvatarPresetCategory>('animal');
   const [newStudentNameError, setNewStudentNameError] = useState<string | null>(null);
   const [newStudentAgeError, setNewStudentAgeError] = useState<string | null>(null);
+  const [newStudentTierError, setNewStudentTierError] = useState<string | null>(null);
   const [createStudentState, setCreateStudentState] = useState<MorphState>('idle');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -251,6 +254,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
     setNewStudentAvatarCat('animal');
     setNewStudentNameError(null);
     setNewStudentAgeError(null);
+    setNewStudentTierError(null);
     setShowAddStudent(true);
   }
 
@@ -260,6 +264,7 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
     setStatusMsg(null);
     setNewStudentNameError(null);
     setNewStudentAgeError(null);
+    setNewStudentTierError(null);
 
     const parsed = studentFormSchema.safeParse({
       displayName: newStudentName,
@@ -274,6 +279,8 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
       const msg = firstIssue?.message ?? 'Invalid learner details.';
       if (firstIssue?.path?.[0] === 'ageGroup') {
         setNewStudentAgeError(msg);
+      } else if (firstIssue?.path?.[0] === 'developmentalTier') {
+        setNewStudentTierError(msg);
       } else {
         setNewStudentNameError(msg);
       }
@@ -1664,12 +1671,16 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                               setNewStudentAge(val);
                               if (val.trim() === '') {
                                 setNewStudentAgeError(null);
+                                setNewStudentTierError(null);
                               } else if (!/^[1-9]\d*$/.test(val.trim()) || Number(val) > 120) {
                                 setNewStudentAgeError(
                                   'Age must be a positive whole number greater than 0.',
                                 );
+                                setNewStudentTierError(null);
                               } else {
                                 setNewStudentAgeError(null);
+                                setNewStudentTier(deriveSuggestedTier(val));
+                                setNewStudentTierError(null);
                               }
                             }}
                             placeholder="e.g. 8"
@@ -1679,22 +1690,35 @@ export function AdminManagementPanel({ onOpenCreateEducator }: AdminManagementPa
                         <InlineFieldError id="admin-stu-age-error" message={newStudentAgeError} />
                       </div>
 
-                      <div className="ms-ios-row">
-                        <label htmlFor="admin-stu-tier" className="ms-ios-row-label">
-                          Developmental Tier
-                        </label>
-                        <select
-                          id="admin-stu-tier"
-                          value={newStudentTier}
-                          onChange={(e) => setNewStudentTier(e.target.value as DevelopmentalTier)}
-                          className="ms-ios-row-select"
-                        >
-                          {DEVELOPMENTAL_TIERS.map((tier) => (
-                            <option key={tier} value={tier}>
-                              {TIER_EXPERIENCE_CONFIG[tier].label}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="ms-ios-row-wrap">
+                        <div className="ms-ios-row">
+                          <label htmlFor="admin-stu-tier" className="ms-ios-row-label">
+                            Developmental Tier
+                          </label>
+                          <select
+                            id="admin-stu-tier"
+                            value={newStudentTier}
+                            aria-invalid={Boolean(newStudentTierError) || undefined}
+                            aria-describedby={
+                              newStudentTierError ? 'admin-stu-tier-error' : undefined
+                            }
+                            onChange={(e) => {
+                              const nextTier = e.target.value as DevelopmentalTier;
+                              setNewStudentTier(nextTier);
+                              setNewStudentTierError(
+                                getAgeTierValidationError(newStudentAge, nextTier),
+                              );
+                            }}
+                            className="ms-ios-row-select"
+                          >
+                            {DEVELOPMENTAL_TIERS.map((tier) => (
+                              <option key={tier} value={tier}>
+                                {TIER_EXPERIENCE_CONFIG[tier].label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <InlineFieldError id="admin-stu-tier-error" message={newStudentTierError} />
                       </div>
 
                       <div className="ms-ios-row">
